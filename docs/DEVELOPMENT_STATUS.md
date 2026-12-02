@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Offline daily presentation checkpoint
+
+Persistent local focus/countdown/appearance, minimized account appearance snapshot, no administrative or preference replay, offline navigation guard. JS contracts with doubles passed; one API regression added, not run. No CI/deployment.
+
 ## Replay compatibility checkpoint
 
 Safe-v1 status/window marker and dedicated replay route, shared legacy receipts, partial-payload detection, revision-guarded snapshot replacement. 22 isolated HMAC/Python tests and persistent JS contracts with doubles passed. Two new integrated API cases and a packing regression assertion await execution. No CI/deployment.

@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche offline RC1 : focus, minuteur visuel local, préférences d'accessibilité et thème sur l'appareil. Contrats JS réussis. Report des rappels serveur en ligne; clients natifs, HTTPS et notifications locales restent à poursuivre.
+
 Tranche offline RC1 : négociation de compatibilité et rejeu isolé, protection des reçus incomplets et des fenêtres concurrentes. 22 tests Python isolés et contrats JS réussis. Validation interversions réelle, inventaire des actions quotidiennes et clients natifs restent ouverts.
 
 Tranche offline RC1 : revue et abandon individuel des conflits, neutralisation des capacités rejetées, récupération des anciennes files expirées. Contrats JS avec doubles réussis; tests navigateur réel, concurrence, compatibilité et protections de mise à jour restent à poursuivre.

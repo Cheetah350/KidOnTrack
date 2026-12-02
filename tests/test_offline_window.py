@@ -515,3 +515,13 @@ def test_partial_checklist_payload_does_not_consume_receipt(clients,monkeypatch)
         assert not c.execute("SELECT 1 FROM sync_ops WHERE user_id=? AND op_id=?",(uid,'v1:'+op['id'])).fetchone()
     complete=device.post(BASE+'/replay-safe-v1',json={'ops':[{**op,'steps':[True],'finish':True}]})
     assert complete.json()[0]['status']=='applied'
+
+
+def test_offline_snapshot_contains_only_child_presentation_options(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex')
+    device=pair(p,uid,monkeypatch)
+    options={'palette':'ocean','sound':True,'animations':False,'large_text':True,'encouragements':False,
+             'avatar':'cat','offline':True,'offline_days':7}
+    assert device.put('/api/family/options',json=options).status_code==200
+    look=window(device)['appearance']
+    assert look=={k:options[k] for k in ('palette','sound','animations','large_text','encouragements')}

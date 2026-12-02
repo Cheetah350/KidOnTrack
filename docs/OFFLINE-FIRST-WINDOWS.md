@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Daily local tools checkpoint
+
+Child offline focus, visual countdown and account-scoped device-local appearance overrides are implemented without any server replay. Server snooze remains online-only; native local reminder behavior requires separate acceptance. See RC1-REMAINING-WORK.md.
+
 ### Replay compatibility checkpoint
 
 Status and child windows advertise safe-v1; the current client uses only the corresponding distinct replay endpoint. Unsupported servers leave pending work intact. Incomplete authenticated legacy payloads do not consume terminal receipts; stale concurrent snapshots cannot overwrite a more recent local revision. See RC1-REMAINING-WORK.md for exact evidence and mixed-version limits.

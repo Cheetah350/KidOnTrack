@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-02): P, not V.** Offline child focus, visual countdown and local accessibility controls implemented. JS contracts with doubles passed, API/browser/physical acceptance pending; server snooze remains online.
+
 **Current RC1 addendum (2026-12-02): P, not V.** Safe-v1 compatible replay, incomplete authenticated payload preservation and revision-guarded refresh implemented. 22 isolated Python tests plus JS contracts with doubles passed; actual API, cross-tab IndexedDB, mixed-version, worker/native rollback and physical acceptance remain pending.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Individual conflict review and quarantine of rejected capabilities, including legacy queue recovery and explicit confirmation of local loss. JS contract evidence with doubles; real IndexedDB, browser/native and rollback acceptance pending.

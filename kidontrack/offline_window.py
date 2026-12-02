@@ -596,8 +596,11 @@ def router(actor, cookie):
                         revision=state.pop('revision')
                         state['grant']=None if state['ready'] else _grant(key,session,event,revision,expires,version)
                         event['readiness'].append(state)
+            from .family import Options,opts
+            appearance=Options(**opts(c,'user_options','user_id',u['id'])).model_dump(
+                include={'palette','sound','animations','large_text','encouragements'})
             result = {
-                'rewards':rewards,'personal_routines':routines,'reward_projection':1,
+                'appearance':appearance,'rewards':rewards,'personal_routines':routines,'reward_projection':1,
                 'protocol': 1, 'replay_contract': REPLAY_CONTRACT, 'user_id': u['id'], 'role': 'child', 'first': str(first), 'last': str(last),
                 **deliver(c, session),
                 'timezone': str(db.TZ), 'issued_at': now.isoformat(),

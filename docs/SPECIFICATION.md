@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — outils quotidiens locaux :** focus et minuteur visuel utilisables hors connexion, réglages d'accessibilité locaux propres à l'appareil enfant, sans modification automatique des préférences serveur. Les rappels serveur et leur report restent en ligne; les notifications locales natives nécessitent une validation distincte.
+
 **Décision d'implémentation RC1 — compatibilité de synchronisation :** un client récent transmet ses opérations seulement à un point de rejeu explicitement compatible. Une version incompatible conserve les données et identifiants d'opération en attente; aucun basculement automatique vers un ancien point de rejeu ambigu. Un planning reçu après une modification locale concurrente ne remplace pas l'état plus récent et n'est pas acquitté. Les droits, l'expiration et les validations serveur restent inchangés.
 
 **Décision d'implémentation RC1 — conflits de synchronisation :** chaque rejet enfant est conservé individuellement, avec l'action tentée et sa date, puis abandonné uniquement après décision explicite. Une autorisation rejetée n'est jamais réutilisée automatiquement. Une nouvelle action exige les droits du planning actuel. Les données de planning expirées restent masquées; les compteurs d'opérations en attente et de conflits restent visibles.

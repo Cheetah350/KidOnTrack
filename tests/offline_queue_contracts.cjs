@@ -51,6 +51,7 @@ async function readiness(){
     const tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10),user={id:1,role:'child'};
     const initial={window:{protocol:1,user_id:1,role:'child',timezone:'UTC',first:today,last,
         issued_at:new Date(Date.now()-1000).toISOString(),expires_at:new Date(Date.now()+30*86400000).toISOString(),
+        appearance:{palette:'ocean',sound:true,animations:false,large_text:true,encouragements:false},
         reward_projection:1,personal_routines:[{id:1,name:'Evening',personal_grant:'personal-create',personal_complete_grant:'personal-finish'}],
         tasks:[{id:20,day:today,title:'Custody',grant:'custody-a',custody_group:20,reward_counted:false,steps:[]},
             {id:21,day:tomorrow,title:'Custody',grant:'custody-b',custody_group:20,reward_counted:false,steps:[]},
@@ -88,6 +89,19 @@ async function readiness(){
         retireLegacy(){},toast(){},F:x=>x};
     const O=new Function('env',"let {initial}=env;const {structuredClone,window,document,setInterval,localStorage,crypto,paired,me,offlineMode,tab,modal,dayPlus,api,retireLegacy,toast,F}=env;\n"+code+"\nreturn OfflineWindow;")(env);
     await O.load();
+    const baseLook=O.localPresentation(O.get());
+    assert(baseLook.appearance.palette==='ocean'&&baseLook.appearance.large_text&&!baseLook.appearance.animations,'cached accessibility');
+    await O.setPresentation({focus:true,appearance:{palette:'forest',sound:false,animations:true,large_text:false,encouragements:true},timerMinutes:10});
+    assert(O.get().queue.length===0&&O.localPresentation(O.get()).focus,'presentation creates no replay');
+    await O.load();
+    const local=O.localPresentation(O.get());
+    assert(local.appearance.palette==='forest'&&local.timer>Date.now()&&local.focus,'local presentation survives reload');
+    assert(O.focusItems([{id:1},{id:2},{id:3}],x=>x.id===1,true)[0].id===2,'focus skips completed');
+    assert(O.focusItems([{id:1}],()=>true,true).length===0,'all done focus');
+    await rejects(()=>O.setPresentation({timerMinutes:121}),'invalid timer rejected');
+    await rejects(()=>O.setPresentation({appearance:{palette:'<script>'}}),'invalid palette rejected');
+    await O.setPresentation({appearance:null,timerMinutes:0});
+    assert(O.localPresentation(O.get()).appearance.palette==='ocean'&&!O.localPresentation(O.get()).timer,'reset only local preference');
     const event=O.get().window.events[0];
     await rejects(()=>O.confirmReady(event,event.readiness[1]),'future anchor refused');
     await O.confirmReady(event,event.readiness[0]);assert(O.get().queue[0].ready_anchor==='preparation','queued preparation');
@@ -253,6 +267,7 @@ async function readiness(){
     for(let i=0;i<100&&!resolveWindow;i++)await Promise.resolve();
     resolveWindow({...O.get().window,role:'child',replay_contract:'safe-v1',delivery_nonce:'new-delivery'});
     assert(await good===true&&O.get().window.delivery_nonce==='new-delivery'&&ackCount===1,'fresh compatible snapshot accepted and acknowledged');
+    assert(O.localPresentation(O.get()).focus&&O.localPresentation(O.get()).appearance.palette==='ocean','focus and cached account appearance survive refresh');
 }
 function reviewMarkup(){
     const source=src('offline-window.js');
@@ -271,5 +286,5 @@ function reviewMarkup(){
     assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
 }
-async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection and weather contracts: PASS')}
+async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});
