@@ -3,8 +3,9 @@
 // Writes are serialized by IndexedDB transactions; a generation marker invalidates stale
 // asynchronous writes after logout or account switching, including in another browser tab.
 const OfflineWindow=(()=>{
-    const DB='kot-offline-window-v1', GEN='kot-offline-generation';
+    const DB='kot-offline-window-v1', GEN='kot-offline-generation', CHANGE='kot-offline-change';
     let opening=null, state=null, generation=null, refreshing=false, flushing=false, syncing=false;
+    const revision=s=>Number.isSafeInteger(s?.local_revision)?s.local_revision:0;
     const valid=s=>s?.window?.protocol===1 && s.generation===generation;
     function marker(){
         try{
@@ -37,32 +38,46 @@ const OfflineWindow=(()=>{
         const db=await open();
         return new Promise((resolve,reject)=>{
             const tx=db.transaction('state','readwrite'), store=tx.objectStore('state');
-            let next=null;
+            let next=null, changed=false;
             const req=store.get('current');
             req.onsuccess=()=>{
                 if(!expected||marker()!==expected){tx.abort();return;}
                 try{
                     const prior=req.result?.generation===expected?req.result:null;
                     next=transform(prior);
-                    if(next)store.put({...next,generation:expected},'current');
-                    else store.delete('current');
+                    if(next===prior)return;
+                    changed=true;
+                    if(next){
+                        next={...next,generation:expected,local_revision:revision(prior)+1};
+                        store.put(next,'current');
+                    }else store.delete('current');
                 }catch{tx.abort();}
             };
             tx.oncomplete=()=>{
-                if(marker()===expected){generation=expected;state=next?{...next,generation:expected}:null;}
+                if(marker()===expected){
+                    generation=expected;
+                    if(!next||!state||revision(next)>=revision(state))state=next;
+                    if(changed)try{localStorage.setItem(CHANGE,crypto.randomUUID())}catch{}
+                }
                 resolve(state);
             };
             tx.onerror=()=>reject(tx.error||Error('Local storage unavailable'));
             tx.onabort=()=>reject(tx.error||Error('Account changed'));
         });
     }
+    async function reloadState(){
+        const expected=generation;
+        if(!expected)return;
+        const data=await read();
+        if(marker()!==expected||generation!==expected)return;
+        if(valid(data)&&(!state||revision(data)>=revision(state)))state=data;
+        else if(!data&&!state)state=null;
+    }
     async function load(){
         generation=marker();
+        state=null;
         if(!generation)return;
-        try{
-            const data=await read();
-            state=valid(data)&&marker()===generation?data:null;
-        }catch{state=null;}
+        try{await reloadState()}catch{state=null;}
     }
     function clear(){
         state=null;
@@ -82,24 +97,31 @@ const OfflineWindow=(()=>{
         return parts.year+'-'+parts.month+'-'+parts.day;
     }
     function fresh(w,now=Date.now()){
-        return Number.isFinite(Date.parse(w?.issued_at)) && Date.parse(w.issued_at)<=now
-            && now<Date.parse(w.expires_at) && civilDay(w.timezone,new Date(now))<=w.last;
+        try{
+            if(!Number.isFinite(Date.parse(w?.issued_at))||Date.parse(w.issued_at)>now||now>=Date.parse(w.expires_at))return false;
+            const day=civilDay(w.timezone,new Date(now));
+            return day>=w.first&&day<=w.last;
+        }catch{return false;}
     }
     async function refresh(user,force=false){
         if(!user||user.scoped||!(user.role==='parent'||user.role==='child'&&paired)||refreshing||flushing||!generation)return false;
-        const prior=get();
-        if(prior&&prior.user.id!==user.id){clear();return false;}
-        if(prior?.queue.length)return false; // replay before replacing a planning window
-        if(!force&&prior?.window.user_id===user.id&&fresh(prior.window)
-           && Date.now()-Date.parse(prior.window.issued_at)<15*60*1000)return false;
         refreshing=true;
         const expected=generation;
         try{
+            await reloadState();
+            if(me!==user||marker()!==expected)return false;
+            const prior=get();
+            if(prior&&(prior.user.id!==user.id||prior.user.role!==user.role)){clear();return false;}
+            if(prior?.queue.length)return false;
+            if(!force&&!prior?.needsRefresh&&prior?.window.user_id===user.id&&fresh(prior.window)
+               && Date.now()-Date.parse(prior.window.issued_at)<15*60*1000)return false;
             const w=await api(user.role==='parent'?'/offline/v1/parent-window':'/offline/v1/window','POST');
             if(me!==user||w.protocol!==1||w.user_id!==user.id||w.role!==user.role||!fresh(w))return false;
             const committed=await edit(old=>{
-                if(old?.queue.length)return old;
-                return {window:w,user:{...user},paired:!!paired,
+                if(old?.queue.length||old&&old.user.id!==user.id)return old;
+                // A competing tab may already have stored a newer delivery.
+                if(old&&Date.parse(old.window.issued_at)>Date.parse(w.issued_at))return old;
+                return {window:w,user:{...user},paired:!!paired,needsRefresh:false,
                     queue:[],conflicts:old?.window.user_id===user.id?old.conflicts:[]};
             },expected);
             if(committed?.window.delivery_nonce!==w.delivery_nonce||me!==user||marker()!==expected)return false;
@@ -208,12 +230,13 @@ const OfflineWindow=(()=>{
         });
     }
     async function flush(user){
-        if(!user||user.role!=='child'||!paired||flushing||!generation)return;
+        if(!user||user.role!=='child'||!paired||flushing||!generation)return false;
         flushing=true;
         const expected=generation;
         try{
+            await reloadState();
             const prior=get();
-            if(!prior||prior.window.user_id!==user.id||!prior.queue.length)return;
+            if(me!==user||marker()!==expected||!prior||prior.window.user_id!==user.id||!prior.queue.length)return false;
             for(let offset=0;offset<prior.queue.length;offset+=100){
                 if(me!==user||marker()!==expected)return;
                 const ids=new Set(prior.queue.slice(offset,offset+100).map(x=>x.id));
@@ -228,21 +251,27 @@ const OfflineWindow=(()=>{
                 const batch=committed.queue.filter(x=>ids.has(x.id));
                 if(!batch.length)continue;
                 const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked,steps,finish,personal})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps,finish}),...(personal===undefined?{}:{personal})}))});
-                if(!Array.isArray(result))throw Error('Invalid sync response');
-                const replies=new Map(result.filter(x=>['applied','conflict','not_due'].includes(x.status)).map(x=>[x.id,x.status]));
+                const expectedIds=new Set(batch.map(x=>x.id));
+                if(!Array.isArray(result)||result.length!==expectedIds.size||
+                    result.some(x=>!x||!expectedIds.has(x.id)||!['applied','conflict','not_due','upgrade_required'].includes(x.status))||
+                    new Set(result.map(x=>x.id)).size!==expectedIds.size)throw Error('Invalid sync response');
+                const replies=new Map(result.map(x=>[x.id,x.status]));
                 await edit(old=>{
                     if(!old||old.window.user_id!==user.id)return old;
                     const confirmed=old.queue.filter(x=>replies.get(x.id)==='applied');
                     const conflict=old.queue.filter(x=>replies.get(x.id)==='conflict');
                     const finished=new Set([...confirmed,...conflict].map(x=>x.id));
                     const taskOps=new Map(confirmed.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
-                    return {...old,queue:old.queue.filter(x=>!finished.has(x.id)),
+                    return {...old,queue:old.queue.filter(x=>!finished.has(x.id)).map(x=>
+                            replies.has(x.id)?{...x,waiting:replies.get(x.id)}:x),
+                        needsRefresh:old.needsRefresh||finished.size>0,
                         conflicts:[...old.conflicts,...conflict],
                         window:{...old.window,rewards:(old.window.rewards||[]).map(g=>confirmed.some(x=>x.reward_id===g.id)?
                             {...g,requested:new Date().toISOString(),request_grant:null}:g),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
                 },expected);
                 if(result.some(x=>x.status==='conflict'))toast(F('sync_conflict'));
             }
+            return true;
         }finally{flushing=false;}
     }
     async function sync(){
@@ -252,9 +281,11 @@ const OfflineWindow=(()=>{
         try{
             const status=await api('/offline/v1/status');
             if(me!==user)return;
-            const hadPending=!!get()?.queue.length;
-            if(user.role==='child')await flush(user);
-            if(me===user)await refresh(user,!!status.request_id||hadPending);
+            const replayed=user.role==='child'&&await flush(user);
+            if(me===user){
+                await refresh(user,!!status.request_id||replayed);
+                if(replayed&&!offlineMode&&tab==='today'&&!modal.open)showOnlineSyncNotice();
+            }
         }catch{/* Retry automatically without replaying administrative changes. */}
         finally{syncing=false;}
     }
@@ -263,6 +294,10 @@ const OfflineWindow=(()=>{
     }
     window.addEventListener('storage',e=>{
         if(e.key===GEN&&e.newValue!==generation){generation=e.newValue;state=null;location.reload();}
+        if(e.key===CHANGE)void reloadState().then(()=>{
+            if(offlineMode&&me?.role==='child'&&!document.hidden&&!document.activeElement?.closest('#off-personal'))offlineWindowView();
+            else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
+        }).catch(()=>{});
     });
     return {load,clear,get,refresh,complete,changeChecklist,pack,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
 })();
@@ -272,17 +307,42 @@ const OfflineWindow=(()=>{
 const OFFLINE_WINDOW_NOTICE={
     en:{expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
         until:'Planning available through',confirmed:'Changes can be undone until transmission starts. Sent changes await synchronization.',
-        conflict:'Conflicting completions need review',dismiss:'Dismiss reviewed conflicts'},
+        conflict:'Changes needing review',dismiss:'Dismiss reviewed conflicts',upgrade:'Update KidOnTrack before retrying these changes.',later:'Some changes await the correct server date.'},
     fr:{expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
         until:'Planning disponible jusqu’au',confirmed:'Les modifications peuvent être annulées avant leur envoi. Après l’envoi, elles attendent la synchronisation.',
-        conflict:'Validations en conflit à vérifier',dismiss:'Ignorer les conflits vérifiés'},
+        conflict:'Modifications à vérifier',dismiss:'Effacer les conflits après vérification',upgrade:'Actualise KidOnTrack avant de réessayer ces modifications.',later:'Certaines modifications attendent la date correcte du serveur.'},
     nl:{expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
         until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen kunnen vóór verzending worden teruggedraaid. Verzonden wijzigingen wachten op synchronisatie.',
-        conflict:'Conflicterende voltooiingen controleren',dismiss:'Gecontroleerde conflicten sluiten'},
+        conflict:'Wijzigingen controleren',dismiss:'Gecontroleerde conflicten sluiten',upgrade:'Werk KidOnTrack bij voordat je deze wijzigingen opnieuw probeert.',later:'Sommige wijzigingen wachten op de juiste serverdatum.'},
     de:{expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
         until:'Plan verfügbar bis',confirmed:'Änderungen können vor dem Senden rückgängig gemacht werden. Gesendete Änderungen warten auf die Synchronisierung.',
-        conflict:'Widersprüchliche Abschlüsse prüfen',dismiss:'Geprüfte Konflikte ausblenden'}
+        conflict:'Änderungen prüfen',dismiss:'Geprüfte Konflikte ausblenden',upgrade:'Aktualisiere KidOnTrack, bevor du diese Änderungen erneut versuchst.',later:'Einige Änderungen warten auf das richtige Serverdatum.'}
 };
+function syncNotice(saved,label){
+    if(!saved||!OfflineWindow.fresh(saved.window))return '';
+    const pending=saved.queue||[],conflicts=saved.conflicts||[];
+    return (pending.length?'<section class="card"><p>'+pending.length+' '+esc(F('pending_sync'))+'</p>'+
+        (pending.some(x=>x.waiting==='upgrade_required')?'<p>'+esc(label.upgrade)+'</p>':'')+
+        (pending.some(x=>x.waiting==='not_due')?'<p>'+esc(label.later)+'</p>':'')+'</section>':'')+
+        (conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
+        conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+
+        '<button id="review-sync-conflicts">'+esc(label.dismiss)+'</button></section>':'');
+}
+function showOnlineSyncNotice(){
+    if(!me||me.role!=='child'||offlineMode||tab!=='today')return;
+    const saved=OfflineWindow.get();
+    const old=$('#online-sync-notice');
+    if(old)old.remove();
+    if(!saved||saved.user.id!==me.id)return;
+    const html=syncNotice(saved,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en);
+    if(!html)return;
+    const section=document.createElement('div');
+    section.id='online-sync-notice';section.innerHTML=html;
+    main.querySelector('.hero')?.after(section);
+    if($('#review-sync-conflicts'))$('#review-sync-conflicts').onclick=async()=>{
+        try{await OfflineWindow.dismissConflicts();showOnlineSyncNotice()}catch{toast(F('offline_storage_error'))}
+    };
+}
 function offlineWindowView(){
     const saved=OfflineWindow.get();
     if(!saved||saved.user.role!=='child')return false;
@@ -322,6 +382,8 @@ function offlineWindowView(){
     }).join('');
     const base=hero('KidOnTrack',F('offline'),fresh?label.until+' '+fmt(w.last):label.expired);
     main.innerHTML=base+'<section class="card"><p>'+saved.queue.length+' '+esc(F('pending_sync'))+'</p>'+
+        (saved.queue.some(x=>x.waiting==='upgrade_required')?'<p>'+esc(label.upgrade)+'</p>':'')+
+        (saved.queue.some(x=>x.waiting==='not_due')?'<p>'+esc(label.later)+'</p>':'')+
         '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
         (fresh?'<section class="card"><h2>'+esc(tr('Aujourd’hui'))+'</h2><p>'+esc(fmt(live))+'</p>'+
             items.map(item=>'<article><label class="task row"><input type="checkbox" data-off-window="'+item.id+'" '+(taskDone(item)?'checked ':'')+
