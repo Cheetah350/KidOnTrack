@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-02): P, not V.** Continuous custody grouping and provisional reward milestones include deferred child completions and current-day personal drafts, with server-side live progress validation and ordered replay. Eight isolated Python tests and JS contracts with doubles passed; actual API/Chromium/native and physical acceptance remain pending.
+
 **Current RC1 addendum (2026-12-02): P, not V.** Offline creation plus current-day completion of a child personal task before first synchronization uses a distinct signed grant and atomic transaction. Nine isolated SQLite tests and JS queue contracts passed; two integrated API tests added, not run. No retrospective creation; cross-day outage conflict, real planner/Chromium/mixed-version acceptance pending.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Current-day undo of the child's own synchronized individual/shared completion (including applicable custody/checklist tasks) is implemented with signed version-10 grants, current permissions and revision checks. Ten isolated SQLite cases and JS state contracts with doubles passed; three integrated API cases added, not run. Rotation, real planning reconciliation, migration, mixed-version and physical acceptance remain pending. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md).

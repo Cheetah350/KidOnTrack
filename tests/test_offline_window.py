@@ -129,8 +129,12 @@ def test_offline_reward_requests_require_live_progress_and_unchanged_goal(client
     goal={'child_id':uid,'title':'Milestone','reward':'Choose a book','target':1,'start_day':db.today()}
     gid=p.post('/api/rewards',json=goal).json()['id']
     device=pair(p,uid,monkeypatch)
-    assert window(device)['rewards'][0]['request_grant'] is None
-    row=window(device)['tasks'][0]
+    snapshot=window(device)
+    assert snapshot['rewards'][0]['request_grant'] is None
+    provisional=snapshot['rewards'][0]['projected_request_grant']
+    assert provisional
+    assert replay(device,provisional,'reward-too-early-001')=='conflict'
+    row=snapshot['tasks'][0]
     assert replay(device,row['grant'],'reward-progress-001')=='applied'
     token=window(device)['rewards'][0]['request_grant']
     assert token
@@ -199,6 +203,8 @@ def test_offline_custody_carry_forward_reconciles_without_duplicate(clients,monk
     old=next(x for x in rows if x['day']==str(first))
     tomorrow=next(x for x in rows if x['day']==str(first+timedelta(days=1)))
     assert old['grant'] and old['custody_period']
+    assert old['custody_group']==tomorrow['custody_group']
+    assert next(x for x in rows if x['day']==str(first+timedelta(days=3)))['custody_group']!=old['custody_group']
     move(1)
     with db.tx() as c:
         saved=c.execute('SELECT archived,custody_superseded FROM occurrences WHERE id=?',(old['id'],)).fetchone()
@@ -393,3 +399,45 @@ def test_offline_personal_completion_rolls_back_if_no_occurrence(clients,monkeyp
     with db.tx() as c:
         assert not c.execute('SELECT 1 FROM tasks WHERE personal_owner=?',(uid,)).fetchone()
         assert not c.execute("SELECT 1 FROM history_log WHERE action='offline:personal_complete'").fetchone()
+
+
+def test_offline_reward_achieved_by_queued_completion(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex')
+    make_task(p,[uid],title='Daily')
+    goal={'child_id':uid,'title':'Milestone','reward':'Book','target':2,'start_day':db.today()}
+    p.post('/api/rewards',json=goal)
+    device=pair(p,uid,monkeypatch)
+    w=window(device)
+    token=w['rewards'][0]['projected_request_grant']
+    row=w['tasks'][0]
+    assert w['reward_projection']==1 and not row['reward_counted']
+    assert token and w['rewards'][0]['progress']==0
+    routine=w['personal_routines'][0]
+    ops=[{'id':'project-daily-001','grant':row['grant']},
+         {'id':'project-personal-001','grant':routine['personal_complete_grant'],
+          'personal':{'title':'Read','day':w['first']},'finish':True},
+         {'id':'project-reward-001','grant':token}]
+    reply=device.post(BASE+'/replay',json={'ops':ops})
+    assert reply.status_code==200,reply.text
+    assert [x['status'] for x in reply.json()]==['applied']*3
+    assert device.post(BASE+'/replay',json={'ops':ops}).json()==reply.json()
+    next_window=window(device)
+    assert next_window['rewards'][0]['progress']==2 and next_window['rewards'][0]['requested']
+    assert not next_window['rewards'][0]['granted']
+    assert sum(x['reward_counted'] for x in next_window['tasks'])==2
+
+
+def test_projection_groups_distinguish_same_home_after_gap(clients,monkeypatch):
+    from test_custody_tasks import home,period,enable
+    p=clients;uid=create_child(p,'Alex');first=date.fromisoformat(db.today())
+    a=home(p,uid,'A');b=home(p,uid,'B')
+    period(p,uid,a,first,2)
+    period(p,uid,a,first+timedelta(days=2),1)
+    period(p,uid,b,first+timedelta(days=3),1)
+    period(p,uid,a,first+timedelta(days=4),2)
+    tid,_=make_task(p,[uid]);enable(p,tid)
+    rows=window(pair(p,uid,monkeypatch))['tasks']
+    groups={x['day']:x['custody_group'] for x in rows}
+    assert groups[str(first)]==groups[str(first+timedelta(days=2))]
+    assert groups[str(first)]!=groups[str(first+timedelta(days=4))]
+    assert groups[str(first+timedelta(days=3))]!=groups[str(first+timedelta(days=4))]

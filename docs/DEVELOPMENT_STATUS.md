@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Offline custody and reward projection checkpoint
+
+Continuous custody groups, local completion/undo projection, provisional reward baseline and pending personal progress, signed request eligibility, reward-last replay. Eight isolated Python tests (real reward SQL, custody preview double) and persistent JS contracts passed. Two new API cases and strengthened existing assertions await execution. No CI/deployment.
+
 ## Offline personal-task completion checkpoint
 
 Version-11 combined creation/completion, scoped planning refresh and savepoint rollback; legacy payload detection, queue toggling and immutable retries. Nine isolated SQLite tests and JS contracts passed with doubles; two API regression tests added, not run. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md). No CI/deployment.

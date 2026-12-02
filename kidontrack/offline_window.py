@@ -178,6 +178,29 @@ def _custody_revision(c,row,uid,memo):
         _custody_policy(c,row['task_id'],uid,memo)],separators=(',',':')))
 
 
+def _projection_groups(c,rows,uid,first,last):
+    """Opaque per-task groups in one authoritative continuous custody interval."""
+    from bisect import bisect_right
+    candidates=[row for row in rows if row['custody_snapshot']]
+    if not candidates:
+        return {}
+    segments=planner.preview_custody(c,uid,first,last)
+    starts=[datetime.fromisoformat(s['start']) for s in segments]
+    ends=[datetime.fromisoformat(s['end']) for s in segments]
+    result={}
+    groups={}
+    for row in candidates:
+        snapshot=json.loads(row['custody_snapshot'])
+        anchor=datetime.fromisoformat(snapshot['anchor'])
+        index=bisect_right(starts,anchor)-1
+        if (index<0 or anchor>=ends[index] or segments[index]['status']!='assigned'
+                or segments[index]['home_id']!=snapshot['home_id']):
+            continue
+        key=(row['task_id'],index)
+        result[row['id']]=groups.setdefault(key,row['id'])
+    return result
+
+
 def _undo_eligible(c,row,uid,day,memo):
     """Only the child's own current-day completion under the live task policy."""
     from .family import task_rule,task_permitted,relative_due
@@ -485,12 +508,18 @@ def router(actor, cookie):
                 raise HTTPException(413, 'Offline window exceeds device task limit')
             tasks = []
             custody_memo={}
+            projection_groups=_projection_groups(c,rows,u['id'],first,last)
             for row in rows:
                 revision = db.occurrence_revision(c, row)
                 item = {k: row[k] for k in (
                     'id', 'day', 'title', 'catalog_key', 'catalog_snapshot',
                     'due_time', 'completed_at', 'completed_by')}
                 item['revision'] = revision
+                # Server reward baseline includes this child's accepted work;
+                # parent-attributed completions remain in the immutable baseline.
+                item['reward_counted']=bool(row['completed_at'] and row['completed_by']==u['id'] and row['day']<=str(first))
+                if row['id'] in projection_groups:
+                    item['custody_group']=projection_groups[row['id']]
                 item['grant'] = _grant(key, session, row, revision, expires) if _eligible(c, row) else None
                 item['steps'] = _steps(c,row['id'])
                 item['checklist_grant'] = (_grant(key,session,row,revision,expires,version=3)
@@ -514,6 +543,11 @@ def router(actor, cookie):
                 goal['request_grant']=(_grant(key,session,{'id':goal['id'],'day':str(first)},
                     _reward_revision(goal),expires,version=4)
                     if goal['achieved'] and not goal['requested'] and not goal['granted'] else None)
+                # Same live progress check on replay, but old clients continue
+                # to see the old eligibility field until they refresh their shell.
+                goal['projected_request_grant']=(_grant(key,session,{'id':goal['id'],'day':str(first)},
+                    _reward_revision(goal),expires,version=4)
+                    if not goal['achieved'] and not goal['requested'] and not goal['granted'] else None)
             routines=[]
             for row in c.execute('SELECT * FROM routines WHERE active=1 ORDER BY position,id LIMIT 101'):
                 routines.append({'id':row['id'],'name':row['name'],'system_key':row['system_key'],
@@ -534,7 +568,7 @@ def router(actor, cookie):
                         state['grant']=None if state['ready'] else _grant(key,session,event,revision,expires,version)
                         event['readiness'].append(state)
             result = {
-                'rewards':rewards,'personal_routines':routines,
+                'rewards':rewards,'personal_routines':routines,'reward_projection':1,
                 'protocol': 1, 'user_id': u['id'], 'role': 'child', 'first': str(first), 'last': str(last),
                 **deliver(c, session),
                 'timezone': str(db.TZ), 'issued_at': now.isoformat(),

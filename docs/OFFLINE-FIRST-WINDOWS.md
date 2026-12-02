@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Custody and reward projection checkpoint
+
+Server-provided continuous custody grouping and provisional local reward progress are implemented. A child can request a milestone achieved offline; the server validates actual progress after replaying task operations. No administrative writes, automatic reward grant, or trust in the client clock. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise evidence and limits.
+
 ### Personal-task completion checkpoint
 
 A new personal task can be marked complete in the persistent child queue before its first server receipt. Creation and completion are atomic with a distinct version-11 grant and current-day server validation. No backdated creation, no administrative writes, no dependency change. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise evidence and limits.

@@ -107,6 +107,43 @@ const OfflineWindow=(()=>{
             return day>=w.first&&day<=w.last;
         }catch{return false;}
     }
+    function project(saved,live){
+        const queue=new Map(saved.queue.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
+        const covered=new Set(),done=new Set(),groups=new Set(),deltas=[];
+        // A pending or accepted completion suppresses only later occurrences
+        // in the exact server-described group. A partial checklist never does.
+        const tasks=[...saved.window.tasks].sort((a,b)=>a.day.localeCompare(b.day)||a.id-b.id);
+        for(const row of tasks){
+            if(row.day>live)break;
+            const op=queue.get(row.id);
+            const completed=!op?.undo&&(!!row.completed_at||!!(op&&(op.steps===undefined||op.finish===true)));
+            const group=row.custody_group;
+            const duplicate=group!==undefined&&groups.has(group)&&!row.completed_at;
+            if(duplicate)covered.add(row.id);
+            if(completed&&!duplicate){
+                done.add(row.id);
+                if(group!==undefined)groups.add(group);
+            }
+            if(saved.window.reward_projection===1){
+                const own=completed&&!duplicate&&(op&&!op.undo&&(!row.completed_at||row.completed_by===saved.user.id)
+                    ||row.completed_by===saved.user.id);
+                const delta=Number(!!own)-Number(row.reward_counted===true);
+                if(delta)deltas.push({day:row.day,delta});
+            }
+        }
+        // Include pending personal completions only while the current-day
+        // server rule could still accept them. Receipts are tracked separately.
+        for(const op of saved.queue){
+            if(op.personal&&op.finish===true&&op.day===live)deltas.push({day:op.day,delta:1});
+        }
+        return {covered,done,deltas};
+    }
+    function rewardProgress(saved,goal,live,view=project(saved,live)){
+        if(goal.granted)return goal.target;
+        if(saved.window.reward_projection!==1)return goal.progress;
+        return Math.max(0,goal.progress+(goal.local_personal_progress||0)+
+            view.deltas.reduce((n,x)=>n+(x.day>=goal.start_day?x.delta:0),0));
+    }
     async function rememberWeather(user,day,value){
         if(!user||user!==me||user.role!=='child'||!paired||offlineMode)return;
         const weather=value&&!value.stale?Object.fromEntries(['temperature','icon','fetched','stale','min','max','advice']
@@ -173,6 +210,7 @@ const OfflineWindow=(()=>{
                     occurrence:row.id,day:row.day,title:row.title,undo:true,sent:false}]};
             }
             if(!row.grant||row.grant!==item.grant)throw Error('Invalid task');
+            if(checked&&project(old,row.day).covered.has(row.id))throw Error('Already completed in this custody period');
             if(!checked){
                 if(!queued||queued.sent!==false)throw Error('Already transmitted');
                 return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
@@ -192,6 +230,7 @@ const OfflineWindow=(()=>{
             if(!row?.checklist_grant||row.checklist_grant!==item.checklist_grant||row.completed_at
                 ||row.day!==civilDay(old.window.timezone))throw Error('Invalid checklist');
             const queued=old.queue.find(x=>x.occurrence===row.id);
+            if(checked&&project(old,row.day).covered.has(row.id))throw Error('Already completed in this custody period');
             if(old.conflicts.some(x=>x.occurrence===row.id)||queued&&(queued.sent!==false||!Array.isArray(queued.steps)))
                 throw Error('Already transmitted or conflicting');
             const original=row.steps.map(x=>x.done),steps=queued?[...queued.steps]:[...original];
@@ -251,14 +290,16 @@ const OfflineWindow=(()=>{
         await edit(old=>{
             if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
             const row=(old.window.rewards||[]).find(x=>x.id===goal.id);
-            if(!row?.request_grant||row.request_grant!==goal.request_grant||!row.achieved||row.granted||row.requested
+            const grant=row?.request_grant||row?.projected_request_grant;
+            if(!grant||grant!==(goal.request_grant||goal.projected_request_grant)||row.granted||row.requested
                 ||old.conflicts.some(x=>x.reward_id===row.id))throw Error('Unavailable reward');
             const queued=old.queue.find(x=>x.reward_id===row.id);
             if(queued){
                 if(queued.sent!==false)throw Error('Already transmitted');
                 return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
             }
-            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.request_grant,
+            if(rewardProgress(old,row,civilDay(old.window.timezone))<row.target)throw Error('Milestone not yet reached');
+            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant,
                 reward_id:row.id,title:row.title,day:civilDay(old.window.timezone),sent:false}]};
         });
     }
@@ -304,17 +345,23 @@ const OfflineWindow=(()=>{
             await reloadState();
             const prior=get();
             if(me!==user||marker()!==expected||!prior||prior.window.user_id!==user.id||!prior.queue.length)return false;
-            for(let offset=0;offset<prior.queue.length;offset+=100){
+            // Reward requests must follow task operations, including across
+            // batch boundaries. Keep them pending if a prerequisite is unresolved.
+            const phases=[prior.queue.filter(x=>x.reward_id===undefined),prior.queue.filter(x=>x.reward_id!==undefined)];
+            for(const phase of phases)for(let offset=0;offset<phase.length;offset+=100){
                 if(me!==user||marker()!==expected)return;
-                const ids=new Set(prior.queue.slice(offset,offset+100).map(x=>x.id));
+                const ids=new Set(phase.slice(offset,offset+100).map(x=>x.id));
+                const rewardPhase=phase[0].reward_id!==undefined;
                 // Persist transmission intent before any network call. The same
                 // IndexedDB transaction serializes cancellation across tabs.
                 // A crash/ambiguous response leaves an immutable retry payload.
                 const committed=await edit(old=>{
                     if(!old||old.window.user_id!==user.id)return old;
+                    if(rewardPhase&&old.queue.some(x=>x.reward_id===undefined))return old;
                     return {...old,queue:old.queue.map(x=>ids.has(x.id)?{...x,sent:true}:x)};
                 },expected);
                 if(me!==user||marker()!==expected||committed?.user.id!==user.id)return;
+                if(rewardPhase&&committed.queue.some(x=>x.reward_id===undefined))continue;
                 const batch=committed.queue.filter(x=>ids.has(x.id));
                 if(!batch.length)continue;
                 const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked,steps,finish,personal})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps}),...(finish===undefined?{}:{finish}),...(personal===undefined?{}:{personal})}))});
@@ -333,8 +380,12 @@ const OfflineWindow=(()=>{
                             replies.has(x.id)?{...x,waiting:replies.get(x.id)}:x),
                         needsRefresh:old.needsRefresh||finished.size>0,
                         conflicts:[...old.conflicts,...conflict],
-                        window:{...old.window,rewards:(old.window.rewards||[]).map(g=>confirmed.some(x=>x.reward_id===g.id)?
-                            {...g,requested:new Date().toISOString(),request_grant:null}:g),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;if(op.undo)return {...x,completed_at:null,completed_by:null,grant:null,checklist_grant:null,undo_grant:null};const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,readiness:(e.readiness||[]).map(s=>{
+                        window:{...old.window,rewards:(old.window.rewards||[]).map(g=>{
+                            const personal=old.window.reward_projection===1?confirmed.filter(x=>x.personal&&x.finish===true&&x.day>=g.start_day).length:0;
+                            const next=personal?{...g,local_personal_progress:(g.local_personal_progress||0)+personal}:g;
+                            return confirmed.some(x=>x.reward_id===g.id)?
+                                {...next,requested:new Date().toISOString(),request_grant:null,projected_request_grant:null}:next;
+                        }),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;if(op.undo)return {...x,completed_at:null,completed_by:null,grant:null,checklist_grant:null,undo_grant:null};const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,readiness:(e.readiness||[]).map(s=>{
                             const op=confirmed.find(x=>x.ready_anchor===s.anchor&&x.event_id===e.id&&x.event_day===e.day);
                             return op?{...s,ready:true,grant:null}:s;
                         }),material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
@@ -370,7 +421,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
+    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh,project,rewardProgress};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -378,16 +429,16 @@ const OfflineWindow=(()=>{
 const OFFLINE_WINDOW_NOTICE={
     en:{expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
         until:'Planning available through',confirmed:'Pending changes can be undone before sending. You can uncheck your own completed task today if the planning allows it.',
-        conflict:'Changes needing review',dismiss:'Dismiss reviewed conflicts',upgrade:'Update KidOnTrack before retrying these changes.',later:'Some changes await the correct server date.'},
+        projected:'Provisional progress — checked by the server on synchronization.',covered:'Already done during this custody period.',conflict:'Changes needing review',dismiss:'Dismiss reviewed conflicts',upgrade:'Update KidOnTrack before retrying these changes.',later:'Some changes await the correct server date.'},
     fr:{expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
         until:'Planning disponible jusqu’au',confirmed:'Les modifications en attente peuvent être annulées avant leur envoi. Tu peux décocher une tâche que tu as terminée aujourd’hui si le planning le permet.',
-        conflict:'Modifications à vérifier',dismiss:'Effacer les conflits après vérification',upgrade:'Actualise KidOnTrack avant de réessayer ces modifications.',later:'Certaines modifications attendent la date correcte du serveur.'},
+        projected:'Progression provisoire — vérifiée par le serveur à la synchronisation.',covered:'Déjà fait pendant cette période de garde.',conflict:'Modifications à vérifier',dismiss:'Effacer les conflits après vérification',upgrade:'Actualise KidOnTrack avant de réessayer ces modifications.',later:'Certaines modifications attendent la date correcte du serveur.'},
     nl:{expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
         until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen in afwachting kunnen vóór verzending worden teruggedraaid. Je kunt een taak die je vandaag hebt voltooid uitvinken als de planning dat toestaat.',
-        conflict:'Wijzigingen controleren',dismiss:'Gecontroleerde conflicten sluiten',upgrade:'Werk KidOnTrack bij voordat je deze wijzigingen opnieuw probeert.',later:'Sommige wijzigingen wachten op de juiste serverdatum.'},
+        projected:'Voorlopige voortgang — de server controleert die bij synchronisatie.',covered:'Al gedaan tijdens deze verblijfsperiode.',conflict:'Wijzigingen controleren',dismiss:'Gecontroleerde conflicten sluiten',upgrade:'Werk KidOnTrack bij voordat je deze wijzigingen opnieuw probeert.',later:'Sommige wijzigingen wachten op de juiste serverdatum.'},
     de:{expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
         until:'Plan verfügbar bis',confirmed:'Ausstehende Änderungen können vor dem Senden rückgängig gemacht werden. Du kannst eine heute selbst erledigte Aufgabe abwählen, wenn der Plan dies erlaubt.',
-        conflict:'Änderungen prüfen',dismiss:'Geprüfte Konflikte ausblenden',upgrade:'Aktualisiere KidOnTrack, bevor du diese Änderungen erneut versuchst.',later:'Einige Änderungen warten auf das richtige Serverdatum.'}
+        projected:'Vorläufiger Fortschritt — der Server prüft ihn bei der Synchronisierung.',covered:'In diesem Betreuungszeitraum bereits erledigt.',conflict:'Änderungen prüfen',dismiss:'Geprüfte Konflikte ausblenden',upgrade:'Aktualisiere KidOnTrack, bevor du diese Änderungen erneut versuchst.',later:'Einige Änderungen warten auf das richtige Serverdatum.'}
 };
 function syncNotice(saved,label){
     if(!saved||!OfflineWindow.fresh(saved.window))return '';
@@ -430,9 +481,11 @@ function offlineWindowView(){
     const packing=agenda.flatMap(e=>e.material.map(m=>({event:e,material:m,queued:saved.queue.find(x=>x.grant===m.grant),conflict:saved.conflicts.some(x=>x.grant===m.grant)})));
     const queue=new Map(saved.queue.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
     const conflicts=new Set(saved.conflicts.map(x=>x.occurrence));
-    const items=w.tasks.filter(x=>x.day===live);
-    const taskDone=item=>!queue.get(item.id)?.undo&&(!!item.completed_at||!!(queue.has(item.id)&&(queue.get(item.id).steps===undefined||queue.get(item.id).finish)));
-    const taskLocked=item=>(!!item.completed_at&&!item.undo_grant)||conflicts.has(item.id)||(queue.has(item.id)&&queue.get(item.id).sent!==false);
+    const projection=OfflineWindow.project(saved,live);
+    const covered=w.tasks.filter(x=>x.day===live&&projection.covered.has(x.id));
+    const items=w.tasks.filter(x=>x.day===live&&(!projection.covered.has(x.id)||queue.has(x.id)||conflicts.has(x.id)));
+    const taskDone=item=>projection.done.has(item.id);
+    const taskLocked=item=>projection.covered.has(item.id)||(!!item.completed_at&&!item.undo_grant)||conflicts.has(item.id)||(queue.has(item.id)&&queue.get(item.id).sent!==false);
     const stepStates=item=>queue.get(item.id)?.steps??(item.steps||[]).map(s=>s.done);
     const readiness=w.events.flatMap(event=>(event.readiness||[]).map(state=>({event,state,
         queued:saved.queue.find(x=>x.grant===state.grant),
@@ -459,8 +512,11 @@ function offlineWindowView(){
             (x.sent===false?' <button class="secondary" data-off-personal-cancel="'+esc(x.id)+'">'+esc(tr('Annuler'))+'</button>':'')+'</div>').join('')+'</section>':'';
     const rewardMarkup=(w.rewards||[]).map(g=>{
         const pending=saved.queue.find(x=>x.reward_id===g.id),conflict=saved.conflicts.some(x=>x.reward_id===g.id);
-        const action=g.request_grant&&!g.requested&&!g.granted&&!conflict&&(!pending||pending.sent===false);
-        return '<article><p>'+esc(g.title)+'</p>'+progress(g.progress,g.target)+
+        const projected=OfflineWindow.rewardProgress(saved,g,live,projection);
+        const action=(g.request_grant||g.projected_request_grant)&&!g.requested&&!g.granted&&!conflict&&
+            (pending?pending.sent===false:projected>=g.target);
+        return '<article><p>'+esc(g.title)+'</p>'+progress(projected,g.target)+
+            (projected!==g.progress?'<p class="muted">'+esc(label.projected)+'</p>':'')+
             (g.granted?'<p>'+esc(F('reward_granted'))+'</p>':g.requested?'<p>'+esc(F('reward_requested'))+'</p>':pending?'<p>'+esc(F('pending_sync'))+'</p>':'')+
             (action?'<button data-off-reward="'+g.id+'">'+esc(pending?tr('Annuler'):F('reward_request'))+'</button>':'')+'</article>';
     }).join('');
@@ -476,6 +532,7 @@ function offlineWindowView(){
                 '</span><span>'+esc(item.due_time||'')+'</span></label>'+
                 (item.steps||[]).map((step,i)=>'<label class="plan-pack"><input type="checkbox" data-off-step="'+item.id+'" data-step-index="'+i+'" '+
                 (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||item.completed_at||taskLocked(item)?'disabled ':'')+'> '+esc(step.step)+'</label>').join('')+'</article>').join('')+
+            (covered.length?'<p class="muted">'+esc(label.covered)+' '+covered.map(x=>esc(taskTitle(x))).join(' · ')+'</p>':'')+
             '<p class="muted">'+esc(label.confirmed)+'</p></section>'+readinessMarkup+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+

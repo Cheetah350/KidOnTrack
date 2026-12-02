@@ -46,11 +46,14 @@ async function readiness(){
     const tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10),user={id:1,role:'child'};
     const initial={window:{protocol:1,user_id:1,role:'child',timezone:'UTC',first:today,last,
         issued_at:new Date(Date.now()-1000).toISOString(),expires_at:new Date(Date.now()+30*86400000).toISOString(),
-        personal_routines:[{id:1,name:'Evening',personal_grant:'personal-create',personal_complete_grant:'personal-finish'}],
-        tasks:[{id:17,day:today,title:'Task',completed_at:new Date().toISOString(),completed_by:1,
-            steps:[{step:'Pencil',done:true}],undo_grant:'undo-grant'}],events:[{id:3,day:tomorrow,title:'Trip',material:[],readiness:[
+        reward_projection:1,personal_routines:[{id:1,name:'Evening',personal_grant:'personal-create',personal_complete_grant:'personal-finish'}],
+        tasks:[{id:20,day:today,title:'Custody',grant:'custody-a',custody_group:20,reward_counted:false,steps:[]},
+            {id:21,day:tomorrow,title:'Custody',grant:'custody-b',custody_group:20,reward_counted:false,steps:[]},
+            {id:22,day:tomorrow,title:'Different period',grant:'custody-c',custody_group:22,reward_counted:false,steps:[]},
+            {id:17,day:today,title:'Task',completed_at:new Date().toISOString(),completed_by:1,
+            steps:[{step:'Pencil',done:true}],undo_grant:'undo-grant',reward_counted:true}],events:[{id:3,day:tomorrow,title:'Trip',material:[],readiness:[
             {anchor:'preparation',day:today,ready:false,grant:'prep-grant'},
-            {anchor:'departure',day:tomorrow,ready:false,grant:'go-grant'}]}],rewards:[]},
+            {anchor:'departure',day:tomorrow,ready:false,grant:'go-grant'}]}],rewards:[{id:40,title:'Goal',target:2,progress:1,start_day:today,projected_request_grant:'reward-grant'}]},
         user,queue:[],conflicts:[],generation:'gen'};
     const begin=source.indexOf('    async function read(){'),end=source.indexOf('    function ensureAccount(',begin);
     assert(begin>=0&&end>=0,'adapter boundaries');
@@ -82,7 +85,7 @@ async function readiness(){
     resolveSend([{id:sentPayload.ops[0].id,status:'applied'}]);await send;
     const states=O.get().window.events[0].readiness;
     assert(O.get().queue.length===0&&states[0].ready&&states[0].grant===null&&!states[1].ready,'independent readiness receipt');
-    const task=O.get().window.tasks[0];
+    const task=O.get().window.tasks.find(x=>x.id===17);
     await rejects(()=>O.complete({...task,undo_grant:'stale'},false),'stale undo refused');
     await O.complete(task,false);
     assert(O.get().queue[0].undo===true,'undo queued');
@@ -96,7 +99,7 @@ async function readiness(){
     assert(Object.keys(sentPayload.ops[0]).sort().join()==='grant,id','undo only transmits signed grant');
     await rejects(()=>O.complete(task,true),'inflight undo immutable');
     resolveSend([{id:sentPayload.ops[0].id,status:'applied'}]);await undoSend;
-    const reopened=O.get().window.tasks[0];
+    const reopened=O.get().window.tasks.find(x=>x.id===17);
     assert(O.get().queue.length===0&&!reopened.completed_at&&!reopened.completed_by&&!reopened.undo_grant
         &&reopened.steps[0].done&&O.get().needsRefresh,'undo receipt preserves steps and requires refresh');
     await rejects(()=>O.complete(reopened,true),'fresh grant required before another completion');
@@ -121,9 +124,51 @@ async function readiness(){
     assert(resolveSend&&sentPayload.ops[0].id===personal.id&&sentPayload.ops[0].finish===true,'retry preserves personal payload');
     resolveSend([{id:personal.id,status:'applied'}]);await retry;
     assert(O.get().queue.length===0&&O.get().needsRefresh,'personal receipt');
+    const custody=O.get().window.tasks.find(x=>x.id===20),goal=O.get().window.rewards[0];
+    assert(O.rewardProgress(O.get(),goal,today)===1,'accepted personal counts and undo subtracts');
+    await rejects(()=>O.requestReward(goal),'unachieved reward refused');
+    // Partial checklist and previous-day baseline calculations are pure
+    // projections; keep the persistent fixture unchanged.
+    const hypothetical=env.structuredClone(O.get());
+    hypothetical.queue=[{id:'partial-checklist',occurrence:20,steps:[true,false],finish:false}];
+    assert(!O.project(hypothetical,tomorrow).covered.has(21)&&O.rewardProgress(hypothetical,goal,today)===1,'partial checklist is not completion');
+    hypothetical.queue=[{id:'past-personal',personal:{title:'Yesterday'},finish:true,day:env.dayPlus(today,-1)}];
+    assert(O.rewardProgress(hypothetical,goal,today)===1,'expired personal completion does not count');
+    hypothetical.window.reward_projection=0;
+    assert(O.rewardProgress(hypothetical,goal,today)===goal.progress,'old snapshot uses server progress');
+    await O.complete(custody,true);
+    assert(O.project(O.get(),tomorrow).covered.has(21)&&!O.project(O.get(),tomorrow).covered.has(22),'only continuous period suppressed');
+    assert(O.rewardProgress(O.get(),goal,today)===2,'pending custody counts once');
+    await O.requestReward(goal);
+    await O.complete(custody,false);
+    assert(!O.project(O.get(),tomorrow).covered.has(21)&&O.rewardProgress(O.get(),goal,today)===1,'cancel restores later task and progress');
+    await O.requestReward(goal);
+    assert(O.get().queue.length===0,'cancel reward even below target');
+    await O.complete(custody,true);
+    await O.requestReward(goal);
+    await O.complete(custody,false);
+    await O.complete(custody,true); // reward is now earlier in queue
+    resolveSend=null;
+    const projectedSend=O.flush(user);
+    for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
+    assert(resolveSend&&sentPayload.ops.length===1&&sentPayload.ops[0].grant==='custody-a','prerequisite before reward');
+    const pendingReply=resolveSend;resolveSend=null;
+    pendingReply([{id:sentPayload.ops[0].id,status:'not_due'}]);
+    await projectedSend;
+    assert(O.get().queue.length===2&&O.get().queue.find(x=>x.reward_id===40).sent===false,'reward not sent with unresolved prerequisite');
+    resolveSend=null;
+    const projectedRetry=O.flush(user);
+    for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
+    assert(resolveSend&&sentPayload.ops[0].grant==='custody-a','retry prerequisite first');
+    const retryReply=resolveSend;resolveSend=null;
+    retryReply([{id:sentPayload.ops[0].id,status:'applied'}]);
+    for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
+    assert(resolveSend&&sentPayload.ops.length===1&&sentPayload.ops[0].grant==='reward-grant','reward follows task receipt');
+    resolveSend([{id:sentPayload.ops[0].id,status:'applied'}]);await projectedRetry;
+    assert(O.project(O.get(),tomorrow).covered.has(21)&&O.get().window.rewards[0].requested,'projection retained after receipts');
     await O.rememberWeather(user,today,{temperature:6,icon:'rain',fetched:Date.now()/1000,stale:false,lat:50,lon:4,label:'private'});
     assert(O.get().weather.temperature===6&&!Object.hasOwn(O.get().weather,'lat')&&!Object.hasOwn(O.get().weather,'label'),'minimized weather');
     await O.rememberWeather(user,today,null);assert(O.get().weather===null,'weather cleared');
 }
-async function run(){await legacy();await readiness();console.log('Offline legacy queue, readiness, undo, personal completion and weather contracts: PASS')}
+async function run(){await legacy();await readiness();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});
