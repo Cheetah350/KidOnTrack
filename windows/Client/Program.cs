@@ -24,7 +24,7 @@ sealed class ClientWindow : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly ToolStripStatusLabel status = new("Connect to your family server");
     Uri? origin;
-    bool erasing, failed, navigating, purging, connecting;
+    bool erasing, failed, navigating, purging, connecting, restartRequired, rendererFailed;
     static readonly HttpClient health = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 4096 };
     string EraseMarker => Path.Combine(profile, "erase.pending");
@@ -42,7 +42,7 @@ sealed class ClientWindow : Form
         Controls.Add(view); Controls.Add(bar); Controls.Add(menu); MainMenuStrip = menu;
         connect.Click += async (_, _) => await Connect();
         refresh.Click += (_, _) => Retry(true);
-        Activated += (_, _) => { if (failed) Retry(false); };
+        Activated += (_, _) => { if (failed && !restartRequired && !rendererFailed) Retry(false); };
         forget.Click += async (_, _) => await Forget();
         Shown += async (_, _) =>
         {
@@ -59,10 +59,27 @@ sealed class ClientWindow : Form
                 core.FrameNavigationStarting += (_, e) => { if (!Allowed(e.Uri)) e.Cancel = true; };
                 core.NewWindowRequested += (_, e) => e.Handled = true;
                 core.ServerCertificateErrorDetected += (_, e) => e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
+                core.ProcessFailed += (_, e) =>
+                {
+                    if (erasing || IsDisposed) return;
+                    if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                    {
+                        restartRequired = true;
+                        failed = true; navigating = false;
+                        status.Text = RecoveryNotice(true);
+                    }
+                    else if (!restartRequired && (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited ||
+                             e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive))
+                    {
+                        rendererFailed = true;
+                        failed = true; navigating = false;
+                        status.Text = RecoveryNotice(false);
+                    }
+                };
                 core.NavigationCompleted += (_, e) =>
                 {
                     navigating = false;
-                    if (erasing) return;
+                    if (erasing || restartRequired || rendererFailed) return;
                     failed = !e.IsSuccess;
                     status.Text = e.IsSuccess ? "KidOnTrack" : "Server unreachable or certificate invalid. Retry when connected.";
                 };
@@ -95,11 +112,33 @@ sealed class ClientWindow : Form
             && string.Equals(uri.GetLeftPart(UriPartial.Authority), origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
     }
 
+    static string RecoveryNotice(bool restart)
+    {
+        return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
+        {
+            "fr" => restart ? "Fermez puis rouvrez le client. Les données locales sont conservées." : "L’interface s’est arrêtée. Réessayez sans effacer les données locales.",
+            "nl" => restart ? "Sluit de client en open hem opnieuw. Lokale gegevens blijven bewaard." : "De interface is gestopt. Probeer opnieuw zonder lokale gegevens te wissen.",
+            "de" => restart ? "Schließen und öffnen Sie den Client erneut. Lokale Daten bleiben erhalten." : "Die Oberfläche wurde beendet. Versuchen Sie es erneut, ohne lokale Daten zu löschen.",
+            _ => restart ? "Close and reopen the client. Local data is retained." : "The interface stopped. Retry without clearing local data."
+        };
+    }
+
     void Retry(bool explicitRequest)
     {
+        if (restartRequired) { status.Text = RecoveryNotice(true); return; }
         if (erasing || origin is null || view.CoreWebView2 is null || navigating) return;
-        if (failed) view.CoreWebView2.Navigate(origin.AbsoluteUri);
-        else if (explicitRequest) view.Reload();
+        try
+        {
+            if (failed) { rendererFailed = false; view.CoreWebView2.Navigate(origin.AbsoluteUri); }
+            else if (explicitRequest) view.Reload();
+        }
+        catch
+        {
+            // A browser process may die between the event and the retry.
+            restartRequired = true;
+            failed = true; navigating = false;
+            status.Text = RecoveryNotice(true);
+        }
     }
 
     static string LocalServerSuggestion()
@@ -181,6 +220,7 @@ sealed class ClientWindow : Form
 
     async Task Connect()
     {
+        if (restartRequired) { status.Text = RecoveryNotice(true); return; }
         if (view.CoreWebView2 is null || erasing || connecting || File.Exists(EraseMarker)) return;
         if (origin is not null) { status.Text = "Forget the current server before associating another one."; return; }
         using var dialog = new Form { Text = "Associate KidOnTrack", Width = 570, Height = 360, StartPosition = FormStartPosition.CenterParent };
@@ -237,6 +277,7 @@ sealed class ClientWindow : Form
 
     async Task Forget()
     {
+        if (restartRequired) { status.Text = RecoveryNotice(true); return; }
         if (view.CoreWebView2 is null || connecting) return;
         if (MessageBox.Show(this, "Clear local data, including any unsynchronized changes?", "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         await EraseConfirmed();

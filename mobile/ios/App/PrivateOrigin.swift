@@ -60,3 +60,23 @@ enum PrivateOrigin {
         return URL(string: origin + "/#" + fragment)
     }
 }
+
+enum NativeWebFailure: Equatable {
+    case connection, tls, http, renderer
+
+    static func classify(_ error: Error) -> NativeWebFailure? {
+        let value = error as NSError
+        guard value.domain == NSURLErrorDomain else { return .connection }
+        switch URLError.Code(rawValue: value.code) {
+        case .cancelled: return nil
+        case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+             .clientCertificateRejected, .clientCertificateRequired: return .tls
+        default: return .connection
+        }
+    }
+
+    static func httpStatus(_ status: Int) -> NativeWebFailure? {
+        (400...599).contains(status) ? .http : nil
+    }
+}

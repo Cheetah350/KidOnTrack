@@ -1,5 +1,7 @@
 # Native clients
 
+Android and iOS now expose renderer recovery without a deliberate profile purge; iOS additionally distinguishes TLS/HTTP/transport failures in association and navigation. Explicit retry returns to the saved origin root, never the invitation. Existing platform trust remains in force. Native builds, actual renderer termination and full offline cold-start acceptance remain pending.
+
 Daily native summaries now expire at the household civil-day boundary, capped by the offline window and 24 hours. An older shell without this metadata cannot populate a newer widget. OS delivery is best effort; SDK builds, actual notifications and full cold-start offline operation remain pending.
 
 For development only, [LOCAL-HTTPS.md](../docs/LOCAL-HTTPS.md) describes the optional exact-local-host Android private CA resource overlay. Default builds use system trust only. No generic in-app enrollment or device validation is claimed.

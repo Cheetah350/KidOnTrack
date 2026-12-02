@@ -1,5 +1,9 @@
 # Validation physique — à exécuter par un opérateur autorisé, jamais par un agent sur le NAS familial
 
+### Native engine recovery addendum (pending)
+
+For each associated Android/iOS/Windows client, use a synthetic account, create a queued child action, suspend/terminate the renderer using platform-supported test instrumentation (never production or a real profile), and verify the retry/restart message, same HTTPS origin, exact queued action ID/payload, no invitation replay or unintended profile deletion. Repeat without network, after restoration, during explicit local erasure and with an untrusted or expired certificate. TLS errors must remain rejected. On Windows also test browser-process exit and close/reopen; on iOS test stale callbacks from removed WKWebView and failed HTTP response/probe. Validate that cold start works from a previously installed verified shell, rather than assuming success from recovery of a previously loaded page. Record real OS/WebView version, exact commit and results; none executed yet.
+
 Statut PENDING : aucune opération réelle n'est effectuée par cette campagne. Utiliser une instance de test indépendante et des données synthétiques. Ne pas exposer de port WAN, ne pas modifier unrelated private services ou le réseau domestique. Sauvegarder la base précédente hors de l'instance et vérifier sa restauration avant migration. Les étapes ci-dessous ne sont pas des instructions de déploiement automatique.
 
 | ID | Matériel / essai | Preuve attendue |

@@ -38,6 +38,16 @@ enum NativeContracts {
         precondition(!tooLong.isFresh(at: now))
         let legacy = Data(#"{"done":1,"total":3,"next":0,"saved":2000000000}"#.utf8)
         precondition((try? JSONDecoder().decode(Snapshot.self, from: legacy)) == nil)
+        precondition(NativeWebFailure.classify(URLError(.cancelled)) == nil)
+        precondition(NativeWebFailure.classify(URLError(.serverCertificateUntrusted)) == .tls)
+        precondition(NativeWebFailure.classify(URLError(.serverCertificateHasBadDate)) == .tls)
+        precondition(NativeWebFailure.classify(URLError(.secureConnectionFailed)) == .tls)
+        precondition(NativeWebFailure.classify(URLError(.notConnectedToInternet)) == .connection)
+        precondition(NativeWebFailure.classify(NSError(domain: "Synthetic", code: NSURLErrorCancelled)) == .connection)
+        precondition(NativeWebFailure.httpStatus(200) == nil)
+        precondition(NativeWebFailure.httpStatus(304) == nil)
+        precondition(NativeWebFailure.httpStatus(404) == .http)
+        precondition(NativeWebFailure.httpStatus(503) == .http)
         print("Native contracts passed")
     }
 }

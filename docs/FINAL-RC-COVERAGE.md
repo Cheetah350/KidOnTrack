@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-02): P, not V.** Native WebView renderer failure handling and iOS TLS/HTTP classification implemented. Foundation Swift contracts passed; actual native SDK builds, process-failure recovery, cold-start and queue retention tests pending.
+
 **Current RC1 addendum (2026-12-02): P, not V.** Windows installer preflight follow-up: 29 synthetic tests passed, including stricter path and profile checks. Actual Windows compilation and execution remain unvalidated.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Separate Windows Server/Client x64 installer recipes and explicit local publish validation implemented; 16 actual synthetic-payload Python tests passed. Compiler, actual Windows payloads, install/uninstall and signing acceptance remain pending.

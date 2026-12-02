@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Native renderer recovery checkpoint
+
+Android reconstructs a dead WebView on explicit retry, iOS separates TLS/HTTP/renderer errors and guards stale callbacks, and Windows distinguishes renderer failure from a browser process that requires restart. Persistent origin/account storage is not deliberately erased. Full offline cold start and physical platform acceptance remain pending.
+
 ### Independent installer recipe checkpoint
 
 Per-user Server and Client installer recipes separate programs from data, refuse in-place mixing and retain profiles. The explicit local build helper checks each publish tree without network access. See [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md) and RC1-REMAINING-WORK.md. Actual Windows compilation, install/uninstall and signatures remain pending.

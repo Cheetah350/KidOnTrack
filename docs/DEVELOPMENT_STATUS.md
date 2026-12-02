@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Native renderer recovery checkpoint
+
+Android renderer teardown/retry, iOS typed failure diagnostics and stale delegate guards, Windows WebView2 process failure handling. Actual Foundation Swift contracts passed; native UI builds and crash tests not executed. No CI/deployment.
+
 ## Windows installer path hardening
 
 29 synthetic Python preflight tests passed; reserved names, case collisions, mixed roles, journals and ancestor links refused. Additional install/uninstall reparse guard is source-only; Windows compiler/runtime acceptance pending.

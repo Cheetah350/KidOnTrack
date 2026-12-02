@@ -20,9 +20,9 @@ struct RootView: View {
     @State private var invalidInvitation = false
     @StateObject private var discovery = LanDiscovery()
     @State private var checking = false
-    @State private var verificationFailed = false
+    @State private var verificationFailure: NativeWebFailure?
     @State private var confirmReset = false
-    @State private var failed = false
+    @State private var failure: NativeWebFailure?
     @State private var retry = 0
     @Environment(\.scenePhase) private var scenePhase
 
@@ -44,15 +44,15 @@ struct RootView: View {
                     Spacer()
                     Button("Forget server", role: .destructive) { confirmReset = true }
                 }
-                if failed {
+                if let failure {
                     VStack(alignment: .leading) {
-                        Text(connectionNotice).font(.callout)
+                        Text(failureNotice(failure)).font(.callout)
                         Button("Connect") { retry += 1 }
                             .buttonStyle(.bordered)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let url = initial ?? URL(string: origin + "/") {
-                    SecureWeb(url: url, origin: origin, retry: retry, failed: $failed)
+                    SecureWeb(url: url, origin: origin, retry: retry, failure: $failure)
                 }
             }
         }
@@ -69,7 +69,7 @@ struct RootView: View {
             if phase != .active { discovery.cancel() }
             if phase == .active && !erasing && !origin.isEmpty {
                 refreshNativeSummary()
-                if failed { retry += 1 }
+                if failure == .connection || failure == .http { retry += 1 }
             }
         }
     }
@@ -79,6 +79,27 @@ struct RootView: View {
         if snapshot == nil { Snapshot.clear() }
         LocalReminders.schedule(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func failureNotice(_ failure: NativeWebFailure) -> String {
+        let language = Bundle.main.preferredLocalizations.first?.split(separator: "-").first.map(String.init)
+        switch failure {
+        case .tls:
+            switch language {
+            case "fr": return "Certificat HTTPS non vérifié. Demande à un parent de vérifier le nom du serveur et la confiance TLS."
+            case "nl": return "HTTPS-certificaat niet geverifieerd. Vraag een ouder de servernaam en TLS-vertrouwen te controleren."
+            case "de": return "HTTPS-Zertifikat nicht verifiziert. Bitte einen Elternteil, Servername und TLS-Vertrauen zu prüfen."
+            default: return "HTTPS certificate not verified. Ask a parent to check the server name and TLS trust."
+            }
+        case .renderer:
+            switch language {
+            case "fr": return "L’interface s’est arrêtée. Réessaie sans effacer les données locales."
+            case "nl": return "De interface is gestopt. Probeer opnieuw zonder lokale gegevens te wissen."
+            case "de": return "Die Oberfläche wurde beendet. Versuche es erneut, ohne lokale Daten zu löschen."
+            default: return "The interface stopped. Retry without clearing local data."
+            }
+        case .http, .connection: return connectionNotice
+        }
     }
 
     private var connectionNotice: String {
@@ -122,8 +143,8 @@ struct RootView: View {
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if verificationFailed {
-                        Text(connectionNotice).font(.callout).foregroundStyle(.red)
+                    if let verificationFailure {
+                        Text(failureNotice(verificationFailure)).font(.callout).foregroundStyle(.red)
                     }
                     if checking { ProgressView() }
                     Button(action: connect) {
@@ -147,7 +168,7 @@ struct RootView: View {
                             Button(hint) {
                                 invitation = hint
                                 invalidInvitation = false
-                                verificationFailed = false
+                                verificationFailure = nil
                                 discovery.cancel()
                             }.disabled(checking)
                         }
@@ -169,7 +190,7 @@ struct RootView: View {
     private func connect() {
         guard !checking, !discovery.running else { return }
         discovery.cancel()
-        verificationFailed = false
+        verificationFailure = nil
         guard let url = PrivateOrigin.invitation(invitation),
               let connection = PrivateOrigin.from(url) else {
             invalidInvitation = true
@@ -178,15 +199,15 @@ struct RootView: View {
         invalidInvitation = false
         checking = true
         Task { @MainActor in
-            let verified = await ServerProbe.verify(url)
+            let issue = await ServerProbe.verify(url)
             checking = false
             guard origin.isEmpty, !erasing else { return }
-            guard verified else {
-                verificationFailed = true
+            if let issue {
+                verificationFailure = issue
                 return
             }
             initial = url
-            failed = false
+            failure = nil
             origin = connection
             invitation = ""
         }
@@ -218,7 +239,7 @@ struct RootView: View {
 
     private func reset() {
         erasing = true
-        failed = false
+        failure = nil
         initial = nil
         localNotifications = false
         Snapshot.clear()
@@ -243,8 +264,9 @@ private final class ServerProbe: NSObject, URLSessionTaskDelegate {
         completionHandler(nil)
     }
 
-    static func verify(_ invitation: URL) async -> Bool {
-        guard let url = PrivateOrigin.health(invitation) else { return false }
+    // nil means a successful, bounded and normally TLS-validated probe.
+    static func verify(_ invitation: URL) async -> NativeWebFailure? {
+        guard let url = PrivateOrigin.health(invitation) else { return .connection }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
@@ -259,15 +281,17 @@ private final class ServerProbe: NSObject, URLSessionTaskDelegate {
             var request = URLRequest(url: url)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             let (bytes, response) = try await session.bytes(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+            guard let http = response as? HTTPURLResponse else { return .connection }
+            guard http.statusCode == 200 else { return NativeWebFailure.httpStatus(http.statusCode) ?? .connection }
             var data = Data()
             for try await byte in bytes {
-                guard data.count < 4096 else { return false }
+                guard data.count < 4096 else { return .connection }
                 data.append(byte)
             }
-            guard let value = try JSONSerialization.jsonObject(with: data) as? [String:Any] else { return false }
-            return value["application"] as? String == "KidOnTrack" && value["status"] as? String == "ok"
-        } catch { return false }
+            guard let value = try JSONSerialization.jsonObject(with: data) as? [String:Any],
+                  value["application"] as? String == "KidOnTrack", value["status"] as? String == "ok" else { return .connection }
+            return nil
+        } catch { return NativeWebFailure.classify(error) ?? .connection }
     }
 }
 
@@ -275,9 +299,9 @@ struct SecureWeb: UIViewRepresentable {
     let url: URL
     let origin: String
     let retry: Int
-    @Binding var failed: Bool
+    @Binding var failure: NativeWebFailure?
 
-    func makeCoordinator() -> Coordinator { Coordinator(origin: origin, retry: retry, failed: $failed) }
+    func makeCoordinator() -> Coordinator { Coordinator(origin: origin, retry: retry, failure: $failure) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -285,21 +309,23 @@ struct SecureWeb: UIViewRepresentable {
         configuration.userContentController.add(context.coordinator, name: "kot")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
-        view.load(URLRequest(url: url))
+        context.coordinator.activeNavigation = view.load(URLRequest(url: url))
         return view
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        context.coordinator.failed = $failed
+        context.coordinator.failure = $failure
         if context.coordinator.lastRetry != retry {
             context.coordinator.lastRetry = retry
             guard let root = URL(string: origin + "/") else { return }
             // Never replay an invitation or bypass normal HTTPS validation.
-            uiView.load(URLRequest(url: root))
+            context.coordinator.activeNavigation = uiView.load(URLRequest(url: root))
         }
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.detach()
+        uiView.navigationDelegate = nil
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "kot")
         uiView.stopLoading()
     }
@@ -307,33 +333,69 @@ struct SecureWeb: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         private let origin: String
         var lastRetry: Int
-        var failed: Binding<Bool>
+        var failure: Binding<NativeWebFailure?>
+        var activeNavigation: WKNavigation?
+        private var detached = false
 
-        init(origin: String, retry: Int, failed: Binding<Bool>) {
+        private var active: Bool {
+            !detached && !UserDefaults.standard.bool(forKey: "erasing")
+                && UserDefaults.standard.string(forKey: "origin") == origin
+        }
+
+        func detach() {
+            detached = true
+            activeNavigation = nil
+        }
+
+        init(origin: String, retry: Int, failure: Binding<NativeWebFailure?>) {
             self.origin = origin
             self.lastRetry = retry
-            self.failed = failed
+            self.failure = failure
+        }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            if active { activeNavigation = navigation }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            failed.wrappedValue = false
+            if active, let navigation, navigation === activeNavigation { failure.wrappedValue = nil }
+        }
+
+        private func failedNavigation(_ navigation: WKNavigation?, _ error: Error) {
+            guard active, let navigation, navigation === activeNavigation,
+                  let issue = NativeWebFailure.classify(error) else { return }
+            failure.wrappedValue = issue
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { failed.wrappedValue = true }
+            failedNavigation(navigation, error)
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { failed.wrappedValue = true }
+            failedNavigation(navigation, error)
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            failed.wrappedValue = true
+            guard active else { return }
+            activeNavigation = nil
+            failure.wrappedValue = .renderer
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+            guard active else { decisionHandler(.cancel); return }
+            if response.isForMainFrame, let http = response.response as? HTTPURLResponse,
+               let issue = NativeWebFailure.httpStatus(http.statusCode) {
+                failure.wrappedValue = issue
+                decisionHandler(.cancel)
+            } else {
+                decisionHandler(.allow)
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard let url = action.request.url, PrivateOrigin.from(url) == origin,
+            guard active, let url = action.request.url, PrivateOrigin.from(url) == origin,
                   action.targetFrame?.isMainFrame == true else {
                 decisionHandler(.cancel)
                 return
@@ -343,7 +405,7 @@ struct SecureWeb: UIViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
-            guard !UserDefaults.standard.bool(forKey: "erasing"), message.frameInfo.isMainFrame,
+            guard active, message.frameInfo.isMainFrame,
                   let url = message.frameInfo.request.url, PrivateOrigin.from(url) == origin,
                   let body = message.body as? [String: Any], let type = body["type"] as? String else {
                 return

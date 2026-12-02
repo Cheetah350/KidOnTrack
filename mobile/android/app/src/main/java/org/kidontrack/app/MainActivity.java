@@ -13,6 +13,7 @@ import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ServiceWorkerController;
 import android.webkit.ServiceWorkerWebSettings;
 import android.webkit.WebResourceError;
@@ -52,6 +53,8 @@ public class MainActivity extends Activity {
     private TextView retryMessage;
     private enum Verification { OK, TLS_ERROR, UNAVAILABLE }
     private boolean failed;
+    private boolean rendererLost;
+    private boolean tlsFailed;
     private LanDiscovery discovery;
     private AlertDialog discoveryDialog;
 
@@ -210,7 +213,7 @@ public class MainActivity extends Activity {
 
     private boolean matchesOrigin(String url) {
         try {
-            return origin.equals(PrivateOrigin.from(URI.create(url)));
+            return origin != null && origin.equals(PrivateOrigin.from(URI.create(url)));
         } catch (IllegalArgumentException ex) {
             return false;
         }
@@ -219,6 +222,8 @@ public class MainActivity extends Activity {
     private void open(String url) {
         web = new WebView(this);
         failed = false;
+        rendererLost = false;
+        tlsFailed = false;
         ServiceWorkerWebSettings worker = ServiceWorkerController.getInstance().getServiceWorkerWebSettings();
         worker.setAllowFileAccess(false);
         worker.setAllowContentAccess(false);
@@ -247,17 +252,34 @@ public class MainActivity extends Activity {
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (view == web && request.isForMainFrame()) {
                     showFailure(true);
-                    if (error.getErrorCode() == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE && retryMessage != null)
-                        retryMessage.setText(tlsNotice());
+                    if (error.getErrorCode() == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE) {
+                        tlsFailed = true;
+                        if (retryMessage != null) retryMessage.setText(tlsNotice());
+                    }
                 }
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
-                if (view == web && request.isForMainFrame() && error.getStatusCode() >= 500) showFailure(true);
+                if (view == web && request.isForMainFrame() && error.getStatusCode() >= 400) showFailure(true);
+            }
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // A gone renderer cannot be reused. Keep persistent storage
+                // and never replay a one-use invitation or clear the profile.
+                boolean current = view == web;
+                if (current) web = null;
+                if (view.getParent() instanceof LinearLayout) ((LinearLayout) view.getParent()).removeView(view);
+                view.destroy();
+                if (current) {
+                    rendererLost = true;
+                    showFailure(true);
+                    if (retryMessage != null) retryMessage.setText(rendererNotice());
+                }
+                return true;
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
                 if (view == web) {
                     showFailure(true);
+                    tlsFailed = true;
                     if (retryMessage != null) retryMessage.setText(tlsNotice());
                 }
             }
@@ -300,6 +322,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String rendererNotice() {
+        switch (getResources().getConfiguration().getLocales().get(0).getLanguage()) {
+            case "fr": return "L’interface s’est arrêtée. Réessaie sans effacer les données locales.";
+            case "nl": return "De interface is gestopt. Probeer opnieuw zonder lokale gegevens te wissen.";
+            case "de": return "Die Oberfläche wurde beendet. Versuche es erneut, ohne lokale Daten zu löschen.";
+            default: return "The interface stopped. Retry without clearing local data.";
+        }
+    }
+
     private String tlsNotice() {
         switch (getResources().getConfiguration().getLocales().get(0).getLanguage()) {
             case "fr": return "Certificat HTTPS non vérifié. Demande à un parent de vérifier le nom du serveur et sa confiance TLS.";
@@ -311,13 +342,18 @@ public class MainActivity extends Activity {
 
     private void showFailure(boolean value) {
         failed = value;
+        tlsFailed = false;
         if (retryMessage != null) retryMessage.setText(connectionNotice());
         if (retryPanel != null) retryPanel.setVisibility(value ? View.VISIBLE : View.GONE);
     }
 
     private void retryConnection() {
-        if (web == null || origin == null || prefs.getBoolean("erasing", false)) return;
+        if (origin == null || prefs.getBoolean("erasing", false) || isFinishing() || isDestroyed()) return;
         // Never replay an invitation fragment or change the trusted origin.
+        if (web == null) {
+            if (rendererLost) open(origin + "/");
+            return;
+        }
         showFailure(false);
         web.loadUrl(origin + "/");
     }
@@ -325,7 +361,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (origin != null && !prefs.getBoolean("erasing", false)) NativeState.refreshAfterResume(this);
-        if (failed) retryConnection();
+        // A crashing renderer requires an explicit retry, not a crash loop.
+        if (failed && !rendererLost && !tlsFailed) retryConnection();
     }
 
     private void receive(String data) {
@@ -413,14 +450,18 @@ public class MainActivity extends Activity {
     }
 
     private void closeWebView() {
-        if (web == null) return;
-        web.stopLoading();
-        if (web.getParent() instanceof LinearLayout) ((LinearLayout) web.getParent()).removeView(web);
-        web.destroy();
-        web = null;
+        if (web != null) {
+            WebView closing = web;
+            web = null;
+            closing.stopLoading();
+            if (closing.getParent() instanceof LinearLayout) ((LinearLayout) closing.getParent()).removeView(closing);
+            closing.destroy();
+        }
         retryPanel = null;
         retryMessage = null;
         failed = false;
+        rendererLost = false;
+        tlsFailed = false;
     }
 
     @Override protected void onPause() {
