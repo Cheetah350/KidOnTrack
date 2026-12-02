@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche LAN : utilitaire d'annonce temporaire partagé Windows/Linux/NAS/Pi, indépendant du serveur et des données. 18 tests Python réels avec doubles réseau; intégration matérielle, packaging et diffusion multicast restent à valider.
+
 Tranche HTTPS Android : générateur d'une configuration de confiance limitée à un hôte DNS, variante privée facultative et diagnostic TLS distinct. 15 tests Python réels réussis; build Android et association/renouvellement physiques, enrôlement générique restent ouverts.
 
 Tranche offline RC1 : focus, minuteur visuel local, préférences d'accessibilité et thème sur l'appareil. Contrats JS réussis. Report des rappels serveur en ligne; clients natifs, HTTPS et notifications locales restent à poursuivre.

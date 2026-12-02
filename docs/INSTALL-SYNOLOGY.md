@@ -1,5 +1,7 @@
 # Synology — install KidOnTrack
 
+**Optional LAN discovery (development):** a separate, temporary host utility is documented in [Local HTTPS](LOCAL-HTTPS.md). It requires compatible host Python/zeroconf; manual address entry works without it. No main-container changes or physical validation. **FR :** utilitaire facultatif côté hôte, hors conteneur, décrit dans [HTTPS local](LOCAL-HTTPS.md) ; saisie manuelle en l'absence de compatibilité.
+
 [Installation overview](INSTALL.md) · [Home](../README.md)
 
 ## English

@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Non-Windows host discovery checkpoint
+
+The existing opt-in DNS-SD publisher has a foreground host CLI with explicit private IPv4 selection and bounded lifetime. Optional compatible Python/zeroconf outside the server container; no added runtime dependency or network changes. See LOCAL-HTTPS.md for host-specific limitations.
+
 ### Android private trust checkpoint
 
 An opt-in private build uses a fingerprint-verified public CA limited to one exact local DNS hostname. Normal builds retain system anchors; WebView SSL failures are cancelled. Generic enrollment, builds and physical trust remain open. See LOCAL-HTTPS.md and RC1-REMAINING-WORK.md.

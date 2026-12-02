@@ -1,6 +1,7 @@
+import signal
 import threading
 import pytest
-from windows.lan_discovery import advertisement, announce, SERVICE
+from windows.lan_discovery import advertisement, announce, main, SERVICE
 
 
 @pytest.mark.parametrize('origin,bind,port',[
@@ -61,3 +62,51 @@ def test_close_on_registration_error():
         announce('https://192.168.20.2','192.168.20.2',
                  factory=lambda _:Fake(),info_factory=lambda *a,**kw:None)
     assert events==['closed']
+
+
+def test_foreground_host_cli_and_signal_cleanup():
+    previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    calls = []
+    def check(address):
+        calls.append(('interface', address))
+    def publish(origin, address, stopped, *, duration):
+        calls.append(('announce', origin, address, duration))
+        assert not stopped.is_set()
+        signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+        assert stopped.is_set()
+    assert main(['--origin','https://family.home.arpa:8443','--bind','192.168.20.2','--duration','60'],
+                publish=publish,check_interface=check)==0
+    assert calls==[('interface','192.168.20.2'),('announce','https://family.home.arpa:8443','192.168.20.2',60)]
+    assert all(signal.getsignal(sig)==old for sig,old in previous.items())
+
+
+@pytest.mark.parametrize('origin,bind,duration', [
+    ('https://family.home.arpa','192.168.20.2','0'),
+    ('https://family.home.arpa','192.168.20.2','121'),
+    ('https://family.home.arpa','127.0.0.1','120'),
+    ('https://family.home.arpa/#pair=synthetic','192.168.20.2','120'),
+])
+def test_host_cli_invalid_configuration_never_binds(origin,bind,duration):
+    calls=[]
+    assert main(['--origin',origin,'--bind',bind,'--duration',duration],
+                publish=lambda *a,**kw:calls.append('publish'),
+                check_interface=lambda x:calls.append('bind'))==1
+    assert calls==[]
+
+
+def test_host_cli_unassigned_address_stops_before_publish():
+    def unavailable(address):
+        raise OSError('synthetic unavailable interface')
+    def unexpected(*a,**kw):
+        pytest.fail('must not advertise unassigned address')
+    assert main(['--origin','https://192.168.20.2','--bind','192.168.20.2'],
+                publish=unexpected,check_interface=unavailable)==1
+
+
+def test_host_cli_dependency_failure_restores_signal_handlers():
+    previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    def unavailable(*a,**kw):
+        raise ImportError('synthetic optional package missing')
+    assert main(['--origin','https://192.168.20.2','--bind','192.168.20.2'],
+                publish=unavailable,check_interface=lambda _:None)==1
+    assert all(signal.getsignal(sig)==old for sig,old in previous.items())

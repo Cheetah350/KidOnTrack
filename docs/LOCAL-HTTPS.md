@@ -1,5 +1,19 @@
 # Local HTTPS / HTTPS local
 
+## Linux, Docker, NAS and Raspberry Pi: optional host discovery
+
+On a compatible host that owns the LAN-facing private HTTPS endpoint, use the RC1 source checkout and an operator-prepared Python environment with the optional zeroconf dependency (same version as the Windows build requirement, subject to host compatibility). This is separate from the application container. No new package, network mode or capability is added to the main image; no internet is required to run an already prepared environment. If the optional dependency cannot be installed on a legacy host, continue using the manual address or invitation link.
+
+Example from the source checkout:
+
+```bash
+python -m windows.lan_discovery --origin https://family.home.arpa --bind 192.168.20.2 --duration 120
+```
+
+Replace the example hostname and address with the actual private HTTPS endpoint and the IPv4 interface belonging to that host. The port, if not 443, must be included in the origin. Do not select the Docker bridge address, pass a pairing link or run as root merely to make discovery work. The DNS name must already resolve to the proper HTTPS host. The command advertises only the origin/port and protocol version, for at most 120 seconds after registration; Ctrl-C or SIGTERM requests early cleanup. The advertisement does not test the actual proxy's availability or authenticate its identity. Do not modify the router/firewall or use host networking to bypass network isolation. Confirm the chosen origin and valid certificate in the client before pairing. No actual multicast, legacy host installation or physical acceptance yet.
+
+**FR :** sur l'hôte Linux/NAS/Pi qui possède l'interface IPv4 privée du proxy HTTPS, lancer volontairement l'utilitaire ci-dessus depuis les sources RC1, dans un environnement Python compatible disposant de zeroconf facultatif. Remplacer les exemples par le nom et l'adresse réels. Ne pas utiliser l'adresse interne du conteneur ni lancer l'outil en permanence. Arrêt après 120 secondes d'annonce, ou plus tôt sur Ctrl-C/SIGTERM. La saisie manuelle reste le repli si le NAS ne dispose pas d'un environnement compatible. Aucun changement de Docker, pare-feu, routeur ou confiance TLS; aucune garantie de livraison multicast avant les essais physiques.
+
 ## Android: optional private build / variante privée facultative
 
 **Development only; not generic in-app enrollment.** Configure an exact local DNS name (for example `family.home.arpa`), its private address, and a matching HTTPS leaf certificate. Export the public issuer as a single DER `trust.cer`; independently verify its SHA-256 fingerprint. The build operator needs the source checkout, Python with the existing cryptography development dependency, Android SDK/Gradle and signing access. Never copy a server private key or use the shared CI for a family-specific build.

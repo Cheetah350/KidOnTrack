@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — découverte LAN côté hôte :** annonce DNS-SD temporaire sur demande explicite, au plus 120 secondes après enregistrement, sur une adresse IPv4 privée sélectionnée. L'utilitaire facultatif reste extérieur au conteneur principal; aucun port WAN, aucune modification réseau et aucune confiance TLS automatique. Saisie manuelle toujours possible.
+
 **Décision d'implémentation RC1 — confiance Android de développement :** une variante privée peut intégrer une autorité familiale vérifiée par empreinte, limitée à un nom DNS local exact. L'application standard conserve la confiance système, sans approbation globale des autorités utilisateur. Cette étape ne remplace pas l'objectif d'association générique et sécurisée sans recompilation.
 
 **Décision d'implémentation RC1 — outils quotidiens locaux :** focus et minuteur visuel utilisables hors connexion, réglages d'accessibilité locaux propres à l'appareil enfant, sans modification automatique des préférences serveur. Les rappels serveur et leur report restent en ligne; les notifications locales natives nécessitent une validation distincte.

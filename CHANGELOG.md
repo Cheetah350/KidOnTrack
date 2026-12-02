@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: foreground opt-in DNS-SD host announcement for compatible Linux/Docker/NAS/Pi systems, shared endpoint validation, interface selection and bounded termination. 18 isolated tests passed; physical discovery and packaging pending.
+
 - RC1 development: optional fingerprint-verified, exact-host Android private trust resource overlay for local signed builds, explicit system-only defaults and TLS failure diagnostics. Generator tests passed; Android build and generic enrollment pending.
 
 - RC1 development: offline focus and persistent on-screen countdown, cached account appearance and local device-only accessibility overrides without server writes. JS contracts passed; integrated and physical acceptance pending.

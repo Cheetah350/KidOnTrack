@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Host discovery checkpoint
+
+Shared endpoint validation and opt-in host publisher CLI for compatible Linux/NAS/Pi hosts. 18 actual Python tests with publisher/interface doubles passed; physical discovery, host dependencies and installer acceptance pending.
+
 ## Android private trust checkpoint
 
 Optional fingerprint-verified public CA overlay with exact local DNS domain scope, default system trust, separate TLS error diagnostics. 15 actual Python certificate/overlay tests passed; Android build and device validation not run. No generic in-app private CA enrollment yet.
