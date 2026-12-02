@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Android private trust pre-build verification checkpoint
+
+Exact generated policy, two-resource inventory, external paths, public CA hash and explicit Gradle preflight; 27 real Python tests passed. Gradle/SDK and device validation pending. Dynamic private CA enrollment remains an architectural gate.
+
 ## Runtime shell integrity checkpoint
 
 Actual Node shell contract passed with real SHA-256 and simulated cache/network/worker lifecycle. Exact repair, runtime corruption, version mismatch and existing-cache reinstall preservation. Real client cold start and performance pending.

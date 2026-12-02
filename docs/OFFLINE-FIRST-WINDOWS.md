@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Android private overlay verification checkpoint
+
+Private builds require an explicit host, CA hash and read-only overlay verification. Standard builds remain system-only. Dynamic exact-family CA enrollment cannot be implemented by accepting WebView SSL errors; native transport/storage/session design remains open.
+
 ### Runtime shell integrity checkpoint
 
 Recheck pinned manifest and shell asset hashes when serving cached content. Repair only exact same-version bytes over trusted HTTPS, preserve an existing cache on failed reinstall, refuse different versions. Native cold start and independent signature acceptance remain distinct.

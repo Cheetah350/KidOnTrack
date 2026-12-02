@@ -1,5 +1,7 @@
 # Native clients
 
+The optional Android private trust build requires exact host, independently verified CA hash, external resource directory and explicitly selected Python interpreter. See ../docs/LOCAL-HTTPS.md. The ordinary build retains system trust; arbitrary runtime private-CA enrollment remains open.
+
 iOS departure reminders also include a single bounded one-minute repeat, with a persistent unique notification plan and shortened-window cancellation. Foundation contracts passed; background OS delivery may still be late and actual UserNotifications integration is pending.
 
 Android departure reminders can offer one local repeat after one minute when the departure and cached summary remain valid; no repeat after expiry, no server write, no guaranteed delivery time. Source-level integration and Java model contracts only; physical alarms, permission transitions and iOS native snooze remain pending.

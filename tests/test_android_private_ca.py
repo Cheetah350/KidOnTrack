@@ -77,3 +77,75 @@ def test_reject_private_key(tmp_path):
     path.write_bytes(raw)
     with pytest.raises(ValueError):
         mod.verified_ca(path,hashlib.sha256(raw).hexdigest())
+
+
+def test_check_exact_overlay(tmp_path):
+    path, digest = ca_file(tmp_path)
+    out = mod.generate('family.home.arpa', path, digest, tmp_path/'overlay')
+    assert mod.verify_overlay('Family.Home.Arpa', digest, out) == out
+    with pytest.raises(ValueError):
+        mod.verify_overlay('other.home.arpa', digest, out)
+    with pytest.raises(ValueError):
+        mod.verify_overlay('family.home.arpa', '0'*64, out)
+
+
+@pytest.mark.parametrize('replacement', [
+    b'<network-security-config><base-config><trust-anchors><certificates src="user"/></trust-anchors></base-config></network-security-config>',
+    b'<!DOCTYPE test [<!ENTITY x SYSTEM "file:///synthetic">]><test>&x;</test>',
+    b'<network-security-config/>',
+])
+def test_check_rejects_modified_policy(tmp_path, replacement):
+    path, digest = ca_file(tmp_path)
+    out = mod.generate('family.home.arpa', path, digest, tmp_path/'overlay')
+    (out/'xml/kot_private_trust.xml').write_bytes(replacement)
+    with pytest.raises(ValueError, match='policy'):
+        mod.verify_overlay('family.home.arpa', digest, out)
+
+
+@pytest.mark.parametrize('name', ['values/strings.xml', 'raw/extra.cer', 'xml/extra.xml', '.gitkeep'])
+def test_check_rejects_extra_resources(tmp_path, name):
+    path, digest = ca_file(tmp_path)
+    out = mod.generate('family.home.arpa', path, digest, tmp_path/'overlay')
+    extra = out/name
+    extra.parent.mkdir(exist_ok=True)
+    extra.write_bytes(b'synthetic')
+    with pytest.raises(ValueError, match='entries'):
+        mod.verify_overlay('family.home.arpa', digest, out)
+
+
+def test_check_refuses_redirected_ca(tmp_path):
+    path, digest = ca_file(tmp_path)
+    out = mod.generate('family.home.arpa', path, digest, tmp_path/'overlay')
+    cert = out/'raw/kot_private_ca.cer'
+    cert.unlink()
+    try:
+        cert.symlink_to(path)
+    except OSError:
+        pytest.skip('Symlink unavailable on test host')
+    with pytest.raises(ValueError, match='Redirected'):
+        mod.verify_overlay('family.home.arpa', digest, out)
+
+
+def test_check_refuses_relative_and_source_path(tmp_path):
+    path, digest = ca_file(tmp_path)
+    with pytest.raises(ValueError, match='absolute'):
+        mod.verify_overlay('family.home.arpa', digest, Path('overlay'))
+    with pytest.raises(ValueError, match='outside'):
+        mod.verify_overlay('family.home.arpa', digest, Path(mod.__file__).resolve().parents[1])
+
+
+def test_check_rejects_changed_public_ca(tmp_path):
+    path, digest = ca_file(tmp_path)
+    out = mod.generate('family.home.arpa', path, digest, tmp_path/'overlay')
+    (out/'raw/kot_private_ca.cer').write_bytes(b'changed')
+    with pytest.raises(ValueError, match='fingerprint'):
+        mod.verify_overlay('family.home.arpa', digest, out)
+
+
+def test_default_android_policy_is_system_only():
+    root = ET.parse(Path(__file__).resolve().parents[1] /
+        'mobile/android/app/src/main/res/xml/kot_network_security.xml').getroot()
+    assert root.tag == 'network-security-config'
+    assert len(root) == 1
+    assert root.find('base-config').attrib == {'cleartextTrafficPermitted':'false'}
+    assert [x.attrib for x in root.findall('.//certificates')] == [{'src':'system'}]

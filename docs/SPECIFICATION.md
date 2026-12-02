@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — confiance Android :** la variante privée vérifie son dossier de ressources, le nom exact et l'empreinte attendue de l'autorité à chaque configuration du build. L'application standard conserve la confiance système. Un contrôle TLS Java séparé ne suffit pas pour autoriser la WebView; l'enrôlement dynamique d'une CA familiale reste ouvert sans affaiblissement de la validation.
+
 **Décision d'implémentation RC1 — intégrité du cache actif :** vérifier l'empreinte du manifeste et de chaque ressource utilisée; une réparation ne peut restituer que les octets de la version sélectionnée. Ne jamais mélanger des versions, effacer la file ni supprimer un cache préexistant après une réinstallation échouée. Le démarrage natif complet reste à démontrer.
 
 **Décision d'implémentation RC1 — rappel local iOS :** comme sur Android, report unique d'une minute tant que le départ et le résumé sont valides. Une fenêtre raccourcie annule le rappel devenu incompatible; les actions et la présentation au premier plan sont revérifiées. En arrière-plan iOS peut délivrer tardivement un rappel déjà programmé; aucune garantie de suppression immédiate ou de réveil de l'application.

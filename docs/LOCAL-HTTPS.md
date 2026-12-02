@@ -1,5 +1,13 @@
 # Local HTTPS / HTTPS local
 
+## Android standard APK without family-specific compilation
+
+For an already system-trusted, hostname-matching HTTPS certificate, the standard app needs no private overlay. One optional approach is a real registered DNS name controlled by the owner, resolved to a private LAN address by local DNS, with an independently obtained public-CA certificate via DNS-based domain validation. No inbound WAN exposure is necessary for DNS-01; certificate issuance/renewal can require Internet and a public DNS account, and the domain may be recorded in public certificate transparency logs. Do not use a private .local/.home.arpa name for public issuance. This is optional, not a compulsory cloud dependency or automated service. Existing private certificate setup remains available. The project does not request, configure or renew these certificates, change DNS or router settings, or verify a real family server.
+
+**FR :** l'APK standard fonctionne sans variante familiale si le nom HTTPS correspond à un certificat déjà reconnu par Android. Un nom DNS réellement maîtrisé, résolu vers une adresse privée sur le LAN, et un certificat public obtenu indépendamment par validation DNS constituent une possibilité facultative sans port WAN entrant. L'émission et le renouvellement peuvent nécessiter Internet et le nom peut apparaître dans les journaux publics de transparence. Ne pas utiliser .local/.home.arpa pour un certificat public. Aucun changement de réseau ni d'abonnement n'est imposé. L'enrôlement dynamique d'une CA privée dans la WebView demeure ouvert; un test TLS Java ne configure pas à lui seul la confiance Chromium. Ne jamais ignorer une erreur de certificat.
+
+References: [Android network security configuration](https://developer.android.com/privacy-and-security/security-config), [WebViewClient TLS errors](https://developer.android.com/reference/android/webkit/WebViewClient), [DNS-01 challenge](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge).
+
 Windows installer source recipes keep the server certificate and client trust profile separate from installed program files. See [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md); installing or uninstalling binaries does not intentionally modify system certificate trust.
 
 ## Linux, Docker, NAS and Raspberry Pi: optional host discovery
@@ -33,10 +41,13 @@ python scripts/android_private_ca.py \
 Then on the authorized local build machine, from `mobile/android`, run the existing signed release build with the extra Gradle property:
 
 ```bash
-gradle assembleRelease -PkotPrivateTrustRes=/path/to/new-private-res
+gradle assembleRelease -PkotPrivateTrustRes=/path/to/new-private-res \
+  -PkotPrivateTrustHost=family.home.arpa \
+  -PkotPrivateTrustSha256=<independently-verified-sha256> \
+  -PkotPrivateTrustPython=/absolute/path/to/trusted/python
 ```
 
-The example paths and hash are placeholders. The output must not already exist. Use the existing signing procedure; do not install an unsigned release or distribute the private build. The generated XML trusts the CA only for the exact host, excluding subdomains; the platform still validates the matching leaf and chain. Rules are host-level, not port-level. Other hosts retain system trust, no user-CA wildcard. If the private CA changes, generate a fresh overlay and build/update with the same authorized application signing identity. Ordinary builds omit the property. No generic APK, physical trust or renewal acceptance yet. Do not bypass an SSL error.
+The example paths and hash are placeholders. The private build invokes the read-only verifier with an explicitly chosen local Python interpreter (existing cryptography development dependency). Quote shell arguments as appropriate; substitute the actual fingerprint rather than typing the placeholder angle brackets. The external directory must contain exactly the generated XML and DER certificate, with no redirects or extra files, and must remain unchanged during compilation. Ordinary builds omit all private properties. The output must not already exist. Use the existing signing procedure; do not install an unsigned release or distribute the private build. The generated XML trusts the CA only for the exact host, excluding subdomains; the platform still validates the matching leaf and chain. Rules are host-level, not port-level. Other hosts retain system trust, no user-CA wildcard. If the private CA changes, generate a fresh overlay and build/update with the same authorized application signing identity. Ordinary builds omit the property. No generic APK, physical trust or renewal acceptance yet. Do not bypass an SSL error.
 
 **FR :** cette variante est réservée au développement privé. Préparer un nom DNS local exact et un certificat HTTPS correspondant, vérifier indépendamment l'empreinte SHA-256 du certificat public de l'autorité, puis générer le dossier de ressources hors du dépôt avec la commande ci-dessus. L'application privée est construite et signée localement avec la propriété Gradle explicite. Aucun magasin de confiance système n'est modifié. La confiance est limitée à ce nom DNS (pas à ses sous-domaines ni à un port spécifique). Le renouvellement de l'autorité exige un nouveau build signé. Les builds ordinaires ne passent pas cette propriété. L'association générique d'une autorité familiale sans recompilation et les essais physiques restent à finaliser.
 

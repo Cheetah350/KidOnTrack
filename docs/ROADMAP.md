@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche confiance Android : contrôle en lecture seule du dossier privé, empreinte et domaine explicites au build; 27 tests réussis. Enrôlement arbitraire sans recompilation exige une architecture distincte; SDK et appareils restent à valider.
+
 Tranche cold-start : vérification à l'utilisation du cache, réparation exacte et protection de la réinstallation d'une ancienne version. Contrat Node réussi; démarrage physique, éviction totale du stockage et coût client restent à examiner.
 
 Tranche rappel local iOS : report unique d'une minute, identité persistante, annulation des rappels incompatibles et garde des réponses asynchrones. Contrats Foundation Swift réussis; SDK, notification réelle, cold-start et revue linguistique complète restent ouverts.

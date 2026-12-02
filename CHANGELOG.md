@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: require exact Android private CA overlay verification before private build; reject resource/policy changes and keep system-only defaults. 27 Python certificate tests passed; generic enrollment and Android SDK/device acceptance pending.
+
 - RC1 development: verify active cached shell responses, repair only exact pinned bytes, preserve existing caches during failed reinstall and reject mixed-version shell requests. Node contract passed with doubles; physical cold-start acceptance pending.
 
 - RC1 development: bounded one-shot iOS local departure snooze, unique persisted request identity, shortened-window cancellation and stale callback/foreground guards. Foundation Swift contracts passed; Xcode and physical delivery acceptance pending.

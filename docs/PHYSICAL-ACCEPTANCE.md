@@ -1,5 +1,9 @@
 # Validation physique — à exécuter par un opérateur autorisé, jamais par un agent sur le NAS familial
 
+### Android overlay preflight addendum (pending)
+
+Compile ordinary and private variants in an authorized isolated environment. Verify standard APK contains no family CA, private APK contains only the expected public CA and exact host policy, changed/extra resources fail configuration, correct chain/host succeeds, wrong host/CA/expiry fails, no SSL proceed, existing origin/queue retained on signed update. Exercise standard trusted certificate route separately. No Android device acceptance executed.
+
 ### Active shell cache integrity addendum (pending)
 
 In an isolated synthetic profile, verify full cold start with server and internet disconnected after a successful verified install. Test missing/corrupt cached assets, changed server version, exact online repair, interrupted reinstall and reconnect, with queued operation IDs preserved. Do not mix bundle resources, bypass TLS or clear IndexedDB. Record latency and client memory with per-response verification. Repeat Android, iOS, Windows and PWA; no actual device run yet.
