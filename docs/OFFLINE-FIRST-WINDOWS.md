@@ -66,3 +66,7 @@ Restent notamment : garantie du démarrage hors ligne des WebViews physiques (iO
 ## Hébergement local uniquement — décision propriétaire
 
 Fly.io et le déploiement cloud sont retirés du périmètre RC1. Un serveur familial sur Windows, NAS ou Linux/Pi, données SQLite locales, HTTPS authentifié sur LAN et découverte locale constituent la cible. Aucune connexion Internet obligatoire pour le noyau fonctionnel. Les intégrations météo, calendriers externes et push Internet restent optionnelles ; leur disponibilité dépend du réseau. Le VPN privé est facultatif et hors périmètre du déploiement KidOnTrack. La configuration automatique du certificat et la confiance sur les clients restent à développer et valider. Aucun contournement de TLS. CI maintenue en mode manuel ; hébergement du dépôt GitHub distinct de l'hébergement de l'application.
+
+## Priority 1 follow-up
+
+Standard routine identity, unsent action cancellation, atomic offline sub-checklists, Windows TLS setup checks and autostart, native retry/purge hardening, and verified pre-activation shell rollback are implemented in development commits. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise evidence and limitations. These changes supersede the earlier blanket statement that unsent completions cannot be undone and that incomplete checklists cannot be replayed. Server-issued grants, online-only administration, private HTTPS and physical acceptance remain mandatory. No CI was run.

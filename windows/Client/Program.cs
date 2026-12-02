@@ -7,6 +7,8 @@ internal static class Program
     [STAThread]
     static void Main()
     {
+        using var mutex = new Mutex(true, @"Local\KidOnTrack.Client", out bool first);
+        if (!first) return;
         ApplicationConfiguration.Initialize();
         Application.Run(new ClientWindow());
     }
@@ -18,7 +20,7 @@ sealed class ClientWindow : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly ToolStripStatusLabel status = new("Connect to your family server");
     Uri? origin;
-    bool erasing, failed, navigating;
+    bool erasing, failed, navigating, purging;
     string EraseMarker => Path.Combine(profile, "erase.pending");
     string AddressFile => Path.Combine(profile, "origin.txt");
 
@@ -128,7 +130,8 @@ sealed class ClientWindow : Form
 
     async Task EraseConfirmed()
     {
-        if (view.CoreWebView2 is null) return;
+        if (view.CoreWebView2 is null || purging) return;
+        purging = true;
         erasing = true;
         try
         {
@@ -139,8 +142,21 @@ sealed class ClientWindow : Form
                 marker.WriteByte(1);
                 marker.Flush(flushToDisk: true);
             }
-            view.CoreWebView2.Navigate("about:blank");
-            await view.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllProfile);
+            // Wait until the old page is gone so it cannot repopulate its
+            // storage concurrently with the purge.
+            var core = view.CoreWebView2;
+            var blank = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler<CoreWebView2NavigationCompletedEventArgs> completed = (_, e) => {
+                if (e.IsSuccess && core.Source == "about:blank") blank.TrySetResult(true);
+            };
+            core.NavigationCompleted += completed;
+            try
+            {
+                core.Navigate("about:blank");
+                await blank.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            finally { core.NavigationCompleted -= completed; }
+            await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllProfile);
             if (File.Exists(AddressFile)) File.Delete(AddressFile);
             if (File.Exists(AddressFile + ".tmp")) File.Delete(AddressFile + ".tmp");
             File.Delete(EraseMarker);
@@ -148,5 +164,6 @@ sealed class ClientWindow : Form
             status.Text = "Local data cleared";
         }
         catch { status.Text = "Unable to clear local data. Do not associate a new account."; }
+        finally { purging = false; }
     }
 }

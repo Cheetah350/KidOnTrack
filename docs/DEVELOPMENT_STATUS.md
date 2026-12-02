@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Priority 1 development checkpoint
+
+Six focused implementation commits and this follow-up are recorded in [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md), with exact local-test evidence and unresolved P0 gates. No CI or native build was run. No deployment or publication.
+
 ## RC1 remaining work and localization / presentation review — 2026-12-02
 
 See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for prioritized remaining development, the confirmed French default-routine defect in current source, and bilingual screenshot acceptance criteria. Owner wants genuine English/French presentation and another localization pass. Preserve existing school-calendar date snapshots (no original PDF). This entry records a source review and backlog only; no runtime fixes or screenshot capture performed. CI remains paused.
