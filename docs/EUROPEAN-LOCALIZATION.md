@@ -1,5 +1,9 @@
 # European localization expansion
 
+## RC1 editorial and structural review (2026-12-02)
+
+The 34-language scope remains unchanged. This AI-assisted editorial pass reviewed 13 everyday labels per beta locale (390 total; 360 corrected). Sensitive untranslated warning/confirmation text retains its English reference. All 30 beta locales remain beta. Connector checks covered 20,774 web entries, 782 native strings, 3,162 catalog labels, and 2,822 effective inline labels (including explicit fallbacks): 27,540 effective entries, with no failures in the structural checks executed. The extended inventory covers routine, locale recovery, offline child/parent and admin connection tables as well as weather. Counts do not measure independently translated texts or semantic accuracy. Full human/native-speaker review and physical UI fit are still acceptance gates.
+
 **Current RC1 scope (owner clarification, 2026-12-02): 34 selectable languages, four baseline and 30 beta. Only the eight quarantined bundles (is, ga, be, hy, ka, az, cy, gd) have been removed from shipped web, built-in catalog and native resources. The remaining 30 retain their previous translations and safety fallbacks. Existing preferences for the eight retired languages fall back to English. The development generator targets 34 languages, including 23 of the 24 official EU languages (Irish is retired). The reports below describe earlier 42-language development and are historical; no native-speaker certification is implied.**
 
 User-requested scope: the 24 official EU languages plus 18 non-EU national/regional languages supported by the selected development translation models. This is a practical 42-language scope, not a claim to cover every European minority language or dialect (e.g. Romansh and Faroese need separate resources). Source registry: scripts/european-locales.json.

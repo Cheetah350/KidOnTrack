@@ -28,7 +28,7 @@ const taskTitle=o=>{
 };
 const iconArt=x=>x?.svg&&/^[a-z0-9-]+$/.test(x.svg)?`<img class="catalog-icon" src="/static/icons/${x.svg}.svg" alt="">`:esc(x?.icon||'✓');
 const taskIcon=o=>{const x=taskModel(o)||catalog.tasks.find(t=>Object.values(t.labels).some(v=>v.toLowerCase()===o.title.toLowerCase()));const cat=catalog.categories[x?.category];return `<span class="task-icon" style="--tile:${x?.color||cat?.color||'#3e8b80'}" aria-hidden="true">${iconArt(x)}</span>`;};
-async function loadCatalog(){try{const r=await fetch('/static/catalog.json?v=090rc1offline14');if(r.ok)catalog=await r.json()}catch{}}
+async function loadCatalog(){try{const r=await fetch('/static/catalog.json?v=090rc1offline15');if(r.ok)catalog=await r.json()}catch{}}
 const tr=k=>Object.hasOwn(dict,k)?dict[k]:String(k);
 // Explicit system identity, not a string-based translation of family data.
 // Thirty beta locales use the English reference until their review.
@@ -44,16 +44,57 @@ const routineLabel=r=>{
     return ['morning','after_school','evening'].includes(key)?routineLabels()[key]:(r?.routine_name??r?.name??'');
 };
 function langSelect(value,id='language'){return `<select id="${id}" aria-label="${tr('Langue')}">${languageChoices().map(([k,n])=>`<option value="${esc(k)}" ${k===value?'selected':''}>${esc(n)}</option>`).join('')}</select>`;}
-async function loadLanguage(lang){language=Object.hasOwn(LANGS,lang)?lang:'en';try{const fallback=await fetch('/static/locales/en.json');const english=fallback.ok?await fallback.json():{};const r=await fetch('/static/locales/'+language+'.json');dict=r.ok?{...english,...await r.json()}:english;}catch{dict={};}localStorage.setItem('kidontrack-language',language);document.documentElement.lang=language;
+let localeLoad=0, englishCatalog=null;
+const LOCALE_RECOVERY_NOTICE={
+    en:{message:'The interface language could not be loaded. Reconnect and try again. Your saved data stays on this device.',retry:'Try again'},
+    fr:{message:'Impossible de charger la langue de l’interface. Reconnecte-toi et réessaie. Tes données enregistrées restent sur cet appareil.',retry:'Réessayer'},
+    nl:{message:'De taal van de interface kon niet worden geladen. Maak opnieuw verbinding en probeer het nog eens. Je opgeslagen gegevens blijven op dit apparaat.',retry:'Opnieuw proberen'},
+    de:{message:'Die Sprache der Oberfläche konnte nicht geladen werden. Stelle die Verbindung wieder her und versuche es erneut. Deine gespeicherten Daten bleiben auf diesem Gerät.',retry:'Erneut versuchen'}
+};
+function localeRecoveryView(preferred){
+    const code=Object.hasOwn(LOCALE_RECOVERY_NOTICE,preferred)?preferred:'en';
+    const notice=LOCALE_RECOVERY_NOTICE[code];
+    document.documentElement.lang=code;
+    $('#header').hidden=true;
+    main.innerHTML='<section class="card"><h1>KidOnTrack</h1><p role="status">'+esc(notice.message)+'</p><button id="locale-retry">'+esc(notice.retry)+'</button></section>';
+    $('#locale-retry').onclick=()=>location.reload();
+}
+async function fetchLocale(code){
+    try{
+        const response=await fetch('/static/locales/'+code+'.json');
+        if(!response.ok)return null;
+        const value=await response.json();
+        if(!value||typeof value!=='object'||Array.isArray(value))return null;
+        const pairs=Object.entries(value).filter(([k,v])=>k&&typeof v==='string'&&v.trim());
+        return pairs.length?Object.fromEntries(pairs):null;
+    }catch{return null;}
+}
+async function loadLanguage(lang){
+    const preferred=ACTIVE_LANGS.has(lang)?lang:'en', epoch=++localeLoad;
+    // A failed selected-language request must not discard an already loaded
+    // English reference. The manifest is useful for names, not authorization.
+    const [reference,selected]=await Promise.all([fetchLocale('en'),preferred==='en'?Promise.resolve(null):fetchLocale(preferred)]);
+    if(epoch!==localeLoad)return false;
+    if(reference)englishCatalog=reference;
+    if(!englishCatalog&&!selected)return false;
+    language=selected?preferred:'en';
+    dict={...(englishCatalog||{}),...(selected||{})};
+    if(selected&&!Object.hasOwn(LANGS,preferred)){
+        let name=preferred;
+        try{name=new Intl.DisplayNames([preferred],{type:'language'}).of(preferred)||preferred}catch{}
+        LANGS[preferred]=name;DRAFT_LANGS.add(preferred);
+    }
+    try{localStorage.setItem('kidontrack-language',preferred)}catch{}
+    document.documentElement.lang=language;
 routeNames={today:tr("Aujourd’hui"),tasks:tr("Tâches"),routines:tr("Routines"),users:tr("Comptes"),history:tr("Historique"),settings:tr("Paramètres")};
 weekday=Array.from({length:7},(_,i)=>new Intl.DateTimeFormat(language,{weekday:"short",timeZone:"UTC"}).format(new Date(Date.UTC(2026,0,5+i))));
 modeLabel={individual:tr("Individuelle"),shared:tr("Partagée"),rotation:tr("Alternance")};
-routeNames.planner=tr('Agenda');routeNames.extended=tr('family_tools');routeNames.catalog=tr('Catalogue');routeNames.devices=tr('Appareils');$('#logout').textContent=tr('Déconnexion');$('#theme').title=tr('Changer le thème');$('#theme').setAttribute('aria-label',tr('Changer le thème'));$('footer').textContent='KidOnTrack · v0.9RC1 · '+tr('Planifie. Prépare. N’oublie rien.');}
+routeNames.planner=tr('Agenda');routeNames.extended=tr('family_tools');routeNames.catalog=tr('Catalogue');routeNames.devices=tr('Appareils');$('#logout').textContent=tr('Déconnexion');$('#theme').title=tr('Changer le thème');$('#theme').setAttribute('aria-label',tr('Changer le thème'));$('footer').textContent='KidOnTrack · v0.9RC1 · '+tr('Planifie. Prépare. N’oublie rien.');return true;}
 function browserName(){const ua=navigator.userAgent;return /iPad|iPhone/.test(ua)?'iOS / iPadOS':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'macOS':'Linux / Browser';}
 function theme(){document.documentElement.dataset.theme=localStorage.getItem('myroutine-theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
 theme(); $('#theme').onclick=()=>{localStorage.setItem('myroutine-theme',document.documentElement.dataset.theme==='dark'?'light':'dark');theme()};
 let toastTimer; function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4000)}
-async function api(path,method='GET',body){if(method==='GET'){const cached=OfflineParent.cached(path);if(cached!==undefined)return cached;}if(me?.role==='parent'&&!['GET','HEAD','OPTIONS'].includes(method.toUpperCase()))await AdminConnection.requireOnline();let r;try{r=await fetch('/api'+path,{method,headers:{'X-KidOnTrack':'1',...(body!==undefined?{'Content-Type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});}catch{AdminConnection.unavailable();const e=Error(tr("Connexion au serveur indisponible. Réessaie lorsque le réseau revient."));e.network=true;throw e;}if(!r.ok){if([502,503,504].includes(r.status))AdminConnection.unavailable();const v=await r.json().catch(()=>({}));if(r.status===401&&path!=='/login'&&path!=='/pairing/redeem'){resetSession();loginView();}const error=Error(typeof v.detail==='string'?tr(v.detail):Array.isArray(v.detail)?tr('Vérifie les champs du formulaire.') : tr('Erreur')+' '+r.status);error.status=r.status;throw error;}return r.json();}
+async function api(path,method='GET',body){if(method==='GET'){const cached=OfflineParent.cached(path);if(cached!==undefined)return cached;}if(me?.role==='parent'&&!['GET','HEAD','OPTIONS'].includes(method.toUpperCase()))await AdminConnection.requireOnline();let r;try{r=await fetch('/api'+path,{method,headers:{'X-KidOnTrack':'1',...(body!==undefined?{'Content-Type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});}catch{AdminConnection.unavailable();const e=Error(tr("Connexion au serveur indisponible. Réessaie lorsque le réseau revient."));e.network=true;throw e;}if(!r.ok){if([502,503,504].includes(r.status))AdminConnection.unavailable();const v=await r.json().catch(()=>({}));if(r.status===401&&path!=='/login'&&path!=='/pairing/redeem'){resetSession();loginView();}const error=Error(typeof v.detail==='string'?tr(v.detail):Array.isArray(v.detail)?tr('Vérifie les champs du formulaire.') : tr('Erreur')+' '+r.status);error.status=r.status;if(['GET','HEAD'].includes(method.toUpperCase())&&[502,503,504].includes(r.status))error.network=true;throw error;}return r.json();}
 function loginView(){if(modal.open)modal.close();$('#header').hidden=true;main.innerHTML=`<section class="card login"><div class="brand"><img class="brand-logo" src="/static/icon-192.png" alt=""> KidOnTrack</div><div class="eyebrow">${tr("Ton espace personnel")}</div><h1>${tr("Connexion")}</h1><p class="muted">${tr("Retrouve tes tâches et organise ta journée.")}</p>${langSelect(language)}<form id="login"><div class="field"><label for="username">${tr("Identifiant")}</label><input id="username" name="username" autocomplete="username" required maxlength="40"></div><div class="field"><label for="password">${tr("Mot de passe")}</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"></div><p class="error" id="login-error"></p><button>${tr("Se connecter")}</button></form><button class="secondary pair-open" id="pair-open">${tr('Associer un appareil')}</button></section>`;$('#language').onchange=async e=>{await loadLanguage(e.target.value);loginView()};$('#pair-open').onclick=()=>pairView();$('#login').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{const v=await api('/login','POST',{...Object.fromEntries(new FormData(e.target)),device_name:browserName()});resetSession();me=v.user;AdminConnection.confirm(me);paired=!!v.paired;await loadLanguage(me.language);await loadOptions();await applyCatalogOverrides();today=v.today;filter='';historyDay=today;tab='today';location.hash='today';await render();}catch(e){if($('#login-error'))$('#login-error').textContent=e.message;}finally{b.disabled=false;}};}
 function resetSession(){
     clearOffline();OfflineParent.reset();
@@ -126,4 +167,4 @@ async function deviceView(){const ds=await api('/devices'),config=await api('/co
 
 window.addEventListener('hashchange',()=>{tab=location.hash.slice(1)||'today';render()});
 setInterval(()=>{if(me&&!offlineMode&&!modal.open&&!document.hidden&&['today','history'].includes(tab)&&Date.now()-lastRender>20000)render()},30000);
-(async()=>{const fragment=location.hash;const pair=fragment.startsWith('#pair=')?fragment.slice(6):'';if(pair)history.replaceState(null,'','/');await OfflineWindow.load();await loadLanguages();await loadCatalog();await loadLanguage(localStorage.getItem('kidontrack-language')||navigator.language.split('-')[0]);try{const v=await api('/me');me=v.user;OfflineWindow.ensureAccount(me,!!v.paired);AdminConnection.confirm(me);paired=!!v.paired;ensureLegacyAccount(me,paired);today=v.today;historyDay=today;tab=location.hash.slice(1)||'today';await loadLanguage(me.language);await loadOptions();await applyCatalogOverrides();await render();}catch(e){if(pair)pairView(pair);else if(e.network&&OfflineParent.get())await OfflineParent.view();else if(e.network&&(OfflineWindow.get()||snapshot()||legacyRecord()?.value.queue.length||legacyRecord()?.value.legacy_conflicts?.length))offlineView();else loginView();}if('serviceWorker'in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(reg=>{setInterval(()=>{if(!document.hidden)reg.update().catch(()=>{})},5*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})}).catch(console.warn);})();
+(async()=>{const fragment=location.hash;const pair=fragment.startsWith('#pair=')?fragment.slice(6):'';if(pair)history.replaceState(null,'','/');await OfflineWindow.load();await loadLanguages();await loadCatalog();const preferred=localStorage.getItem('kidontrack-language')||navigator.language.split('-')[0];if(!await loadLanguage(preferred)){localeRecoveryView(preferred);return}try{const v=await api('/me');me=v.user;OfflineWindow.ensureAccount(me,!!v.paired);AdminConnection.confirm(me);paired=!!v.paired;ensureLegacyAccount(me,paired);today=v.today;historyDay=today;tab=location.hash.slice(1)||'today';await loadLanguage(me.language);await loadOptions();await applyCatalogOverrides();await render();}catch(e){if(pair)pairView(pair);else if(e.network&&OfflineParent.get())await OfflineParent.view();else if(e.network&&(OfflineWindow.get()||snapshot()||legacyRecord()?.value.queue.length||legacyRecord()?.value.legacy_conflicts?.length))offlineView();else loginView();}if('serviceWorker'in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(reg=>{setInterval(()=>{if(!document.hidden)reg.update().catch(()=>{})},5*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{})})}).catch(console.warn);})();

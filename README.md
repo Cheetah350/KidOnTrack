@@ -8,6 +8,8 @@
 
 > Release candidate in preparation. Final installation packages and platform acceptance are pending. Use synthetic data for testing until the release is validated.
 
+Language support: 34 selectable languages (4 baseline, 30 beta). Everyday beta labels have received an additional editorial pass; sensitive unreviewed text falls back to English. Full linguistic and device validation is pending.
+
 ## A little help for everyday family life
 
 Getting dressed, packing a schoolbag, remembering swimming kit, leaving on time… children have a lot to think about. KidOnTrack puts their routines, school and activities in one easy-to-read place, so they can learn to organize themselves at their own pace.

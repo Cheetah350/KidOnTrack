@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — localisation et démarrage :** conserver la préférence de langue lors d'un échec de chargement, utiliser le dictionnaire anglais disponible et présenter une récupération sans effacement si aucun dictionnaire n'est accessible. Les 34 langues restent sélectionnables; 30 restent bêta avec repli anglais explicite pour les textes sensibles non relus. L'inventaire structurel couvre aussi les tables de messages intégrées au JavaScript. Le démarrage physique natif et la validation sémantique humaine complète restent des conditions d'acceptation.
+
 **Décision d'implémentation RC1 — confiance Android :** la variante privée vérifie son dossier de ressources, le nom exact et l'empreinte attendue de l'autorité à chaque configuration du build. L'application standard conserve la confiance système. Un contrôle TLS Java séparé ne suffit pas pour autoriser la WebView; l'enrôlement dynamique d'une CA familiale reste ouvert sans affaiblissement de la validation.
 
 **Décision d'implémentation RC1 — intégrité du cache actif :** vérifier l'empreinte du manifeste et de chaque ressource utilisée; une réparation ne peut restituer que les octets de la version sélectionnée. Ne jamais mélanger des versions, effacer la file ni supprimer un cache préexistant après une réinstallation échouée. Le démarrage natif complet reste à démontrer.

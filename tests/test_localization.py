@@ -52,7 +52,8 @@ REVIEWED_KEYS={
 }
 NAVIGATION_REVIEWED_KEYS={"Aujourd’hui", "Tâches", "Routines", "Comptes", "Historique", "Paramètres", "Agenda", "Catalogue", "Appareils", "Bonjour", "Connexion", "Identifiant", "Se connecter", "Déconnexion", "Enregistrer", "Tableau de bord", "Modifier", "Terminer", "Enfant", "Parent", "Langue", "family_tools"}
 DAILY_REVIEWED_KEYS = ["tomorrow","next_departure","great_job","ready","departed","reward_new","reward_label","reward_target","reward_granted","reward_achieved","reward_in_progress","reward_grant","reward_request","reward_requested","reward_empty","push_reminder_text","push_snooze_10"]
-REVIEWED_KEYS |= NAVIGATION_REVIEWED_KEYS | set(DAILY_REVIEWED_KEYS)
+OFFLINE_EDITORIAL_KEYS={'Mode focus','timer','offline','offline_storage_error','pending_sync','reconnect','clear_local','sync_conflict','synced','start_timer','sync_now','offline_no_equipment','offline_choose_day'}
+REVIEWED_KEYS |= NAVIGATION_REVIEWED_KEYS | set(DAILY_REVIEWED_KEYS) | OFFLINE_EDITORIAL_KEYS
 QUARANTINED={'ga','is','hy','ka','cy','gd','az','be'}
 CATALOG_REVIEWED_KEYS=set(["dishwasher","load_dishwasher","set_table","clear_table","room","bed","bag","empty_bag","homework","get_dressed","teeth","shower","breakfast","bottle","feed_pet","rain"])
 
@@ -203,3 +204,37 @@ def test_retired_preferences_only_fall_back_to_english(clients):
         assert c.execute('SELECT name FROM users WHERE id=?',(uid,)).fetchone()[0]=='Alex'
         assert c.execute('SELECT name FROM users WHERE id=?',(other,)).fetchone()[0]=='Casey'
         assert c.execute('PRAGMA user_version').fetchone()[0]==15
+
+
+def test_inline_offline_and_recovery_inventory():
+    from scripts.audit_localization import INLINE_TABLES,report
+    rows=report()['locales']
+    for row in rows:
+        for group in INLINE_TABLES:
+            entry=row['groups'][group]
+            assert entry['entries']>0 and not entry['errors'],(row['code'],group)
+            assert entry['explicit_english_fallback']==(row['code'] not in {'en','fr','nl','de'})
+            if entry['explicit_english_fallback']:
+                assert entry['entries']==entry['equal_to_english']
+
+
+def test_offline_editorial_pass():
+    root=ROOT/'kidontrack/static/locales'
+    for code in LANGUAGES:
+        data=json.loads((root/f'{code}.json').read_text())
+        assert OFFLINE_EDITORIAL_KEYS <= data.keys()
+        for a,b in [('clear_local','reconnect'),('synced','sync_now'),('timer','start_timer')]:
+            assert data[a]!=data[b],(code,a,b)
+    assert json.loads((root/'et.json').read_text())['sync_now']=='Sünkrooni kohe'
+    assert json.loads((root/'hu.json').read_text())['timer']=='Időzítő'
+    assert json.loads((root/'es.json').read_text())['synced']=='Sincronizado'
+
+
+def test_inline_literals_reject_executable_or_duplicate_entries():
+    import ast
+    import pytest
+    from scripts.audit_localization import literal_string_map
+    assert literal_string_map(ast.parse("{en:{message:'Hello'}}",mode='eval').body)=={'en':{'message':'Hello'}}
+    for source in ["{en:fetch('x')}","{en:42}","{en:'a',en:'b'}","{en:{x:'a',x:'b'}}","{**other}"]:
+        with pytest.raises(ValueError):
+            literal_string_map(ast.parse(source,mode='eval').body)

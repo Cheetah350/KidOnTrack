@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: resilient language loading, retained preferred-language selection and non-destructive recovery; read-only gateway errors can enter offline recovery. Review 390 beta everyday labels, correct 360, extend structural inventory of 34 languages. Isolated JS contract and connector structural checks passed; integrated and human/device acceptance pending.
+
 - RC1 development: require exact Android private CA overlay verification before private build; reject resource/policy changes and keep system-only defaults. 27 Python certificate tests passed; generic enrollment and Android SDK/device acceptance pending.
 
 - RC1 development: verify active cached shell responses, repair only exact pinned bytes, preserve existing caches during failed reinstall and reject mixed-version shell requests. Node contract passed with doubles; physical cold-start acceptance pending.

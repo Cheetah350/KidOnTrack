@@ -7,6 +7,8 @@
 
 > Version candidate en préparation. Les paquets d'installation définitifs et la validation des plateformes sont en attente. Utilisez des données fictives pour les essais jusqu'à la validation de la version.
 
+Langues : 34 langues sélectionnables (4 de référence, 30 bêta). Les libellés quotidiens bêta ont bénéficié d'une nouvelle relecture; les textes sensibles non relus restent en anglais. La validation linguistique et sur appareils reste en attente.
+
 ## Un petit coup de pouce au quotidien
 
 S'habiller, préparer son cartable, penser à son sac de piscine, partir à l'heure… Les enfants ont beaucoup de choses à retenir. KidOnTrack réunit leurs routines, leurs horaires scolaires et leurs activités dans une interface simple pour les aider à s'organiser à leur rythme.

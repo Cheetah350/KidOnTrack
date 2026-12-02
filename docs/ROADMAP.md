@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche localisation/cold-start : 390 libellés quotidiens examinés dans les 30 langues bêta, 360 corrigés; contrôle structurel des 34 dictionnaires et des ressources natives/catalogue/tables intégrées. Repli de langue résilient et traitement des réponses passerelle 502/503/504 en lecture. Contrats JavaScript isolés réussis; validation humaine intégrale, mises en page et appareils réels en attente.
+
 Tranche confiance Android : contrôle en lecture seule du dossier privé, empreinte et domaine explicites au build; 27 tests réussis. Enrôlement arbitraire sans recompilation exige une architecture distincte; SDK et appareils restent à valider.
 
 Tranche cold-start : vérification à l'utilisation du cache, réparation exacte et protection de la réinstallation d'une ancienne version. Contrat Node réussi; démarrage physique, éviction totale du stockage et coût client restent à examiner.

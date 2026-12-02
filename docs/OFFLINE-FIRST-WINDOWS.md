@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Locale and gateway recovery checkpoint
+
+Load English independently from the preferred language and preserve the preference on temporary fallback. If neither language pack is available, show a non-destructive retry screen. Read-only 502/503/504 responses can enter offline recovery; authentication/authorization errors and mutation failures are not reclassified. A missing first-association invitation may need reopening. Isolated JavaScript contract passed; native cold start on physical devices remains pending.
+
 ### Android private overlay verification checkpoint
 
 Private builds require an explicit host, CA hash and read-only overlay verification. Standard builds remain system-only. Dynamic exact-family CA enrollment cannot be implemented by accepting WebView SSL errors; native transport/storage/session design remains open.

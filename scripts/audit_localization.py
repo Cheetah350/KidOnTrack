@@ -79,20 +79,74 @@ def weather_locales():
         if len(values)!=len(keys):raise ValueError(f'Weather key count: {code}')
     return {code:dict(zip(keys,values)) for code,values in rows.items()}
 
+PRIMARY={'en','fr','nl','de'}
+INLINE_TABLES={
+    'routine':('app.js','ROUTINE_LABELS'),
+    'locale_recovery':('app.js','LOCALE_RECOVERY_NOTICE'),
+    'offline_child':('offline-window.js','OFFLINE_WINDOW_NOTICE'),
+    'offline_parent':('offline-parent.js','LABELS'),
+    'admin_connection':('admin-connection.js','NOTICE'),
+}
+
+
+def literal_string_map(node):
+    """Parse only object literals with string leaves; reject duplicates/code."""
+    if not isinstance(node,ast.Dict):
+        raise ValueError('Expected literal object')
+    pairs=[]
+    for key,value in zip(node.keys,node.values):
+        if isinstance(key,ast.Name):
+            name=key.id
+        elif isinstance(key,ast.Constant) and isinstance(key.value,str):
+            name=key.value
+        else:
+            raise ValueError('Expected literal key')
+        if isinstance(value,ast.Dict):
+            item=literal_string_map(value)
+        elif isinstance(value,ast.Constant) and isinstance(value.value,str):
+            item=value.value
+        else:
+            raise ValueError('Expected literal string or object')
+        pairs.append((name,item))
+    return unique_pairs(pairs)
+
+
+def inline_locales():
+    result={}
+    for group,(file,symbol) in INLINE_TABLES.items():
+        source=(STATIC/file).read_text(encoding='utf-8')
+        match=re.search(r'\bconst\s+'+re.escape(symbol)+r'\s*=\s*(\{.*?\n[ \t]*\});',source,re.S)
+        if not match:
+            raise ValueError('Missing inline locale table: '+group)
+        rows=literal_string_map(ast.parse(match.group(1),mode='eval').body)
+        if rows.keys()!=PRIMARY:
+            raise ValueError('Unexpected primary language coverage: '+group)
+        rows={code:({'notice':value} if isinstance(value,str) else value) for code,value in rows.items()}
+        if any(not isinstance(value,str) for row in rows.values() for value in row.values()):
+            raise ValueError('Nested inline locale value: '+group)
+        result[group]=rows
+    return result
+
+
 def report():
     registry=read_json(STATIC/'locales/manifest.json')['languages']
     data=read_json(STATIC/'catalog.json')
     models={f'category/{k}':v for k,v in data['categories'].items()}
     for group in ('tasks','courses'):
         models.update({group+'/'+x['key']:x for x in data[group]})
-    weather=weather_locales()
-    en={'weather':weather['en'],'web':read_json(STATIC/'locales/en.json'),'catalog':catalog('en',models),'android':android('en'),'ios':ios('en')}
+    inline=inline_locales()
+    inline['weather']=weather_locales()
+    en={'web':read_json(STATIC/'locales/en.json'),'catalog':catalog('en',models),'android':android('en'),'ios':ios('en'),
+        **{group:rows['en'] for group,rows in inline.items()}}
     results=[]
     for row in registry:
         code=row['code']
-        actual={'weather':weather.get(code,weather['en']),'web':read_json(STATIC/f'locales/{code}.json'),'catalog':catalog(code,models),
-                'android':android(code),'ios':ios(code)}
+        actual={'web':read_json(STATIC/f'locales/{code}.json'),'catalog':catalog(code,models),
+                'android':android(code),'ios':ios(code),
+                **{group:rows.get(code,rows['en']) for group,rows in inline.items()}}
         groups={key:scan(en[key],value,code,key) for key,value in actual.items()}
+        for group,rows in inline.items():
+            groups[group]['explicit_english_fallback']=code not in rows
         results.append({'code':code,'status':row['status'],'groups':groups})
     return {'method':'All shipped keys, duplicate keys, nonempty values, placeholders, controls and known contamination; not semantic certification.',
             'source_sha256':hashlib.sha256(json.dumps(en,sort_keys=True,ensure_ascii=False).encode()).hexdigest(),

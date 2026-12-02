@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-02): P, not V.** Locale fallback and read-only gateway recovery implemented; isolated JavaScript contract passed. 390 beta labels examined (360 corrected), 27,540 effective entries structurally inventoried including fallbacks. Integrated Python suite, full human linguistic validation, native layout and device cold-start acceptance remain pending.
+
 **Current RC1 addendum (2026-12-02): P, not V.** Android private overlay preflight implemented, 27 real synthetic-certificate tests passed. Actual Gradle/device TLS and generic runtime private CA enrollment remain open.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Runtime shell integrity and exact repair implemented; actual Node contract with doubles passed. Real browser/native cold start, complete eviction recovery and independent signature remain unvalidated.

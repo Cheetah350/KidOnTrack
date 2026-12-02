@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Locale recovery and beta editorial checkpoint
+
+390 everyday translations examined, 360 corrected across 30 beta dictionaries; 34 active languages retained. Structural checks across 27,540 effective entries including English fallback values, connector-based; isolated production-fragment JavaScript runtime contract passed. Extended Python inventory and regression tests added; integrated suite and native-speaker review/device layout pending.
+
 ## Android private trust pre-build verification checkpoint
 
 Exact generated policy, two-resource inventory, external paths, public CA hash and explicit Gradle preflight; 27 real Python tests passed. Gradle/SDK and device validation pending. Dynamic private CA enrollment remains an architectural gate.
