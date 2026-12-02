@@ -231,3 +231,44 @@ def test_offline_custody_rejects_later_completion_and_changed_policy(clients,mon
     token=next(x['grant'] for x in window(device)['tasks'] if x['title']=='Another task' and x['day']==db.today())
     assert p.put('/api/tasks/'+str(tid2),json={**body2,'title':'Changed'}).status_code==200
     assert replay(device,token,'custody-stale-001')=='conflict'
+
+
+def test_offline_preparation_departure_and_peer_revocation(clients,monkeypatch):
+    p=clients
+    uid=create_child(p,'Alex')
+    today=db.today()
+    event={'child_id':uid,'title':'Training','kind':'activity','repeat':{'start':today},
+           'start_time':'18:00','end_time':'19:00','end_day_offset':0,'travel':20,'preparation':10}
+    eid=p.post('/api/planner/series',json=event).json()['id']
+    device=pair(p,uid,monkeypatch)
+    other=pair(p,uid,monkeypatch)
+    def states(client):
+        row=next(x for x in window(client)['events'] if x['id']==eid)
+        return {x['anchor']:x for x in row['readiness']}
+    first=states(device)
+    assert all(x['grant'] and not x['ready'] for x in first.values())
+    assert replay(other,first['preparation']['grant'],'ready-foreign-001')=='conflict'
+    assert replay(device,first['preparation']['grant'],'ready-confirm-001')=='applied'
+    assert replay(device,first['preparation']['grant'],'ready-confirm-001')=='applied'
+    assert states(device)['preparation']['ready']
+    assert not states(device)['departure']['ready']
+    assert p.put('/api/reminders/ready/'+str(eid),json={'day':today,'anchor':'departure','ready':False}).status_code==200
+    assert replay(device,first['departure']['grant'],'ready-cleared-001')=='conflict'
+    fresh=states(device)['departure']['grant']
+    assert replay(device,fresh,'ready-departed-001')=='applied'
+    assert states(device)['departure']['ready']
+
+
+def test_offline_readiness_future_and_changed_event(clients,monkeypatch):
+    p=clients
+    uid=create_child(p,'Alex')
+    tomorrow=str(date.fromisoformat(db.today())+timedelta(days=1))
+    event={'child_id':uid,'title':'Training','kind':'activity','repeat':{'start':tomorrow},
+           'start_time':'18:00','end_time':'19:00','end_day_offset':0,'travel':20,'preparation':10}
+    eid=p.post('/api/planner/series',json=event).json()['id']
+    device=pair(p,uid,monkeypatch)
+    token=next(x for x in window(device)['events'] if x['id']==eid)['readiness'][0]['grant']
+    assert replay(device,token,'ready-future-001')=='not_due'
+    assert p.put('/api/planner/series/'+str(eid),json={**event,'title':'Changed'}).status_code==200
+    monkeypatch.setattr(db,'today',lambda:tomorrow)
+    assert replay(device,token,'ready-future-001')=='conflict'

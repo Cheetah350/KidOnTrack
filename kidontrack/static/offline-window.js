@@ -197,6 +197,25 @@ const OfflineWindow=(()=>{
                 checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name,sent:false}]};
         },expected);
     }
+    async function confirmReady(event,readiness){
+        const expected=generation;
+        await edit(old=>{
+            if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
+            const row=old.window.events.find(x=>x.id===event.id&&x.day===event.day);
+            const state=row?.readiness?.find(x=>x.anchor===readiness.anchor);
+            if(!state?.grant||state.grant!==readiness.grant||state.ready
+                ||old.conflicts.some(x=>x.grant===state.grant))throw Error('Invalid readiness');
+            const queued=old.queue.find(x=>x.grant===state.grant);
+            if(queued){
+                if(queued.sent!==false)throw Error('Already transmitted');
+                return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
+            }
+            if(state.day!==civilDay(old.window.timezone))throw Error('Not today');
+            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:state.grant,
+                ready_anchor:state.anchor,event_id:row.id,event_day:row.day,day:state.day,
+                title:row.title,sent:false}]};
+        },expected);
+    }
     async function requestReward(goal){
         await edit(old=>{
             if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
@@ -271,7 +290,10 @@ const OfflineWindow=(()=>{
                         needsRefresh:old.needsRefresh||finished.size>0,
                         conflicts:[...old.conflicts,...conflict],
                         window:{...old.window,rewards:(old.window.rewards||[]).map(g=>confirmed.some(x=>x.reward_id===g.id)?
-                            {...g,requested:new Date().toISOString(),request_grant:null}:g),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
+                            {...g,requested:new Date().toISOString(),request_grant:null}:g),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,readiness:(e.readiness||[]).map(s=>{
+                            const op=confirmed.find(x=>x.ready_anchor===s.anchor&&x.event_id===e.id&&x.event_day===e.day);
+                            return op?{...s,ready:true,grant:null}:s;
+                        }),material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
                 },expected);
                 if(result.some(x=>x.status==='conflict'))toast(F('sync_conflict'));
             }
@@ -303,7 +325,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,refresh,complete,changeChecklist,pack,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
+    return {load,clear,ensureAccount,get,refresh,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -365,6 +387,14 @@ function offlineWindowView(){
     const taskDone=item=>!!item.completed_at||!!(queue.has(item.id)&&(queue.get(item.id).steps===undefined||queue.get(item.id).finish));
     const taskLocked=item=>!!item.completed_at||conflicts.has(item.id)||(queue.has(item.id)&&queue.get(item.id).sent!==false);
     const stepStates=item=>queue.get(item.id)?.steps??(item.steps||[]).map(s=>s.done);
+    const readiness=w.events.flatMap(event=>(event.readiness||[]).map(state=>({event,state,
+        queued:saved.queue.find(x=>x.grant===state.grant),
+        conflict:saved.conflicts.some(x=>x.grant===state.grant)}))).filter(x=>x.state.day===live||x.queued);
+    const readinessMarkup=readiness.length?'<section class="card"><h2>'+esc(F('next_departure'))+'</h2>'+
+        readiness.map(({event,state,queued,conflict},i)=>'<label class="task row"><input type="checkbox" data-off-ready="'+i+'" '+
+            (state.ready||queued?'checked ':'')+(!state.grant||state.ready||conflict||queued&&queued.sent!==false||
+            !queued&&state.day!==live?'disabled ':'')+'><span class="grow">'+esc(event.title)+' · '+
+            esc(F(state.anchor==='preparation'?'ready':'departed'))+' · '+esc(planClock(state.at))+'</span></label>').join('')+'</section>':'';
     const pendingPersonal=saved.queue.filter(x=>x.personal);
     const personalRoutines=w.personal_routines||[];
     const personalForm=personalRoutines.length?
@@ -395,7 +425,7 @@ function offlineWindowView(){
                 '</span><span>'+esc(item.due_time||'')+'</span></label>'+
                 (item.steps||[]).map((step,i)=>'<label class="plan-pack"><input type="checkbox" data-off-step="'+item.id+'" data-step-index="'+i+'" '+
                 (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||taskLocked(item)?'disabled ':'')+'> '+esc(step.step)+'</label>').join('')+'</article>').join('')+
-            '<p class="muted">'+esc(label.confirmed)+'</p></section>'+
+            '<p class="muted">'+esc(label.confirmed)+'</p></section>'+readinessMarkup+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+
             (agenda.length?agenda.map(e=>'<p><strong>'+esc(e.title)+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
@@ -437,6 +467,12 @@ function offlineWindowView(){
         try{await OfflineWindow.changeChecklist(item,Number(input.dataset.stepIndex),input.checked);offlineWindowView()}
         catch{offlineWindowView();toast(F('offline_storage_error'))}
     });
+    main.querySelectorAll('[data-off-ready]').forEach(input=>input.onchange=async()=>{
+        input.disabled=true;
+        const {event,state}=readiness[Number(input.dataset.offReady)];
+        try{await OfflineWindow.confirmReady(event,state);offlineWindowView()}
+        catch{offlineWindowView();toast(F('offline_storage_error'))}
+    });
     main.querySelectorAll('[data-off-pack]').forEach(input=>input.onchange=async()=>{
         input.disabled=true;
         const {event,material}=packing[Number(input.dataset.offPack)];
@@ -444,7 +480,9 @@ function offlineWindowView(){
         catch{offlineWindowView();toast(F('offline_storage_error'))}
     });
     if(fresh){
-        const next=w.events.filter(e=>Date.parse(e.departure)>Date.now()&&!['holiday','public_holiday'].includes(e.kind)).sort((a,b)=>a.departure.localeCompare(b.departure))[0];
+        const next=w.events.filter(e=>Date.parse(e.departure)>Date.now()&&!['holiday','public_holiday'].includes(e.kind)
+            &&!(e.readiness||[]).some(s=>s.anchor==='departure'&&s.ready)
+            &&!saved.queue.some(x=>x.ready_anchor==='departure'&&x.event_id===e.id&&x.event_day===e.day)).sort((a,b)=>a.departure.localeCompare(b.departure))[0];
         sendNative({type:'snapshot',done:items.filter(taskDone).length,total:items.length,next:next?Date.parse(next.departure):0,language});
     }else sendNative({type:'clear'});
     return true;

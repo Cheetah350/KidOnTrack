@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, time, date, timezone
 from urllib.parse import urlsplit
 from pydantic import BaseModel, Field, model_validator
 from fastapi import APIRouter, Depends, Request, HTTPException
-from . import db, planner
+from . import db, planner, offline_readiness
 log=logging.getLogger(__name__)
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS push_subscriptions(id INTEGER PRIMARY KEY, device_id TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL REFERENCES users(id), endpoint TEXT NOT NULL UNIQUE, data TEXT NOT NULL, quiet_start TEXT, quiet_end TEXT, timezone TEXT NOT NULL DEFAULT 'Europe/Brussels');
@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS secret_store(name TEXT PRIMARY KEY, value TEXT NOT NU
 def migrate(c):
     for stmt in SCHEMA.split(';'):
         if stmt.strip():c.execute(stmt)
+    offline_readiness.migrate(c)
     c.execute("""CREATE TRIGGER IF NOT EXISTS revoke_push_with_session
         AFTER DELETE ON sessions
         BEGIN
@@ -273,8 +274,7 @@ def router(actor,parent):
             from .event_occurrences import visible
             event=visible(c,row['child_id'],id,b.day)
             if not event:raise HTTPException(400,'Unknown occurrence')
-            c.execute('DELETE FROM ready_states WHERE event_id=? AND day=? AND anchor=?',(id,str(b.day),b.anchor))
-            if b.ready:c.execute('INSERT INTO ready_states(event_id,day,anchor,anchor_time) VALUES(?,?,?,?)',(id,str(b.day),b.anchor,stamp(datetime.fromisoformat(event[b.anchor]))))
+            offline_readiness.set_ready(c,id,b.day,b.anchor,event[b.anchor] if b.ready else None)
         return {'ok':True}
     @r.post('/snooze/{id}')
     def snooze(id:int,b:Snooze,request:Request,u=Depends(actor)):

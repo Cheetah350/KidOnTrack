@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool, field_validator
 
-from . import db, planner
+from . import db, planner, offline_readiness
 from .device_sync import deliver
 from .custody_tasks import enabled as custody_enabled
 
@@ -447,6 +447,13 @@ def router(actor, cookie):
             for event in events:
                 for material in event['material']:
                     material['grant']=_packing_grant(key,session,event,material,expires)
+                event['readiness']=[]
+                for anchor,version in offline_readiness.ANCHORS.items():
+                    state=offline_readiness.describe(c,event,anchor,db.TZ)
+                    if state and str(first)<=state['day']<=str(last):
+                        revision=state.pop('revision')
+                        state['grant']=None if state['ready'] else _grant(key,session,event,revision,expires,version)
+                        event['readiness'].append(state)
             result = {
                 'rewards':rewards,'personal_routines':routines,
                 'protocol': 1, 'user_id': u['id'], 'role': 'child', 'first': str(first), 'last': str(last),
@@ -455,7 +462,7 @@ def router(actor, cookie):
                 'expires_at': datetime.fromtimestamp(expires, timezone.utc).isoformat(),
                 'tasks': tasks,
                 'events': [{k: e[k] for k in (
-                    'id', 'day', 'title', 'kind', 'start', 'end', 'departure', 'preparation', 'material')}
+                    'id', 'day', 'title', 'kind', 'start', 'end', 'departure', 'preparation', 'material', 'readiness')}
                     for e in events],
             }
             if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_BYTES:
@@ -569,6 +576,24 @@ def router(actor, cookie):
                 # A rolled-back client may omit newer payload fields. Never
                 # turn an incomplete but authenticated request into a terminal
                 # conflict: the newer client can still send the original payload.
+                ready_grant=None
+                for anchor,version in offline_readiness.ANCHORS.items():
+                    ready_grant=_verify(key,session,op.grant,now,expected_version=version)
+                    if ready_grant:
+                        break
+                if ready_grant:
+                    status='conflict'
+                    if op.checked is None and op.steps is None and op.finish is None and op.personal is None:
+                        from .event_occurrences import visible
+                        eid,day,revision=ready_grant
+                        event=visible(c,u['id'],eid,day)
+                        status=offline_readiness.apply(c,event,anchor,revision,current,db.TZ,DAYS)
+                    if status!='not_due':
+                        c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
+                                  (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    changed |= status=='applied'
+                    results.append({'id':op.id,'status':status})
+                    continue
                 custody_checklist=_verify(key,session,op.grant,now,expected_version=7)
                 custody_grant=custody_checklist or _verify(key,session,op.grant,now,expected_version=6)
                 if custody_grant:

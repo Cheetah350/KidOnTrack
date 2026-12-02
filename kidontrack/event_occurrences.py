@@ -69,7 +69,8 @@ def change(c,event_id,day,revision,action,replacement=None):
     c.execute("INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('event',?,?,?,?,?)",
               (event_id,series.child_id,db.now(),json.dumps({'day':str(day),'before':old,'after':new},ensure_ascii=False),'occurrence:'+action))
     # Readiness is attached to the old schedule; preserve historical packing records.
-    c.execute('DELETE FROM ready_states WHERE event_id=? AND day=?',(event_id,str(day)))
+    from .offline_readiness import reset_occurrence
+    reset_occurrence(c,event_id,day)
     db.sync_pending(c)
     return new
 
