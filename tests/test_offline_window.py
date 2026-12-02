@@ -90,3 +90,32 @@ def test_changed_revision_rejected_and_pending_steps_read_only(clients, monkeypa
     assert p.put('/api/tasks/' + str(tid), json=body).status_code == 200
     assert replay(device, row['grant']) == 'conflict'
     assert replay(device, row['grant'][:-1] + '!', 'offline-window-op-003') == 'conflict'
+
+
+def test_offline_checklist_atomic_replay_and_conflict(clients,monkeypatch):
+    p=clients
+    uid=create_child(p,'Alex')
+    tid,_=make_task(p,[uid],title='Pack schoolbag')
+    assert p.put('/api/family/task-options/'+str(tid),json={'steps':['Pencil','Notebook']}).status_code==200
+    device=pair(p,uid,monkeypatch)
+    second=pair(p,uid,monkeypatch)
+    row=window(device)['tasks'][0]
+    other=window(second)['tasks'][0]
+    assert row['grant'] is None and row['checklist_grant']
+    assert [s['done'] for s in row['steps']]==[False,False]
+    def send(client,grant,steps,finish,op):
+        res=client.post(BASE+'/replay',json={'ops':[{'id':op,'grant':grant,'steps':steps,'finish':finish}]})
+        assert res.status_code==200,res.text
+        return res.json()[0]['status']
+    assert send(device,row['checklist_grant'],[True,False],True,'checklist-bad-001')=='conflict'
+    assert send(second,row['checklist_grant'],[True,True],True,'checklist-foreign-001')=='conflict'
+    assert send(device,row['checklist_grant'],[True,False],False,'checklist-part-001')=='applied'
+    assert send(device,row['checklist_grant'],[True,False],False,'checklist-part-001')=='applied'
+    assert send(device,row['checklist_grant'],[True,True],True,'checklist-part-001')=='conflict'
+    assert send(second,other['checklist_grant'],[True,True],True,'checklist-stale-001')=='conflict'
+    next_row=window(device)['tasks'][0]
+    assert [s['done'] for s in next_row['steps']]==[True,False]
+    assert send(device,next_row['checklist_grant'],[True,True],True,'checklist-done-001')=='applied'
+    with db.tx() as c:
+        assert c.execute('SELECT completed_by FROM occurrences WHERE id=?',(row['id'],)).fetchone()[0]==uid
+        assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:checklist'",(row['id'],)).fetchone()[0]==2

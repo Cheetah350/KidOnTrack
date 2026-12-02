@@ -13,7 +13,7 @@ import secrets
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from . import db, planner
 from .device_sync import deliver
@@ -66,19 +66,19 @@ def _sign(key, session, raw):
     return hmac.digest(key, session.encode('ascii') + b':' + raw, 'sha256')
 
 
-def _grant(key, session, row, revision, expires):
-    raw = json.dumps([1, row['id'], row['day'], revision, expires], separators=(',', ':')).encode()
+def _grant(key, session, row, revision, expires, version=1):
+    raw = json.dumps([version, row['id'], row['day'], revision, expires], separators=(',', ':')).encode()
     return _b64(raw) + '.' + _b64(_sign(key, session, raw))
 
 
-def _verify(key, session, token, now):
+def _verify(key, session, token, now, expected_version=1):
     try:
         left, right = token.split('.')
         raw = _decode(left)
         if not hmac.compare_digest(_decode(right), _sign(key, session, raw)):
             return None
         version, occurrence, day, revision, expires = json.loads(raw)
-        if version != 1 or type(occurrence) is not int or type(expires) is not int:
+        if version != expected_version or type(occurrence) is not int or type(expires) is not int:
             return None
         if expires <= int(now.timestamp()) or not isinstance(revision, str):
             return None
@@ -96,6 +96,45 @@ def _eligible(c, row):
         ).fetchone()
     )
 
+
+
+def _steps(c, occurrence):
+    return [{'step':r['step'],'done':bool(r['done'])} for r in c.execute(
+        'SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(occurrence,))]
+
+
+def _checklist_eligible(c, row):
+    return not row['completed_at'] and not row['custody_snapshot'] and not custody_enabled(c,row['task_id'])
+
+
+def _checklist_apply(c,key,session,op,user,now,current):
+    grant=_verify(key,session,op.grant,now,expected_version=3)
+    if not grant or op.checked is not None or op.steps is None or op.finish is None:
+        return 'conflict'
+    occurrence,day,revision=grant
+    if day>current:
+        return 'not_due'
+    if day<current-timedelta(days=DAYS):
+        return 'conflict'
+    row=c.execute('SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id '
+                  'WHERE o.id=? AND o.day=? AND o.archived=0 AND m.user_id=?',
+                  (occurrence,str(day),user['id'])).fetchone()
+    if not row or not _checklist_eligible(c,row) or db.occurrence_revision(c,row)!=revision:
+        return 'conflict'
+    steps=_steps(c,occurrence)
+    if not steps or len(steps)!=len(op.steps) or (op.finish and not all(op.steps)):
+        return 'conflict'
+    c.executemany('UPDATE task_steps SET done=? WHERE occurrence_id=? AND step=?',
+                  [(int(done),occurrence,step['step']) for step,done in zip(steps,op.steps)])
+    received=db.now()
+    if op.finish:
+        c.execute('UPDATE occurrences SET completed_at=?,completed_by=? WHERE id=?',
+                  (received,user['id'],occurrence))
+    c.execute('INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES(?,?,?,?,?,?)',
+              ('occurrence',occurrence,user['id'],received,
+               json.dumps({'day':str(day),'received_at':received,'steps':op.steps,'completed':op.finish}),
+               'offline:checklist'))
+    return 'applied'
 
 
 def _event_revision(event):
@@ -144,6 +183,8 @@ class DeferredOp(BaseModel):
     id: str = Field(pattern=r'^[a-zA-Z0-9_-]{12,100}$')
     grant: str = Field(min_length=10, max_length=2048)
     checked: bool | None = None
+    steps: list[StrictBool] | None = Field(default=None,min_length=1,max_length=30)
+    finish: StrictBool | None = None
 
 
 class DeferredBatch(BaseModel):
@@ -190,6 +231,9 @@ def router(actor, cookie):
                     'due_time', 'completed_at', 'completed_by')}
                 item['revision'] = revision
                 item['grant'] = _grant(key, session, row, revision, expires) if _eligible(c, row) else None
+                item['steps'] = _steps(c,row['id'])
+                item['checklist_grant'] = (_grant(key,session,row,revision,expires,version=3)
+                    if item['steps'] and _checklist_eligible(c,row) else None)
                 tasks.append(item)
             events = planner.agenda(c, u['id'], first, last)['events']
             if len(events) > MAX_EVENTS:
@@ -295,6 +339,9 @@ def router(actor, cookie):
                 # A namespace separates these receipts from the legacy sync endpoint.
                 op_id = 'v1:' + op.id
                 fingerprint = hashlib.sha256((session + ':' + op.grant + (':'+str(op.checked) if op.checked is not None else '')).encode()).hexdigest()
+                if op.steps is not None or op.finish is not None:
+                    fingerprint=hashlib.sha256(json.dumps([session,op.grant,op.checked,op.steps,op.finish],
+                        separators=(',',':')).encode()).hexdigest()
                 existing = c.execute(
                     'SELECT result FROM sync_ops WHERE user_id=? AND op_id=?',
                     (u['id'], op_id)).fetchone()
@@ -302,6 +349,13 @@ def router(actor, cookie):
                     previous = json.loads(existing[0])
                     results.append({'id': op.id, 'status': previous['status']
                         if previous.get('request_hash') == fingerprint else 'conflict'})
+                    continue
+                if op.steps is not None or op.finish is not None:
+                    status=_checklist_apply(c,key,session,op,u,now,current)
+                    if status!='not_due':
+                        c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
+                                  (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    results.append({'id':op.id,'status':status})
                     continue
                 if op.checked is not None:
                     status=_packing_apply(c,key,session,op,u,now,current)
