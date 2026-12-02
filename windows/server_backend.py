@@ -5,42 +5,23 @@ certificate. No certificate bypass, firewall rules, public binding or router edi
 The tray process sends the initial password on stdin, never on a command line.
 """
 import argparse
-import ipaddress
 import json
 import os
 import re
 import ssl
 import sys
 import threading
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PRIVATE = tuple(ipaddress.ip_network(x) for x in
-                ('127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
-                 '::1/128', 'fc00::/7'))
+from windows.local_tls import endpoint, generate
 
 
 def validate_config(value):
     origin = value['origin']
-    url = urlsplit(origin)
-    if (url.scheme != 'https' or not url.hostname or url.username or url.password
-            or url.path or url.query or url.fragment or origin != origin.strip()):
-        raise ValueError('A canonical HTTPS origin without a path is required')
-    port = 443 if url.port is None else url.port
-    if not 1 <= port <= 65535:
-        raise ValueError('Invalid port')
-    bind = ipaddress.ip_address(value['bind'])
-    if not any(bind.version == net.version and bind in net for net in PRIVATE):
-        raise ValueError('Select a private LAN or loopback bind address')
-    try:
-        host_ip = ipaddress.ip_address(url.hostname)
-    except ValueError:
-        host_ip = None
-    if host_ip is not None and host_ip != bind:
-        raise ValueError('The HTTPS address must match the selected bind IP')
-    if url.hostname == 'localhost' and not bind.is_loopback:
-        raise ValueError('localhost requires a loopback bind')
+    url, bind, host_ip = endpoint(origin,value['bind'])
     certificate = Path(value['certificate']).resolve(strict=True)
     key = Path(value['key']).resolve(strict=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -120,10 +101,17 @@ def serve(directory):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['init', 'serve', 'check'])
+    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls'])
     action = parser.parse_args().action
     try:
-        if action == 'init':
+        if action == 'prepare-tls':
+            raw = sys.stdin.readline(4097)
+            if len(raw) > 4096:
+                raise ValueError('Input too long')
+            value = json.loads(raw)
+            result = generate(profile(),value['origin'],value['bind'])
+            print(json.dumps(result),flush=True)
+        elif action == 'init':
             raw = sys.stdin.readline(65537)
             if len(raw) > 65536:
                 raise ValueError('Input too long')
@@ -132,7 +120,7 @@ def main():
             validate_config(json.loads((profile() / 'config.json').read_text(encoding='utf-8')))
         else:
             serve(profile())
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError):
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError):
         # Do not echo configuration paths, tokens, or the initial password.
         print('KidOnTrack configuration or startup refused.', file=sys.stderr)
         return 1
