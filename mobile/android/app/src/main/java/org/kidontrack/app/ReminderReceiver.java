@@ -21,9 +21,12 @@ public class ReminderReceiver extends BroadcastReceiver {
         }
         if (!NativeState.remindersEnabled(context) || !canPost(context)) return;
         long now = System.currentTimeMillis();
+        if (NativeState.SNOOZE.equals(intent.getAction())) {
+            NativeState.requestSnooze(context, intent.getStringExtra("token"), now);
+            return;
+        }
         DaySnapshot snapshot = NativeState.snapshot(context, now);
-        if (snapshot == null || !snapshot.canNotify(now)
-                || NativeState.alreadyNotified(context, snapshot.next)) return;
+        if (snapshot == null || !NativeState.shouldPost(context, snapshot, now)) return;
 
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel("kot",
@@ -31,15 +34,27 @@ public class ReminderReceiver extends BroadcastReceiver {
         PendingIntent open = PendingIntent.getActivity(context, 2,
                 new Intent(context, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        manager.notify(NOTIFICATION_ID, new Notification.Builder(context, "kot")
+        String token = NativeState.offerSnooze(context, snapshot, now);
+        Notification.Builder builder = new Notification.Builder(context, "kot")
                 .setSmallIcon(R.drawable.reminder_icon)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(NativeState.reminderText(context))
                 .setContentIntent(open)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setAutoCancel(true)
-                .build());
-        NativeState.recordNotification(context, snapshot.next);
+                .setAutoCancel(true);
+        if (!token.isEmpty()) {
+            PendingIntent snooze = PendingIntent.getBroadcast(context, 5,
+                    new Intent(context, ReminderReceiver.class).setAction(NativeState.SNOOZE).putExtra("token", token),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT);
+            builder.addAction(new Notification.Action.Builder(R.drawable.reminder_icon,
+                    NativeState.snoozeText(context), snooze).build());
+        }
+        try {
+            manager.notify(NOTIFICATION_ID, builder.build());
+            NativeState.recordNotification(context, snapshot.next, token);
+        } catch (SecurityException ignored) {
+            // Notification permission can be revoked between checking and posting.
+        }
     }
 
     static boolean canPost(Context context) {

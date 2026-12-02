@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Android local snooze checkpoint
+
+Single bounded local departure repeat, token-bound notification action and no server write. 22 actual SDK-free Java assertions passed; Android Gradle/JUnit and physical notification/permission/lifecycle tests pending.
+
 ## Native renderer recovery checkpoint
 
 Android renderer teardown/retry, iOS typed failure diagnostics and stale delegate guards, Windows WebView2 process failure handling. Actual Foundation Swift contracts passed; native UI builds and crash tests not executed. No CI/deployment.

@@ -1,5 +1,7 @@
 # Native clients
 
+Android departure reminders can offer one local repeat after one minute when the departure and cached summary remain valid; no repeat after expiry, no server write, no guaranteed delivery time. Source-level integration and Java model contracts only; physical alarms, permission transitions and iOS native snooze remain pending.
+
 Android and iOS now expose renderer recovery without a deliberate profile purge; iOS additionally distinguishes TLS/HTTP/transport failures in association and navigation. Explicit retry returns to the saved origin root, never the invitation. Existing platform trust remains in force. Native builds, actual renderer termination and full offline cold-start acceptance remain pending.
 
 Daily native summaries now expire at the household civil-day boundary, capped by the offline window and 24 hours. An older shell without this metadata cannot populate a newer widget. OS delivery is best effort; SDK builds, actual notifications and full cold-start offline operation remain pending.

@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Android local snooze checkpoint
+
+One explicit one-minute repeat before a valid departure and summary expiry, local-only and one-shot. The server snooze remains online, iOS native snooze is not implemented here, and actual Android scheduling/permissions remain pending.
+
 ### Native renderer recovery checkpoint
 
 Android reconstructs a dead WebView on explicit retry, iOS separates TLS/HTTP/renderer errors and guards stale callbacks, and Windows distinguishes renderer failure from a browser process that requires restart. Persistent origin/account storage is not deliberately erased. Full offline cold start and physical platform acceptance remain pending.

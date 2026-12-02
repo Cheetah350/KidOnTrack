@@ -1,5 +1,9 @@
 # Validation physique — à exécuter par un opérateur autorisé, jamais par un agent sur le NAS familial
 
+### Android local snooze addendum (pending)
+
+With synthetic associated child data, enable local reminders, receive a departure reminder, invoke its one-minute action and verify at most one repeat before departure and summary expiry. Verify no repeat with insufficient time, duplicate/stale action, changed departure, reset/account switch, notification disable/revocation, late alarm, clock change, process death, screen-off/Doze and reboot. Record actual delay; the OS may defer or suppress delivery. Verify no server operation is queued. Compile/run the Android SDK and JUnit tests; these physical cases are not executed.
+
 ### Native engine recovery addendum (pending)
 
 For each associated Android/iOS/Windows client, use a synthetic account, create a queued child action, suspend/terminate the renderer using platform-supported test instrumentation (never production or a real profile), and verify the retry/restart message, same HTTPS origin, exact queued action ID/payload, no invitation replay or unintended profile deletion. Repeat without network, after restoration, during explicit local erasure and with an untrusted or expired certificate. TLS errors must remain rejected. On Windows also test browser-process exit and close/reopen; on iOS test stale callbacks from removed WKWebView and failed HTTP response/probe. Validate that cold start works from a previously installed verified shell, rather than assuming success from recovery of a previously loaded page. Record real OS/WebView version, exact commit and results; none executed yet.

@@ -71,6 +71,22 @@ public class MobileStateTest {
         assertFalse(imminent.canNotify(expiry));
     }
 
+    @Test public void oneShotSnoozeNeverOutlivesDepartureOrSummary() {
+        long next = NOW + 300_000;
+        DaySnapshot snapshot = DaySnapshot.read(1, 2, next, NOW, NOW + 200_000, NOW);
+        assertEquals(NOW + 60_000, snapshot.snoozeAt(NOW));
+        assertEquals(0, snapshot.snoozeAt(NOW + 140_000));
+        assertTrue(snapshot.mayOfferSnooze(NOW, 0, 0));
+        assertFalse(snapshot.mayOfferSnooze(NOW, next, 0));
+        assertEquals(0, snapshot.nextAlarmAt(NOW, next, 0, 0));
+        assertEquals(NOW + 60_000, snapshot.nextAlarmAt(NOW, next, next, NOW + 60_000));
+        assertFalse(snapshot.shouldPost(NOW + 59_999, next, next, NOW + 60_000));
+        assertTrue(snapshot.shouldPost(NOW + 60_000, next, next, NOW + 60_000));
+        assertFalse(snapshot.shouldPost(NOW + 60_000, next, next, 0));
+        assertFalse(snapshot.shouldPost(NOW + 200_000, next, next, NOW + 60_000));
+        assertEquals(0, snapshot.nextAlarmAt(NOW + 200_000, next, next, NOW + 60_000));
+    }
+
     @Test public void delayedAlarmsExpireAndLongRangeAlarmsNeedFreshData() {
         long departure = NOW + 600_000;
         DaySnapshot snapshot = DaySnapshot.read(1, 2, departure, NOW, NOW + DaySnapshot.MAX_AGE, NOW);

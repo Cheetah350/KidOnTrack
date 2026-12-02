@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — rappel local Android :** le rappel de départ natif peut être reporté une seule fois d'une minute, si le départ et le résumé restent encore valides. Le report 5/10/15 min des rappels serveur reste une action en ligne. Aucun rejeu serveur d'un rappel local et aucune garantie de livraison exacte par l'OS.
+
 **Décision d'implémentation RC1 — reprise native :** un arrêt du processus de rendu doit permettre une reprise sur la même origine HTTPS, sans effacement de la file ni nouvelle association automatique. Une erreur de confiance TLS ne peut être ignorée; le client explique l'échec et conserve une possibilité de réessai. Un processus navigateur Windows irrécupérable nécessite une fermeture/réouverture. Le démarrage hors connexion complet reste une exigence distincte.
 
 **Décision d'implémentation RC1 — installateurs Windows :** serveur et client disposent de recettes x64 distinctes par utilisateur, sans écrasement du dossier de profil ni suppression des données lors de la désinstallation des binaires. L'installation refuse un dossier de programme existant; la mise à niveau reste une opération contrôlée avec sauvegarde. Aucun démarrage automatique, accès WAN ou changement de confiance TLS imposé. La compilation, les signatures et les essais Windows réels sont des portes séparées.
