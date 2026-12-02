@@ -61,11 +61,24 @@ struct RootView: View {
                             isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Erase", role: .destructive) { reset() }
         }
-        .onAppear { if erasing { reset() } }
+        .onAppear {
+            if erasing { reset() }
+            else if !origin.isEmpty { refreshNativeSummary() }
+        }
         .onChange(of: scenePhase) { phase in
             if phase != .active { discovery.cancel() }
-            if phase == .active && failed && !erasing && !origin.isEmpty { retry += 1 }
+            if phase == .active && !erasing && !origin.isEmpty {
+                refreshNativeSummary()
+                if failed { retry += 1 }
+            }
         }
+    }
+
+    private func refreshNativeSummary() {
+        let snapshot = Snapshot.load()
+        if snapshot == nil { Snapshot.clear() }
+        LocalReminders.schedule(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private var connectionNotice: String {
@@ -347,9 +360,20 @@ struct SecureWeb: UIViewRepresentable {
                   let total = body["total"] as? Int, let milliseconds = body["next"] as? Double else {
                 return
             }
+            guard let until = body["valid_until"] as? Double else {
+                Snapshot.clear()
+                WidgetCenter.shared.reloadAllTimelines()
+                LocalReminders.cancel()
+                return
+            }
             let snapshot = Snapshot(done: done, total: total, next: milliseconds / 1000,
-                                    saved: now, language: body["language"] as? String)
-            guard snapshot.isFresh(at: now) else { return }
+                                    saved: now, validUntil: until / 1000, language: body["language"] as? String)
+            guard snapshot.isFresh(at: now) else {
+                Snapshot.clear()
+                WidgetCenter.shared.reloadAllTimelines()
+                LocalReminders.cancel()
+                return
+            }
             snapshot.save()
             WidgetCenter.shared.reloadAllTimelines()
             LocalReminders.schedule(snapshot)

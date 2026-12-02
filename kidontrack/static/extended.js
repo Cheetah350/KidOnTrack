@@ -636,7 +636,7 @@ async function childSummary(view){
                 };
             }
         }
-        sendNative({type:'snapshot',done,total:view.items.length,next:event?Date.parse(event.departure):0,language:user.language});
+        sendNative(OfflineWindow.nativePayload(done,view.items.length,event?Date.parse(event.departure):0,user.language,view.timezone,view.day));
     }catch(error){
         // The signed 30-day window remains the sole new offline snapshot.
     }

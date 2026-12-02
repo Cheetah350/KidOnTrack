@@ -15,6 +15,10 @@ public class ReminderReceiver extends BroadcastReceiver {
     static final int NOTIFICATION_ID = 1;
 
     @Override public void onReceive(Context context, Intent intent) {
+        if (NativeState.EXPIRE.equals(intent.getAction())) {
+            NativeState.refreshAfterResume(context);
+            return;
+        }
         if (!NativeState.remindersEnabled(context) || !canPost(context)) return;
         long now = System.currentTimeMillis();
         DaySnapshot snapshot = NativeState.snapshot(context, now);

@@ -28,7 +28,7 @@ const taskTitle=o=>{
 };
 const iconArt=x=>x?.svg&&/^[a-z0-9-]+$/.test(x.svg)?`<img class="catalog-icon" src="/static/icons/${x.svg}.svg" alt="">`:esc(x?.icon||'✓');
 const taskIcon=o=>{const x=taskModel(o)||catalog.tasks.find(t=>Object.values(t.labels).some(v=>v.toLowerCase()===o.title.toLowerCase()));const cat=catalog.categories[x?.category];return `<span class="task-icon" style="--tile:${x?.color||cat?.color||'#3e8b80'}" aria-hidden="true">${iconArt(x)}</span>`;};
-async function loadCatalog(){try{const r=await fetch('/static/catalog.json?v=090rc1offline13');if(r.ok)catalog=await r.json()}catch{}}
+async function loadCatalog(){try{const r=await fetch('/static/catalog.json?v=090rc1offline14');if(r.ok)catalog=await r.json()}catch{}}
 const tr=k=>Object.hasOwn(dict,k)?dict[k]:String(k);
 // Explicit system identity, not a string-based translation of family data.
 // Thirty beta locales use the English reference until their review.

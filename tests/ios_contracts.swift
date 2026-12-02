@@ -19,14 +19,25 @@ enum NativeContracts {
         precondition(PrivateOrigin.invitation(origin + "/?token=private") == nil)
 
         let now: TimeInterval = 2_000_000_000
-        let upcoming = Snapshot(done: 1, total: 3, next: now + 900, saved: now, language: "fr")
+        let upcoming = Snapshot(done: 1, total: 3, next: now + 900, saved: now, validUntil: now + Snapshot.maxAge, language: "fr")
         precondition(upcoming.isFresh(at: now))
         precondition(upcoming.reminderDelay(at: now) == 600)
         precondition(!upcoming.isFresh(at: now - 1))
         precondition(!upcoming.isFresh(at: now + Snapshot.maxAge))
         precondition(upcoming.reminderDelay(at: now + 901) == nil)
-        let invalid = Snapshot(done: 2, total: 1, next: 0, saved: now, language: "nl")
+        let invalid = Snapshot(done: 2, total: 1, next: 0, saved: now, validUntil: now + 100, language: "nl")
         precondition(!invalid.isFresh(at: now))
+        let expiring = Snapshot(done: 1, total: 3, next: now + 600, saved: now, validUntil: now + 200, language: nil)
+        precondition(expiring.isFresh(at: now))
+        precondition(!expiring.isFresh(at: now + 200))
+        precondition(expiring.reminderDelay(at: now) == nil)
+        let imminent = Snapshot(done: 1, total: 3, next: now + 350, saved: now, validUntil: now + 200, language: nil)
+        precondition(imminent.reminderDelay(at: now) == 50)
+        precondition(imminent.reminderDelay(at: now + 200) == nil)
+        let tooLong = Snapshot(done: 1, total: 3, next: 0, saved: now, validUntil: now + Snapshot.maxAge + 1, language: nil)
+        precondition(!tooLong.isFresh(at: now))
+        let legacy = Data(#"{"done":1,"total":3,"next":0,"saved":2000000000}"#.utf8)
+        precondition((try? JSONDecoder().decode(Snapshot.self, from: legacy)) == nil)
         print("Native contracts passed")
     }
 }

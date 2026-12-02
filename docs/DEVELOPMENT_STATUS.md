@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Native summary expiration checkpoint
+
+Timezone-aware day boundary, offline cap, Android/iOS summary expiry and resume/timeline checks. V8 contracts, 16 Java pure-model assertions and actual Swift Foundation contract passed. SDK builds and physical alarms/widgets/cold-start acceptance pending.
+
 ## Host discovery checkpoint
 
 Shared endpoint validation and opt-in host publisher CLI for compatible Linux/NAS/Pi hosts. 18 actual Python tests with publisher/interface doubles passed; physical discovery, host dependencies and installer acceptance pending.

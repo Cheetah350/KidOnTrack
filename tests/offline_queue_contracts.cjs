@@ -102,6 +102,16 @@ async function readiness(){
     await rejects(()=>O.setPresentation({appearance:{palette:'<script>'}}),'invalid palette rejected');
     await O.setPresentation({appearance:null,timerMinutes:0});
     assert(O.localPresentation(O.get()).appearance.palette==='ocean'&&!O.localPresentation(O.get()).timer,'reset only local preference');
+    const spring=Date.parse('2026-03-29T00:00:00Z');
+    assert(O.nativeExpiry('Europe/Brussels','2026-03-29',Infinity,spring)===Date.parse('2026-03-29T22:00:00Z'),'DST spring day end');
+    const fall=Date.parse('2026-10-25T01:00:00Z');
+    assert(O.nativeExpiry('Europe/Brussels','2026-10-25',Infinity,fall)===Date.parse('2026-10-25T23:00:00Z'),'DST autumn day end');
+    const limit=fall+60000;
+    assert(O.nativeExpiry('Europe/Brussels','2026-10-25',limit,fall)===limit,'offline expiry limits summary');
+    assert(O.nativeExpiry('Europe/Brussels','2026-10-24',Infinity,fall)===0,'wrong civil day cannot display');
+    assert(O.nativeExpiry(undefined,'2026-10-25',Infinity,fall)===0,'missing household timezone fails closed');
+    assert(O.nativePayload(1,2,fall+3*86400000,'fr','Europe/Brussels','2026-10-25',limit,fall).next===0,'distant next event does not invalidate task summary');
+    assert(O.nativePayload(1,2,0,'fr','Europe/Brussels','2026-10-25',fall,fall).type==='clear','expired window clears native');
     const event=O.get().window.events[0];
     await rejects(()=>O.confirmReady(event,event.readiness[1]),'future anchor refused');
     await O.confirmReady(event,event.readiness[0]);assert(O.get().queue[0].ready_anchor==='preparation','queued preparation');
@@ -286,5 +296,5 @@ function reviewMarkup(){
     assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
 }
-async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation and weather contracts: PASS')}
+async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});

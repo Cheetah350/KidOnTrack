@@ -101,6 +101,32 @@ const OfflineWindow=(()=>{
         }).formatToParts(now).map(x=>[x.type,x.value]));
         return parts.year+'-'+parts.month+'-'+parts.day;
     }
+    function nativeExpiry(zone,day,limit=Infinity,now=Date.now()){
+        try{
+            if(typeof zone!=='string'||!zone||typeof day!=='string'||!Number.isFinite(now)||typeof limit!=='number'||Number.isNaN(limit))return 0;
+            const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
+            const civil=t=>{
+                const parts=Object.fromEntries(fmt.formatToParts(new Date(t)).map(x=>[x.type,x.value]));
+                return parts.year+'-'+parts.month+'-'+parts.day;
+            };
+            if(civil(now)!==day)return 0;
+            // Find the first millisecond outside this civil day, including DST.
+            let lo=Math.floor(now),hi=lo+36*3600000;
+            if(civil(hi)===day)return 0;
+            while(hi-lo>1){
+                const mid=Math.floor((lo+hi)/2);
+                if(civil(mid)===day)lo=mid;else hi=mid;
+            }
+            const until=Math.floor(Math.min(hi,limit,now+86400000));
+            return until>now?until:0;
+        }catch{return 0;}
+    }
+    function nativePayload(done,total,next,language,zone,day,limit=Infinity,now=Date.now()){
+        const valid_until=nativeExpiry(zone,day,limit,now);
+        if(!valid_until)return {type:'clear'};
+        return {type:'snapshot',done,total,next:Number.isFinite(next)&&next>now&&next<=now+2*86400000?Math.floor(next):0,
+            valid_until,language};
+    }
     function fresh(w,now=Date.now()){
         try{
             if(!Number.isFinite(Date.parse(w?.issued_at))||!Number.isFinite(Date.parse(w?.expires_at))||Date.parse(w.issued_at)>now||now>=Date.parse(w.expires_at))return false;
@@ -532,7 +558,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,localPresentation,setPresentation,focusItems};
+    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,localPresentation,setPresentation,focusItems,nativeExpiry,nativePayload};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -797,7 +823,7 @@ function offlineWindowView(){
         const next=w.events.filter(e=>Date.parse(e.departure)>Date.now()&&!['holiday','public_holiday'].includes(e.kind)
             &&!(e.readiness||[]).some(s=>s.anchor==='departure'&&s.ready)
             &&!saved.queue.some(x=>x.ready_anchor==='departure'&&x.event_id===e.id&&x.event_day===e.day)).sort((a,b)=>a.departure.localeCompare(b.departure))[0];
-        sendNative({type:'snapshot',done:items.filter(taskDone).length,total:items.length,next:next?Date.parse(next.departure):0,language});
+        sendNative(OfflineWindow.nativePayload(items.filter(taskDone).length,items.length,next?Date.parse(next.departure):0,language,w.timezone,live,Date.parse(w.expires_at)));
     }else sendNative({type:'clear'});
     return true;
 }

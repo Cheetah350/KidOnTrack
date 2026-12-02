@@ -19,7 +19,7 @@ struct Provider: TimelineProvider {
         let snapshot = Snapshot.load(at: date)
         var entries = [Entry(date: date, snapshot: snapshot)]
         if let snapshot {
-            let expiration = snapshot.saved + Snapshot.maxAge
+            let expiration = snapshot.validUntil
             if snapshot.next > date.timeIntervalSince1970 && snapshot.next < expiration {
                 entries.append(Entry(date: Date(timeIntervalSince1970: snapshot.next), snapshot: snapshot))
             }

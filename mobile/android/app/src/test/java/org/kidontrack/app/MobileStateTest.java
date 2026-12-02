@@ -48,24 +48,39 @@ public class MobileStateTest {
     }
 
     @Test public void staleAndMalformedSnapshotsAreDiscarded() {
-        assertNull(DaySnapshot.read(1, 2, 0, NOW - DaySnapshot.MAX_AGE, NOW));
-        assertNull(DaySnapshot.read(1, 2, 0, NOW + 1, NOW));
-        assertNull(DaySnapshot.read(3, 2, 0, NOW, NOW));
-        assertNull(DaySnapshot.read(1, 5001, 0, NOW, NOW));
-        assertNull(DaySnapshot.read(1, 2, NOW + 2 * DaySnapshot.MAX_AGE + 1, NOW, NOW));
-        assertNotNull(DaySnapshot.read(1, 2, 0, NOW, NOW));
+        assertNull(DaySnapshot.read(1, 2, 0, NOW - DaySnapshot.MAX_AGE, NOW, NOW));
+        assertNull(DaySnapshot.read(1, 2, 0, NOW + 1, NOW + 1000, NOW));
+        assertNull(DaySnapshot.read(3, 2, 0, NOW, NOW + 1000, NOW));
+        assertNull(DaySnapshot.read(1, 5001, 0, NOW, NOW + 1000, NOW));
+        assertNull(DaySnapshot.read(1, 2, NOW + 2 * DaySnapshot.MAX_AGE + 1, NOW, NOW + 1000, NOW));
+        assertNotNull(DaySnapshot.read(1, 2, 0, NOW, NOW + 1000, NOW));
+    }
+
+    @Test public void civilBoundaryExpiresSummaryAndReminders() {
+        long expiry = NOW + 200_000;
+        assertNull(DaySnapshot.read(1, 2, 0, NOW, 0, NOW));
+        assertNull(DaySnapshot.read(1, 2, 0, NOW, NOW + DaySnapshot.MAX_AGE + 1, NOW));
+        assertNull(DaySnapshot.read(1, 2, 0, NOW, expiry, expiry));
+        DaySnapshot before = DaySnapshot.read(1, 2, NOW + 600_000, NOW, expiry, NOW);
+        assertNotNull(before);
+        assertEquals(0, before.reminderAt(NOW));
+        assertFalse(before.canNotify(NOW + 300_000));
+        DaySnapshot imminent = DaySnapshot.read(1, 2, NOW + 350_000, NOW, expiry, NOW);
+        assertEquals(NOW + 50_000, imminent.reminderAt(NOW));
+        assertTrue(imminent.canNotify(NOW + 50_000));
+        assertFalse(imminent.canNotify(expiry));
     }
 
     @Test public void delayedAlarmsExpireAndLongRangeAlarmsNeedFreshData() {
         long departure = NOW + 600_000;
-        DaySnapshot snapshot = DaySnapshot.read(1, 2, departure, NOW, NOW);
+        DaySnapshot snapshot = DaySnapshot.read(1, 2, departure, NOW, NOW + DaySnapshot.MAX_AGE, NOW);
         assertEquals(NOW + 300_000, snapshot.reminderAt(NOW));
         assertEquals(NOW + 330_000, snapshot.reminderAt(NOW + 330_000));
         assertFalse(snapshot.canNotify(NOW + 299_999));
         assertTrue(snapshot.canNotify(NOW + 300_000));
         assertFalse(snapshot.canNotify(departure));
         assertEquals(0, snapshot.reminderAt(departure));
-        DaySnapshot distant = DaySnapshot.read(1, 2, NOW + 2 * DaySnapshot.MAX_AGE, NOW, NOW);
+        DaySnapshot distant = DaySnapshot.read(1, 2, NOW + 2 * DaySnapshot.MAX_AGE, NOW, NOW + DaySnapshot.MAX_AGE, NOW);
         assertEquals(0, distant.reminderAt(NOW));
     }
 }

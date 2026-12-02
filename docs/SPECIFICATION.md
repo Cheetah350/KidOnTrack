@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — résumé natif :** les compteurs quotidiens et rappels locaux utilisent une échéance maximale correspondant à la fin du jour civil familial, à 24 heures et, hors connexion, à l'expiration du planning. Un résumé expiré ne doit pas autoriser un rappel. L'OS peut différer ses mises à jour; validation physique distincte.
+
 **Décision d'implémentation RC1 — découverte LAN côté hôte :** annonce DNS-SD temporaire sur demande explicite, au plus 120 secondes après enregistrement, sur une adresse IPv4 privée sélectionnée. L'utilitaire facultatif reste extérieur au conteneur principal; aucun port WAN, aucune modification réseau et aucune confiance TLS automatique. Saisie manuelle toujours possible.
 
 **Décision d'implémentation RC1 — confiance Android de développement :** une variante privée peut intégrer une autorité familiale vérifiée par empreinte, limitée à un nom DNS local exact. L'application standard conserve la confiance système, sans approbation globale des autorités utilisateur. Cette étape ne remplace pas l'objectif d'association générique et sécurisée sans recompilation.

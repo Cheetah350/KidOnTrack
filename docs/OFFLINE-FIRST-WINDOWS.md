@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Native summary lifetime checkpoint
+
+Daily widget/reminder summaries now carry a household-day expiry bounded by the offline window. Android expiry/resume and iOS timeline/foreground checks reject older or stale summaries. Native OS delivery is best effort; cold-start web operation remains unproven. See RC1-REMAINING-WORK.md.
+
 ### Non-Windows host discovery checkpoint
 
 The existing opt-in DNS-SD publisher has a foreground host CLI with explicit private IPv4 selection and bounded lifetime. Optional compatible Python/zeroconf outside the server container; no added runtime dependency or network changes. See LOCAL-HTTPS.md for host-specific limitations.

@@ -324,6 +324,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (origin != null && !prefs.getBoolean("erasing", false)) NativeState.refreshAfterResume(this);
         if (failed) retryConnection();
     }
 
@@ -337,9 +338,14 @@ public class MainActivity extends Activity {
             }
             if (!"snapshot".equals(message.optString("type"))) return;
             long now = System.currentTimeMillis();
+            if (!message.has("valid_until")) {
+                NativeState.clear(this); // Older shell has no household-day boundary.
+                return;
+            }
             DaySnapshot snapshot = DaySnapshot.read(integer(message, "done"),
-                    integer(message, "total"), integer(message, "next"), now, now);
+                    integer(message, "total"), integer(message, "next"), now, integer(message, "valid_until"), now);
             if (snapshot != null) NativeState.save(this, snapshot, message.optString("language"));
+            else NativeState.clear(this);
         } catch (JSONException ignored) {
             // Invalid bridge messages do not modify native state.
         }
