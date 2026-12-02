@@ -18,6 +18,7 @@ struct RootView: View {
     @State private var invitation = ""
     @State private var initial: URL?
     @State private var invalidInvitation = false
+    @StateObject private var discovery = LanDiscovery()
     @State private var checking = false
     @State private var verificationFailed = false
     @State private var confirmReset = false
@@ -62,6 +63,7 @@ struct RootView: View {
         }
         .onAppear { if erasing { reset() } }
         .onChange(of: scenePhase) { phase in
+            if phase != .active { discovery.cancel() }
             if phase == .active && failed && !erasing && !origin.isEmpty { retry += 1 }
         }
     }
@@ -118,7 +120,25 @@ struct RootView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
-                    .disabled(checking)
+                    .disabled(checking || discovery.running)
+                    Button(discovery.running ? discoveryText(1) : discoveryText(0)) {
+                        if discovery.running { discovery.cancel() }
+                        else { discovery.start() }
+                    }.disabled(checking)
+                    if discovery.completed && discovery.hints.isEmpty {
+                        Text(discoveryText(2)).font(.callout)
+                    }
+                    if !discovery.hints.isEmpty {
+                        Text(discoveryText(3)).font(.caption)
+                        ForEach(discovery.hints, id: \.self) { hint in
+                            Button(hint) {
+                                invitation = hint
+                                invalidInvitation = false
+                                verificationFailed = false
+                                discovery.cancel()
+                            }.disabled(checking)
+                        }
+                    }
                 }
                 .padding(20)
                 .background(Color(uiColor: .secondarySystemGroupedBackground),
@@ -134,7 +154,8 @@ struct RootView: View {
     }
 
     private func connect() {
-        guard !checking else { return }
+        guard !checking, !discovery.running else { return }
+        discovery.cancel()
         verificationFailed = false
         guard let url = PrivateOrigin.invitation(invitation),
               let connection = PrivateOrigin.from(url) else {
@@ -155,6 +176,15 @@ struct RootView: View {
             failed = false
             origin = connection
             invitation = ""
+        }
+    }
+
+    private func discoveryText(_ index: Int) -> String {
+        switch Bundle.main.preferredLocalizations.first?.split(separator: "-").first.map(String.init) {
+        case "fr": return ["Rechercher un serveur local","Arrêter la recherche","Aucun serveur détecté. Utilise son adresse ou son lien d’invitation.","Adresses non vérifiées"][index]
+        case "nl": return ["Lokale server zoeken","Zoeken stoppen","Geen server gevonden. Gebruik het adres of de uitnodigingslink.","Niet-geverifieerde adressen"][index]
+        case "de": return ["Lokalen Server suchen","Suche stoppen","Kein Server gefunden. Verwende die Adresse oder den Einladungslink.","Nicht verifizierte Adressen"][index]
+        default: return ["Find local server","Stop searching","No server found. Use its address or invitation link.","Unverified addresses"][index]
         }
     }
 

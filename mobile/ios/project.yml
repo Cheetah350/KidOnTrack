@@ -13,6 +13,12 @@ targets:
     type: application
     platform: iOS
     sources: [App, Shared]
+    info:
+      path: App/Info.plist
+      properties:
+        NSBonjourServices: ["_kidontrack._tcp"]
+        NSLocalNetworkUsageDescription: Connect to your family KidOnTrack server on the local network.
+        UILaunchScreen: {}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.kidontrack.app

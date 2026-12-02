@@ -21,6 +21,8 @@ if __name__ == '__main__':
     app = Path(sys.argv[1])
     main = validate(app, 'org.kidontrack.app', 'APPL')
     assert isinstance(main.get('UILaunchScreen'), dict) or main.get('UILaunchStoryboardName'), 'Missing launch screen metadata'
+    assert main.get('NSBonjourServices')==['_kidontrack._tcp']
+    assert main.get('NSLocalNetworkUsageDescription')
     widget = validate(app / 'PlugIns' / 'KidOnTrackWidget.appex', 'org.kidontrack.app.widget', 'XPC!')
     assert widget['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension'
     for key in ('CFBundleVersion', 'CFBundleShortVersionString'):

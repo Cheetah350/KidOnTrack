@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     private LinearLayout retryPanel;
     private boolean failed;
     private LanDiscovery discovery;
+    private AlertDialog discoveryDialog;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -130,10 +131,12 @@ public class MainActivity extends Activity {
             AlertDialog progress=new AlertDialog.Builder(this).setMessage(discoveryText(1))
                 .setNegativeButton(android.R.string.cancel,(d,w)->scan.cancel()).create();
             progress.setOnCancelListener(d->scan.cancel());
+            discoveryDialog=progress;
             progress.show();
             scan.start(hints->{
                 if(discovery!=scan||isFinishing()||isDestroyed()||origin!=null)return;
                 discovery=null;
+                discoveryDialog=null;
                 progress.dismiss();
                 if(hints.isEmpty()){
                     new AlertDialog.Builder(this).setMessage(discoveryText(2))
@@ -164,6 +167,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop(){
         if(discovery!=null){discovery.cancel();discovery=null;}
+        if(discoveryDialog!=null){discoveryDialog.dismiss();discoveryDialog=null;}
         super.onStop();
     }
 
