@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### iOS local snooze checkpoint
+
+One bounded one-minute repeat, persistent unique notification plan, stale callback/foreground checks and shortened-window cancellation. iOS controls delivery during suspension; no instant background expiry guarantee. Foundation Swift contracts passed; actual SDK and notification acceptance pending.
+
 ### Android local snooze checkpoint
 
 One explicit one-minute repeat before a valid departure and summary expiry, local-only and one-shot. The server snooze remains online, iOS native snooze is not implemented here, and actual Android scheduling/permissions remain pending.

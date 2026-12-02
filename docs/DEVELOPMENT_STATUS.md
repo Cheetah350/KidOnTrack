@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## iOS local snooze checkpoint
+
+Bounded one-shot repeat, unique notification identity, shortened-window cancellation, orphan cleanup and foreground checks. Actual Foundation Swift contracts passed (19 new assertions); no Xcode/physical test.
+
 ## Android local snooze checkpoint
 
 Single bounded local departure repeat, token-bound notification action and no server write. 22 actual SDK-free Java assertions passed; Android Gradle/JUnit and physical notification/permission/lifecycle tests pending.

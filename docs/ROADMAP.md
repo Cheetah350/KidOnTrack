@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche rappel local iOS : report unique d'une minute, identité persistante, annulation des rappels incompatibles et garde des réponses asynchrones. Contrats Foundation Swift réussis; SDK, notification réelle, cold-start et revue linguistique complète restent ouverts.
+
 Tranche rappel local Android : report unique d'une minute borné par départ/expiration, action locale non exportée et état persistant. 22 assertions Java SDK-free réussies; iOS et notifications physiques restent à valider.
 
 Tranche reprise native : récupération du renderer Android, diagnostics TLS/HTTP iOS, gestion des processus WebView2. Contrats Foundation Swift réussis; builds et essais de crash réels, démarrage hors connexion complet, rappels locaux et enrôlement générique restent ouverts.

@@ -1,5 +1,7 @@
 # Native clients
 
+iOS departure reminders also include a single bounded one-minute repeat, with a persistent unique notification plan and shortened-window cancellation. Foundation contracts passed; background OS delivery may still be late and actual UserNotifications integration is pending.
+
 Android departure reminders can offer one local repeat after one minute when the departure and cached summary remain valid; no repeat after expiry, no server write, no guaranteed delivery time. Source-level integration and Java model contracts only; physical alarms, permission transitions and iOS native snooze remain pending.
 
 Android and iOS now expose renderer recovery without a deliberate profile purge; iOS additionally distinguishes TLS/HTTP/transport failures in association and navigation. Explicit retry returns to the saved origin root, never the invitation. Existing platform trust remains in force. Native builds, actual renderer termination and full offline cold-start acceptance remain pending.

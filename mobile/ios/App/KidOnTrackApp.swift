@@ -6,6 +6,8 @@ import WidgetKit
 
 @main
 struct KidOnTrackApp: App {
+    @UIApplicationDelegateAdaptor(ReminderAppDelegate.self) private var reminderDelegate
+
     var body: some Scene {
         WindowGroup { RootView() }
     }

@@ -1,5 +1,9 @@
 # Validation physique — à exécuter par un opérateur autorisé, jamais par un agent sur le NAS familial
 
+### iOS local snooze addendum (pending)
+
+Repeat the Android local snooze scenarios with iOS, including foreground notification suppression, unique request identity, shortened window, stale scheduling completion, account reset, background action launch, duplicate actions, app suspension, clock change and denied permissions. Verify old scheduled marker upgrade does not duplicate reminders; verify no other notification requests are removed. Measure OS delivery rather than claiming exact timing or instant background expiry. No physical scenario executed.
+
 ### Android local snooze addendum (pending)
 
 With synthetic associated child data, enable local reminders, receive a departure reminder, invoke its one-minute action and verify at most one repeat before departure and summary expiry. Verify no repeat with insufficient time, duplicate/stale action, changed departure, reset/account switch, notification disable/revocation, late alarm, clock change, process death, screen-off/Doze and reboot. Record actual delay; the OS may defer or suppress delivery. Verify no server operation is queued. Compile/run the Android SDK and JUnit tests; these physical cases are not executed.
