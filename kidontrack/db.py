@@ -70,6 +70,9 @@ def init(path=None):
             c.execute('ALTER TABLE routines ADD COLUMN system_key TEXT')
         if 'routine_system_key' not in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}:
             c.execute('ALTER TABLE occurrences ADD COLUMN routine_system_key TEXT')
+        # Additive V15 nonce prevents a prior signed completion from becoming valid again after undo.
+        if 'undo_revision' not in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}:
+            c.execute('ALTER TABLE occurrences ADD COLUMN undo_revision TEXT')
         # Keep seeding within the same migration transaction (no executescript).
         c.execute("INSERT INTO routines(name,start_time,position,system_key) SELECT 'Matin','07:00',10,'morning' WHERE NOT EXISTS(SELECT 1 FROM routines)")
         c.execute("INSERT INTO routines(name,start_time,position,system_key) SELECT 'Après l’école','16:00',20,'after_school' WHERE (SELECT COUNT(*) FROM routines)=1 AND (SELECT name FROM routines LIMIT 1)='Matin' AND (SELECT user_version FROM pragma_user_version)=0")
@@ -260,12 +263,20 @@ def sync_pending(c):
     c.execute('DELETE FROM materialized_days WHERE day<?',(current,))
     for day in sorted(days):sync_day(c,day)
 
+def clear_completion(c, occurrence_id):
+    """Clear a current completion and invalidate all earlier state capabilities."""
+    c.execute('UPDATE occurrences SET completed_at=NULL,completed_by=NULL,undo_revision=? WHERE id=?',
+              (secrets.token_hex(16),occurrence_id))
+
+
 def occurrence_revision(c,row,*,members=None):
     fields=('id','task_id','day','slot','title','description','routine_name','start_time',
             'due_time','routine_position','position','mode','completed_at','completed_by','archived','catalog_key','catalog_snapshot','custody_snapshot')
     # Preserve the old revision hash for untagged rows and outstanding old grants.
     if 'routine_system_key' in row.keys() and row['routine_system_key'] is not None:
         fields += ('routine_system_key',)
+    if 'undo_revision' in row.keys() and row['undo_revision'] is not None:
+        fields += ('undo_revision',)
     if members is None:members=[r[0] for r in c.execute('SELECT user_id FROM occurrence_users WHERE occurrence_id=? ORDER BY user_id',(row['id'],))]
     steps=[list(r) for r in c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(row['id'],))]
     return digest(json.dumps([[row[f] for f in fields],members,steps],ensure_ascii=False,separators=(',',':')))

@@ -366,7 +366,7 @@ def complete(id:int,b:Done,u=Depends(actor)):
             if enabled(c,o['task_id']):db.sync_pending(c)
         elif not b.completed and o['completed_at']:
             if u['role']=='child' and o['completed_by']!=u['id']: fail('Seule la personne ayant validé peut annuler',403)
-            c.execute('UPDATE occurrences SET completed_at=NULL,completed_by=NULL WHERE id=?',(id,))
+            db.clear_completion(c,id)
             db.sync_pending(c)
     return {'ok':True}
 @app.post('/api/backup')

@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 (2 décembre 2026) — annulation hors connexion :** l'enfant peut demander l'annulation d'une validation personnelle déjà acceptée uniquement pour le jour civil courant du serveur, sous autorisation signée, révision exacte et droits encore valides. Une annulation conserve les cases de sous-checklist comme l'action en ligne et fait évoluer la révision pour empêcher un rejeu ancien. Une tâche de garde doit encore correspondre à la période applicable. Aucun droit administratif hors connexion ni modification rétroactive. La rotation et la validation intégrée restent à finaliser ; voir `RC1-REMAINING-WORK.md`.
+
 Révision 0.4.1 du 1er décembre 2026 · proposition de conception à intégrer après V0.1.0
 
 Nom officiel KidOnTrack (anciennement MyRoutine), slogan Plan. Prepare. Remember. Évolution 0.4 du cahier des charges : internationalisation dès les fondations, en complément des calendriers scolaires synchronisés, vacances de garde, stages, camps et voyages. La version du document est indépendante de la version logicielle.

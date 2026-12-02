@@ -159,8 +159,20 @@ const OfflineWindow=(()=>{
         await edit(old=>{
             if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
             const row=old.window.tasks.find(x=>x.id===item.id);
-            if(!row?.grant||row.grant!==item.grant||row.day!==civilDay(old.window.timezone))throw Error('Invalid task');
+            if(!row||row.day!==civilDay(old.window.timezone))throw Error('Invalid task');
             const queued=old.queue.find(x=>x.occurrence===row.id);
+            if(row.completed_at){
+                if(!row.undo_grant||row.undo_grant!==item.undo_grant||old.conflicts.some(x=>x.occurrence===row.id))
+                    throw Error('Invalid undo');
+                if(queued){
+                    if(!queued.undo||queued.sent!==false)throw Error('Already transmitted');
+                    return checked?{...old,queue:old.queue.filter(x=>x.id!==queued.id)}:old;
+                }
+                if(checked)return old;
+                return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.undo_grant,
+                    occurrence:row.id,day:row.day,title:row.title,undo:true,sent:false}]};
+            }
+            if(!row.grant||row.grant!==item.grant)throw Error('Invalid task');
             if(!checked){
                 if(!queued||queued.sent!==false)throw Error('Already transmitted');
                 return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
@@ -309,7 +321,7 @@ const OfflineWindow=(()=>{
                         needsRefresh:old.needsRefresh||finished.size>0,
                         conflicts:[...old.conflicts,...conflict],
                         window:{...old.window,rewards:(old.window.rewards||[]).map(g=>confirmed.some(x=>x.reward_id===g.id)?
-                            {...g,requested:new Date().toISOString(),request_grant:null}:g),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,readiness:(e.readiness||[]).map(s=>{
+                            {...g,requested:new Date().toISOString(),request_grant:null}:g),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;if(op.undo)return {...x,completed_at:null,completed_by:null,grant:null,checklist_grant:null,undo_grant:null};const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,readiness:(e.readiness||[]).map(s=>{
                             const op=confirmed.find(x=>x.ready_anchor===s.anchor&&x.event_id===e.id&&x.event_day===e.day);
                             return op?{...s,ready:true,grant:null}:s;
                         }),material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
@@ -352,16 +364,16 @@ const OfflineWindow=(()=>{
 // English for these new safety/freshness notices until separately reviewed.
 const OFFLINE_WINDOW_NOTICE={
     en:{expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
-        until:'Planning available through',confirmed:'Changes can be undone until transmission starts. Sent changes await synchronization.',
+        until:'Planning available through',confirmed:'Pending changes can be undone before sending. You can uncheck your own completed task today if the planning allows it.',
         conflict:'Changes needing review',dismiss:'Dismiss reviewed conflicts',upgrade:'Update KidOnTrack before retrying these changes.',later:'Some changes await the correct server date.'},
     fr:{expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
-        until:'Planning disponible jusqu’au',confirmed:'Les modifications peuvent être annulées avant leur envoi. Après l’envoi, elles attendent la synchronisation.',
+        until:'Planning disponible jusqu’au',confirmed:'Les modifications en attente peuvent être annulées avant leur envoi. Tu peux décocher une tâche que tu as terminée aujourd’hui si le planning le permet.',
         conflict:'Modifications à vérifier',dismiss:'Effacer les conflits après vérification',upgrade:'Actualise KidOnTrack avant de réessayer ces modifications.',later:'Certaines modifications attendent la date correcte du serveur.'},
     nl:{expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
-        until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen kunnen vóór verzending worden teruggedraaid. Verzonden wijzigingen wachten op synchronisatie.',
+        until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen in afwachting kunnen vóór verzending worden teruggedraaid. Je kunt een taak die je vandaag hebt voltooid uitvinken als de planning dat toestaat.',
         conflict:'Wijzigingen controleren',dismiss:'Gecontroleerde conflicten sluiten',upgrade:'Werk KidOnTrack bij voordat je deze wijzigingen opnieuw probeert.',later:'Sommige wijzigingen wachten op de juiste serverdatum.'},
     de:{expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
-        until:'Plan verfügbar bis',confirmed:'Änderungen können vor dem Senden rückgängig gemacht werden. Gesendete Änderungen warten auf die Synchronisierung.',
+        until:'Plan verfügbar bis',confirmed:'Ausstehende Änderungen können vor dem Senden rückgängig gemacht werden. Du kannst eine heute selbst erledigte Aufgabe abwählen, wenn der Plan dies erlaubt.',
         conflict:'Änderungen prüfen',dismiss:'Geprüfte Konflikte ausblenden',upgrade:'Aktualisiere KidOnTrack, bevor du diese Änderungen erneut versuchst.',later:'Einige Änderungen warten auf das richtige Serverdatum.'}
 };
 function syncNotice(saved,label){
@@ -406,8 +418,8 @@ function offlineWindowView(){
     const queue=new Map(saved.queue.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
     const conflicts=new Set(saved.conflicts.map(x=>x.occurrence));
     const items=w.tasks.filter(x=>x.day===live);
-    const taskDone=item=>!!item.completed_at||!!(queue.has(item.id)&&(queue.get(item.id).steps===undefined||queue.get(item.id).finish));
-    const taskLocked=item=>!!item.completed_at||conflicts.has(item.id)||(queue.has(item.id)&&queue.get(item.id).sent!==false);
+    const taskDone=item=>!queue.get(item.id)?.undo&&(!!item.completed_at||!!(queue.has(item.id)&&(queue.get(item.id).steps===undefined||queue.get(item.id).finish)));
+    const taskLocked=item=>(!!item.completed_at&&!item.undo_grant)||conflicts.has(item.id)||(queue.has(item.id)&&queue.get(item.id).sent!==false);
     const stepStates=item=>queue.get(item.id)?.steps??(item.steps||[]).map(s=>s.done);
     const readiness=w.events.flatMap(event=>(event.readiness||[]).map(state=>({event,state,
         queued:saved.queue.find(x=>x.grant===state.grant),
@@ -444,10 +456,10 @@ function offlineWindowView(){
         '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
         (fresh?'<section class="card"><h2>'+esc(tr('Aujourd’hui'))+'</h2><p>'+esc(fmt(live))+'</p>'+
             items.map(item=>'<article><label class="task row"><input type="checkbox" data-off-window="'+item.id+'" '+(taskDone(item)?'checked ':'')+
-                (!(item.grant||item.checklist_grant)||taskLocked(item)||!stepStates(item).every(Boolean)?'disabled ':'')+'><span class="grow">'+esc(taskTitle(item))+
+                (!(item.grant||item.checklist_grant||item.undo_grant)||taskLocked(item)||(!item.completed_at&&!stepStates(item).every(Boolean))?'disabled ':'')+'><span class="grow">'+esc(taskTitle(item))+
                 '</span><span>'+esc(item.due_time||'')+'</span></label>'+
                 (item.steps||[]).map((step,i)=>'<label class="plan-pack"><input type="checkbox" data-off-step="'+item.id+'" data-step-index="'+i+'" '+
-                (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||taskLocked(item)?'disabled ':'')+'> '+esc(step.step)+'</label>').join('')+'</article>').join('')+
+                (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||item.completed_at||taskLocked(item)?'disabled ':'')+'> '+esc(step.step)+'</label>').join('')+'</article>').join('')+
             '<p class="muted">'+esc(label.confirmed)+'</p></section>'+readinessMarkup+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+

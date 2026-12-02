@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Latest implementation checkpoint
+
+Current-day undo of the child's own synchronized individual/shared tasks, including applicable custody/checklist tasks, is implemented in development source using a distinct signed grant and a per-occurrence undo nonce. No retroactive correction or administrative replay. A new snapshot is needed to receive a grant and after accepting undo. Rotation and mixed-version acceptance remain open. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise isolated evidence and remaining gates.
+
 > **Evidence scope:** results from earlier internal development stages are historical and were not transferred with the Git history. They do not establish validation of the current RC1 commit. CI remains paused pending owner approval.
 
 Décision propriétaire du 2 décembre 2026. RC1 est la première version destinée aux utilisateurs. Ce document est une spécification technique et un état de réalisation, non une annonce publique.

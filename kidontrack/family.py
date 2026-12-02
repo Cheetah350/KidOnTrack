@@ -778,10 +778,14 @@ def router(actor,parent):
                     results.append({'id':op.id,'status':previous['status'] if previous.get('request_hash')==request_hash else 'conflict'})
                     continue
                 o=c.execute('SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id WHERE o.id=? AND m.user_id=? AND o.archived=0',(op.occurrence,u['id'])).fetchone();res={'id':op.id,'status':'conflict'}
-                if o and o['day']==db.today() and o['completed_at']==op.expected and (op.expected_revision is None or op.expected_revision==db.occurrence_revision(c,o)) and (op.completed or not o['completed_at'] or o['completed_by']==u['id']):
+                if o and o['day']==db.today() and o['completed_at']==op.expected and ((op.expected_revision is None and not o['undo_revision']) or op.expected_revision==db.occurrence_revision(c,o)) and (op.completed or not o['completed_at'] or o['completed_by']==u['id']):
                     incomplete = c.execute('SELECT 1 FROM task_steps WHERE occurrence_id=? AND done=0',(op.occurrence,)).fetchone()
                     if not op.completed or not incomplete:
-                        c.execute('UPDATE occurrences SET completed_at=?,completed_by=? WHERE id=?',(db.now() if op.completed else None,u['id'] if op.completed else None,op.occurrence));res['status']='applied'
+                        if op.completed:
+                            c.execute('UPDATE occurrences SET completed_at=?,completed_by=? WHERE id=?',(db.now(),u['id'],op.occurrence))
+                        elif o['completed_at']:
+                            db.clear_completion(c,op.occurrence)
+                        res['status']='applied'
                         from .custody_tasks import enabled
                         if (not op.completed and o['completed_at']) or (op.completed and enabled(c,o['task_id'])):
                             db.sync_pending(c)

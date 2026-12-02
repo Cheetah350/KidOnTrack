@@ -272,3 +272,74 @@ def test_offline_readiness_future_and_changed_event(clients,monkeypatch):
     assert p.put('/api/planner/series/'+str(eid),json={**event,'title':'Changed'}).status_code==200
     monkeypatch.setattr(db,'today',lambda:tomorrow)
     assert replay(device,token,'ready-future-001')=='conflict'
+
+
+
+def test_offline_undo_current_completion_and_stale_grants(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex')
+    make_task(p,[uid],title='Daily undo')
+    device=pair(p,uid,monkeypatch);second=pair(p,uid,monkeypatch)
+    # Force same-second timestamps: the revision nonce must prevent ABA.
+    fixed=db.now();monkeypatch.setattr(db,'now',lambda:fixed)
+    row=window(device)['tasks'][0]
+    assert not row.get('undo_grant')
+    assert replay(device,row['grant'],'undo-complete-001')=='applied'
+    done=window(device)['tasks'][0]
+    assert done['undo_grant'] and done['completed_by']==uid
+    assert replay(second,done['undo_grant'],'undo-foreign-001')=='conflict'
+    assert replay(device,done['undo_grant'],'undo-accept-001')=='applied'
+    assert replay(device,done['undo_grant'],'undo-accept-001')=='applied'
+    assert replay(device,row['grant'],'undo-old-complete-001')=='conflict'
+    reopened=window(device)['tasks'][0]
+    assert reopened['grant'] and reopened['grant']!=row['grant'] and not reopened['completed_at']
+    assert replay(device,reopened['grant'],'undo-complete-002')=='applied'
+    newer=window(device)['tasks'][0]
+    assert replay(device,done['undo_grant'],'undo-old-grant-001')=='conflict'
+    assert device.put('/api/occurrences/'+str(row['id']),json={'completed':False}).status_code==200
+    assert device.put('/api/occurrences/'+str(row['id']),json={'completed':True}).status_code==200
+    assert replay(device,newer['undo_grant'],'undo-after-online-001')=='conflict'
+    with db.tx() as c:
+        assert c.execute('SELECT completed_by FROM occurrences WHERE id=?',(row['id'],)).fetchone()[0]==uid
+        assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:undo'",(row['id'],)).fetchone()[0]==1
+
+
+def test_offline_undo_preserves_checklist_and_reopens_custody(clients,monkeypatch):
+    from test_custody_tasks import home,period,enable
+    p=clients;uid=create_child(p,'Alex');first=date.fromisoformat(db.today())
+    a=home(p,uid,'A');period(p,uid,a,first,3)
+    tid,_=make_task(p,[uid],title='Custody checklist')
+    assert p.put('/api/family/task-options/'+str(tid),json={'once_per_custody':True,'steps':['Pencil']}).status_code==200
+    device=pair(p,uid,monkeypatch)
+    row=window(device)['tasks'][0]
+    response=device.post(BASE+'/replay',json={'ops':[{'id':'undo-custody-finish-001','grant':row['checklist_grant'],'steps':[True],'finish':True}]})
+    assert response.status_code==200 and response.json()[0]['status']=='applied'
+    done=window(device)['tasks'][0]
+    assert done['undo_grant']
+    assert replay(device,done['undo_grant'],'undo-custody-001')=='applied'
+    current=window(device)['tasks']
+    reopened=next(x for x in current if x['day']==str(first))
+    assert not reopened['completed_at'] and reopened['steps']==[{'step':'Pencil','done':True}]
+    assert reopened['checklist_grant']
+    assert any(x['day']==str(first+timedelta(days=1)) for x in current)
+    with db.tx() as c:
+        assert not c.execute('SELECT 1 FROM occurrences WHERE task_id=? AND completed_at IS NOT NULL',(tid,)).fetchone()
+
+
+def test_offline_undo_shared_owner_policy_and_date(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    tid,body=make_task(p,[uid,other],mode='shared',title='Shared undo')
+    device=pair(p,uid,monkeypatch);peer=pair(p,other,monkeypatch)
+    row=window(device)['tasks'][0]
+    assert replay(device,row['grant'],'undo-shared-done-001')=='applied'
+    done=window(device)['tasks'][0]
+    assert done['undo_grant']
+    assert not window(peer)['tasks'][0].get('undo_grant')
+    assert p.put('/api/tasks/'+str(tid),json={**body,'title':'Changed shared task'}).status_code==200
+    assert replay(device,done['undo_grant'],'undo-policy-001')=='conflict'
+    refreshed=window(device)['tasks'][0]
+    assert refreshed['undo_grant']
+    tomorrow=str(date.fromisoformat(db.today())+timedelta(days=1))
+    monkeypatch.setattr(db,'today',lambda:tomorrow)
+    assert replay(device,refreshed['undo_grant'],'undo-yesterday-001')=='conflict'
+    with db.tx() as c:
+        assert c.execute('SELECT completed_by FROM occurrences WHERE id=?',(row['id'],)).fetchone()[0]==uid

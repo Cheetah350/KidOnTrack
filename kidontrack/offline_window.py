@@ -178,6 +178,62 @@ def _custody_revision(c,row,uid,memo):
         _custody_policy(c,row['task_id'],uid,memo)],separators=(',',':')))
 
 
+def _undo_eligible(c,row,uid,day,memo):
+    """Only the child's own current-day completion under the live task policy."""
+    from .family import task_rule,task_permitted,relative_due
+    from .custody_tasks import candidate
+    if (row['day']!=str(day) or row['archived'] or not row['completed_at']
+            or row['completed_by']!=uid or row['mode'] not in ('individual','shared')):
+        return False
+    task=c.execute('SELECT t.*,r.start_time FROM tasks t JOIN routines r ON r.id=t.routine_id '
+                   'JOIN assignments a ON a.task_id=t.id WHERE t.id=? AND t.active=1 AND r.active=1 AND a.user_id=?',
+                   (row['task_id'],uid)).fetchone()
+    if not task or task['mode']!=row['mode']:
+        return False
+    rule=task_rule(c,task)
+    if not (db.eligible(task,day) if rule is None else rule.matches(day)):
+        return False
+    task=dict(task)
+    task['due_time']=relative_due(c,task,uid,day)
+    if not planner.task_allowed(c,task,uid,day) or not task_permitted(c,task,uid,day):
+        return False
+    if row['custody_snapshot'] or custody_enabled(c,row['task_id']):
+        return bool(row['custody_snapshot'] and custody_enabled(c,row['task_id'])
+                    and row['mode']=='individual' and row['slot']==uid
+                    and candidate(c,task,uid,day,memo)==json.loads(row['custody_snapshot']))
+    return True
+
+
+def _undo_revision(c,row,uid,memo):
+    # Completed snapshots are immutable even if a parent changes the live task.
+    # Bind the live policy too, not just the occurrence and checklist state.
+    return db.digest(json.dumps([db.occurrence_revision(c,row),
+        _custody_policy(c,row['task_id'],uid,memo)],separators=(',',':')))
+
+
+def _undo_apply(c,user,grant,op,current):
+    occurrence,day,revision=grant
+    if (day!=current or op.checked is not None or op.steps is not None
+            or op.finish is not None or op.personal is not None):
+        return 'conflict'
+    row=c.execute('SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id '
+                  'WHERE o.id=? AND o.day=? AND o.archived=0 AND m.user_id=?',
+                  (occurrence,str(day),user['id'])).fetchone()
+    memo={}
+    if (not row or not _undo_eligible(c,row,user['id'],current,memo)
+            or _undo_revision(c,row,user['id'],memo)!=revision):
+        return 'conflict'
+    received=db.now()
+    # Keep checklist checks, as in the online undo path. The next fresh
+    # snapshot authorizes editing them; a stale completion cannot be replayed.
+    db.clear_completion(c,occurrence)
+    c.execute('INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES(?,?,?,?,?,?)',
+              ('occurrence',occurrence,user['id'],received,
+               json.dumps({'day':str(day),'received_at':received,'previous_completed_at':row['completed_at']}),
+               'offline:undo'))
+    return 'applied'
+
+
 def _custody_apply(c,user,grant,op,current,checklist):
     from .custody_tasks import candidate,same_period
     from .family import task_rule,task_permitted,relative_due
@@ -427,6 +483,8 @@ def router(actor, cookie):
                     else:
                         item['grant']=_grant(key,session,row,custody_revision,expires,version=6)
                     item['custody_period']=True
+                if _undo_eligible(c,row,u['id'],first,custody_memo):
+                    item['undo_grant']=_grant(key,session,row,_undo_revision(c,row,u['id'],custody_memo),expires,version=10)
                 tasks.append(item)
             events = planner.agenda(c, u['id'], first, last)['events']
             if len(events) > MAX_EVENTS:
@@ -548,6 +606,7 @@ def router(actor, cookie):
             key = _key(c)
             personal_created=False
             custody_completed=False
+            undo_applied=False
             changed=False
             for op in body.ops:
                 # A namespace separates these receipts from the legacy sync endpoint.
@@ -576,6 +635,15 @@ def router(actor, cookie):
                 # A rolled-back client may omit newer payload fields. Never
                 # turn an incomplete but authenticated request into a terminal
                 # conflict: the newer client can still send the original payload.
+                undo_grant=_verify(key,session,op.grant,now,expected_version=10)
+                if undo_grant:
+                    status=_undo_apply(c,u,undo_grant,op,current)
+                    c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
+                              (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    undo_applied |= status=='applied'
+                    changed |= status=='applied'
+                    results.append({'id':op.id,'status':status})
+                    continue
                 ready_grant=None
                 for anchor,version in offline_readiness.ANCHORS.items():
                     ready_grant=_verify(key,session,op.grant,now,expected_version=version)
@@ -675,7 +743,7 @@ def router(actor, cookie):
                           (u['id'], op_id, json.dumps({'status': status, 'request_hash': fingerprint}), db.now()))
                 changed |= status=='applied'
                 results.append({'id': op.id, 'status': status})
-            if personal_created or custody_completed:
+            if personal_created or custody_completed or undo_applied:
                 db.sync_pending(c)
             if changed:
                 from .device_sync import invalidate
