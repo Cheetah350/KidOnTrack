@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche installateurs Windows : recettes distinctes x64 par utilisateur, préflight des dossiers publiés, préservation prévue des profils et suppression conditionnelle de l'autostart. 16 tests Python réels réussis; compilation Inno, signature, installation/désinstallation et sauvegarde physique restent à valider.
+
 Tranche widgets/rappels natifs : date d'expiration explicite, changements d'heure, reprise Android et timeline iOS. Contrats JS, Java et Swift réussis; builds mobiles, notifications physiques, démarrage hors connexion complet et installateurs restent ouverts.
 
 Tranche LAN : utilitaire d'annonce temporaire partagé Windows/Linux/NAS/Pi, indépendant du serveur et des données. 18 tests Python réels avec doubles réseau; intégration matérielle, packaging et diffusion multicast restent à valider.

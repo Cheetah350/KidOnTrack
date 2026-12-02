@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — installateurs Windows :** serveur et client disposent de recettes x64 distinctes par utilisateur, sans écrasement du dossier de profil ni suppression des données lors de la désinstallation des binaires. L'installation refuse un dossier de programme existant; la mise à niveau reste une opération contrôlée avec sauvegarde. Aucun démarrage automatique, accès WAN ou changement de confiance TLS imposé. La compilation, les signatures et les essais Windows réels sont des portes séparées.
+
 **Décision d'implémentation RC1 — résumé natif :** les compteurs quotidiens et rappels locaux utilisent une échéance maximale correspondant à la fin du jour civil familial, à 24 heures et, hors connexion, à l'expiration du planning. Un résumé expiré ne doit pas autoriser un rappel. L'OS peut différer ses mises à jour; validation physique distincte.
 
 **Décision d'implémentation RC1 — découverte LAN côté hôte :** annonce DNS-SD temporaire sur demande explicite, au plus 120 secondes après enregistrement, sur une adresse IPv4 privée sélectionnée. L'utilitaire facultatif reste extérieur au conteneur principal; aucun port WAN, aucune modification réseau et aucune confiance TLS automatique. Saisie manuelle toujours possible.

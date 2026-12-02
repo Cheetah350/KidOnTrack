@@ -1,5 +1,7 @@
 # Local HTTPS / HTTPS local
 
+Windows installer source recipes keep the server certificate and client trust profile separate from installed program files. See [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md); installing or uninstalling binaries does not intentionally modify system certificate trust.
+
 ## Linux, Docker, NAS and Raspberry Pi: optional host discovery
 
 On a compatible host that owns the LAN-facing private HTTPS endpoint, use the RC1 source checkout and an operator-prepared Python environment with the optional zeroconf dependency (same version as the Windows build requirement, subject to host compatibility). This is separate from the application container. No new package, network mode or capability is added to the main image; no internet is required to run an already prepared environment. If the optional dependency cannot be installed on a legacy host, continue using the manual address or invitation link.

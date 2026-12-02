@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-02): P, not V.** Separate Windows Server/Client x64 installer recipes and explicit local publish validation implemented; 16 actual synthetic-payload Python tests passed. Compiler, actual Windows payloads, install/uninstall and signing acceptance remain pending.
+
 **Current RC1 addendum (2026-12-02): P, not V.** Native daily summary expiry and bounded local reminder scheduling. JS contracts with doubles and compiled Java/Swift pure models passed; Android/iOS application builds, native cold start, reboot and physical notifications not validated.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Optional foreground LAN publisher supports compatible Linux/NAS/Pi hosts and preserves Windows protocol. 18 Python tests passed with network doubles. No multicast, legacy NAS or client physical validation.

@@ -1,5 +1,7 @@
 # KidOnTrack v0.9RC1 — installation and controlled acceptance
 
+For independent Windows Server and Client development installer recipes, see [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md). No compiled installer is supplied or certified by that source recipe.
+
 RC1 is not certified for production or public exposure. These steps are for an authorized human operator using an independent test instance. No automatic deployment or network configuration is performed. Keep the existing installation untouched until the physical acceptance gates are met.
 
 ## Fresh installation

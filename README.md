@@ -86,6 +86,8 @@ The interface contains 34 selectable language packs. The 30 beta packs are partl
 
 ## Getting started
 
+Independent Windows installer source recipes: [Windows guide](docs/INSTALL-WINDOWS.md). Compiled and signed installers remain pending.
+
 Choose one local server for your family. The devices connect to it over your local network. No cloud hosting service is part of the supported installation scope.
 
 | Server platform | Installation and status |

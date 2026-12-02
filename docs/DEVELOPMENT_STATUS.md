@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Windows independent installer recipe checkpoint
+
+Separate per-user Inno Setup recipes, fixed program paths, conservative uninstall and isolated publish validator. 16 real Python tests passed on Linux with synthetic PE headers. Windows/ISCC builds and real install/uninstall/rollback/signing not run; see INSTALL-WINDOWS.md.
+
 ## Native summary expiration checkpoint
 
 Timezone-aware day boundary, offline cap, Android/iOS summary expiry and resume/timeline checks. V8 contracts, 16 Java pure-model assertions and actual Swift Foundation contract passed. SDK builds and physical alarms/widgets/cold-start acceptance pending.

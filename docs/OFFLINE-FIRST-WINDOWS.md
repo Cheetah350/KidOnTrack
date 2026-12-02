@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Independent installer recipe checkpoint
+
+Per-user Server and Client installer recipes separate programs from data, refuse in-place mixing and retain profiles. The explicit local build helper checks each publish tree without network access. See [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md) and RC1-REMAINING-WORK.md. Actual Windows compilation, install/uninstall and signatures remain pending.
+
 ### Native summary lifetime checkpoint
 
 Daily widget/reminder summaries now carry a household-day expiry bounded by the offline window. Android expiry/resume and iOS timeline/foreground checks reject older or stale summaries. Native OS delivery is best effort; cold-start web operation remains unproven. See RC1-REMAINING-WORK.md.

@@ -85,6 +85,8 @@ L'interface contient 34 langues sélectionnables. Les 30 langues bêta ont fait 
 
 ## Comment commencer
 
+Recettes sources des installateurs Windows indépendants : [guide Windows](docs/INSTALL-WINDOWS.md). Les installateurs compilés et signés restent en attente.
+
 Choisissez un serveur local pour votre famille. Les appareils s'y connectent via votre réseau local. Aucun service d'hébergement cloud ne fait partie des installations prises en charge.
 
 | Plateforme serveur | Installation et état |

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: separate per-user Windows x64 Server/Client installer recipes and explicit local build preflight; preserve profiles on uninstall, no forced startup or network/trust changes. 16 isolated Python tests passed; actual installer compilation/signing/GUI acceptance pending.
+
 - RC1 development: household-day expiration for native aggregate widget/reminder data, DST-aware web bridge, Android resume/expiry and iOS timeline checks. Pure Java/Swift and JS contracts passed; mobile builds and physical acceptance pending.
 
 - RC1 development: foreground opt-in DNS-SD host announcement for compatible Linux/Docker/NAS/Pi systems, shared endpoint validation, interface selection and bounded termination. 18 isolated tests passed; physical discovery and packaging pending.

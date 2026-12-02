@@ -1,0 +1,124 @@
+from pathlib import Path
+import struct
+
+import pytest
+
+from windows import installer_build as build
+
+
+def fake_pe(path, machine=0x8664):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = bytearray(64)
+    header[:2] = b'MZ'
+    struct.pack_into('<I', header, 60, 64)
+    path.write_bytes(header + b'PE\x00\x00' + struct.pack('<H', machine))
+
+
+@pytest.fixture
+def publish(tmp_path, monkeypatch):
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    for name in build.NOTICES:
+        (tmp_path / name).write_text(name, encoding='utf-8')
+    def make(role):
+        root = tmp_path / 'out' / role
+        for name in build.ROLES[role]:
+            fake_pe(root / name)
+        for name in build.NOTICES:
+            (root / name).write_bytes((tmp_path / name).read_bytes())
+        return root
+    return make
+
+
+@pytest.mark.parametrize('role', build.ROLES)
+def test_independent_publish(publish, role):
+    assert build.validate_publish(publish(role), role)
+
+
+@pytest.mark.parametrize('name', ['.env', 'config.json', 'data/family.sqlite', 'server-key.pem', 'WebView/cache.bin'])
+def test_profile_refused(publish, name):
+    root = publish('server')
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b'synthetic')
+    with pytest.raises(ValueError, match='profile data'):
+        build.validate_publish(root, 'server')
+
+
+def test_mixed_roles_refused(publish):
+    root = publish('server')
+    fake_pe(root / build.ROLES['client'][0])
+    with pytest.raises(ValueError, match='Mixed'):
+        build.validate_publish(root, 'server')
+
+
+def test_wrong_architecture_refused(publish):
+    root = publish('client')
+    fake_pe(root / build.ROLES['client'][0], 0x14c)
+    with pytest.raises(ValueError, match='x64 executable'):
+        build.validate_publish(root, 'client')
+
+
+def test_incomplete_companion_refused(publish):
+    root = publish('client')
+    (root / build.ROLES['client'][1]).unlink()
+    with pytest.raises(ValueError, match='x64 executable'):
+        build.validate_publish(root, 'client')
+
+
+def test_notice_mismatch_refused(publish):
+    root = publish('server')
+    (root / 'LICENSE').write_text('wrong')
+    with pytest.raises(ValueError, match='license notice'):
+        build.validate_publish(root, 'server')
+
+
+def test_redirected_entry_refused(publish, tmp_path):
+    root = publish('client')
+    target = tmp_path / 'elsewhere'
+    target.mkdir()
+    try:
+        (root / 'redirected').symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip('Creating a symlink is not permitted on this host')
+    with pytest.raises(ValueError, match='Redirected'):
+        build.validate_publish(root, 'client')
+
+
+def test_compile_requires_windows_and_explicit_compiler(publish, tmp_path, monkeypatch):
+    publish('server')
+    monkeypatch.setattr(build.os, 'name', 'posix')
+    # No compiler subprocess can be invoked in the isolated non-Windows test.
+    monkeypatch.setattr(build.subprocess, 'run', lambda *a, **k: pytest.fail('unexpected execution'))
+    assert build.main(['--role', 'server', '--compiler', str(tmp_path / 'ISCC.exe')]) == 1
+
+
+
+def test_nested_dependency_data_allowed(publish):
+    root = publish('server')
+    asset = root / 'KidOnTrack.Backend' / '_internal' / 'package' / 'data' / 'config.json'
+    asset.parent.mkdir(parents=True)
+    asset.write_text('{}')
+    assert build.validate_publish(root, 'server')
+
+
+def test_parent_link_refused(publish, tmp_path):
+    root = publish('client')
+    redirect = tmp_path / 'redirect'
+    try:
+        redirect.symlink_to(root.parent, target_is_directory=True)
+    except OSError:
+        pytest.skip('Creating a symlink is not permitted on this host')
+    with pytest.raises(ValueError, match='redirected'):
+        build.validate_publish(redirect / 'client', 'client')
+
+
+def test_directory_access_failure_propagates(publish, monkeypatch):
+    root = publish('server')
+    original = Path.iterdir
+    def unreadable(path):
+        if path.name == 'KidOnTrack.Backend':
+            raise PermissionError('synthetic unreadable directory')
+        return original(path)
+    monkeypatch.setattr(Path, 'iterdir', unreadable)
+    with pytest.raises(PermissionError):
+        build.validate_publish(root, 'server')
