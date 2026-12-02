@@ -41,3 +41,7 @@ Before public source publication, verify rights to the actual tracked assets and
 ## Detailed RC1 review
 
 See [RC1 license audit](docs/LICENSE-AUDIT.md) for the source-level evidence, Python direct dependency licenses, school-calendar provenance, native distribution terms and remaining gates. Use `scripts/audit-python-licenses.py` against actual build artifacts to collect installed Python metadata. This review does not certify third-party redistribution rights or approve publication.
+
+## Windows opt-in LAN discovery (development)
+
+`zeroconf==0.154.0` is declared in the Windows build requirements only, not the NAS/Docker runtime. [Upstream](https://pypi.org/project/zeroconf/0.154.0/) identifies LGPL-2.1-or-later. Before distributing a frozen Windows artifact, audit the exact wheel and transitive dependencies, retain copyright/license notices, provide required corresponding source and a compliant replacement/relinking mechanism for the LGPL component. Do not claim Windows binary distribution clearance until these obligations are satisfied. No third-party code is relicensed under AGPL.

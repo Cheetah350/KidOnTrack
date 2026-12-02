@@ -174,7 +174,7 @@ def serve(directory):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info', 'prepare-renewal', 'replace-tls'])
+    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info', 'prepare-renewal', 'replace-tls', 'announce-lan'])
     action = parser.parse_args().action
     try:
         if action == 'prepare-tls':
@@ -197,13 +197,22 @@ def main():
             if len(raw)>16384:
                 raise ValueError('Input too long')
             print(json.dumps(replace_certificate(profile(),json.loads(raw))),flush=True)
+        elif action == 'announce-lan':
+            from windows.lan_discovery import announce
+            config=validate_config(_saved_config(profile())[2])
+            stopped=threading.Event()
+            def stop_announcement():
+                sys.stdin.readline()
+                stopped.set()
+            threading.Thread(target=stop_announcement,daemon=True).start()
+            announce(config['origin'],config['bind'],stopped)
         elif action == 'identity-info':
             print(json.dumps(identity_info(profile())),flush=True)
         elif action == 'check':
             validate_config(json.loads((profile() / 'config.json').read_text(encoding='utf-8')))
         else:
             serve(profile())
-    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError):
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError, ImportError, subprocess.SubprocessError):
         # Do not echo configuration paths, tokens, or the initial password.
         print('KidOnTrack configuration or startup refused.', file=sys.stderr)
         return 1

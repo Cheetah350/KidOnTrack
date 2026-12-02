@@ -30,6 +30,7 @@ sealed class TrayHost : ApplicationContext
     readonly ToolStripMenuItem setup = new("First setup");
     readonly ToolStripMenuItem connection = new("Connection details");
     readonly ToolStripMenuItem renew = new("Replace TLS certificate");
+    readonly ToolStripMenuItem announce = new("Discoverable for 2 minutes");
     readonly ToolStripMenuItem autostart = new("Start with Windows");
     readonly ToolStripMenuItem exit = new("Exit");
     readonly System.Windows.Forms.Timer monitor = new() { Interval = 3000 };
@@ -37,7 +38,7 @@ sealed class TrayHost : ApplicationContext
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string RunName = "KidOnTrack.Server";
     bool checking, ready;
-    Process? backend;
+    Process? backend, announcer;
     bool working;
     string BackendPath => Path.Combine(AppContext.BaseDirectory, "KidOnTrack.Backend", "KidOnTrack.Backend.exe");
     string ConfigPath => Path.Combine(profile, "config.json");
@@ -45,10 +46,11 @@ sealed class TrayHost : ApplicationContext
     public TrayHost()
     {
         icon.ContextMenuStrip = new ContextMenuStrip();
-        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, connection, renew, start, stop, autostart, new ToolStripSeparator(), exit]);
+        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, connection, renew, announce, start, stop, autostart, new ToolStripSeparator(), exit]);
         setup.Click += async (_, _) => await Setup();
         connection.Click += async (_, _) => await ConnectionDetails();
         renew.Click += async (_, _) => await RenewCertificate();
+        announce.Click += async (_, _) => await ToggleAnnouncement();
         start.Click += async (_, _) => await Start();
         stop.Click += async (_, _) => await Stop();
         open.Click += (_, _) => OpenBrowser();
@@ -69,6 +71,9 @@ sealed class TrayHost : ApplicationContext
         setup.Enabled = !working && !File.Exists(ConfigPath) && !running;
         connection.Enabled = !working && File.Exists(ConfigPath);
         renew.Enabled = !working && !running && File.Exists(ConfigPath);
+        bool advertising = announcer is { HasExited: false };
+        announce.Enabled = !working && running;
+        announce.Text = advertising ? "Stop discovery announcement" : "Discoverable for 2 minutes";
         start.Enabled = !working && File.Exists(ConfigPath) && !running;
         stop.Enabled = !working && running;
         open.Enabled = !working && running && ready;
@@ -134,7 +139,14 @@ sealed class TrayHost : ApplicationContext
 
     async Task Probe()
     {
-        if (checking || working || backend is not { HasExited: false }) return;
+        if (checking || working) return;
+        if (backend is not { HasExited: false })
+        {
+            await StopAnnouncement();
+            Update();
+            return;
+        }
+        Update();
         checking = true;
         var process = backend;
         bool success = false;
@@ -411,6 +423,44 @@ sealed class TrayHost : ApplicationContext
         if (File.Exists(ConfigPath)) await Start();
     }
 
+    async Task ToggleAnnouncement()
+    {
+        if (working || backend is not { HasExited: false }) return;
+        if (announcer is { HasExited: false }) { await StopAnnouncement(); Update(); return; }
+        if (MessageBox.Show("Show the server address on the local network for two minutes? "
+            + "No account, invitation or family information is advertised. Clients must still verify HTTPS.",
+            "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+        working = true; Update();
+        try
+        {
+            announcer?.Dispose();
+            announcer = Launch("announce-lan");
+            await Task.Delay(750);
+            if (announcer.HasExited) throw new InvalidOperationException();
+        }
+        catch { MessageBox.Show("Discovery unavailable. Use the private IPv4 address or invitation link."); }
+        finally { working = false; Update(); }
+    }
+
+    async Task StopAnnouncement()
+    {
+        var process = announcer;
+        announcer = null;
+        if (process is null) return;
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.StandardInput.Close();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await process.WaitForExitAsync(timeout.Token); }
+                catch (OperationCanceledException) { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            }
+        }
+        catch { /* The advertisement also expires independently. */ }
+        finally { process.Dispose(); }
+    }
+
     async Task Start()
     {
         if (working || backend is { HasExited: false }) return;
@@ -434,6 +484,7 @@ sealed class TrayHost : ApplicationContext
         working = true; Update();
         try
         {
+            await StopAnnouncement();
             if (!backend.HasExited)
             {
                 await backend.StandardInput.WriteLineAsync("stop");
