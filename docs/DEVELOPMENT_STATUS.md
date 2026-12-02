@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Cross-device discovery checkpoint
+
+Opt-in Windows announcement and Android/iOS/Windows search are implemented in source. 22 isolated Python tests, 8 Java and 7 Swift address assertions passed; actual multicast, native builds, private CA enrollment and NAS publisher pending. Windows-only LGPL dependency adds a binary license gate. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) and [LOCAL-HTTPS.md](LOCAL-HTTPS.md). CI remains manual and unused.
+
 ## Local HTTPS / onboarding checkpoint
 
 Local certificate generation, explicit public certificate export, same-PC server suggestion, verified initial client association and explicit certificate replacement have been developed. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) and [LOCAL-HTTPS.md](LOCAL-HTTPS.md) for precise evidence and limitations. 27 isolated Python tests and Java/Swift origin contracts passed; native builds and actual device trust/discovery remain pending. No CI or deployment.

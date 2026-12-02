@@ -47,3 +47,7 @@ Record image digest, architecture, build commit, OS package inventory and releva
 Source: confirm FWB date reuse and artwork rights; complete tracked asset attribution review, remaining privacy/history review, and owner approval. Gitleaks initial scan had five reviewed synthetic fixture matches; owner accepted closure, rerun with the narrow allowlist has not been independently observed. No CI or runtime build was executed for this review.
 
 Artifacts: actual runtime inventories, license/NOTICE texts, native and OS components, corresponding-source arrangements, OCR and model provenance, exact-build acceptance and signed packages where applicable. No public binary or source release is authorized by this report.
+
+## Windows discovery dependency follow-up
+
+Windows build requirements now include zeroconf 0.154.0 (LGPL-2.1-or-later; [upstream](https://pypi.org/project/zeroconf/0.154.0/)). The frozen server helper and independent client helper are development-only; identify exact wheels/transitives, include license texts, provide applicable corresponding source and a compliant replacement/relinking mechanism before distributing either package. Source-level tests used doubles without installing the library. No change to Docker/NAS core dependencies, no binary license clearance claimed.

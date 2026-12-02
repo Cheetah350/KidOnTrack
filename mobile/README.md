@@ -27,3 +27,7 @@ The hosted iOS simulator workflow checks native Swift contracts, builds the unsi
 ## Initial server verification (RC1 development)
 
 Before first association, the updated native clients check the selected server's `/api/health` endpoint using ordinary platform HTTPS validation, without forwarding the invitation fragment or following redirects. A successful response must identify KidOnTrack. This marker is not a certificate or proof of ownership. The operator must select the correct private address and independently establish trust. The address is saved only after this check. First association requires a reachable updated server; existing associations do not run the preflight on cold start. On iOS allow local network access when appropriate. Android does not automatically trust a user-installed private CA; do not broaden trust globally or bypass WebView certificate errors. See [local HTTPS guide](../docs/LOCAL-HTTPS.md) for platform limitations. No native build or physical acceptance claimed.
+
+## Optional local server discovery
+
+The unassociated setup screens include a temporary local server search using Android NSD or iOS Bonjour. Select an unverified hint, then explicitly connect using the existing HTTPS preflight. A Windows server can opt in to a two-minute advertisement. Existing associations never auto-switch. Direct address and invitation entry remain available. No actual multicast or native build acceptance yet; see [local HTTPS guide](../docs/LOCAL-HTTPS.md).

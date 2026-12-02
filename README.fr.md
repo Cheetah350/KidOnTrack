@@ -93,7 +93,7 @@ Choisissez un serveur local pour votre famille. Les appareils s'y connectent via
 | NAS QNAP | [Guide Container Station](docs/INSTALL-QNAP.md#français). Validation sur appareil en attente. |
 | Linux / Docker | [Guide AMD64](docs/INSTALL-DOCKER.md#français). Validation du kit définitif en attente. |
 | Raspberry Pi 64 bits | [Guide ARM64](docs/INSTALL-PI.md#français). Validation sur Pi physique en attente. |
-| Windows | Serveur léger en zone de notification, assistant de création du premier parent. Génération/remplacement guidés du certificat et proposition du serveur sur le même PC dans le code de développement ; confiance sur les appareils, découverte inter-appareils et installateur final à valider. |
+| Windows | Serveur léger en zone de notification, assistant de création du premier parent. Génération/remplacement guidés du certificat et découverte LAN facultative dans le code de développement ; confiance sur les appareils, découverte physique et installateur final à valider. |
 
 | Client | Accès |
 |---|---|

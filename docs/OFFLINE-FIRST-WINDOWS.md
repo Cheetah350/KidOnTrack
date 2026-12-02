@@ -78,3 +78,7 @@ The new child protocol supports personal-task creation and reward requests, ordi
 ## Local HTTPS / onboarding continuation
 
 Windows local identity generation, public issuer export and explicit replacement, same-PC origin suggestion, and trusted HTTPS preflight before first Android/iOS/Windows association are implemented in development source. Existing device origins are preserved. No trust store is modified automatically. True cross-device LAN discovery, Android private-CA enrollment, native cold-start and physical acceptance remain open. See LOCAL-HTTPS.md and RC1-REMAINING-WORK.md.
+
+## Opt-in LAN discovery continuation
+
+Windows tray temporary DNS-SD advertisement and Android, iOS and Windows client discovery are now in development source; candidates are untrusted hints and are selected before normal HTTPS verification. The 30-day offline authorization, online-only administration and existing association boundaries remain unchanged. Actual device discovery, NAS/Linux/Pi advertisement and Android private-CA enrollment remain acceptance gates. No CI. See LOCAL-HTTPS.md and RC1-REMAINING-WORK.md.

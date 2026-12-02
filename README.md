@@ -94,7 +94,7 @@ Choose one local server for your family. The devices connect to it over your loc
 | QNAP NAS | [Container Station guide](docs/INSTALL-QNAP.md). Device acceptance pending. |
 | Linux / Docker | [AMD64 installation guide](docs/INSTALL-DOCKER.md). Final release kit pending validation. |
 | Raspberry Pi 64-bit | [ARM64 guide](docs/INSTALL-PI.md). Physical Pi acceptance pending. |
-| Windows | Lightweight tray server with first-parent setup. Development builds; guided TLS generation/replacement and same-PC discovery in source; device trust, cross-device discovery and final installer pending. |
+| Windows | Lightweight tray server with first-parent setup. Development builds; guided TLS generation/replacement and opt-in LAN discovery in source; device trust, physical discovery tests and final installer pending. |
 
 | Client | Access |
 |---|---|
