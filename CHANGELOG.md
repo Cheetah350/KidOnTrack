@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: signed offline preparation/departure confirmations, readiness revision invalidation, legacy cache retirement without silent loss of pending operations, and minimized weather in the 30-day cache. Local isolated tests and simulations passed; integrated acceptance pending.
+
 - RC1 development: opt-in 120-second Windows DNS-SD announcement and bounded Windows/Android/iOS client discovery; untrusted hints with explicit selection and existing HTTPS verification. Isolated contracts passed, physical discovery and native builds pending.
 
 - RC1 development: opt-in local TLS generation and explicit public issuer export; stable-origin certificate replacement with previous config retained; same-PC Windows server suggestion; trusted HTTPS preflight before first native association. Local isolated tests passed; native build, device trust and cross-device discovery pending.

@@ -188,6 +188,10 @@ def run(browser, url, uid, token):
         'routine_id': routines[0]['id'], 'title': 'Vider le lave-vaisselle',
         'catalog_key': 'dishwasher', 'start_date': today, 'user_ids': [uid],
     })
+    api(parent, 'POST', '/api/planner/series', {
+        'child_id': uid, 'kind': 'activity', 'title': 'Departure fixture', 'repeat': {'start': today},
+        'start_time': '18:00', 'end_time': '19:00', 'end_day_offset': 0, 'travel': 20, 'preparation': 10,
+    })
     algebra = api(parent, 'POST', '/api/planner/series', {
         'child_id': uid, 'kind': 'school', 'title': 'Algebra', 'repeat': {'start': tomorrow},
         'start_time': '09:00', 'end_time': '10:00', 'end_day_offset': 0, 'material': ['Calculator'],
@@ -237,6 +241,14 @@ def run(browser, url, uid, token):
     screenshot(alex, 'child-offline-later')
     alex.locator('#off-day').select_option(tomorrow)
     expect(alex.get_by_text('Calculator', exact=True)).to_be_visible()
+    ready=alex.locator('label').filter(has_text='Departure fixture').locator('[data-off-ready]').first
+    expect(ready).to_be_enabled()
+    ready.check()
+    alex.wait_for_function("OfflineWindow.get()?.queue.some(x=>x.ready_anchor==='preparation')")
+    alex.reload()
+    expect(ready).to_be_checked()
+    ready.uncheck()
+    alex.wait_for_function("OfflineWindow.get()?.queue.length === 0")
     checkbox=alex.get_by_role('checkbox', name=labels['en'], exact=True)
     checkbox.check()
     alex.wait_for_function('OfflineWindow.get()?.queue.length === 1')

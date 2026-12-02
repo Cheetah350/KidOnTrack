@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Readiness and legacy-cache recovery checkpoint
+
+Signed child preparation/departure confirmations, explicit readiness revision invalidation, read-only legacy recovery, receipt validation and consolidated forecast caching implemented. Six isolated SQLite tests passed; V8 state-transition simulations passed. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise evidence and remaining limits. No CI or deployment.
+
 ## Cross-device discovery checkpoint
 
 Opt-in Windows announcement and Android/iOS/Windows search are implemented in source. 22 isolated Python tests, 8 Java and 7 Swift address assertions passed; actual multicast, native builds, private CA enrollment and NAS publisher pending. Windows-only LGPL dependency adds a binary license gate. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) and [LOCAL-HTTPS.md](LOCAL-HTTPS.md). CI remains manual and unused.

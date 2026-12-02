@@ -82,3 +82,7 @@ Windows local identity generation, public issuer export and explicit replacement
 ## Opt-in LAN discovery continuation
 
 Windows tray temporary DNS-SD advertisement and Android, iOS and Windows client discovery are now in development source; candidates are untrusted hints and are selected before normal HTTPS verification. The 30-day offline authorization, online-only administration and existing association boundaries remain unchanged. Actual device discovery, NAS/Linux/Pi advertisement and Android private-CA enrollment remain acceptance gates. No CI. See LOCAL-HTTPS.md and RC1-REMAINING-WORK.md.
+
+## Readiness and legacy-cache follow-up
+
+Child preparation/departure confirmations are deferred with signed event/anchor revisions and current visibility checks. New snapshots use only the 30-day IndexedDB protocol; the old cache is retained only for read-only recovery and acknowledged legacy replay. See RC1-REMAINING-WORK.md for isolated tests, expiry behavior and pending browser/device acceptance.

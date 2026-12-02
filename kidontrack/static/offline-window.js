@@ -79,9 +79,9 @@ const OfflineWindow=(()=>{
         if(!generation)return;
         try{await reloadState()}catch{state=null;}
     }
-    function ensureAccount(user){
+    function ensureAccount(user,isPaired){
         const saved=get();
-        if(saved&&(!user||saved.user.id!==user.id||saved.user.role!==user.role||user.scoped))clear();
+        if(saved&&(!user||saved.user.id!==user.id||saved.user.role!==user.role||user.scoped||user.role==='child'&&!isPaired))clear();
     }
     function clear(){
         state=null;weatherCandidate=null;
