@@ -3,19 +3,19 @@
 // The new worker waits until old windows close. Never force a reload of a form.
 const CACHE='kidontrack-shell-'+BUNDLE_ID;
 const MANIFEST='/web-bundle.json';
+const SELECTION='/__kot-shell-selection';
+const PREFIX='kidontrack-shell-';
+let selectedShell=null;
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 function safeAsset(url){
-    if(typeof url!=='string'||!url.startsWith('/')||url.startsWith('//'))return false;
+    if(typeof url!=='string'||!/^\/[\x21-\x7e]*$/.test(url)||url.startsWith('//'))return false;
     const u=new URL(url,self.location.origin);
     return u.origin===self.location.origin&&!u.hash&&(u.pathname==='/'||u.pathname==='/manifest.webmanifest'||u.pathname.startsWith('/static/'));
 }
-self.addEventListener('install',event=>event.waitUntil((async()=>{
-    const options={cache:'no-store',credentials:'omit',redirect:'error'};
-    const response=await fetch(MANIFEST,options);
-    if(!response.ok)throw Error('Shell manifest unavailable');
-    const manifest=await response.json();
-    if(manifest.protocol!==1||manifest.bundle_id!==BUNDLE_ID||!Array.isArray(manifest.assets)||manifest.assets.length>256||!manifest.assets.length)
-        throw Error('Shell manifest mismatch');
+async function validateManifest(manifest,expected){
+    if(manifest?.protocol!==1||manifest.bundle_id!==expected||!/^[a-f0-9]{64}$/.test(expected)
+       ||!Array.isArray(manifest.assets)||manifest.assets.length>256||!manifest.assets.length
+       ||!/^[a-f0-9]{64}$/.test(manifest.worker_sha256))throw Error('Shell manifest mismatch');
     const seen=new Set();
     let total=0;
     for(const entry of manifest.assets){
@@ -24,16 +24,43 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
         total+=entry.bytes;seen.add(entry.url);
     }
     if(!seen.has('/')||total>8*1024*1024)throw Error('Invalid shell size');
+    // Match the server's canonical, lexicographically sorted JSON representation.
+    const canonical=JSON.stringify({assets:manifest.assets.map(e=>({bytes:e.bytes,sha256:e.sha256,url:e.url})),
+        protocol:manifest.protocol,worker_sha256:manifest.worker_sha256});
+    if(hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical)))!==expected)
+        throw Error('Shell manifest identity mismatch');
+}
+async function checkResponse(response,entry){
+    if(!response?.ok||response.redirected)throw Error('Shell resource unavailable');
+    const bytes=await response.clone().arrayBuffer();
+    if(bytes.byteLength!==entry.bytes||hex(await crypto.subtle.digest('SHA-256',bytes))!==entry.sha256)
+        throw Error('Shell integrity check failed');
+}
+async function verifiedCache(name){
+    if(!/^kidontrack-shell-[a-f0-9]{64}$/.test(name))return false;
+    try{
+        const cache=await caches.open(name),response=await cache.match(MANIFEST);
+        if(!response)return false;
+        const manifest=await response.json();
+        await validateManifest(manifest,name.slice(PREFIX.length));
+        for(let i=0;i<manifest.assets.length;i+=4)
+            await Promise.all(manifest.assets.slice(i,i+4).map(async entry=>checkResponse(await cache.match(entry.url),entry)));
+        return true;
+    }catch{return false;}
+}
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+    const options={cache:'no-store',credentials:'omit',redirect:'error'};
+    const response=await fetch(MANIFEST,options);
+    if(!response.ok)throw Error('Shell manifest unavailable');
+    const manifest=await response.json();
+    await validateManifest(manifest,BUNDLE_ID);
     const cache=await caches.open(CACHE);
     try{
         for(let i=0;i<manifest.assets.length;i+=4){
             // Wait for every batch member before rollback, even when one fails.
             const results=await Promise.allSettled(manifest.assets.slice(i,i+4).map(async entry=>{
                 const item=await fetch(entry.url,options);
-                if(!item.ok||item.redirected)throw Error('Shell resource unavailable');
-                const bytes=await item.clone().arrayBuffer();
-                if(bytes.byteLength!==entry.bytes||hex(await crypto.subtle.digest('SHA-256',bytes))!==entry.sha256)
-                    throw Error('Shell integrity check failed');
+                await checkResponse(item,entry);
                 await cache.put(entry.url,item);
             }));
             if(results.some(x=>x.status==='rejected'))throw Error('Incomplete shell download');
@@ -43,26 +70,52 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
     // No skipWaiting(): activation follows the normal worker lifecycle.
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-    const cache=await caches.open(CACHE);
-    if(!await cache.match(MANIFEST))throw Error('Shell not installed');
-    await self.clients.claim();
-    for(const name of await caches.keys()){
-        if(name!==CACHE&&(name.startsWith('myroutine-shell-')||name.startsWith('kidontrack-shell-')))
-            await caches.delete(name);
+    // Only caches with a previous activation record qualify for rollback.
+    // An unactivated waiting worker may have downloaded a newer shell.
+    const names=await caches.keys(),activated=[];
+    let previous=null;
+    for(const name of names.filter(n=>n!==CACHE&&/^kidontrack-shell-[a-f0-9]{64}$/.test(n)).reverse()){
+        const marker=await (await caches.open(name)).match(SELECTION);
+        if(!marker)continue;
+        activated.push(name);
+        const target=await marker.text();
+        if(!previous&&target!==CACHE&&names.includes(target)&&await verifiedCache(target))previous=target;
     }
+    const currentOk=await verifiedCache(CACHE);
+    if(!currentOk&&!previous)throw Error('No verified shell available');
+    const chosen=currentOk?CACHE:previous;
+    const cache=await caches.open(CACHE);
+    await cache.put(SELECTION,new Response(chosen));
+    selectedShell=Promise.resolve(chosen);
+    await self.clients.claim();
+    for(const name of activated)if(name!==previous)await caches.delete(name);
+    // Keep an unmarked legacy or waiting cache: it is not eligible for rollback.
+    // Never touch IndexedDB, localStorage or unsynchronized operations.
 })()));
+async function selected(){
+    if(!selectedShell)selectedShell=(async()=>{
+        const cache=await caches.open(CACHE),pointer=await cache.match(SELECTION);
+        if(!pointer)return null;
+        const name=await pointer.text();
+        return /^kidontrack-shell-[a-f0-9]{64}$/.test(name)&&(await caches.keys()).includes(name)?name:null;
+    })();
+    return selectedShell;
+}
+const unavailable=()=>new Response('Cached interface unavailable; reconnect and reopen KidOnTrack.',{status:503});
 self.addEventListener('fetch',event=>{
     const u=new URL(event.request.url);
     if(event.request.method!=='GET'||u.origin!==self.location.origin||!safeAsset(u.pathname+u.search))return;
     if(u.pathname===MANIFEST)return;
     event.respondWith((async()=>{
-        const cache=await caches.open(CACHE);
-        const hit=await cache.match(event.request);
-        if(hit)return hit;
-        const manifestResponse=await cache.match(MANIFEST);
-        const manifest=manifestResponse?await manifestResponse.json():null;
-        if(manifest?.assets.some(x=>x.url===u.pathname+u.search))
-            return new Response('Cached interface unavailable; reconnect and reopen KidOnTrack.',{status:503});
+        const name=await selected();
+        if(!name)return unavailable();
+        const cache=await caches.open(name),manifestResponse=await cache.match(MANIFEST);
+        if(!manifestResponse)return unavailable();
+        const manifest=await manifestResponse.json();
+        if(manifest.bundle_id!==name.slice(PREFIX.length)||manifest.protocol!==1)return unavailable();
+        // Never substitute a different bundle's resource in a loaded page.
+        if(manifest.assets.some(x=>x.url===u.pathname+u.search))
+            return await cache.match(event.request)||unavailable();
         return fetch(event.request);
     })());
 });

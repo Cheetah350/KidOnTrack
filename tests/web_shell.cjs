@@ -1,0 +1,64 @@
+'use strict';
+// Run with node tests/web_shell.cjs in an isolated checkout; no network.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {webcrypto,createHash}=require('node:crypto');
+const worker=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/static/sw.js'),'utf8');
+const origin='https://fixture.invalid';
+const hash=v=>createHash('sha256').update(v).digest('hex');
+const cacheMap=new Map();
+const key=v=>typeof v==='string'?new URL(v,origin).href:v.url;
+class Cache {
+  constructor(){this.entries=new Map()}
+  async match(v){return this.entries.get(key(v))?.clone()}
+  async put(v,response){this.entries.set(key(v),response.clone())}
+  async delete(v){return this.entries.delete(key(v))}
+}
+const caches={
+  async open(n){if(!cacheMap.has(n))cacheMap.set(n,new Cache());return cacheMap.get(n)},
+  async keys(){return [...cacheMap.keys()]},
+  async delete(n){return cacheMap.delete(n)}
+};
+function bundle(label){
+  const files={'/':label+' home',['/static/app.js?v='+label]:label+' script'};
+  const content={assets:Object.entries(files).map(([url,value])=>({bytes:Buffer.byteLength(value),sha256:hash(value),url})),
+                 protocol:1,worker_sha256:hash(worker)};
+  return {files,manifest:{...content,bundle_id:hash(JSON.stringify(content))}};
+}
+function runtime(b,corrupt=false){
+  const events={};
+  const self={location:{origin},clients:{async claim(){}},addEventListener(n,f){events[n]=f}};
+  const fetch=async path=>{
+    const u=new URL(typeof path==='string'?path:path.url,origin);
+    if(u.pathname==='/web-bundle.json')return new Response(JSON.stringify(b.manifest));
+    const value=b.files[u.pathname+u.search];
+    return value===undefined?new Response('missing',{status:404}):new Response(corrupt&&u.pathname!=='/'?'corrupted':value);
+  };
+  vm.runInNewContext('const BUNDLE_ID='+JSON.stringify(b.manifest.bundle_id)+';\n'+worker,{self,caches,fetch,URL,Response,Request,TextEncoder,crypto:webcrypto,Uint8Array});
+  return {
+    fire(n){let p;events[n]({waitUntil(v){p=v}});return p},
+    request(path){let p;events.fetch({request:new Request(new URL(path,origin)),respondWith(v){p=v}});return p}
+  };
+}
+(async()=>{
+  const a=bundle('a'),b=bundle('b'),c=bundle('c'),d=bundle('d'),waiting=bundle('waiting');
+  const name=x=>'kidontrack-shell-'+x.manifest.bundle_id;
+  const first=runtime(a);await first.fire('install');await first.fire('activate');
+  assert.equal(await (await first.request('/')).text(),'a home');
+  const invalid=runtime(b,true);await assert.rejects(invalid.fire('install'));
+  assert.ok(!cacheMap.has(name(b)));assert.ok(cacheMap.has(name(a)));
+  const next=runtime(c);await next.fire('install');
+  await runtime(waiting).fire('install'); // not activated; must not be used as fallback
+  await (await caches.open(name(c))).delete('/static/app.js?v=c');
+  await next.fire('activate');
+  assert.equal(await (await next.request('/')).text(),'a home');
+  assert.equal(await (await next.request('/static/app.js?v=a')).text(),'a script');
+  assert.equal(await (await runtime(c).request('/')).text(),'a home');
+  const final=runtime(d);await final.fire('install');await final.fire('activate');
+  assert.equal(await (await final.request('/')).text(),'d home');
+  assert.ok(cacheMap.has(name(a)));assert.ok(!cacheMap.has(name(c)));
+  await (await caches.open(name(d))).delete('/static/app.js?v=d');
+  assert.equal((await final.request('/static/app.js?v=d')).status,503);
+  console.log('Shell install, integrity failure, activation rollback, persistent selection, prior retention and no asset mixing: PASS');
+})().catch(error=>{console.error(error);process.exitCode=1});
