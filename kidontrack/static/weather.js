@@ -28,17 +28,12 @@ function weatherMarkup(value,offline=false){
         '<div class="small muted">'+esc(wt('source'))+'</div></div>';
 }
 async function loadChildWeather(target,uid,day){
+    const user=me;
     try{
         const value=(await api('/weather/today')).weather;
         if(!target.isConnected||me?.id!==uid||tab!=='today')return;
         target.innerHTML=weatherMarkup(value);
-        const old=snapshot();
-        if(old?.user.id===uid&&old.day===day&&paired&&extOptions.offline){
-            // Never store coordinates or the home label. Respect the existing opt-in
-            // offline snapshot, and do not refresh its age or overwrite queued tasks.
-            if(value&&!value.stale)old.weather=value;else delete old.weather;
-            saveSnapshot(old);
-        }
+        if(me===user&&paired)void OfflineWindow.rememberWeather(user,day,value);
     }catch{ /* Weather must never prevent ordinary tasks from loading. */ }
 }
 async function weatherSettings(target){

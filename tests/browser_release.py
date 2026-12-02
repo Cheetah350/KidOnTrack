@@ -223,7 +223,8 @@ def run(browser, url, uid, token):
         page.reload()
     dashboard(alex, english, child=True)
     alex.wait_for_function('navigator.serviceWorker.controller !== null')
-    alex.wait_for_function("""JSON.parse(localStorage.getItem('kot-offline-v2'))?.material?.includes('Calculator')""")
+    alex.wait_for_function("OfflineWindow.get()?.window?.events?.some(e=>e.material.some(m=>m.name==='Calculator'))")
+    assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
     alex.wait_for_function("OfflineWindow.get()?.window?.tasks?.length > 0")
     alex.context.set_offline(True)
     alex.reload()

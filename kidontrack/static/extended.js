@@ -13,52 +13,51 @@ function sendNative(payload){
 
 function clearLegacyOffline(){
     try{localStorage.removeItem(OFF);localStorage.removeItem('kot-offline-v1')}catch{}
-    offlineMode=false;
 }
 
-function clearOffline(){clearLegacyOffline();OfflineWindow.clear();}
+function clearOffline(){clearLegacyOffline();OfflineWindow.clear();offlineMode=false;}
 
-function snapshot(){
+// Legacy snapshots are read-only recovery data. Never create a new copy or
+// discard unsent operations just because their display window has expired.
+function legacyRecord(){
     try{
-        const value=JSON.parse(localStorage.getItem(OFF)||'null');
-        const age=Date.now()-value?.saved;
-        if(value?.user?.id&&value.user.role==='child'&&age>=0&&age<OFFLINE_TTL*Math.max(1,Math.min(7,Number(value.days)||1)))return value;
-        clearLegacyOffline();
-    }catch{clearLegacyOffline()}
+        const raw=localStorage.getItem(OFF);
+        if(!raw)return null;
+        const value=JSON.parse(raw);
+        if(!Number.isInteger(value?.user?.id)||value.user.role!=='child'||!Array.isArray(value.queue)
+            ||!Array.isArray(value.items)||!Array.isArray(value.agenda)||!Array.isArray(value.material))return null;
+        return {raw,value};
+    }catch{return null;}
+}
+function ensureLegacyAccount(user,isPaired){
+    const old=legacyRecord()?.value;
+    if(old&&(!user||user.role!=='child'||user.id!==old.user.id||!isPaired))clearLegacyOffline();
+}
+function snapshot(){
+    const value=legacyRecord()?.value;
+    const age=Date.now()-value?.saved;
+    if(value&&(!me||me.role==='child'&&me.id===value.user.id)
+        &&age>=0&&age<OFFLINE_TTL*Math.max(1,Math.min(7,Number(value.days)||1)))return value;
     return null;
 }
-
-function saveSnapshot(value){
-    try{localStorage.setItem(OFF,JSON.stringify(value))}
-    catch{toast(F('offline_storage_error'))}
+function retireLegacy(user){
+    const record=legacyRecord(),saved=OfflineWindow.get();
+    if(record&&user?.role==='child'&&record.value.user.id===user.id&&saved?.user.id===user.id
+        &&OfflineWindow.fresh(saved.window)&&!record.value.queue.length&&!record.value.legacy_conflicts?.length
+        &&localStorage.getItem(OFF)===record.raw)clearLegacyOffline();
 }
-
-function rememberToday(view,events){
-    if(me?.role!=='child'||!paired||!extOptions.offline||view.day!==view.today)return;
-    const old=snapshot();
-    if(old?.user.id===me.id&&old.queue.length)return;
-    const items=view.items.map(({id,title,catalog_key,catalog_snapshot,due_time,completed_at,completed_by,revision})=>({
-        id,title,catalog_key,catalog_snapshot,due_time,completed_at,completed_by,revision
-    }));
-    const agenda=events.map(({title,day,start,end,departure,preparation})=>({
-        title,day,start,end,departure,preparation
-    }));
-    const tomorrow=dayPlus(view.day,1);
-    const days=Math.max(1,Math.min(7,Number(extOptions.offline_days)||1));
-    const byDay={};
-    for(const event of events){byDay[event.day]=[...new Set([...(byDay[event.day]||[]),...event.material.map(m=>m.name)])];}
-    const material=[...new Set(events.filter(event=>event.day===tomorrow)
-        .flatMap(event=>event.material.map(item=>item.name)))];
-    saveSnapshot({
-        saved:Date.now(),user:{id:me.id,role:'child',language:me.language},
-        day:view.day,days,timezone:view.timezone||'Europe/Brussels',items,agenda,material,materialByDay:byDay,queue:[],weather:old?.user.id===me.id&&old.day===view.day?old.weather:undefined
-    });
+function checkedLegacyReceipts(batch,result){
+    const ids=new Set(batch.map(x=>x.id));
+    if(ids.size!==batch.length||!Array.isArray(result)||result.length!==ids.size
+        ||result.some(x=>!x||!ids.has(x.id)||!['applied','conflict'].includes(x.status))
+        ||new Set(result.map(x=>x.id)).size!==ids.size)throw Error('Invalid legacy sync response');
+    return new Map(result.map(x=>[x.id,x.status]));
 }
 
 function offlineView(){
     if(offlineWindowView())return;
     const view=snapshot();
-    if(!view){resetSession();loginView();return}
+    if(!view){sendNative({type:'clear'});me=null;paired=false;offlineMode=false;AdminConnection.reset();loginView();return}
     offlineMode=true;
     me=view.user;
     today=view.day;
@@ -72,11 +71,11 @@ function offlineView(){
     $('#header').hidden=true;
     main.innerHTML=hero('KidOnTrack',F('offline'),F('offline_warning'),liveDay===view.day?weatherMarkup(view.weather,true):'')+
         `<section class="card"><h2>${tr('Aujourd’hui')}</h2><p>${esc(fmt(view.day))} · ${view.queue.length} ${F('pending_sync')}</p>
-            ${liveDay!==view.day?`<p class="muted">${F('offline_tasks_readonly')}</p>`:''}${view.items.map(item=>{
+            <p class="muted">${F('offline_tasks_readonly')}</p>${view.items.map(item=>{
                 const op=view.queue.find(change=>change.occurrence===item.id);
                 return `<label class="task row"><input type="checkbox" data-off="${item.id}"
                     ${(op?.completed??Boolean(item.completed_at))?'checked':''}
-                    ${liveDay!==view.day||item.completed_by&&item.completed_by!==me.id?'disabled':''}>
+                    disabled>
                     <span class="grow">${esc(taskTitle(item))}</span><span>${esc(item.due_time||'')}</span></label>`;
             }).join('')}
             <div class="actions"><button id="off-reconnect">${F('reconnect')}</button>
@@ -88,42 +87,59 @@ function offlineView(){
          <section class="card"><h2>${F('material')} · ${esc(fmt(selected))}</h2>${selectedMaterial.length?
             `<ul>${selectedMaterial.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:
             `<p class="muted">${F('offline_no_equipment')}</p>`}</section>`;
-    main.querySelectorAll('[data-off]').forEach(input=>input.onchange=()=>{
-        const cached=snapshot();
-        if(!cached||liveDay!==view.day)return;
-        const item=cached.items.find(row=>row.id===Number(input.dataset.off));
-        const op=cached.queue.find(change=>change.occurrence===item.id);
-        if(input.checked===Boolean(item.completed_at)){
-            cached.queue=cached.queue.filter(change=>change!==op);
-        }else if(op){
-            op.completed=input.checked;
-        }else{
-            cached.queue.push({id:crypto.randomUUID(),occurrence:item.id,expected:item.completed_at,expected_revision:item.revision,completed:input.checked});
-        }
-        saveSnapshot(cached);
-        offlineView();
-    });
     $('#off-day').onchange=e=>{offlineSelectedDay=e.target.value;offlineView()};
     $('#off-reconnect').onclick=()=>location.reload();
     $('#off-clear').onclick=()=>{resetSession();loginView()};
 }
 
+let legacySyncing=false;
 async function syncOffline(){
-    const view=snapshot();
-    if(!view)return;
-    if(!paired||me?.id!==view.user.id){clearLegacyOffline();return}
-    if(!view.queue.length)return;
-    let conflicts=false;
-    for(let i=0;i<view.queue.length;i+=100){
-        const result=await fam('/offline/sync','POST',{ops:view.queue.slice(i,i+100)});
-        conflicts ||= result.some(change=>change.status!=='applied');
-    }
-    clearLegacyOffline();
-    toast(F(conflicts?'sync_conflict':'synced'));
+    const user=me;
+    if(legacySyncing||!user||user.role!=='child'||!paired)return;
+    legacySyncing=true;
+    try{
+        let record=legacyRecord();
+        if(!record||record.value.user.id!==user.id)return;
+        // A bounded batch with exact receipts. A truncated/invalid response or
+        // a competing tab's write leaves the original operations for retry.
+        for(let n=0;n<10&&record.value.queue.length;n++){
+            const batch=record.value.queue.slice(0,100);
+            const result=await fam('/offline/sync','POST',{ops:batch});
+            const receipts=checkedLegacyReceipts(batch,result);
+            if(me!==user||!paired||localStorage.getItem(OFF)!==record.raw)return;
+            const conflicts=batch.filter(op=>receipts.get(op.id)==='conflict').map(op=>({
+                id:op.id,day:record.value.day,title:record.value.items.find(x=>x.id===op.occurrence)?.title||String(op.occurrence)
+            }));
+            const next={...record.value,queue:record.value.queue.filter(op=>!receipts.has(op.id)),
+                legacy_conflicts:[...(record.value.legacy_conflicts||[]),...conflicts]};
+            // setItem throws on storage failure; no receipt is discarded.
+            localStorage.setItem(OFF,JSON.stringify(next));
+            record=legacyRecord();
+            if(!record||record.value.user.id!==user.id)return;
+        }
+        retireLegacy(user);
+    }finally{legacySyncing=false;}
+}
+function legacyNotice(){
+    const value=legacyRecord()?.value;
+    if(!me||me.role!=='child'||!paired||value?.user.id!==me.id)return '';
+    const label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
+    const conflicts=value.legacy_conflicts||[];
+    return (value.queue.length?'<section class="card"><p>'+value.queue.length+' '+esc(F('pending_sync'))+'</p></section>':'')+
+        (conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
+        conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+
+        '<button id="review-legacy-conflicts">'+esc(label.dismiss)+'</button></section>':'');
+}
+function dismissLegacyConflicts(){
+    const record=legacyRecord();
+    if(!record||!me||me.role!=='child'||!paired||record.value.user.id!==me.id)return;
+    if(localStorage.getItem(OFF)!==record.raw)return;
+    localStorage.setItem(OFF,JSON.stringify({...record.value,legacy_conflicts:[]}));
+    retireLegacy(me);
 }
 
 function applyOptions(v){extOptions=v;document.documentElement.dataset.palette=v.palette||'mint';document.documentElement.classList.toggle('large-text',!!v.large_text);document.documentElement.classList.toggle('no-animations',!v.animations);}
-async function loadOptions(){try{applyOptions(await fam('/options'));if(!extOptions.offline)clearLegacyOffline();else await syncOffline();await OfflineWindow.flush(me)}catch(e){if(e.network&&(OfflineWindow.get()||snapshot()))offlineView()}}
+async function loadOptions(){try{applyOptions(await fam('/options'));await syncOffline();await OfflineWindow.flush(me)}catch(e){if(e.network&&(OfflineWindow.get()||snapshot()))offlineView()}}
 function soundDone(){if(!extOptions.sound)return;try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.setValueAtTime(660,c.currentTime);o.frequency.setValueAtTime(880,c.currentTime+.09);g.gain.setValueAtTime(.055,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.22);o.start();o.stop(c.currentTime+.25);o.onended=()=>c.close()}catch{}}
 async function setupPush(){
     if(!window.isSecureContext||!('PushManager' in window)||!('Notification' in window)||!('serviceWorker' in navigator)){
@@ -234,7 +250,7 @@ async function extendedView(){
  if(extSection==='rewards'){await showRewards(el,extChild,parent);return}
  if(extSection==='tomorrow'){const d=await fam('/tomorrow'+q);el.innerHTML=`<h2>${F('tomorrow')} · ${esc(d.day)}</h2>${d.items.map((x,i)=>`<label class="plan-pack"><input type="checkbox" data-tom="${i}" ${x.checked?'checked':''}> ${esc(x.name)} <small>${esc(x.events.map(e=>e.title).join(' · '))}</small></label>`).join('')||F('no_events')}`;el.querySelectorAll('[data-tom]').forEach(b=>b.onchange=async()=>{try{const x=d.items[Number(b.dataset.tom)];for(const e of x.events)await planApi('/packing/'+e.event,'PUT',{day:e.day,item:x.name,checked:b.checked});toast(F('saved'))}catch(e){toast(e.message);render()}});return}
  if(extSection==='notes'){const n=await fam('/notes'+q);el.innerHTML=`<h2>${F('notes')}</h2>${extButton('new-note','new_note')}${n.map(x=>`<article class="note"><b>${esc(x.author_name)} · ${F(x.kind)}</b><p>${esc(x.body)}</p>${parent&&!x.resolved?`<button data-resolve="${x.id}">${F('resolve')}</button>`:x.resolved?F('resolved'):''}</article>`).join('')}`;$('#new-note').onclick=()=>showForm(F('new_note'),extLines('body')+extSelect('kind',[['note',F('note')],['help',F('help')]],'note'),f=>fam('/notes','POST',{child_id:extChild,body:s(f,'body'),kind:s(f,'kind')}));el.querySelectorAll('[data-resolve]').forEach(x=>x.onclick=async()=>{await fam('/notes/'+x.dataset.resolve+'/resolve','PUT');render()});return}
- if(extSection==='appearance'){const v=await fam('/options');el.innerHTML=`<h2>${F('appearance')}</h2><form id="look">${extSelect('palette',['mint','ocean','sunset','lavender','berry','forest'].map(x=>[x,F(x)]),v.palette)}${extSelect('avatar',['person','cat','dog','futbol','music','book','bicycle','brain','seedling','palette'].map(x=>[x,x]),v.avatar)}${['sound','animations','large_text','encouragements'].map(k=>`<label class="plan-pack"><input type="checkbox" name="${k}" ${v[k]?'checked':''} ${k==='offline'&&(parent||!paired)?'disabled':''}>${F(k)}</label>`).join('')}<button>${F('save')}</button></form>`;$('#look').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b={palette:f.get('palette'),avatar:f.get('avatar'),offline_days:v.offline_days||1,offline:!!v.offline};for(const k of ['sound','animations','large_text','encouragements'])b[k]=f.has(k);await fam('/options','PUT',b);applyOptions(b);if(!b.offline)clearLegacyOffline();toast(F('saved'));render()};return}
+ if(extSection==='appearance'){const v=await fam('/options');el.innerHTML=`<h2>${F('appearance')}</h2><form id="look">${extSelect('palette',['mint','ocean','sunset','lavender','berry','forest'].map(x=>[x,F(x)]),v.palette)}${extSelect('avatar',['person','cat','dog','futbol','music','book','bicycle','brain','seedling','palette'].map(x=>[x,x]),v.avatar)}${['sound','animations','large_text','encouragements'].map(k=>`<label class="plan-pack"><input type="checkbox" name="${k}" ${v[k]?'checked':''} ${k==='offline'&&(parent||!paired)?'disabled':''}>${F(k)}</label>`).join('')}<button>${F('save')}</button></form>`;$('#look').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b={palette:f.get('palette'),avatar:f.get('avatar'),offline_days:v.offline_days||1,offline:!!v.offline};for(const k of ['sound','animations','large_text','encouragements'])b[k]=f.has(k);await fam('/options','PUT',b);applyOptions(b);toast(F('saved'));render()};return}
  if(extSection==='push'){el.innerHTML=`<h2>${F('push')}</h2><p>${F('push_explain')}</p><label>${F('quiet_start')} <input type="time" id="quiet-start"></label><label>${F('quiet_end')} <input type="time" id="quiet-end"></label><div class="actions">${extButton('push-on','enable_push')}${extButton('push-off','disable_push')}${extButton('push-test','test_push')}</div><div id="recent-reminders"></div><div id="rules"></div>`;for(const [id,fn] of [['push-on',setupPush],['push-off',disablePush],['push-test',()=>rem('/test','POST').then(()=>toast(F('queued')))]])$('#'+id).onclick=()=>fn().catch(e=>toast(e.message));await recentReminders();if(parent){const [rules,events,tasks]=await Promise.all([rem('/rules'+q),planApi('/series'+q),api('/tasks')]);$('#rules').innerHTML=`<h3>${F('rules')}</h3>${extButton('new-rule','new_rule')}${rules.map(x=>`<p>${esc(x.event_id?events.find(e=>e.id===x.event_id)?.title:tasks.find(t=>t.id===x.task_id)?.title)} · ${F(x.anchor)} − ${x.minutes} min <button data-rule="${x.id}">${F('Supprimer')}</button></p>`).join('')}`;$('#new-rule').onclick=()=>showForm(F('new_rule'),extSelect('source',[...events.map(x=>['e'+x.id,x.title]),...tasks.filter(x=>x.user_ids?.includes(extChild)).map(x=>['t'+x.id,x.title])],'')+extSelect('anchor',['preparation','departure','start','due'].map(x=>[x,F(x)]),'preparation')+extText('minutes',10,'number','min="0" max="10080"')+field('notify_parent',F('notify_parent'),check('notify_parent',F('notify_parent'),false)),f=>{const x=s(f,'source');return rem('/rules','POST',{child_id:extChild,event_id:x.startsWith('e')?Number(x.slice(1)):null,task_id:x.startsWith('t')?Number(x.slice(1)):null,anchor:s(f,'anchor'),minutes:Number(s(f,'minutes')),notify_parent:on(f,'notify_parent')})});el.querySelectorAll('[data-rule]').forEach(x=>x.onclick=async()=>{await rem('/rules/'+x.dataset.rule,'DELETE');render()})}return}
  if(extSection==='timer'){const a=await planApi('/agenda?child_id='+extChild+'&first='+today+'&last='+dayPlus(today,1));const e=a.events.find(x=>Date.parse(x.departure)>Date.now());el.innerHTML=`<h2>${F('timer')}</h2><p>${esc(e?.title||'')}</p><div class="big" id="countdown"></div><label>${F('minutes')} <input type="number" id="duration" value="10" min="1" max="120"></label>${extButton('timer-go','start_timer')}`;let target=e?Date.parse(e.departure):0,handle=null;const node=$('#countdown');function update(){if(node!==$('#countdown'))return;const sec=Math.max(0,Math.ceil((target-Date.now())/1000));node.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');if(sec>0)handle=setTimeout(update,1000);else if(target){target=0;soundDone()}}update();$('#timer-go').onclick=()=>{clearTimeout(handle);target=Date.now()+Math.max(1,Math.min(120,Number($('#duration').value)||1))*60000;update()};return}
  if(extSection==='family_calendar'){const d=await fam('/agenda?first='+today+'&last='+dayPlus(today,30));el.innerHTML=`<h2>${F('family_calendar')}</h2><div class="family-grid">${d.map(x=>`<article class="card"><h3>${esc(x.name)}</h3>${x.events.map(e=>`<p class="calendar-line" style="--event:${esc(e.color)}">${esc(planClock(e.start))} · ${esc(e.title)} ${esc(e.driver||'')}</p>`).join('')}</article>`).join('')}</div>`;return}
@@ -582,7 +598,6 @@ async function childSummary(view){
         const now=Date.now();
         const event=result.events.filter(item=>Date.parse(item.departure)>now&&!['holiday','public_holiday'].includes(item.kind))
             .sort((a,b)=>a.departure.localeCompare(b.departure))[0];
-        rememberToday(view,result.events);
         if(view.day===view.today&&paired)void OfflineWindow.refresh(user);
         const box=document.createElement('section');
         box.className='card child-summary';
@@ -609,7 +624,7 @@ async function childSummary(view){
         }
         sendNative({type:'snapshot',done,total:view.items.length,next:event?Date.parse(event.departure):0,language:user.language});
     }catch(error){
-        if(!error.network&&me===user)rememberToday(view,[]);
+        // The signed 30-day window remains the sole new offline snapshot.
     }
 }
 window.addEventListener('online',()=>{if(offlineMode&&me?.role!=='parent')location.reload()});

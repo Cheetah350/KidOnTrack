@@ -4,7 +4,7 @@
 // asynchronous writes after logout or account switching, including in another browser tab.
 const OfflineWindow=(()=>{
     const DB='kot-offline-window-v1', GEN='kot-offline-generation', CHANGE='kot-offline-change';
-    let opening=null, state=null, generation=null, refreshing=false, flushing=false, syncing=false;
+    let opening=null, state=null, generation=null, refreshing=false, flushing=false, syncing=false, weatherCandidate=null;
     const revision=s=>Number.isSafeInteger(s?.local_revision)?s.local_revision:0;
     const valid=s=>s?.window?.protocol===1 && s.generation===generation;
     function marker(){
@@ -84,7 +84,7 @@ const OfflineWindow=(()=>{
         if(saved&&(!user||saved.user.id!==user.id||saved.user.role!==user.role||user.scoped))clear();
     }
     function clear(){
-        state=null;
+        state=null;weatherCandidate=null;
         try{
             generation=crypto.randomUUID();
             localStorage.setItem(GEN,generation);
@@ -107,6 +107,21 @@ const OfflineWindow=(()=>{
             return day>=w.first&&day<=w.last;
         }catch{return false;}
     }
+    async function rememberWeather(user,day,value){
+        if(!user||user!==me||user.role!=='child'||!paired||offlineMode)return;
+        const weather=value&&!value.stale?Object.fromEntries(['temperature','icon','fetched','stale','min','max','advice']
+            .filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]])):null;
+        weatherCandidate={user,day,weather};
+        const expected=generation;
+        if(!expected)return;
+        try{
+            await edit(old=>{
+                if(me!==user||!old||old.user.id!==user.id||old.user.role!=='child'||!fresh(old.window)
+                    ||day!==civilDay(old.window.timezone))return old;
+                return {...old,weather,weatherDay:day};
+            },expected);
+        }catch{/* Optional forecast never affects the queue. */}
+    }
     async function refresh(user,force=false){
         if(!user||user.scoped||!(user.role==='parent'||user.role==='child'&&paired)||refreshing||flushing||!generation)return false;
         refreshing=true;
@@ -125,11 +140,15 @@ const OfflineWindow=(()=>{
                 if(old?.queue.length||old&&old.user.id!==user.id)return old;
                 // A competing tab may already have stored a newer delivery.
                 if(old&&Date.parse(old.window.issued_at)>Date.parse(w.issued_at))return old;
+                const forecast=weatherCandidate?.user===user&&weatherCandidate.day===w.first?weatherCandidate:
+                    old?.user.id===user.id&&old.weatherDay===w.first?{day:old.weatherDay,weather:old.weather}:null;
                 return {window:w,user:{...user},paired:!!paired,needsRefresh:false,
+                    weather:forecast?.weather||null,weatherDay:forecast?.day||null,
                     queue:[],conflicts:old?.window.user_id===user.id?old.conflicts:[]};
             },expected);
             if(committed?.window.delivery_nonce!==w.delivery_nonce||me!==user||marker()!==expected)return false;
             await api('/offline/v1/ack','POST',{delivery_nonce:w.delivery_nonce,request_id:w.request_id});
+            if(me===user&&user.role==='child')retireLegacy(user);
             return true;
         }catch{/* Existing usable cache is never replaced by a failed request. */return false;}
         finally{refreshing=false;}
@@ -307,10 +326,11 @@ const OfflineWindow=(()=>{
         try{
             const status=await api('/offline/v1/status');
             if(me!==user)return;
+            if(user.role==='child')try{await syncOffline()}catch{/* Retain legacy queue; retry later. */}
             const replayed=user.role==='child'&&await flush(user);
             if(me===user){
                 await refresh(user,!!status.request_id||replayed);
-                if(replayed&&!offlineMode&&tab==='today'&&!modal.open)showOnlineSyncNotice();
+                if(user.role==='child'&&!offlineMode&&tab==='today'&&!modal.open)showOnlineSyncNotice();
             }
         }catch{/* Retry automatically without replaying administrative changes. */}
         finally{syncing=false;}
@@ -325,7 +345,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,refresh,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
+    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -359,12 +379,14 @@ function showOnlineSyncNotice(){
     const saved=OfflineWindow.get();
     const old=$('#online-sync-notice');
     if(old)old.remove();
-    if(!saved||saved.user.id!==me.id)return;
-    const html=syncNotice(saved,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en);
+    const html=(saved?.user.id===me.id?syncNotice(saved,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en):'')+legacyNotice();
     if(!html)return;
     const section=document.createElement('div');
     section.id='online-sync-notice';section.innerHTML=html;
     main.querySelector('.hero')?.after(section);
+    if($('#review-legacy-conflicts'))$('#review-legacy-conflicts').onclick=()=>{
+        try{dismissLegacyConflicts();showOnlineSyncNotice()}catch{toast(F('offline_storage_error'))}
+    };
     if($('#review-sync-conflicts'))$('#review-sync-conflicts').onclick=async()=>{
         try{await OfflineWindow.dismissConflicts();showOnlineSyncNotice()}catch{toast(F('offline_storage_error'))}
     };
@@ -414,7 +436,8 @@ function offlineWindowView(){
             (g.granted?'<p>'+esc(F('reward_granted'))+'</p>':g.requested?'<p>'+esc(F('reward_requested'))+'</p>':pending?'<p>'+esc(F('pending_sync'))+'</p>':'')+
             (action?'<button data-off-reward="'+g.id+'">'+esc(pending?tr('Annuler'):F('reward_request'))+'</button>':'')+'</article>';
     }).join('');
-    const base=hero('KidOnTrack',F('offline'),fresh?label.until+' '+fmt(w.last):label.expired);
+    const base=hero('KidOnTrack',F('offline'),fresh?label.until+' '+fmt(w.last):label.expired,
+        fresh&&saved.weatherDay===live?weatherMarkup(saved.weather,true):'');
     main.innerHTML=base+'<section class="card"><p>'+saved.queue.length+' '+esc(F('pending_sync'))+'</p>'+
         (saved.queue.some(x=>x.waiting==='upgrade_required')?'<p>'+esc(label.upgrade)+'</p>':'')+
         (saved.queue.some(x=>x.waiting==='not_due')?'<p>'+esc(label.later)+'</p>':'')+
