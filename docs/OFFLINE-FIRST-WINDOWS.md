@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Individual conflict review checkpoint
+
+Review signed-window and legacy conflicts one by one. Rejected grants are quarantined; no automatic retry with changed authorization. Expired snapshots expose counts rather than stale planning details. Confirm local clearing when unsynchronized work would be lost. See RC1-REMAINING-WORK.md for evidence and rollback limitations.
+
 ### Rotation undo checkpoint
 
 Signed current-day undo supports the child's own rotation completion only while the normal planning engine still selects that child. Participant selection is shared with materialization; no history rewrite or change in administrative offline restrictions. See RC1-REMAINING-WORK.md for isolated evidence and remaining gates.

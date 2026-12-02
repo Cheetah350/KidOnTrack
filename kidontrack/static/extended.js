@@ -57,7 +57,21 @@ function checkedLegacyReceipts(batch,result){
 function offlineView(){
     if(offlineWindowView())return;
     const view=snapshot();
-    if(!view){sendNative({type:'clear'});me=null;paired=false;offlineMode=false;AdminConnection.reset();loginView();return}
+    if(!view){
+        const recovery=legacyRecord()?.value;
+        if(recovery&&(recovery.queue.length||recovery.legacy_conflicts?.length)){
+            offlineMode=true;me=recovery.user;$('#header').hidden=true;sendNative({type:'clear'});
+            const label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
+            main.innerHTML=hero('KidOnTrack',F('offline'),label.expired)+
+                '<section class="card"><p>'+recovery.queue.length+' '+esc(F('pending_sync'))+'</p>'+
+                '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
+                conflictMarkup(recovery.legacy_conflicts||[],label,false,true);
+            $('#off-reconnect').onclick=()=>location.reload();
+            $('#off-clear').onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
+            return;
+        }
+        sendNative({type:'clear'});me=null;paired=false;offlineMode=false;AdminConnection.reset();loginView();return
+    }
     offlineMode=true;
     me=view.user;
     today=view.day;
@@ -87,9 +101,10 @@ function offlineView(){
          <section class="card"><h2>${F('material')} · ${esc(fmt(selected))}</h2>${selectedMaterial.length?
             `<ul>${selectedMaterial.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:
             `<p class="muted">${F('offline_no_equipment')}</p>`}</section>`;
+    if(view.legacy_conflicts?.length)main.insertAdjacentHTML('beforeend',conflictMarkup(view.legacy_conflicts,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en,false,true));
     $('#off-day').onchange=e=>{offlineSelectedDay=e.target.value;offlineView()};
     $('#off-reconnect').onclick=()=>location.reload();
-    $('#off-clear').onclick=()=>{resetSession();loginView()};
+    $('#off-clear').onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
 }
 
 let legacySyncing=false;
@@ -108,7 +123,7 @@ async function syncOffline(){
             const receipts=checkedLegacyReceipts(batch,result);
             if(me!==user||!paired||localStorage.getItem(OFF)!==record.raw)return;
             const conflicts=batch.filter(op=>receipts.get(op.id)==='conflict').map(op=>({
-                id:op.id,day:record.value.day,title:record.value.items.find(x=>x.id===op.occurrence)?.title||String(op.occurrence)
+                id:op.id,day:record.value.day,completed:op.completed,title:record.value.items.find(x=>x.id===op.occurrence)?.title||String(op.occurrence)
             }));
             const next={...record.value,queue:record.value.queue.filter(op=>!receipts.has(op.id)),
                 legacy_conflicts:[...(record.value.legacy_conflicts||[]),...conflicts]};
@@ -126,15 +141,14 @@ function legacyNotice(){
     const label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
     const conflicts=value.legacy_conflicts||[];
     return (value.queue.length?'<section class="card"><p>'+value.queue.length+' '+esc(F('pending_sync'))+'</p></section>':'')+
-        (conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
-        conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+
-        '<button id="review-legacy-conflicts">'+esc(label.dismiss)+'</button></section>':'');
+        conflictMarkup(conflicts,label,true,true);
 }
-function dismissLegacyConflicts(){
+function resolveLegacyConflict(id){
     const record=legacyRecord();
     if(!record||!me||me.role!=='child'||!paired||record.value.user.id!==me.id)return;
     if(localStorage.getItem(OFF)!==record.raw)return;
-    localStorage.setItem(OFF,JSON.stringify({...record.value,legacy_conflicts:[]}));
+    if(!(record.value.legacy_conflicts||[]).some(x=>x.id===id))return;
+    localStorage.setItem(OFF,JSON.stringify({...record.value,legacy_conflicts:record.value.legacy_conflicts.filter(x=>x.id!==id)}));
     retireLegacy(me);
 }
 

@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-02): P, not V.** Individual conflict review and quarantine of rejected capabilities, including legacy queue recovery and explicit confirmation of local loss. JS contract evidence with doubles; real IndexedDB, browser/native and rollback acceptance pending.
+
 **Current RC1 addendum (2026-12-02): P, not V.** Current-day rotation undo uses live effective participant selection shared with the planner. Eight isolated tests with context doubles passed, integrated API/planning and rollback acceptance pending.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Continuous custody grouping and provisional reward milestones include deferred child completions and current-day personal drafts, with server-side live progress validation and ordered replay. Eight isolated Python tests and JS contracts with doubles passed; actual API/Chromium/native and physical acceptance remain pending.

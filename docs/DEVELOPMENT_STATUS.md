@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Offline conflict review checkpoint
+
+Individual signed/legacy conflict review, capability quarantine, expired-window recovery counts, local-clear confirmation, four primary locales plus English fallback. Persistent JS contracts passed with storage/HTTP doubles; real browser, native confirmation and rollback acceptance pending.
+
 ## Offline rotation undo checkpoint
 
 Shared materialization/undo participant selection and rotation fallback, v10 current-day rotation undo. Eight isolated SQLite/rotation tests passed with context doubles; two API cases and a rotation regression added, not run. No schema change, CI or deployment.

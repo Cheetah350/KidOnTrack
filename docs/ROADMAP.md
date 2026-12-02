@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche offline RC1 : revue et abandon individuel des conflits, neutralisation des capacités rejetées, récupération des anciennes files expirées. Contrats JS avec doubles réussis; tests navigateur réel, concurrence, compatibilité et protections de mise à jour restent à poursuivre.
+
 Tranche offline RC1 : annulation des validations du jour en rotation, avec vérification du participant effectif partagée avec le moteur de planning. Tests isolés réussis; conflits explicites et validation intégrée restent à poursuivre.
 
 Tranche offline RC1 : projection des périodes de garde et des objectifs de récompense sur la fenêtre locale; demande différée après les validations, contrôle réel serveur. Tests isolés réussis; validation intégrée, résolution des conflits et rotation à poursuivre.

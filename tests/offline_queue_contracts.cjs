@@ -9,16 +9,17 @@ async function rejects(fn,message){
     assert(rejected,message);
 }
 async function legacy(){
-    const source=src('extended.js');
-    const code=source.slice(source.indexOf('function clearLegacyOffline(){'),source.indexOf('function offlineView(){'))+
+    const source=src('extended.js'),windowSource=src('offline-window.js');
+    const markup=windowSource.slice(windowSource.indexOf('const OFFLINE_WINDOW_NOTICE='),windowSource.indexOf('function bindConflictReview('));
+    const code=markup+source.slice(source.indexOf('function clearLegacyOffline(){'),source.indexOf('function offlineView(){'))+
         source.slice(source.indexOf('let legacySyncing=false;'),source.indexOf('function applyOptions(v)'));
     const user={id:1,role:'child'};
     let raw=null,otherWrite=null,failStorage=false,reply=null,current=null;
     const env={localStorage:{getItem:()=>raw,setItem:(k,v)=>{if(failStorage)throw Error('quota');raw=v},removeItem:()=>{raw=null}},
         OfflineWindow:{get:()=>current,fresh:()=>true},me:user,paired:true,
         fam:async()=>{if(otherWrite!==null)raw=otherWrite;return reply},
-        F:k=>k,esc:String,fmt:String,OFFLINE_WINDOW_NOTICE:{en:{conflict:'Conflict',dismiss:'Dismiss'}},language:'en'};
-    const L=new Function('env',"const {localStorage,OfflineWindow,fam,F,esc,fmt,OFFLINE_WINDOW_NOTICE,language}=env;let {me,paired}=env,offlineMode=false;const OFF='kot-offline-v2', OFFLINE_TTL=86400000;\n"+code+"\nreturn {snapshot,legacyRecord,syncOffline,retireLegacy,checkedLegacyReceipts,ensureLegacyAccount,legacyNotice,dismissLegacyConflicts};")(env);
+        F:k=>k,esc:String,fmt:String,language:'en'};
+    const L=new Function('env',"const {localStorage,OfflineWindow,fam,F,esc,fmt,language}=env;let {me,paired}=env,offlineMode=false;const OFF='kot-offline-v2', OFFLINE_TTL=86400000;\n"+code+"\nreturn {snapshot,legacyRecord,syncOffline,retireLegacy,checkedLegacyReceipts,ensureLegacyAccount,legacyNotice,resolveLegacyConflict};")(env);
     const a={id:'operation-a',occurrence:1,expected:null,expected_revision:'x',completed:true};
     const b={id:'operation-b',occurrence:2,expected:null,expected_revision:'y',completed:true};
     const original={saved:Date.now()-9*86400000,user,day:'2026-11-23',days:7,items:[{id:1,title:'First'},{id:2,title:'Second'}],agenda:[],material:[],queue:[a,b]};
@@ -37,7 +38,11 @@ async function legacy(){
     assert(L.legacyRecord().value.queue.length===0&&L.legacyRecord().value.legacy_conflicts[0].title==='Second','conflict retained');
     current={user,window:{}};L.retireLegacy(user);assert(raw!==null,'unreviewed conflict retained');
     assert(L.legacyNotice().includes('Second'),'persistent notice');
-    L.dismissLegacyConflicts();assert(raw===null,'retirement after review');
+    const withTwo=L.legacyRecord().value;
+    raw=JSON.stringify({...withTwo,legacy_conflicts:[...withTwo.legacy_conflicts,{id:'other',title:'Another',day:original.day}]});
+    L.resolveLegacyConflict('not-present');assert(L.legacyRecord().value.legacy_conflicts.length===2,'unknown legacy id ignored');
+    L.resolveLegacyConflict(b.id);assert(L.legacyRecord().value.legacy_conflicts.length===1&&L.legacyRecord().value.legacy_conflicts[0].id==='other','individual legacy review');
+    L.resolveLegacyConflict('other');assert(raw===null,'retirement after review');
     raw=JSON.stringify(original);L.ensureLegacyAccount({id:2,role:'child'},true);assert(raw===null,'other account clears legacy');
 }
 async function readiness(){
@@ -50,6 +55,7 @@ async function readiness(){
         tasks:[{id:20,day:today,title:'Custody',grant:'custody-a',custody_group:20,reward_counted:false,steps:[]},
             {id:21,day:tomorrow,title:'Custody',grant:'custody-b',custody_group:20,reward_counted:false,steps:[]},
             {id:22,day:tomorrow,title:'Different period',grant:'custody-c',custody_group:22,reward_counted:false,steps:[]},
+            {id:23,day:today,title:'Rejected task',grant:'task-stale',steps:[],reward_counted:false},
             {id:17,day:today,title:'Task',completed_at:new Date().toISOString(),completed_by:1,
             steps:[{step:'Pencil',done:true}],undo_grant:'undo-grant',reward_counted:true}],events:[{id:3,day:tomorrow,title:'Trip',material:[],readiness:[
             {anchor:'preparation',day:today,ready:false,grant:'prep-grant'},
@@ -166,9 +172,54 @@ async function readiness(){
     assert(resolveSend&&sentPayload.ops.length===1&&sentPayload.ops[0].grant==='reward-grant','reward follows task receipt');
     resolveSend([{id:sentPayload.ops[0].id,status:'applied'}]);await projectedRetry;
     assert(O.project(O.get(),tomorrow).covered.has(21)&&O.get().window.rewards[0].requested,'projection retained after receipts');
+    const rejectedRoutine=O.get().window.personal_routines[0];
+    const staleTask=O.get().window.tasks.find(x=>x.id===23);
+    await O.complete(staleTask,true);
+    await O.addPersonal(rejectedRoutine,{title:'Rejected A',day:today,due_time:null});
+    await O.addPersonal(rejectedRoutine,{title:'Rejected B',day:today,due_time:null});
+    resolveSend=null;
+    const rejectedSend=O.flush(user);
+    for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
+    assert(resolveSend&&sentPayload.ops.length===3,'task and two drafts transmitted');
+    resolveSend(sentPayload.ops.map(x=>({id:x.id,status:'conflict'})));await rejectedSend;
+    const rejected=O.get().conflicts;
+    assert(rejected.length===3&&O.get().queue.length===0,'all rejections retained');
+    assert(!O.get().window.tasks.find(x=>x.id===23).grant,'rejected task grant quarantined');
+    await O.resolveConflict('missing');
+    assert(O.get().conflicts.length===3,'unknown conflict id harmless');
+    await O.resolveConflict(rejected[0].id);
+    assert(O.get().conflicts.length===2&&O.get().conflicts[0].id===rejected[1].id,'only selected conflict removed');
+    await rejects(()=>O.complete(staleTask,true),'dismissal cannot reactivate rejected task grant');
+    await O.resolveConflict(rejected[1].id);
+    assert(O.get().window.personal_routines[0].personal_grant==='personal-create','shared routine capability retained');
+    await O.load();
+    assert(O.get().conflicts.length===1,'unreviewed conflict survives restart');
+    await O.resolveConflict(rejected[2].id);
+    assert(O.get().conflicts.length===0&&O.get().needsRefresh,'review does not replay');
+    assert(O.packingConflict({checked:false,event_id:3,day:today,item:'Pencil',grant:'old'}, {id:3,day:today},{name:'Pencil',grant:'new'}),'packing conflict survives token renewal');
+    assert(!O.packingConflict({checked:false,event_id:3,day:today,item:'Pencil'}, {id:3,day:tomorrow},{name:'Pencil',grant:'new'}),'packing conflict does not block another date');
+    assert(O.readinessConflict({event_id:3,event_day:tomorrow,ready_anchor:'departure',grant:'old'},event,{anchor:'departure',grant:'new'}),'readiness conflict survives token renewal');
+    assert(!O.readinessConflict({event_id:3,event_day:tomorrow,ready_anchor:'departure'},event,{anchor:'preparation',grant:'new'}),'different readiness anchor remains available');
     await O.rememberWeather(user,today,{temperature:6,icon:'rain',fetched:Date.now()/1000,stale:false,lat:50,lon:4,label:'private'});
     assert(O.get().weather.temperature===6&&!Object.hasOwn(O.get().weather,'lat')&&!Object.hasOwn(O.get().weather,'label'),'minimized weather');
     await O.rememberWeather(user,today,null);assert(O.get().weather===null,'weather cleared');
 }
-async function run(){await legacy();await readiness();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection and weather contracts: PASS')}
+function reviewMarkup(){
+    const source=src('offline-window.js');
+    const fragment=source.slice(source.indexOf('const OFFLINE_WINDOW_NOTICE='),source.indexOf('function bindConflictReview('));
+    const escape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const helpers=new Function('esc','fmt',fragment+'\nreturn {conflictMarkup,conflictIntent,OFFLINE_WINDOW_NOTICE}')(escape,String);
+    const label=helpers.OFFLINE_WINDOW_NOTICE.en;
+    const rejected=[{id:'one',title:'<img onerror=alert(1)>',day:'2026-12-02',grant:'secret-capability',undo:true},
+        {id:'two',title:'Bag',day:'2026-12-02',checked:false},
+        {id:'three',title:'Steps',day:'2026-12-02',steps:[true,false],finish:false}];
+    const visible=helpers.conflictMarkup(rejected,label);
+    assert(visible.includes('&lt;img')&&!visible.includes('<img')&&!visible.includes('secret-capability'),'review escapes titles and omits grants');
+    assert(visible.includes('data-sync-conflict="one"')&&visible.includes('data-sync-conflict="two"'),'one control per conflict');
+    assert(visible.includes(label.undo)&&visible.includes(label.packOff)&&visible.includes('1/2'),'intent shown');
+    const hidden=helpers.conflictMarkup(rejected,label,false);
+    assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
+    for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
+}
+async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});

@@ -179,7 +179,7 @@ const OfflineWindow=(()=>{
                 if(old&&Date.parse(old.window.issued_at)>Date.parse(w.issued_at))return old;
                 const forecast=weatherCandidate?.user===user&&weatherCandidate.day===w.first?weatherCandidate:
                     old?.user.id===user.id&&old.weatherDay===w.first?{day:old.weatherDay,weather:old.weather}:null;
-                return {window:w,user:{...user},paired:!!paired,needsRefresh:false,
+                return {window:quarantine(w,old?.conflicts||[]),user:{...user},paired:!!paired,needsRefresh:false,
                     weather:forecast?.weather||null,weatherDay:forecast?.day||null,
                     queue:[],conflicts:old?.window.user_id===user.id?old.conflicts:[]};
             },expected);
@@ -249,6 +249,14 @@ const OfflineWindow=(()=>{
                 occurrence:row.id,day:row.day,title:row.title,steps,finish,sent:false}]};
         },expected);
     }
+    function packingConflict(op,event,item){
+        return !!item.grant&&op.grant===item.grant||
+            typeof op.checked==='boolean'&&op.event_id===event.id&&op.day===event.day&&op.item===item.name;
+    }
+    function readinessConflict(op,event,state){
+        return !!state.grant&&op.grant===state.grant||
+            op.event_id===event.id&&op.event_day===event.day&&op.ready_anchor===state.anchor;
+    }
     async function pack(event,item,checked){
         const expected=generation;
         await edit(old=>{
@@ -262,7 +270,7 @@ const OfflineWindow=(()=>{
                 if(checked===material.checked)return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
                 return old;
             }
-            if(checked===material.checked||old.conflicts.some(x=>x.grant===material.grant))return old;
+            if(checked===material.checked||old.conflicts.some(x=>packingConflict(x,row,material)))return old;
             return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:material.grant,
                 checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name,sent:false}]};
         },expected);
@@ -274,7 +282,7 @@ const OfflineWindow=(()=>{
             const row=old.window.events.find(x=>x.id===event.id&&x.day===event.day);
             const state=row?.readiness?.find(x=>x.anchor===readiness.anchor);
             if(!state?.grant||state.grant!==readiness.grant||state.ready
-                ||old.conflicts.some(x=>x.grant===state.grant))throw Error('Invalid readiness');
+                ||old.conflicts.some(x=>readinessConflict(x,row,state)))throw Error('Invalid readiness');
             const queued=old.queue.find(x=>x.grant===state.grant);
             if(queued){
                 if(queued.sent!==false)throw Error('Already transmitted');
@@ -337,6 +345,19 @@ const OfflineWindow=(()=>{
             return {...old,queue:old.queue.filter(x=>x.id!==id)};
         });
     }
+    function quarantine(window,conflicts){
+        if(!conflicts.length)return window;
+        const tokens=new Set(conflicts.filter(x=>!x.personal).map(x=>x.grant).filter(Boolean));
+        const strip=(row,fields)=>{
+            if(!fields.some(k=>tokens.has(row[k])))return row;
+            return {...row,...Object.fromEntries(fields.map(k=>[k,null]))};
+        };
+        return {...window,tasks:window.tasks.map(x=>strip(x,['grant','checklist_grant','undo_grant'])),
+            rewards:(window.rewards||[]).map(x=>strip(x,['request_grant','projected_request_grant'])),
+            events:window.events.map(e=>({...e,
+                material:e.material.map(m=>strip(m,['grant'])),
+                readiness:(e.readiness||[]).map(s=>strip(s,['grant']))}))};
+    }
     async function flush(user){
         if(!user||user.role!=='child'||!paired||flushing||!generation)return false;
         flushing=true;
@@ -380,7 +401,7 @@ const OfflineWindow=(()=>{
                             replies.has(x.id)?{...x,waiting:replies.get(x.id)}:x),
                         needsRefresh:old.needsRefresh||finished.size>0,
                         conflicts:[...old.conflicts,...conflict],
-                        window:{...old.window,rewards:(old.window.rewards||[]).map(g=>{
+                        window:quarantine({...old.window,rewards:(old.window.rewards||[]).map(g=>{
                             const personal=old.window.reward_projection===1?confirmed.filter(x=>x.personal&&x.finish===true&&x.day>=g.start_day).length:0;
                             const next=personal?{...g,local_personal_progress:(g.local_personal_progress||0)+personal}:g;
                             return confirmed.some(x=>x.reward_id===g.id)?
@@ -388,7 +409,7 @@ const OfflineWindow=(()=>{
                         }),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;if(op.undo)return {...x,completed_at:null,completed_by:null,grant:null,checklist_grant:null,undo_grant:null};const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,readiness:(e.readiness||[]).map(s=>{
                             const op=confirmed.find(x=>x.ready_anchor===s.anchor&&x.event_id===e.id&&x.event_day===e.day);
                             return op?{...s,ready:true,grant:null}:s;
-                        }),material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
+                        }),material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))},conflict)};
                 },expected);
                 if(result.some(x=>x.status==='conflict'))toast(F('sync_conflict'));
             }
@@ -411,8 +432,17 @@ const OfflineWindow=(()=>{
         }catch{/* Retry automatically without replaying administrative changes. */}
         finally{syncing=false;}
     }
-    async function dismissConflicts(){
-        await edit(old=>old?{...old,conflicts:[]}:null);
+    async function resolveConflict(id){
+        const expected=generation;
+        await edit(old=>{
+            if(!old||old.user.role!=='child'||old.user.id!==me?.id)throw Error('Account changed');
+            const conflict=old.conflicts.find(x=>x.id===id);
+            if(!conflict)return old;
+            // Keep the remaining conflicts and never replay or re-sign the rejected operation.
+            // Legacy persisted conflicts may not have had their stale capabilities cleared.
+            return {...old,window:quarantine(old.window,[conflict]),needsRefresh:true,
+                conflicts:old.conflicts.filter(x=>x.id!==id)};
+        },expected);
     }
     window.addEventListener('storage',e=>{
         if(e.key===GEN&&e.newValue!==generation){generation=e.newValue;state=null;location.reload();}
@@ -421,34 +451,73 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh,project,rewardProgress};
+    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
 // English for these new safety/freshness notices until separately reviewed.
 const OFFLINE_WINDOW_NOTICE={
     en:{expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
+        rejected:"The server did not accept this change as sent. Check the latest planning before making it again.",discard:"Discard this change",confirmDiscard:"Discard this rejected change? It will not be sent again.",hidden:"Some changes need review. Reconnect to see the details.",clearPending:"Clear local data? Pending and rejected changes on this device will be lost.",finish:"Mark task done",undo:"Undo task completion",steps:"Checklist changes",packOn:"Check equipment",packOff:"Uncheck equipment",prepare:"Confirm preparation",depart:"Confirm departure",reward:"Request reward",personal:"Create personal task",personalDone:"Create and complete personal task",unknown:"Change",checked:"checked",
         until:'Planning available through',confirmed:'Pending changes can be undone before sending. You can uncheck your own completed task today if the planning allows it.',
         projected:'Provisional progress — checked by the server on synchronization.',covered:'Already done during this custody period.',conflict:'Changes needing review',dismiss:'Dismiss reviewed conflicts',upgrade:'Update KidOnTrack before retrying these changes.',later:'Some changes await the correct server date.'},
     fr:{expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
+        rejected:"Le serveur n’a pas accepté cette modification telle qu’envoyée. Vérifie le planning actualisé avant de la refaire.",discard:"Abandonner cette modification",confirmDiscard:"Abandonner cette modification rejetée ? Elle ne sera pas renvoyée.",hidden:"Des modifications sont à vérifier. Reconnecte-toi pour voir les détails.",clearPending:"Effacer les données locales ? Les modifications en attente et rejetées sur cet appareil seront perdues.",finish:"Valider la tâche",undo:"Annuler la validation",steps:"Modifier la checklist",packOn:"Cocher le matériel",packOff:"Décocher le matériel",prepare:"Confirmer la préparation",depart:"Confirmer le départ",reward:"Demander la récompense",personal:"Créer une tâche personnelle",personalDone:"Créer et terminer une tâche personnelle",unknown:"Modification",checked:"cochées",
         until:'Planning disponible jusqu’au',confirmed:'Les modifications en attente peuvent être annulées avant leur envoi. Tu peux décocher une tâche que tu as terminée aujourd’hui si le planning le permet.',
         projected:'Progression provisoire — vérifiée par le serveur à la synchronisation.',covered:'Déjà fait pendant cette période de garde.',conflict:'Modifications à vérifier',dismiss:'Effacer les conflits après vérification',upgrade:'Actualise KidOnTrack avant de réessayer ces modifications.',later:'Certaines modifications attendent la date correcte du serveur.'},
     nl:{expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
+        rejected:"De server heeft deze wijziging niet aanvaard zoals verzonden. Controleer de vernieuwde planning voordat je ze opnieuw uitvoert.",discard:"Deze wijziging verwerpen",confirmDiscard:"Deze afgewezen wijziging verwerpen? Ze wordt niet opnieuw verzonden.",hidden:"Sommige wijzigingen moeten worden gecontroleerd. Maak verbinding om de details te zien.",clearPending:"Lokale gegevens wissen? Wachtende en afgewezen wijzigingen op dit apparaat gaan verloren.",finish:"Taak voltooien",undo:"Voltooiing ongedaan maken",steps:"Checklist wijzigen",packOn:"Materiaal aanvinken",packOff:"Materiaal uitvinken",prepare:"Voorbereiding bevestigen",depart:"Vertrek bevestigen",reward:"Beloning aanvragen",personal:"Persoonlijke taak maken",personalDone:"Persoonlijke taak maken en voltooien",unknown:"Wijziging",checked:"aangevinkt",
         until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen in afwachting kunnen vóór verzending worden teruggedraaid. Je kunt een taak die je vandaag hebt voltooid uitvinken als de planning dat toestaat.',
         projected:'Voorlopige voortgang — de server controleert die bij synchronisatie.',covered:'Al gedaan tijdens deze verblijfsperiode.',conflict:'Wijzigingen controleren',dismiss:'Gecontroleerde conflicten sluiten',upgrade:'Werk KidOnTrack bij voordat je deze wijzigingen opnieuw probeert.',later:'Sommige wijzigingen wachten op de juiste serverdatum.'},
     de:{expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
+        rejected:"Der Server hat diese Änderung nicht wie gesendet angenommen. Prüfe den aktualisierten Plan, bevor du sie erneut ausführst.",discard:"Diese Änderung verwerfen",confirmDiscard:"Diese abgelehnte Änderung verwerfen? Sie wird nicht erneut gesendet.",hidden:"Einige Änderungen müssen geprüft werden. Verbinde dich, um Details zu sehen.",clearPending:"Lokale Daten löschen? Ausstehende und abgelehnte Änderungen auf diesem Gerät gehen verloren.",finish:"Aufgabe erledigen",undo:"Erledigung rückgängig machen",steps:"Checkliste ändern",packOn:"Material abhaken",packOff:"Material abwählen",prepare:"Vorbereitung bestätigen",depart:"Abfahrt bestätigen",reward:"Belohnung anfragen",personal:"Persönliche Aufgabe erstellen",personalDone:"Persönliche Aufgabe erstellen und erledigen",unknown:"Änderung",checked:"abgehakt",
         until:'Plan verfügbar bis',confirmed:'Ausstehende Änderungen können vor dem Senden rückgängig gemacht werden. Du kannst eine heute selbst erledigte Aufgabe abwählen, wenn der Plan dies erlaubt.',
         projected:'Vorläufiger Fortschritt — der Server prüft ihn bei der Synchronisierung.',covered:'In diesem Betreuungszeitraum bereits erledigt.',conflict:'Änderungen prüfen',dismiss:'Geprüfte Konflikte ausblenden',upgrade:'Aktualisiere KidOnTrack, bevor du diese Änderungen erneut versuchst.',later:'Einige Änderungen warten auf das richtige Serverdatum.'}
 };
+function conflictIntent(op,label){
+    if(op.personal)return label[op.finish?'personalDone':'personal'];
+    if(op.undo)return label.undo;
+    if(op.reward_id!==undefined)return label.reward;
+    if(op.ready_anchor)return label[op.ready_anchor==='preparation'?'prepare':'depart'];
+    if(typeof op.checked==='boolean')return label[op.checked?'packOn':'packOff'];
+    if(Array.isArray(op.steps))return label.steps+' · '+op.steps.filter(Boolean).length+'/'+op.steps.length+' '+label.checked+
+        (op.finish?' · '+label.finish:'');
+    if(op.occurrence!==undefined||op.completed===true)return label.finish;
+    if(op.completed===false)return label.undo;
+    return label.unknown;
+}
+function conflictMarkup(conflicts,label,details=true,legacy=false){
+    if(!conflicts.length)return '';
+    return '<section class="card"><h2>'+esc(label.conflict)+' · '+conflicts.length+'</h2>'+
+        (details?'<p class="muted">'+esc(label.rejected)+'</p>'+
+            conflicts.map(x=>'<article class="task"><p><strong>'+esc(x.title)+'</strong> · '+esc(fmt(x.day))+'</p>'+
+                '<p class="muted">'+esc(conflictIntent(x,label))+'</p>'+
+                '<button class="secondary" data-'+(legacy?'legacy':'sync')+'-conflict="'+esc(x.id)+'">'+esc(label.discard)+'</button></article>').join(''):
+            '<p>'+esc(label.hidden)+'</p>')+'</section>';
+}
+function bindConflictReview(root,redraw,label){
+    root.querySelectorAll('[data-sync-conflict],[data-legacy-conflict]').forEach(button=>button.onclick=async()=>{
+        if(!confirm(label.confirmDiscard))return;
+        button.disabled=true;
+        try{
+            if(button.dataset.syncConflict!==undefined)await OfflineWindow.resolveConflict(button.dataset.syncConflict);
+            else resolveLegacyConflict(button.dataset.legacyConflict);
+            redraw();
+        }catch{button.disabled=false;toast(F('offline_storage_error'))}
+    });
+}
+function confirmLocalClear(){
+    const saved=OfflineWindow.get(),legacy=legacyRecord()?.value;
+    const pending=(saved?.queue.length||0)+(saved?.conflicts.length||0)+(legacy?.queue.length||0)+(legacy?.legacy_conflicts?.length||0);
+    return !pending||confirm((OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en).clearPending);
+}
 function syncNotice(saved,label){
-    if(!saved||!OfflineWindow.fresh(saved.window))return '';
+    if(!saved)return '';
     const pending=saved.queue||[],conflicts=saved.conflicts||[];
     return (pending.length?'<section class="card"><p>'+pending.length+' '+esc(F('pending_sync'))+'</p>'+
         (pending.some(x=>x.waiting==='upgrade_required')?'<p>'+esc(label.upgrade)+'</p>':'')+
         (pending.some(x=>x.waiting==='not_due')?'<p>'+esc(label.later)+'</p>':'')+'</section>':'')+
-        (conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
-        conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+
-        '<button id="review-sync-conflicts">'+esc(label.dismiss)+'</button></section>':'');
+        conflictMarkup(conflicts,label);
 }
 function showOnlineSyncNotice(){
     if(!me||me.role!=='child'||offlineMode||tab!=='today')return;
@@ -460,25 +529,21 @@ function showOnlineSyncNotice(){
     const section=document.createElement('div');
     section.id='online-sync-notice';section.innerHTML=html;
     main.querySelector('.hero')?.after(section);
-    if($('#review-legacy-conflicts'))$('#review-legacy-conflicts').onclick=()=>{
-        try{dismissLegacyConflicts();showOnlineSyncNotice()}catch{toast(F('offline_storage_error'))}
-    };
-    if($('#review-sync-conflicts'))$('#review-sync-conflicts').onclick=async()=>{
-        try{await OfflineWindow.dismissConflicts();showOnlineSyncNotice()}catch{toast(F('offline_storage_error'))}
-    };
+    bindConflictReview(section,showOnlineSyncNotice,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en);
 }
 function offlineWindowView(){
     const saved=OfflineWindow.get();
     if(!saved||saved.user.role!=='child')return false;
     offlineMode=true;me=saved.user;
     const w=saved.window, label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
+    const legacy=legacyRecord()?.value,legacyPending=legacy?.user.id===saved.user.id?legacy:null;
     const live=OfflineWindow.civilDay(w.timezone),fresh=OfflineWindow.fresh(w);
     main.dataset.offlineDay=live;main.dataset.offlineFresh=String(fresh);
     today=live;$('#header').hidden=true;
     const dates=Array.from({length:30},(_,i)=>dayPlus(w.first,i));
     const agendaDay=dates.includes(offlineSelectedDay)?offlineSelectedDay:(dates.includes(dayPlus(live,1))?dayPlus(live,1):live);
     const agenda=w.events.filter(e=>e.day===agendaDay);
-    const packing=agenda.flatMap(e=>e.material.map(m=>({event:e,material:m,queued:saved.queue.find(x=>x.grant===m.grant),conflict:saved.conflicts.some(x=>x.grant===m.grant)})));
+    const packing=agenda.flatMap(e=>e.material.map(m=>({event:e,material:m,queued:saved.queue.find(x=>x.grant===m.grant),conflict:saved.conflicts.some(x=>OfflineWindow.packingConflict(x,e,m))})));
     const queue=new Map(saved.queue.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
     const conflicts=new Set(saved.conflicts.map(x=>x.occurrence));
     const projection=OfflineWindow.project(saved,live);
@@ -489,7 +554,7 @@ function offlineWindowView(){
     const stepStates=item=>queue.get(item.id)?.steps??(item.steps||[]).map(s=>s.done);
     const readiness=w.events.flatMap(event=>(event.readiness||[]).map(state=>({event,state,
         queued:saved.queue.find(x=>x.grant===state.grant),
-        conflict:saved.conflicts.some(x=>x.grant===state.grant)}))).filter(x=>x.state.day===live||x.queued);
+        conflict:saved.conflicts.some(x=>OfflineWindow.readinessConflict(x,event,state))}))).filter(x=>x.state.day===live||x.queued);
     const readinessMarkup=readiness.length?'<section class="card"><h2>'+esc(F('next_departure'))+'</h2>'+
         readiness.map(({event,state,queued,conflict},i)=>'<label class="task row"><input type="checkbox" data-off-ready="'+i+'" '+
             (state.ready||queued?'checked ':'')+(!state.grant||state.ready||conflict||queued&&queued.sent!==false||
@@ -540,12 +605,13 @@ function offlineWindowView(){
             '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2><ul>'+
             packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||(queued&&queued.sent!==false)||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+
             '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+ rewardMarkup+'</section>'+personalForm:'')+
-        (fresh&&saved.conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
-            saved.conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+'<button id="off-conflicts">'+esc(label.dismiss)+'</button></section>':'');
+        conflictMarkup(saved.conflicts,label,fresh)+
+        (legacyPending?.queue.length?'<section class="card"><p>'+legacyPending.queue.length+' '+esc(F('pending_sync'))+'</p></section>':'')+
+        conflictMarkup(legacyPending?.legacy_conflicts||[],label,false,true);
     $('#off-reconnect').onclick=()=>location.reload();
-    $('#off-clear').onclick=()=>{resetSession();loginView()};
+    $('#off-clear').onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
     if($('#off-day'))$('#off-day').onchange=e=>{offlineSelectedDay=e.target.value;offlineWindowView()};
-    if($('#off-conflicts'))$('#off-conflicts').onclick=async()=>{try{await OfflineWindow.dismissConflicts();offlineWindowView()}catch{toast(F('offline_storage_error'))}};
+    bindConflictReview(main,offlineWindowView,label);
     if($('#off-personal'))$('#off-personal').onsubmit=async e=>{
         e.preventDefault();
         const form=e.target,submit=form.querySelector('button[type=submit]'),data=new FormData(form);
