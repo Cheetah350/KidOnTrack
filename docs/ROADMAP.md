@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche cold-start : vérification à l'utilisation du cache, réparation exacte et protection de la réinstallation d'une ancienne version. Contrat Node réussi; démarrage physique, éviction totale du stockage et coût client restent à examiner.
+
 Tranche rappel local iOS : report unique d'une minute, identité persistante, annulation des rappels incompatibles et garde des réponses asynchrones. Contrats Foundation Swift réussis; SDK, notification réelle, cold-start et revue linguistique complète restent ouverts.
 
 Tranche rappel local Android : report unique d'une minute borné par départ/expiration, action locale non exportée et état persistant. 22 assertions Java SDK-free réussies; iOS et notifications physiques restent à valider.

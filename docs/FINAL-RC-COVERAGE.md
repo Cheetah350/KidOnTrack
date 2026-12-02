@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-02): P, not V.** Runtime shell integrity and exact repair implemented; actual Node contract with doubles passed. Real browser/native cold start, complete eviction recovery and independent signature remain unvalidated.
+
 **Current RC1 addendum (2026-12-02): P, not V.** iOS local one-minute snooze and identity/expiry model implemented; Foundation Swift contracts passed. OS delivery, Xcode, actual notification lifecycle and native cold-start acceptance remain pending.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Android local one-minute snooze model and notification action implemented; 22 Java model assertions passed. SDK build, real alarms, iOS local snooze and physical acceptance remain pending.

@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Runtime shell integrity checkpoint
+
+Recheck pinned manifest and shell asset hashes when serving cached content. Repair only exact same-version bytes over trusted HTTPS, preserve an existing cache on failed reinstall, refuse different versions. Native cold start and independent signature acceptance remain distinct.
+
 ### iOS local snooze checkpoint
 
 One bounded one-minute repeat, persistent unique notification plan, stale callback/foreground checks and shortened-window cancellation. iOS controls delivery during suspension; no instant background expiry guarantee. Foundation Swift contracts passed; actual SDK and notification acceptance pending.

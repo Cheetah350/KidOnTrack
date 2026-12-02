@@ -1,5 +1,9 @@
 # Validation physique — à exécuter par un opérateur autorisé, jamais par un agent sur le NAS familial
 
+### Active shell cache integrity addendum (pending)
+
+In an isolated synthetic profile, verify full cold start with server and internet disconnected after a successful verified install. Test missing/corrupt cached assets, changed server version, exact online repair, interrupted reinstall and reconnect, with queued operation IDs preserved. Do not mix bundle resources, bypass TLS or clear IndexedDB. Record latency and client memory with per-response verification. Repeat Android, iOS, Windows and PWA; no actual device run yet.
+
 ### iOS local snooze addendum (pending)
 
 Repeat the Android local snooze scenarios with iOS, including foreground notification suppression, unique request identity, shortened window, stale scheduling completion, account reset, background action launch, duplicate actions, app suspension, clock change and denied permissions. Verify old scheduled marker upgrade does not duplicate reminders; verify no other notification requests are removed. Measure OS delivery rather than claiming exact timing or instant background expiry. No physical scenario executed.

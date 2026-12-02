@@ -26,10 +26,11 @@ function bundle(label){
                  protocol:1,worker_sha256:hash(worker)};
   return {files,manifest:{...content,bundle_id:hash(JSON.stringify(content))}};
 }
-function runtime(b,corrupt=false){
+function runtime(b,corrupt=false,offline=false){
   const events={};
   const self={location:{origin},clients:{async claim(){}},addEventListener(n,f){events[n]=f}};
   const fetch=async path=>{
+    if(offline)throw Error('Network unavailable');
     const u=new URL(typeof path==='string'?path:path.url,origin);
     if(u.pathname==='/web-bundle.json')return new Response(JSON.stringify(b.manifest));
     const value=b.files[u.pathname+u.search];
@@ -58,7 +59,35 @@ function runtime(b,corrupt=false){
   const final=runtime(d);await final.fire('install');await final.fire('activate');
   assert.equal(await (await final.request('/')).text(),'d home');
   assert.ok(cacheMap.has(name(a)));assert.ok(!cacheMap.has(name(c)));
-  await (await caches.open(name(d))).delete('/static/app.js?v=d');
-  assert.equal((await final.request('/static/app.js?v=d')).status,503);
-  console.log('Shell install, integrity failure, activation rollback, persistent selection, prior retention and no asset mixing: PASS');
+  // Runtime recovery never substitutes a newer bundle's asset or manifest.
+  const active=await caches.open(name(d));
+  await active.put('/static/app.js?v=d',new Response('tampered'));
+  assert.equal((await runtime(d,false,true).request('/static/app.js?v=d')).status,503);
+  assert.equal((await runtime(d,true).request('/static/app.js?v=d')).status,503);
+  assert.equal(await (await final.request('/static/app.js?v=d')).text(),'d script');
+  assert.equal(await (await runtime(d,false,true).request('/static/app.js?v=d')).text(),'d script');
+  assert.equal((await final.request('/static/app.js?v=a')).status,503);
+  await active.put('/web-bundle.json',new Response('{bad json'));
+  assert.equal((await runtime(d,false,true).request('/')).status,503);
+  assert.equal(await (await final.request('/')).text(),'d home');
+  // New server data cannot repair an older selected bundle's manifest.
+  await active.delete('/web-bundle.json');
+  const newer=runtime({...d,manifest:{...a.manifest,bundle_id:d.manifest.bundle_id}});
+  assert.equal((await newer.request('/')).status,503);
+  assert.equal(await (await final.request('/')).text(),'d home');
+  // Reinstall a previously activated verified fallback: retain it on
+  // a corrupted resource response rather than overwrite/delete it.
+  const rollback=runtime(a,true);
+  await rollback.fire('install');await rollback.fire('activate');
+  assert.equal(await (await rollback.request('/')).text(),'a home');
+  assert.equal(await (await rollback.request('/static/app.js?v=a')).text(),'a script');
+  assert.ok(cacheMap.has(name(d)));
+  const old=await caches.open(name(a));
+  await old.delete('/static/app.js?v=a');
+  await assert.rejects(runtime(a,true).fire('install'));
+  assert.ok(cacheMap.has(name(a))&&cacheMap.has(name(d)));
+  assert.equal(await (await runtime(a).request('/static/app.js?v=a')).text(),'a script');
+  await old.delete('/static/app.js?v=a');
+  assert.equal((await runtime(a,false,true).request('/static/app.js?v=a')).status,503);
+  console.log('Shell install, integrity, activation rollback, persistent selection, runtime repair, safe reinstall and no mixing: PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});

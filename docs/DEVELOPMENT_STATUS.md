@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Runtime shell integrity checkpoint
+
+Actual Node shell contract passed with real SHA-256 and simulated cache/network/worker lifecycle. Exact repair, runtime corruption, version mismatch and existing-cache reinstall preservation. Real client cold start and performance pending.
+
 ## iOS local snooze checkpoint
 
 Bounded one-shot repeat, unique notification identity, shortened-window cancellation, orphan cleanup and foreground checks. Actual Foundation Swift contracts passed (19 new assertions); no Xcode/physical test.

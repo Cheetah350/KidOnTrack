@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: verify active cached shell responses, repair only exact pinned bytes, preserve existing caches during failed reinstall and reject mixed-version shell requests. Node contract passed with doubles; physical cold-start acceptance pending.
+
 - RC1 development: bounded one-shot iOS local departure snooze, unique persisted request identity, shortened-window cancellation and stale callback/foreground guards. Foundation Swift contracts passed; Xcode and physical delivery acceptance pending.
 
 - RC1 development: bounded one-shot Android local departure snooze with persistent notification intent and expiry checks. 22 SDK-free Java contract assertions passed; actual notification integration and iOS snooze remain pending.

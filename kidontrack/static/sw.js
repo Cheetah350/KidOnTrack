@@ -10,7 +10,8 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'
 function safeAsset(url){
     if(typeof url!=='string'||!/^\/[\x21-\x7e]*$/.test(url)||url.startsWith('//'))return false;
     const u=new URL(url,self.location.origin);
-    return u.origin===self.location.origin&&!u.hash&&(u.pathname==='/'||u.pathname==='/manifest.webmanifest'||u.pathname.startsWith('/static/'));
+    return u.origin===self.location.origin&&!u.hash&&u.pathname+u.search===url
+        &&!/[\\%]/.test(u.pathname)&&(u.pathname==='/'||u.pathname==='/manifest.webmanifest'||u.pathname.startsWith('/static/'));
 }
 async function validateManifest(manifest,expected){
     if(manifest?.protocol!==1||manifest.bundle_id!==expected||!/^[a-f0-9]{64}$/.test(expected)
@@ -54,6 +55,10 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
     if(!response.ok)throw Error('Shell manifest unavailable');
     const manifest=await response.json();
     await validateManifest(manifest,BUNDLE_ID);
+    // A reinstall of an exact known bundle must never erase the fallback
+    // cache if its network fetch fails. Preserve existing caches even if damaged.
+    const exists=(await caches.keys()).includes(CACHE);
+    if(exists&&await verifiedCache(CACHE))return;
     const cache=await caches.open(CACHE);
     try{
         for(let i=0;i<manifest.assets.length;i+=4){
@@ -66,7 +71,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
             if(results.some(x=>x.status==='rejected'))throw Error('Incomplete shell download');
         }
         await cache.put(MANIFEST,new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/json'}}));
-    }catch(error){await caches.delete(CACHE);throw error;}
+    }catch(error){if(!exists)await caches.delete(CACHE);throw error;}
     // No skipWaiting(): activation follows the normal worker lifecycle.
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
@@ -109,14 +114,41 @@ self.addEventListener('fetch',event=>{
     event.respondWith((async()=>{
         const name=await selected();
         if(!name)return unavailable();
-        const cache=await caches.open(name),manifestResponse=await cache.match(MANIFEST);
-        if(!manifestResponse)return unavailable();
-        const manifest=await manifestResponse.json();
-        if(manifest.bundle_id!==name.slice(PREFIX.length)||manifest.protocol!==1)return unavailable();
-        // Never substitute a different bundle's resource in a loaded page.
-        if(manifest.assets.some(x=>x.url===u.pathname+u.search))
-            return await cache.match(event.request)||unavailable();
-        return fetch(event.request);
+        try{
+            const cache=await caches.open(name);
+            const expected=name.slice(PREFIX.length);
+            const options={cache:'no-store',credentials:'omit',redirect:'error'};
+            let manifest;
+            try{
+                manifest=await (await cache.match(MANIFEST)).json();
+                await validateManifest(manifest,expected);
+            }catch{
+                const response=await fetch(MANIFEST,options);
+                if(!response.ok||response.redirected)throw Error('Manifest unavailable');
+                manifest=await response.json();
+                await validateManifest(manifest,expected);
+                await cache.put(MANIFEST,new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/json'}}));
+            }
+            const entry=manifest.assets.find(x=>x.url===u.pathname+u.search);
+            if(entry){
+                try{
+                    const response=await cache.match(event.request);
+                    await checkResponse(response,entry);
+                    return response;
+                }catch{
+                    // Repair only the exact pinned bytes. An updated server may
+                    // serve different data under the same URL; reject it.
+                    const response=await fetch(entry.url,options);
+                    await checkResponse(response,entry);
+                    await cache.put(entry.url,response.clone());
+                    return response;
+                }
+            }
+            // A version mismatch for a known shell path is not an optional
+            // resource. Do not mix scripts from a different version.
+            if(manifest.assets.some(x=>new URL(x.url,self.location.origin).pathname===u.pathname))return unavailable();
+            return await fetch(event.request);
+        }catch{return unavailable();}
     })());
 });
 self.addEventListener('push',e=>{let v={};try{v=e.data.json()}catch{}e.waitUntil(self.registration.showNotification('KidOnTrack',{body:v.body||'KidOnTrack',icon:'/static/icon-192.png',tag:'kot-'+(v.job||'generic'),data:{job:v.job},actions:v.job?[{action:'snooze',title:v.snooze||'10 min'}]:[]}))});
