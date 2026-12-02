@@ -541,6 +541,7 @@ def router(actor, cookie):
             key = _key(c)
             personal_created=False
             custody_completed=False
+            changed=False
             for op in body.ops:
                 # A namespace separates these receipts from the legacy sync endpoint.
                 op_id = 'v1:' + op.id
@@ -576,6 +577,7 @@ def router(actor, cookie):
                     if status!='not_due':
                         c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                                   (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    changed |= status=='applied'
                     results.append({'id':op.id,'status':status})
                     continue
                 personal_grant=_verify(key,session,op.grant,now,expected_version=5)
@@ -586,6 +588,7 @@ def router(actor, cookie):
                         personal_created |= status=='applied'
                     c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                               (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    changed |= status=='applied'
                     results.append({'id':op.id,'status':status})
                     continue
                 reward_grant=_verify(key,session,op.grant,now,expected_version=4)
@@ -594,6 +597,7 @@ def router(actor, cookie):
                             else 'conflict')
                     c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                               (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    changed |= status=='applied'
                     results.append({'id':op.id,'status':status})
                     continue
                 if op.steps is not None or op.finish is not None:
@@ -601,6 +605,7 @@ def router(actor, cookie):
                     if status!='not_due':
                         c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                                   (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    changed |= status=='applied'
                     results.append({'id':op.id,'status':status})
                     continue
                 if op.checked is not None:
@@ -610,6 +615,7 @@ def router(actor, cookie):
                         continue
                     c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                               (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    changed |= status=='applied'
                     results.append({'id':op.id,'status':status})
                     continue
                 status = 'conflict'
@@ -642,9 +648,13 @@ def router(actor, cookie):
                             status = 'applied'
                 c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                           (u['id'], op_id, json.dumps({'status': status, 'request_hash': fingerprint}), db.now()))
+                changed |= status=='applied'
                 results.append({'id': op.id, 'status': status})
             if personal_created or custody_completed:
                 db.sync_pending(c)
+            if changed:
+                from .device_sync import invalidate
+                invalidate(c,exclude_session=session)
             c.execute("DELETE FROM sync_ops WHERE op_id LIKE 'v1:%' AND created<?",
                       ((now - timedelta(days=60)).isoformat(),))
         return results

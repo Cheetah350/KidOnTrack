@@ -89,3 +89,20 @@ def test_administrative_change_flags_devices_without_ack_loop(clients,monkeypatc
     response=device.post(BASE+'/ack',json={k:delivery[k] for k in ('delivery_nonce','request_id')})
     assert response.status_code==200
     assert device.get(BASE+'/status').json()['request_id'] is None
+
+
+def test_offline_replay_flags_other_devices_only_once(clients,monkeypatch):
+    from test_app import create_child,make_task
+    from test_offline_window import pair,window,replay
+    p=clients;uid=create_child(p,'Alex');make_task(p,[uid])
+    first=pair(p,uid,monkeypatch);second=pair(p,uid,monkeypatch)
+    a=window(first);b=window(second)
+    for client,w in ((first,a),(second,b)):
+        assert client.post('/api/offline/v1/ack',json={
+            'delivery_nonce':w['delivery_nonce'],'request_id':w['request_id']}).status_code==200
+    token=a['tasks'][0]['grant']
+    assert replay(first,token,'notify-other-001')=='applied'
+    request=second.get('/api/offline/v1/status').json()['request_id']
+    assert request and first.get('/api/offline/v1/status').json()['request_id'] is None
+    assert replay(first,token,'notify-other-001')=='applied'
+    assert second.get('/api/offline/v1/status').json()['request_id']==request

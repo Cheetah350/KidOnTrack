@@ -36,23 +36,29 @@ def deliver(c, token):
     return {'request_id':requested,'delivery_nonce':nonce}
 
 
+def invalidate(c,exclude_session=None):
+    """Flag clients inside the mutation transaction; never mark an acknowledgement."""
+    c.execute("""INSERT INTO device_sync(token_hash,requested,requested_at)
+        SELECT s.token_hash,?,? FROM sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.expires_at>? AND u.active=1 AND (? IS NULL OR s.token_hash<>?) AND
+        ((u.role='child' AND s.paired=1) OR
+         (u.role='parent' AND NOT EXISTS(SELECT 1 FROM scoped_parents p WHERE p.parent_id=u.id)))
+        ON CONFLICT(token_hash) DO UPDATE SET requested=excluded.requested,requested_at=excluded.requested_at""",
+        (secrets.token_urlsafe(24),db.now(),db.now(),exclude_session,exclude_session))
+
+
 def invalidate_family():
-    """Flag active family clients after a committed administrative mutation."""
+    """Flag active clients after a committed online mutation."""
     with db.tx(True) as c:
-        c.execute("""INSERT INTO device_sync(token_hash,requested,requested_at)
-            SELECT s.token_hash,?,? FROM sessions s JOIN users u ON u.id=s.user_id
-            WHERE s.expires_at>? AND u.active=1 AND
-            ((u.role='child' AND s.paired=1) OR
-             (u.role='parent' AND NOT EXISTS(SELECT 1 FROM scoped_parents p WHERE p.parent_id=u.id)))
-            ON CONFLICT(token_hash) DO UPDATE SET requested=excluded.requested,requested_at=excluded.requested_at""",
-            (secrets.token_urlsafe(24),db.now(),db.now()))
+        invalidate(c)
 
 
 def administrative_change(method,path):
     if method not in ('POST','PUT','PATCH','DELETE'):
         return False
     return path.startswith(('/api/users','/api/routines','/api/tasks','/api/planner/',
-        '/api/family/','/api/rewards','/api/calendar-sync/','/api/weather/','/api/integrations/')) \
+        '/api/family/','/api/rewards','/api/calendar-sync/','/api/weather/','/api/integrations/',
+        '/api/occurrences/','/api/personal','/api/reminders/ready/')) \
         and not path.startswith(('/api/family/options','/api/family/offline/','/api/family/import/preview'))
 
 

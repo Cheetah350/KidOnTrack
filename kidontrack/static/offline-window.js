@@ -71,13 +71,17 @@ const OfflineWindow=(()=>{
         const data=await read();
         if(marker()!==expected||generation!==expected)return;
         if(valid(data)&&(!state||revision(data)>=revision(state)))state=data;
-        else if(!data&&!state)state=null;
+        else if(data&&!valid(data))state=null;
     }
     async function load(){
         generation=marker();
         state=null;
         if(!generation)return;
         try{await reloadState()}catch{state=null;}
+    }
+    function ensureAccount(user){
+        const saved=get();
+        if(saved&&(!user||saved.user.id!==user.id||saved.user.role!==user.role||user.scoped))clear();
     }
     function clear(){
         state=null;
@@ -98,7 +102,7 @@ const OfflineWindow=(()=>{
     }
     function fresh(w,now=Date.now()){
         try{
-            if(!Number.isFinite(Date.parse(w?.issued_at))||Date.parse(w.issued_at)>now||now>=Date.parse(w.expires_at))return false;
+            if(!Number.isFinite(Date.parse(w?.issued_at))||!Number.isFinite(Date.parse(w?.expires_at))||Date.parse(w.issued_at)>now||now>=Date.parse(w.expires_at))return false;
             const day=civilDay(w.timezone,new Date(now));
             return day>=w.first&&day<=w.last;
         }catch{return false;}
@@ -299,7 +303,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,get,refresh,complete,changeChecklist,pack,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
+    return {load,clear,ensureAccount,get,refresh,complete,changeChecklist,pack,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
