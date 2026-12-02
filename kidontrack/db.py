@@ -65,10 +65,15 @@ def init(path=None):
         for statement in SCHEMA.split(';'):
             if statement.strip():
                 c.execute(statement)
+        # Additive V15 metadata; never infer a legacy routine's origin from its name.
+        if 'system_key' not in {r['name'] for r in c.execute('PRAGMA table_info(routines)')}:
+            c.execute('ALTER TABLE routines ADD COLUMN system_key TEXT')
+        if 'routine_system_key' not in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}:
+            c.execute('ALTER TABLE occurrences ADD COLUMN routine_system_key TEXT')
         # Keep seeding within the same migration transaction (no executescript).
-        c.execute("INSERT INTO routines(name,start_time,position) SELECT 'Matin','07:00',10 WHERE NOT EXISTS(SELECT 1 FROM routines)")
-        c.execute("INSERT INTO routines(name,start_time,position) SELECT 'Après l’école','16:00',20 WHERE (SELECT COUNT(*) FROM routines)=1 AND (SELECT name FROM routines LIMIT 1)='Matin' AND (SELECT user_version FROM pragma_user_version)=0")
-        c.execute("INSERT INTO routines(name,start_time,position) SELECT 'Soir','19:00',30 WHERE (SELECT COUNT(*) FROM routines)=2 AND (SELECT user_version FROM pragma_user_version)=0")
+        c.execute("INSERT INTO routines(name,start_time,position,system_key) SELECT 'Matin','07:00',10,'morning' WHERE NOT EXISTS(SELECT 1 FROM routines)")
+        c.execute("INSERT INTO routines(name,start_time,position,system_key) SELECT 'Après l’école','16:00',20,'after_school' WHERE (SELECT COUNT(*) FROM routines)=1 AND (SELECT name FROM routines LIMIT 1)='Matin' AND (SELECT user_version FROM pragma_user_version)=0")
+        c.execute("INSERT INTO routines(name,start_time,position,system_key) SELECT 'Soir','19:00',30,'evening' WHERE (SELECT COUNT(*) FROM routines)=2 AND (SELECT user_version FROM pragma_user_version)=0")
         if version < 2:
             c.execute("ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'fr'")
             c.execute("ALTER TABLE sessions ADD COLUMN device_id TEXT")
@@ -170,6 +175,9 @@ def sync_day(c,ds):
     has_period='custody_snapshot' in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}
     has_context=c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_context'").fetchone() is not None
     tasks=c.execute('SELECT t.*,r.name routine_name,r.start_time,r.position routine_position FROM tasks t JOIN routines r ON r.id=t.routine_id WHERE t.active=1 AND r.active=1').fetchall()
+    # Legacy test/rollback fixtures can materialize before db.init().
+    routine_keys = dict(c.execute('SELECT id,system_key FROM routines')) if 'system_key' in {r['name'] for r in c.execute('PRAGMA table_info(routines)')} else {}
+    has_routine_key = 'routine_system_key' in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}
     for t in tasks:
         from .family import task_rule,task_permitted,relative_due,sync_steps,opts
         custom=task_rule(c,t) if has_context else None
@@ -213,6 +221,8 @@ def sync_day(c,ds):
             o=c.execute('SELECT id,completed_at FROM occurrences WHERE task_id=? AND day=? AND slot=?',(t['id'],ds,slot)).fetchone(); oid=o['id']; wanted.add(oid)
             if o['completed_at'] is not None: continue
             c.execute('UPDATE occurrences SET title=?,description=?,routine_name=?,start_time=?,due_time=?,routine_position=?,position=?,mode=?,archived=0 WHERE id=?',(*vals,oid))
+            if has_routine_key:
+                c.execute('UPDATE occurrences SET routine_system_key=? WHERE id=?',(routine_keys.get(t['routine_id']),oid))
             if 'catalog_key' in t.keys():
                 from .catalog import task_model
                 model,_=task_model(c,t['catalog_key'])
@@ -244,6 +254,9 @@ def sync_pending(c):
 def occurrence_revision(c,row,*,members=None):
     fields=('id','task_id','day','slot','title','description','routine_name','start_time',
             'due_time','routine_position','position','mode','completed_at','completed_by','archived','catalog_key','catalog_snapshot','custody_snapshot')
+    # Preserve the old revision hash for untagged rows and outstanding old grants.
+    if 'routine_system_key' in row.keys() and row['routine_system_key'] is not None:
+        fields += ('routine_system_key',)
     if members is None:members=[r[0] for r in c.execute('SELECT user_id FROM occurrence_users WHERE occurrence_id=? ORDER BY user_id',(row['id'],))]
     steps=[list(r) for r in c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(row['id'],))]
     return digest(json.dumps([[row[f] for f in fields],members,steps],ensure_ascii=False,separators=(',',':')))

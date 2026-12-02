@@ -142,6 +142,7 @@ class UserIn(BaseModel):
         return self
 class RoutineIn(BaseModel):
     name:str=Field(min_length=1,max_length=80); start_time:str|None=None; position:int=Field(default=0,ge=0,le=9999); active:bool=True
+    system_key:Literal['morning','after_school','evening']|None=None
     @field_validator('start_time')
     @classmethod
     def time_ok(cls,v): return check_time(v)
@@ -254,8 +255,19 @@ def save_routine(b,id):
             WHERE t.routine_id=? AND t.active=1 AND t.due_time IS NULL
               AND json_extract(o.data,'$.once_per_custody')=1 AND json_extract(o.data,'$.event_id') IS NULL""",(id,)).fetchone():
             fail('Custody-period tasks require individual mode and a time anchor',409)
-        if id is None: id=c.execute('INSERT INTO routines(name,start_time,position,active) VALUES(?,?,?,?)',(name,b.start_time,b.position,b.active)).lastrowid
-        elif not c.execute('UPDATE routines SET name=?,start_time=?,position=?,active=? WHERE id=?',(name,b.start_time,b.position,b.active,id)).rowcount: fail('Routine introuvable',404)
+        old=c.execute('SELECT name,system_key FROM routines WHERE id=?',(id,)).fetchone() if id is not None else None
+        if id is not None and not old: fail('Routine introuvable',404)
+        key=b.system_key
+        # Older clients omit the key. An unchanged name preserves its identity;
+        # an explicit rename (or explicit null) makes it custom.
+        if 'system_key' not in b.model_fields_set and old and name==old['name']:
+            key=old['system_key']
+        if key:
+            name={'morning':'Matin','after_school':'Après l’école','evening':'Soir'}[key]
+        if id is None:
+            id=c.execute('INSERT INTO routines(name,start_time,position,active,system_key) VALUES(?,?,?,?,?)',(name,b.start_time,b.position,b.active,key)).lastrowid
+        else:
+            c.execute('UPDATE routines SET name=?,start_time=?,position=?,active=?,system_key=? WHERE id=?',(name,b.start_time,b.position,b.active,key,id))
         db.sync_pending(c); return {'id':id}
 @app.post('/api/routines')
 def create_routine(b:RoutineIn,u=Depends(parent)): return save_routine(b,None)

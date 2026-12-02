@@ -212,6 +212,7 @@ def run(browser, url, uid, token):
             page.reload()
             dashboard(page, locale, role == 'child')
             expect(page.get_by_role('heading', name=labels[lang], exact=True)).to_be_visible()
+            expect(page.get_by_role('heading', name={'fr':'Matin','nl':'Ochtend','en':'Morning','de':'Morgen'}[lang], exact=True)).to_be_visible()
             assert page.locator('html').get_attribute('lang') == lang
             screenshot(page, f'{role}-{lang}')
     print('Browser locales PASS (FR / NL / EN / DE, desktop parent and mobile child)')
