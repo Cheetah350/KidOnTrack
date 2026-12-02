@@ -4,6 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from . import db
 
+# A distinct endpoint is mandatory: a downgraded server must not consume
+# operations it cannot interpret as terminal conflicts.
+REPLAY_CONTRACT = 'safe-v1'
+
 
 def migrate(c):
     c.execute("""CREATE TABLE IF NOT EXISTS device_sync(
@@ -76,7 +80,8 @@ def router(actor, parent, cookie):
             s=session(c,request,u,cookie)
             row=c.execute('SELECT requested,acknowledged,synced_at FROM device_sync WHERE token_hash=?',
                           (s['token_hash'],)).fetchone()
-            return {'request_id':row['requested'] if row and row['requested']!=row['acknowledged'] else None,
+            return {'replay_contract':REPLAY_CONTRACT,
+                    'request_id':row['requested'] if row and row['requested']!=row['acknowledged'] else None,
                     'synced_at':row['synced_at'] if row else None}
 
     @r.post('/ack')

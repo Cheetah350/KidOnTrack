@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from . import db, planner, offline_readiness
-from .device_sync import deliver
+from .device_sync import deliver, REPLAY_CONTRACT
 from .custody_tasks import enabled as custody_enabled
 
 DAYS = 30
@@ -475,6 +475,34 @@ class DeferredBatch(BaseModel):
     ops: list[DeferredOp] = Field(min_length=1, max_length=100)
 
 
+def _missing_replay_payload(key,session,op):
+    """Recognize incomplete authenticated capabilities, even after expiry.
+
+    A previous shell may omit just one field, not necessarily every field.
+    Do not consume a terminal receipt for a request it could not serialize.
+    """
+    try:
+        left,right=op.grant.split('.')
+        raw=_decode(left)
+        data=json.loads(raw)
+        if not isinstance(data,list) or not data:
+            return False
+        version=data[0]
+        if version==2 and len(data)==7:
+            missing=op.checked is None
+        elif len(data)==5 and version in (3,7):
+            missing=op.steps is None or op.finish is None
+        elif len(data)==5 and version==5:
+            missing=op.personal is None
+        elif len(data)==5 and version==11:
+            missing=op.personal is None or op.finish is None
+        else:
+            return False
+        return missing and hmac.compare_digest(_decode(right),_sign(key,session,raw))
+    except (ValueError,TypeError,UnicodeError):
+        return False
+
+
 def router(actor, cookie):
     r = APIRouter(prefix='/api/offline/v1')
 
@@ -570,7 +598,7 @@ def router(actor, cookie):
                         event['readiness'].append(state)
             result = {
                 'rewards':rewards,'personal_routines':routines,'reward_projection':1,
-                'protocol': 1, 'user_id': u['id'], 'role': 'child', 'first': str(first), 'last': str(last),
+                'protocol': 1, 'replay_contract': REPLAY_CONTRACT, 'user_id': u['id'], 'role': 'child', 'first': str(first), 'last': str(last),
                 **deliver(c, session),
                 'timezone': str(db.TZ), 'issued_at': now.isoformat(),
                 'expires_at': datetime.fromtimestamp(expires, timezone.utc).isoformat(),
@@ -652,6 +680,9 @@ def router(actor, cookie):
                 raise HTTPException(413,'Offline window exceeds device storage limit')
             return result
 
+    # Keep the legacy route for older shells; newer clients never fall back
+    # to it after a failed contract negotiation.
+    @r.post('/replay-safe-v1')
     @r.post('/replay')
     def replay(body: DeferredBatch, request: Request, u=Depends(actor)):
         now = _now()
@@ -676,12 +707,7 @@ def router(actor, cookie):
                         op.personal.model_dump(mode='json')],ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
                 # Detect payloads lost by an older client before examining receipts.
                 # This path makes no mutation, even when the grant is expired.
-                if op.personal is None and op.steps is None and op.finish is None and op.checked is None:
-                    if any(_verify(key,session,op.grant,now,expected_version=v,allow_expired=True) for v in (3,5,7)):
-                        results.append({'id':op.id,'status':'upgrade_required'})
-                        continue
-                if ((op.personal is None or op.finish is None)
-                        and _verify(key,session,op.grant,now,expected_version=11,allow_expired=True)):
+                if _missing_replay_payload(key,session,op):
                     results.append({'id':op.id,'status':'upgrade_required'})
                     continue
                 existing = c.execute(

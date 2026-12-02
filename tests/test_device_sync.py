@@ -68,6 +68,8 @@ def test_offline_material_is_scoped_and_conflicts_are_detected(clients,monkeypat
     e=next(x for x in window(d)['events'] if x['title']=='Algebra')
     grant=e['material'][0]['grant']
     op={'id':'offline-pack-operation-01','grant':grant,'checked':True}
+    missing=d.post(BASE+'/replay',json={'ops':[{'id':op['id'],'grant':grant}]})
+    assert missing.status_code==200 and missing.json()[0]['status']=='upgrade_required'
     assert other.post(BASE+'/replay',json={'ops':[op]}).json()[0]['status']=='conflict'
     assert d.post(BASE+'/replay',json={'ops':[op]}).json()[0]['status']=='applied'
     assert d.post(BASE+'/replay',json={'ops':[op]}).json()[0]['status']=='applied'

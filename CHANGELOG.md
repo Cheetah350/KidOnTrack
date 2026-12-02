@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: explicit safe-v1 replay contract and endpoint, retain pending work after server downgrade, reject incomplete legacy payloads without consuming terminal receipts, guard concurrent snapshot replacement. Isolated Python and JS contracts passed; full compatibility acceptance pending.
+
 - RC1 development: individual review of rejected child synchronization operations, quarantine stale grants, preserve expiry/recovery counts, warn before clearing unsynchronized local changes. Persistent JS contracts passed; real browser and native acceptance pending.
 
 - RC1 development: signed current-day rotation undo, sharing the normal materialization participant/phase selection and rejecting stale assignments or changed effective assignees. Isolated SQLite/rotation tests passed; integrated acceptance pending.

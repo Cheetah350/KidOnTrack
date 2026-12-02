@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — compatibilité de synchronisation :** un client récent transmet ses opérations seulement à un point de rejeu explicitement compatible. Une version incompatible conserve les données et identifiants d'opération en attente; aucun basculement automatique vers un ancien point de rejeu ambigu. Un planning reçu après une modification locale concurrente ne remplace pas l'état plus récent et n'est pas acquitté. Les droits, l'expiration et les validations serveur restent inchangés.
+
 **Décision d'implémentation RC1 — conflits de synchronisation :** chaque rejet enfant est conservé individuellement, avec l'action tentée et sa date, puis abandonné uniquement après décision explicite. Une autorisation rejetée n'est jamais réutilisée automatiquement. Une nouvelle action exige les droits du planning actuel. Les données de planning expirées restent masquées; les compteurs d'opérations en attente et de conflits restent visibles.
 
 **Décision d'implémentation RC1 — rotation et annulation :** la validation du jour d'une tâche en rotation peut être annulée hors connexion sous autorisation signée si l'enfant qui l'a validée reste le participant désigné par le moteur de planning actuel. Un changement de garde, d'affectation ou de disponibilité qui modifie ce choix provoque un conflit. Les phases et l'historique ne sont pas recalculés rétroactivement.

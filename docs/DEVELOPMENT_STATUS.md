@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Replay compatibility checkpoint
+
+Safe-v1 status/window marker and dedicated replay route, shared legacy receipts, partial-payload detection, revision-guarded snapshot replacement. 22 isolated HMAC/Python tests and persistent JS contracts with doubles passed. Two new integrated API cases and a packing regression assertion await execution. No CI/deployment.
+
 ## Offline conflict review checkpoint
 
 Individual signed/legacy conflict review, capability quarantine, expired-window recovery counts, local-clear confirmation, four primary locales plus English fallback. Persistent JS contracts passed with storage/HTTP doubles; real browser, native confirmation and rollback acceptance pending.

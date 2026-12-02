@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Replay compatibility checkpoint
+
+Status and child windows advertise safe-v1; the current client uses only the corresponding distinct replay endpoint. Unsupported servers leave pending work intact. Incomplete authenticated legacy payloads do not consume terminal receipts; stale concurrent snapshots cannot overwrite a more recent local revision. See RC1-REMAINING-WORK.md for exact evidence and mixed-version limits.
+
 ### Individual conflict review checkpoint
 
 Review signed-window and legacy conflicts one by one. Rejected grants are quarantined; no automatic retry with changed authorization. Expired snapshots expose counts rather than stale planning details. Confirm local clearing when unsynchronized work would be lost. See RC1-REMAINING-WORK.md for evidence and rollback limitations.

@@ -481,3 +481,37 @@ def test_offline_undo_rotation_rejects_changed_custody_of_other_participant(clie
     period(p,uid,h,first,1)
     assert replay(device,done['undo_grant'],'rotation-fallback-stale')=='conflict'
     assert not next(x for x in window(device)['tasks'] if x['id']==row['id']).get('undo_grant')
+
+
+def test_safe_replay_contract_and_shared_receipts(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');make_task(p,[uid])
+    device=pair(p,uid,monkeypatch)
+    assert device.get(BASE+'/status').json()['replay_contract']=='safe-v1'
+    snapshot=window(device)
+    assert snapshot['replay_contract']=='safe-v1'
+    row=snapshot['tasks'][0]
+    op={'id':'safe-contract-001','grant':row['grant']}
+    assert p.post(BASE+'/replay-safe-v1',json={'ops':[op]}).status_code==403
+    response=device.post(BASE+'/replay-safe-v1',json={'ops':[op]})
+    assert response.status_code==200,response.text
+    assert response.json()==[{'id':op['id'],'status':'applied'}]
+    assert device.post(BASE+'/replay',json={'ops':[op]}).json()==response.json()
+    with db.tx() as c:
+        assert c.execute("SELECT COUNT(*) FROM sync_ops WHERE user_id=? AND op_id=?",(uid,'v1:'+op['id'])).fetchone()[0]==1
+        assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:complete'",(row['id'],)).fetchone()[0]==1
+
+
+def test_partial_checklist_payload_does_not_consume_receipt(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');tid,_=make_task(p,[uid])
+    assert p.put('/api/family/task-options/'+str(tid),json={'steps':['Pencil']}).status_code==200
+    device=pair(p,uid,monkeypatch)
+    row=window(device)['tasks'][0]
+    op={'id':'partial-client-001','grant':row['checklist_grant']}
+    for partial in ({'steps':[True]},{'finish':True},{}):
+        r=device.post(BASE+'/replay',json={'ops':[{**op,**partial}]})
+        assert r.status_code==200,r.text
+        assert r.json()[0]['status']=='upgrade_required'
+    with db.tx() as c:
+        assert not c.execute("SELECT 1 FROM sync_ops WHERE user_id=? AND op_id=?",(uid,'v1:'+op['id'])).fetchone()
+    complete=device.post(BASE+'/replay-safe-v1',json={'ops':[{**op,'steps':[True],'finish':True}]})
+    assert complete.json()[0]['status']=='applied'

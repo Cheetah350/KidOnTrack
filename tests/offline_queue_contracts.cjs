@@ -68,23 +68,44 @@ async function readiness(){
         "    async function edit(transform,expected=generation){if(expected!==generation)throw Error('generation');state=transform(initial);if(state)state={...state,generation,local_revision:revision(initial)+1};initial=structuredClone(state);return state;}\n"+
         "    async function reloadState(){state=structuredClone(initial);}\n"+
         "    async function load(){generation='gen';await reloadState();}\n"+source.slice(end);
-    let seq=0,resolveSend=null,sentPayload=null;
+    let seq=0,resolveSend=null,sentPayload=null,serverContract='safe-v1',failRoute=false,missingStatus=false,postCount=0,resolveWindow=null,ackCount=0;
     const env={initial,structuredClone:x=>JSON.parse(JSON.stringify(x)),window:{addEventListener(){}},
         document:{addEventListener(){},hidden:false},setInterval(){},localStorage:{getItem(){return 'gen'},setItem(){}},
         crypto:{randomUUID(){return 'operation-'+String(++seq).padStart(6,'0')}},paired:true,me:user,offlineMode:false,
         tab:'today',modal:{open:false},dayPlus:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10),
-        api:async(p,m,payload)=>{if(p!=='/offline/v1/replay')throw Error('Unexpected API');sentPayload=payload;return new Promise(resolve=>{resolveSend=resolve})},
-        toast(){},F:x=>x};
-    const O=new Function('env',"let {initial}=env;const {structuredClone,window,document,setInterval,localStorage,crypto,paired,me,offlineMode,tab,modal,dayPlus,api,toast,F}=env;\n"+code+"\nreturn OfflineWindow;")(env);
+        api:async(p,m,payload)=>{
+            if(p==='/offline/v1/status'){
+                if(missingStatus)throw Object.assign(Error('Missing status'),{status:404});
+                return {replay_contract:serverContract};
+            }
+            if(p==='/offline/v1/window')return new Promise(resolve=>{resolveWindow=resolve});
+            if(p==='/offline/v1/ack'){ackCount++;return {ok:true}}
+            if(p!=='/offline/v1/replay-safe-v1')throw Error('Unexpected API: '+p);
+            postCount++;sentPayload=payload;
+            if(failRoute)throw Object.assign(Error('Downgraded'),{status:404});
+            return new Promise(resolve=>{resolveSend=resolve});
+        },
+        retireLegacy(){},toast(){},F:x=>x};
+    const O=new Function('env',"let {initial}=env;const {structuredClone,window,document,setInterval,localStorage,crypto,paired,me,offlineMode,tab,modal,dayPlus,api,retireLegacy,toast,F}=env;\n"+code+"\nreturn OfflineWindow;")(env);
     await O.load();
     const event=O.get().window.events[0];
     await rejects(()=>O.confirmReady(event,event.readiness[1]),'future anchor refused');
     await O.confirmReady(event,event.readiness[0]);assert(O.get().queue[0].ready_anchor==='preparation','queued preparation');
     await O.confirmReady(event,event.readiness[0]);assert(O.get().queue.length===0,'cancel unsent');
     await O.confirmReady(event,event.readiness[0]);
+    const originalOp=O.get().queue[0];
+    serverContract=undefined;
+    assert(await O.flush(user)===false&&postCount===0,'old server without contract never receives replay');
+    assert(O.get().queue[0].id===originalOp.id&&O.get().queue[0].sent===false&&O.get().queue[0].waiting==='server_upgrade_required','old server retains unsent operation');
+    missingStatus=true;
+    assert(await O.flush(user)===false&&postCount===0,'missing status does not fall back');
+    missingStatus=false;serverContract='safe-v1';failRoute=true;
+    assert(await O.flush(user)===false&&postCount===1,'rollback after status handled without legacy replay');
+    assert(O.get().queue[0].id===originalOp.id&&O.get().queue[0].sent&&O.get().queue[0].waiting==='server_upgrade_required','ambiguous transmitted operation retained');
+    failRoute=false;
     const send=O.flush(user);
     for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
-    assert(resolveSend,'send started');
+    assert(resolveSend&&sentPayload.ops[0].id===originalOp.id&&sentPayload.ops[0].grant===originalOp.grant,'compatible retry uses original operation');
     assert(O.get().queue[0].sent===true,'sent flag');
     assert(Object.keys(sentPayload.ops[0]).sort().join()==='grant,id','only signed grant transmitted');
     await rejects(()=>O.confirmReady(event,event.readiness[0]),'inflight immutable');
@@ -203,6 +224,35 @@ async function readiness(){
     await O.rememberWeather(user,today,{temperature:6,icon:'rain',fetched:Date.now()/1000,stale:false,lat:50,lon:4,label:'private'});
     assert(O.get().weather.temperature===6&&!Object.hasOwn(O.get().weather,'lat')&&!Object.hasOwn(O.get().weather,'label'),'minimized weather');
     await O.rememberWeather(user,today,null);assert(O.get().weather===null,'weather cleared');
+    const before=O.get().window;
+    const stale=O.refresh(user,true);
+    for(let i=0;i<100&&!resolveWindow;i++)await Promise.resolve();
+    assert(resolveWindow,'snapshot fetch started');
+    const progressBefore=O.rewardProgress(O.get(),O.get().window.rewards[0],today);
+    await O.addPersonal(routine,{title:'Concurrent',day:today,due_time:null});
+    await O.completePersonal(O.get().queue[0].id,true);
+    resolveSend=null;
+    const concurrent=O.flush(user);
+    for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
+    assert(resolveSend&&sentPayload.ops[0].personal.title==='Concurrent','concurrent replay starts during snapshot fetch');
+    resolveSend([{id:sentPayload.ops[0].id,status:'applied'}]);await concurrent;
+    assert(O.get().queue.length===0&&O.rewardProgress(O.get(),O.get().window.rewards[0],today)===progressBefore+1,'concurrent queue drained with accepted receipt');
+    resolveWindow({...before,role:'child',replay_contract:'safe-v1',delivery_nonce:'stale-delivery'});
+    assert(await stale===false&&O.get().window.delivery_nonce!=='stale-delivery'&&ackCount===0
+        &&O.rewardProgress(O.get(),O.get().window.rewards[0],today)===progressBefore+1,'stale snapshot cannot erase receipt or acknowledge');
+    resolveWindow=null;
+    serverContract=undefined;
+    assert(await O.refresh(user,true)===false&&!resolveWindow,'old server snapshot request avoided');
+    serverContract='safe-v1';
+    const obsolete=O.refresh(user,true);
+    for(let i=0;i<100&&!resolveWindow;i++)await Promise.resolve();
+    resolveWindow({...before,role:'child',replay_contract:undefined,delivery_nonce:'obsolete'});
+    assert(await obsolete===false&&ackCount===0,'incompatible snapshot not installed');
+    resolveWindow=null;
+    const good=O.refresh(user,true);
+    for(let i=0;i<100&&!resolveWindow;i++)await Promise.resolve();
+    resolveWindow({...O.get().window,role:'child',replay_contract:'safe-v1',delivery_nonce:'new-delivery'});
+    assert(await good===true&&O.get().window.delivery_nonce==='new-delivery'&&ackCount===1,'fresh compatible snapshot accepted and acknowledged');
 }
 function reviewMarkup(){
     const source=src('offline-window.js');
@@ -221,5 +271,5 @@ function reviewMarkup(){
     assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
 }
-async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review and weather contracts: PASS')}
+async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});

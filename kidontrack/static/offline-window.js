@@ -4,6 +4,7 @@
 // asynchronous writes after logout or account switching, including in another browser tab.
 const OfflineWindow=(()=>{
     const DB='kot-offline-window-v1', GEN='kot-offline-generation', CHANGE='kot-offline-change';
+    const REPLAY_CONTRACT='safe-v1';
     let opening=null, state=null, generation=null, refreshing=false, flushing=false, syncing=false, weatherCandidate=null;
     const revision=s=>Number.isSafeInteger(s?.local_revision)?s.local_revision:0;
     const valid=s=>s?.window?.protocol===1 && s.generation===generation;
@@ -71,7 +72,7 @@ const OfflineWindow=(()=>{
         const data=await read();
         if(marker()!==expected||generation!==expected)return;
         if(valid(data)&&(!state||revision(data)>=revision(state)))state=data;
-        else if(data&&!valid(data))state=null;
+        else if(!data||!valid(data))state=null;
     }
     async function load(){
         generation=marker();
@@ -159,7 +160,7 @@ const OfflineWindow=(()=>{
             },expected);
         }catch{/* Optional forecast never affects the queue. */}
     }
-    async function refresh(user,force=false){
+    async function refresh(user,force=false,status=null){
         if(!user||user.scoped||!(user.role==='parent'||user.role==='child'&&paired)||refreshing||flushing||!generation)return false;
         refreshing=true;
         const expected=generation;
@@ -171,10 +172,18 @@ const OfflineWindow=(()=>{
             if(prior?.queue.length)return false;
             if(!force&&!prior?.needsRefresh&&prior?.window.user_id===user.id&&fresh(prior.window)
                && Date.now()-Date.parse(prior.window.issued_at)<15*60*1000)return false;
+            if(user.role==='child'){
+                const support=status??await replayStatus();
+                if(me!==user||marker()!==expected||support?.replay_contract!==REPLAY_CONTRACT)return false;
+            }
             const w=await api(user.role==='parent'?'/offline/v1/parent-window':'/offline/v1/window','POST');
-            if(me!==user||w.protocol!==1||w.user_id!==user.id||w.role!==user.role||!fresh(w))return false;
+            if(me!==user||w.protocol!==1||w.user_id!==user.id||w.role!==user.role||!fresh(w)
+                ||user.role==='child'&&w.replay_contract!==REPLAY_CONTRACT)return false;
             const committed=await edit(old=>{
                 if(old?.queue.length||old&&old.user.id!==user.id)return old;
+                // Even if a competing tab has already drained its entire queue,
+                // a snapshot fetched before that write must not erase the receipt.
+                if(!!old!==!!prior||revision(old)!==revision(prior))return old;
                 // A competing tab may already have stored a newer delivery.
                 if(old&&Date.parse(old.window.issued_at)>Date.parse(w.issued_at))return old;
                 const forecast=weatherCandidate?.user===user&&weatherCandidate.day===w.first?weatherCandidate:
@@ -358,7 +367,17 @@ const OfflineWindow=(()=>{
                 material:e.material.map(m=>strip(m,['grant'])),
                 readiness:(e.readiness||[]).map(s=>strip(s,['grant']))}))};
     }
-    async function flush(user){
+    async function replayStatus(){
+        try{return await api('/offline/v1/status')}
+        catch(error){if([404,405].includes(error.status))return {};throw error}
+    }
+    async function markServerUpgrade(user,expected){
+        await edit(old=>{
+            if(!old||old.user.id!==user.id||!old.queue.some(x=>x.waiting!=='server_upgrade_required'))return old;
+            return {...old,queue:old.queue.map(x=>({...x,waiting:'server_upgrade_required'}))};
+        },expected);
+    }
+    async function flush(user,status=null){
         if(!user||user.role!=='child'||!paired||flushing||!generation)return false;
         flushing=true;
         const expected=generation;
@@ -366,6 +385,12 @@ const OfflineWindow=(()=>{
             await reloadState();
             const prior=get();
             if(me!==user||marker()!==expected||!prior||prior.window.user_id!==user.id||!prior.queue.length)return false;
+            const support=status??await replayStatus();
+            if(me!==user||marker()!==expected)return false;
+            if(support?.replay_contract!==REPLAY_CONTRACT){
+                await markServerUpgrade(user,expected);
+                return false;
+            }
             // Reward requests must follow task operations, including across
             // batch boundaries. Keep them pending if a prerequisite is unresolved.
             const phases=[prior.queue.filter(x=>x.reward_id===undefined),prior.queue.filter(x=>x.reward_id!==undefined)];
@@ -379,13 +404,22 @@ const OfflineWindow=(()=>{
                 const committed=await edit(old=>{
                     if(!old||old.window.user_id!==user.id)return old;
                     if(rewardPhase&&old.queue.some(x=>x.reward_id===undefined))return old;
-                    return {...old,queue:old.queue.map(x=>ids.has(x.id)?{...x,sent:true}:x)};
+                    return {...old,queue:old.queue.map(x=>ids.has(x.id)?{...x,sent:true,waiting:null}:x)};
                 },expected);
                 if(me!==user||marker()!==expected||committed?.user.id!==user.id)return;
                 if(rewardPhase&&committed.queue.some(x=>x.reward_id===undefined))continue;
                 const batch=committed.queue.filter(x=>ids.has(x.id));
                 if(!batch.length)continue;
-                const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked,steps,finish,personal})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps}),...(finish===undefined?{}:{finish}),...(personal===undefined?{}:{personal})}))});
+                let result;
+                try{
+                    result=await api('/offline/v1/replay-safe-v1','POST',{ops:batch.map(({id,grant,checked,steps,finish,personal})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps}),...(finish===undefined?{}:{finish}),...(personal===undefined?{}:{personal})}))});
+                }catch(error){
+                    // The server can be rolled back after the status check.
+                    // Never retry through the legacy endpoint.
+                    if(![404,405].includes(error.status))throw error;
+                    if(me===user&&marker()===expected)await markServerUpgrade(user,expected);
+                    return false;
+                }
                 const expectedIds=new Set(batch.map(x=>x.id));
                 if(!Array.isArray(result)||result.length!==expectedIds.size||
                     result.some(x=>!x||!expectedIds.has(x.id)||!['applied','conflict','not_due','upgrade_required'].includes(x.status))||
@@ -421,12 +455,12 @@ const OfflineWindow=(()=>{
         const user=me;
         syncing=true;
         try{
-            const status=await api('/offline/v1/status');
+            const status=await replayStatus();
             if(me!==user)return;
             if(user.role==='child')try{await syncOffline()}catch{/* Retain legacy queue; retry later. */}
-            const replayed=user.role==='child'&&await flush(user);
+            const replayed=user.role==='child'&&await flush(user,status);
             if(me===user){
-                await refresh(user,!!status.request_id||replayed);
+                await refresh(user,!!status?.request_id||replayed,status);
                 if(user.role==='child'&&!offlineMode&&tab==='today'&&!modal.open)showOnlineSyncNotice();
             }
         }catch{/* Retry automatically without replaying administrative changes. */}
@@ -458,18 +492,22 @@ const OfflineWindow=(()=>{
 // English for these new safety/freshness notices until separately reviewed.
 const OFFLINE_WINDOW_NOTICE={
     en:{expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
+        serverUpgrade:"Connect to a compatible KidOnTrack server. Your pending changes are kept.",
         rejected:"The server did not accept this change as sent. Check the latest planning before making it again.",discard:"Discard this change",confirmDiscard:"Discard this rejected change? It will not be sent again.",hidden:"Some changes need review. Reconnect to see the details.",clearPending:"Clear local data? Pending and rejected changes on this device will be lost.",finish:"Mark task done",undo:"Undo task completion",steps:"Checklist changes",packOn:"Check equipment",packOff:"Uncheck equipment",prepare:"Confirm preparation",depart:"Confirm departure",reward:"Request reward",personal:"Create personal task",personalDone:"Create and complete personal task",unknown:"Change",checked:"checked",
         until:'Planning available through',confirmed:'Pending changes can be undone before sending. You can uncheck your own completed task today if the planning allows it.',
         projected:'Provisional progress — checked by the server on synchronization.',covered:'Already done during this custody period.',conflict:'Changes needing review',dismiss:'Dismiss reviewed conflicts',upgrade:'Update KidOnTrack before retrying these changes.',later:'Some changes await the correct server date.'},
     fr:{expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
+        serverUpgrade:"Connecte-toi à un serveur KidOnTrack compatible. Tes modifications en attente sont conservées.",
         rejected:"Le serveur n’a pas accepté cette modification telle qu’envoyée. Vérifie le planning actualisé avant de la refaire.",discard:"Abandonner cette modification",confirmDiscard:"Abandonner cette modification rejetée ? Elle ne sera pas renvoyée.",hidden:"Des modifications sont à vérifier. Reconnecte-toi pour voir les détails.",clearPending:"Effacer les données locales ? Les modifications en attente et rejetées sur cet appareil seront perdues.",finish:"Valider la tâche",undo:"Annuler la validation",steps:"Modifier la checklist",packOn:"Cocher le matériel",packOff:"Décocher le matériel",prepare:"Confirmer la préparation",depart:"Confirmer le départ",reward:"Demander la récompense",personal:"Créer une tâche personnelle",personalDone:"Créer et terminer une tâche personnelle",unknown:"Modification",checked:"cochées",
         until:'Planning disponible jusqu’au',confirmed:'Les modifications en attente peuvent être annulées avant leur envoi. Tu peux décocher une tâche que tu as terminée aujourd’hui si le planning le permet.',
         projected:'Progression provisoire — vérifiée par le serveur à la synchronisation.',covered:'Déjà fait pendant cette période de garde.',conflict:'Modifications à vérifier',dismiss:'Effacer les conflits après vérification',upgrade:'Actualise KidOnTrack avant de réessayer ces modifications.',later:'Certaines modifications attendent la date correcte du serveur.'},
     nl:{expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
+        serverUpgrade:"Maak verbinding met een compatibele KidOnTrack-server. Je wachtende wijzigingen blijven bewaard.",
         rejected:"De server heeft deze wijziging niet aanvaard zoals verzonden. Controleer de vernieuwde planning voordat je ze opnieuw uitvoert.",discard:"Deze wijziging verwerpen",confirmDiscard:"Deze afgewezen wijziging verwerpen? Ze wordt niet opnieuw verzonden.",hidden:"Sommige wijzigingen moeten worden gecontroleerd. Maak verbinding om de details te zien.",clearPending:"Lokale gegevens wissen? Wachtende en afgewezen wijzigingen op dit apparaat gaan verloren.",finish:"Taak voltooien",undo:"Voltooiing ongedaan maken",steps:"Checklist wijzigen",packOn:"Materiaal aanvinken",packOff:"Materiaal uitvinken",prepare:"Voorbereiding bevestigen",depart:"Vertrek bevestigen",reward:"Beloning aanvragen",personal:"Persoonlijke taak maken",personalDone:"Persoonlijke taak maken en voltooien",unknown:"Wijziging",checked:"aangevinkt",
         until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen in afwachting kunnen vóór verzending worden teruggedraaid. Je kunt een taak die je vandaag hebt voltooid uitvinken als de planning dat toestaat.',
         projected:'Voorlopige voortgang — de server controleert die bij synchronisatie.',covered:'Al gedaan tijdens deze verblijfsperiode.',conflict:'Wijzigingen controleren',dismiss:'Gecontroleerde conflicten sluiten',upgrade:'Werk KidOnTrack bij voordat je deze wijzigingen opnieuw probeert.',later:'Sommige wijzigingen wachten op de juiste serverdatum.'},
     de:{expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
+        serverUpgrade:"Verbinde dich mit einem kompatiblen KidOnTrack-Server. Deine ausstehenden Änderungen bleiben erhalten.",
         rejected:"Der Server hat diese Änderung nicht wie gesendet angenommen. Prüfe den aktualisierten Plan, bevor du sie erneut ausführst.",discard:"Diese Änderung verwerfen",confirmDiscard:"Diese abgelehnte Änderung verwerfen? Sie wird nicht erneut gesendet.",hidden:"Einige Änderungen müssen geprüft werden. Verbinde dich, um Details zu sehen.",clearPending:"Lokale Daten löschen? Ausstehende und abgelehnte Änderungen auf diesem Gerät gehen verloren.",finish:"Aufgabe erledigen",undo:"Erledigung rückgängig machen",steps:"Checkliste ändern",packOn:"Material abhaken",packOff:"Material abwählen",prepare:"Vorbereitung bestätigen",depart:"Abfahrt bestätigen",reward:"Belohnung anfragen",personal:"Persönliche Aufgabe erstellen",personalDone:"Persönliche Aufgabe erstellen und erledigen",unknown:"Änderung",checked:"abgehakt",
         until:'Plan verfügbar bis',confirmed:'Ausstehende Änderungen können vor dem Senden rückgängig gemacht werden. Du kannst eine heute selbst erledigte Aufgabe abwählen, wenn der Plan dies erlaubt.',
         projected:'Vorläufiger Fortschritt — der Server prüft ihn bei der Synchronisierung.',covered:'In diesem Betreuungszeitraum bereits erledigt.',conflict:'Änderungen prüfen',dismiss:'Geprüfte Konflikte ausblenden',upgrade:'Aktualisiere KidOnTrack, bevor du diese Änderungen erneut versuchst.',later:'Einige Änderungen warten auf das richtige Serverdatum.'}
@@ -516,6 +554,7 @@ function syncNotice(saved,label){
     const pending=saved.queue||[],conflicts=saved.conflicts||[];
     return (pending.length?'<section class="card"><p>'+pending.length+' '+esc(F('pending_sync'))+'</p>'+
         (pending.some(x=>x.waiting==='upgrade_required')?'<p>'+esc(label.upgrade)+'</p>':'')+
+        (pending.some(x=>x.waiting==='server_upgrade_required')?'<p>'+esc(label.serverUpgrade)+'</p>':'')+
         (pending.some(x=>x.waiting==='not_due')?'<p>'+esc(label.later)+'</p>':'')+'</section>':'')+
         conflictMarkup(conflicts,label);
 }
@@ -589,6 +628,7 @@ function offlineWindowView(){
         fresh&&saved.weatherDay===live?weatherMarkup(saved.weather,true):'');
     main.innerHTML=base+'<section class="card"><p>'+saved.queue.length+' '+esc(F('pending_sync'))+'</p>'+
         (saved.queue.some(x=>x.waiting==='upgrade_required')?'<p>'+esc(label.upgrade)+'</p>':'')+
+        (saved.queue.some(x=>x.waiting==='server_upgrade_required')?'<p>'+esc(label.serverUpgrade)+'</p>':'')+
         (saved.queue.some(x=>x.waiting==='not_due')?'<p>'+esc(label.later)+'</p>':'')+
         '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
         (fresh?'<section class="card"><h2>'+esc(tr('Aujourd’hui'))+'</h2><p>'+esc(fmt(live))+'</p>'+
