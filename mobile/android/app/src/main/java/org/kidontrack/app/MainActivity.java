@@ -13,6 +13,12 @@ import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
+import android.webkit.ServiceWorkerController;
+import android.webkit.ServiceWorkerWebSettings;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
+import android.webkit.SslErrorHandler;
+import android.net.http.SslError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
@@ -36,6 +42,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private String origin;
     private SharedPreferences prefs;
+    private LinearLayout retryPanel;
+    private boolean failed;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -105,6 +113,11 @@ public class MainActivity extends Activity {
 
     private void open(String url) {
         web = new WebView(this);
+        failed = false;
+        ServiceWorkerWebSettings worker = ServiceWorkerController.getInstance().getServiceWorkerWebSettings();
+        worker.setAllowFileAccess(false);
+        worker.setAllowContentAccess(false);
+        worker.setCacheMode(WebSettings.LOAD_DEFAULT);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -112,6 +125,7 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setSupportMultipleWindows(false);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
@@ -121,13 +135,25 @@ public class MainActivity extends Activity {
             }
 
             @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                if (!matchesOrigin(url)) view.stopLoading();
+                if (view != web) return;
+                if (!matchesOrigin(url)) { view.stopLoading(); return; }
+                showFailure(false);
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (view == web && request.isForMainFrame()) showFailure(true);
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
+                if (view == web && request.isForMainFrame() && error.getStatusCode() >= 500) showFailure(true);
+            }
+            @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                handler.cancel();
+                if (view == web) showFailure(true);
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "KotNative", Collections.singleton(origin),
                     (view, message, source, isMain, reply) -> {
-                        if (isMain && matchesOrigin(source.toString())) receive(message.getData());
+                        if (view == web && !prefs.getBoolean("erasing", false) && isMain && matchesOrigin(source.toString())) receive(message.getData());
                     });
         }
 
@@ -136,9 +162,47 @@ public class MainActivity extends Activity {
         deviceSettings.setText(R.string.device_settings);
         deviceSettings.setOnClickListener(view -> showDeviceSettings());
         root.addView(deviceSettings);
+        retryPanel = new LinearLayout(this);
+        retryPanel.setOrientation(LinearLayout.VERTICAL);
+        TextView unavailable = new TextView(this);
+        unavailable.setText(connectionNotice());
+        retryPanel.addView(unavailable);
+        Button retry = new Button(this);
+        retry.setText(R.string.connect);
+        retry.setOnClickListener(v -> retryConnection());
+        retryPanel.addView(retry);
+        retryPanel.setVisibility(View.GONE);
+        root.addView(retryPanel);
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
         web.loadUrl(url);
+    }
+
+    private String connectionNotice() {
+        String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
+        switch (language) {
+            case "fr": return "Connexion indisponible. Réessaie avec ton serveur de confiance.";
+            case "nl": return "Verbinding niet beschikbaar. Probeer opnieuw met je vertrouwde server.";
+            case "de": return "Keine Verbindung. Versuche es erneut mit deinem vertrauenswürdigen Server.";
+            default: return "Connection unavailable. Retry with your trusted server.";
+        }
+    }
+
+    private void showFailure(boolean value) {
+        failed = value;
+        if (retryPanel != null) retryPanel.setVisibility(value ? View.VISIBLE : View.GONE);
+    }
+
+    private void retryConnection() {
+        if (web == null || origin == null || prefs.getBoolean("erasing", false)) return;
+        // Never replay an invitation fragment or change the trusted origin.
+        showFailure(false);
+        web.loadUrl(origin + "/");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (failed) retryConnection();
     }
 
     private void receive(String data) {
@@ -191,7 +255,14 @@ public class MainActivity extends Activity {
     }
 
     private void forgetServer() {
-        prefs.edit().putBoolean("erasing", true).apply();
+        if (!prefs.edit().putBoolean("erasing", true).commit()) {
+            closeWebView();
+            NativeState.clear(this);
+            TextView failure = new TextView(this);
+            failure.setText(R.string.erase_failed);
+            setContentView(failure);
+            return;
+        }
         NativeState.clear(this);
         TextView status = new TextView(this);
         status.setText(R.string.erasing);
@@ -201,7 +272,10 @@ public class MainActivity extends Activity {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), () -> {
                 CookieManager.getInstance().flush();
-                prefs.edit().clear().apply();
+                if (!prefs.edit().clear().commit()) {
+                    status.setText(R.string.erase_failed);
+                    return;
+                }
                 origin = null;
                 if (!isFinishing() && !isDestroyed()) configure();
             });
@@ -216,6 +290,8 @@ public class MainActivity extends Activity {
         if (web.getParent() instanceof LinearLayout) ((LinearLayout) web.getParent()).removeView(web);
         web.destroy();
         web = null;
+        retryPanel = null;
+        failed = false;
     }
 
     @Override protected void onPause() {

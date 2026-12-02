@@ -18,6 +18,8 @@ sealed class ClientWindow : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly ToolStripStatusLabel status = new("Connect to your family server");
     Uri? origin;
+    bool erasing, failed, navigating;
+    string EraseMarker => Path.Combine(profile, "erase.pending");
     string AddressFile => Path.Combine(profile, "origin.txt");
 
     public ClientWindow()
@@ -31,7 +33,8 @@ sealed class ClientWindow : Form
         var bar = new StatusStrip(); bar.Items.Add(status);
         Controls.Add(view); Controls.Add(bar); Controls.Add(menu); MainMenuStrip = menu;
         connect.Click += async (_, _) => await Connect();
-        refresh.Click += (_, _) => view.Reload();
+        refresh.Click += (_, _) => Retry(true);
+        Activated += (_, _) => { if (failed) Retry(false); };
         forget.Click += async (_, _) => await Forget();
         Shown += async (_, _) =>
         {
@@ -44,12 +47,18 @@ sealed class ClientWindow : Form
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.IsWebMessageEnabled = false;
-                core.NavigationStarting += (_, e) => { if (!Allowed(e.Uri)) e.Cancel = true; };
+                core.NavigationStarting += (_, e) => { if (!Allowed(e.Uri)) e.Cancel = true; else navigating = true; };
                 core.FrameNavigationStarting += (_, e) => { if (!Allowed(e.Uri)) e.Cancel = true; };
                 core.NewWindowRequested += (_, e) => e.Handled = true;
                 core.ServerCertificateErrorDetected += (_, e) => e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
                 core.NavigationCompleted += (_, e) =>
+                {
+                    navigating = false;
+                    if (erasing) return;
+                    failed = !e.IsSuccess;
                     status.Text = e.IsSuccess ? "KidOnTrack" : "Server unreachable or certificate invalid. Retry when connected.";
+                };
+                if (File.Exists(EraseMarker)) { await EraseConfirmed(); return; }
                 if (File.Exists(AddressFile) && Parse(File.ReadAllText(AddressFile)) is Uri saved)
                 {
                     origin = new Uri(saved.GetLeftPart(UriPartial.Authority));
@@ -73,14 +82,21 @@ sealed class ClientWindow : Form
     bool Allowed(string address)
     {
         if (address == "about:blank") return true;
-        return origin is not null && Uri.TryCreate(address, UriKind.Absolute, out var uri)
+        return !erasing && origin is not null && Uri.TryCreate(address, UriKind.Absolute, out var uri)
             && uri.Scheme == "https" && uri.UserInfo.Length == 0
             && string.Equals(uri.GetLeftPart(UriPartial.Authority), origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
     }
 
+    void Retry(bool explicitRequest)
+    {
+        if (erasing || origin is null || view.CoreWebView2 is null || navigating) return;
+        if (failed) view.CoreWebView2.Navigate(origin.AbsoluteUri);
+        else if (explicitRequest) view.Reload();
+    }
+
     async Task Connect()
     {
-        if (view.CoreWebView2 is null) return;
+        if (view.CoreWebView2 is null || erasing || File.Exists(EraseMarker)) return;
         if (origin is not null) { status.Text = "Forget the current server before associating another one."; return; }
         using var dialog = new Form { Text = "Associate KidOnTrack", Width = 530, Height = 155, StartPosition = FormStartPosition.CenterParent };
         var box = new TextBox { Dock = DockStyle.Top, PlaceholderText = "HTTPS address or invitation link" };
@@ -89,22 +105,47 @@ sealed class ClientWindow : Form
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var uri = Parse(box.Text);
         if (uri is null) { status.Text = "Use a trusted HTTPS address or an invitation link."; return; }
-        origin = new Uri(uri.GetLeftPart(UriPartial.Authority));
-        await File.WriteAllTextAsync(AddressFile, origin.GetLeftPart(UriPartial.Authority));
-        // The one-time invitation fragment is not persisted in the settings.
-        view.CoreWebView2.Navigate(uri.AbsoluteUri);
+        var candidate = new Uri(uri.GetLeftPart(UriPartial.Authority));
+        try
+        {
+            var temp = AddressFile + ".tmp";
+            await File.WriteAllTextAsync(temp, candidate.GetLeftPart(UriPartial.Authority));
+            File.Move(temp, AddressFile, overwrite: true);
+            origin = candidate;
+            failed = false;
+            // The one-time invitation fragment is not persisted in the settings.
+            view.CoreWebView2.Navigate(uri.AbsoluteUri);
+        }
+        catch { status.Text = "Unable to save the association. Retry or clear local data."; }
     }
 
     async Task Forget()
     {
         if (view.CoreWebView2 is null) return;
         if (MessageBox.Show(this, "Clear local data, including any unsynchronized changes?", "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        await EraseConfirmed();
+    }
+
+    async Task EraseConfirmed()
+    {
+        if (view.CoreWebView2 is null) return;
+        erasing = true;
         try
         {
+            // Resume an interrupted purge on the next launch before opening
+            // the stored origin. Never enable a new account on partial purge.
+            using (var marker = new FileStream(EraseMarker, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                marker.WriteByte(1);
+                marker.Flush(flushToDisk: true);
+            }
             view.CoreWebView2.Navigate("about:blank");
             await view.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllProfile);
             if (File.Exists(AddressFile)) File.Delete(AddressFile);
-            origin = null; status.Text = "Local data cleared";
+            if (File.Exists(AddressFile + ".tmp")) File.Delete(AddressFile + ".tmp");
+            File.Delete(EraseMarker);
+            origin = null; failed = false; navigating = false; erasing = false;
+            status.Text = "Local data cleared";
         }
         catch { status.Text = "Unable to clear local data. Do not associate a new account."; }
     }

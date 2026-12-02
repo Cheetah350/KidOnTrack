@@ -18,6 +18,9 @@ struct RootView: View {
     @State private var initial: URL?
     @State private var invalidInvitation = false
     @State private var confirmReset = false
+    @State private var failed = false
+    @State private var retry = 0
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack {
@@ -37,8 +40,15 @@ struct RootView: View {
                     Spacer()
                     Button("Forget server", role: .destructive) { confirmReset = true }
                 }
+                if failed {
+                    VStack(alignment: .leading) {
+                        Text(connectionNotice).font(.callout)
+                        Button("Connect") { retry += 1 }
+                            .buttonStyle(.bordered)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
                 if let url = initial ?? URL(string: origin + "/") {
-                    SecureWeb(url: url, origin: origin)
+                    SecureWeb(url: url, origin: origin, retry: retry, failed: $failed)
                 }
             }
         }
@@ -48,6 +58,18 @@ struct RootView: View {
             Button("Erase", role: .destructive) { reset() }
         }
         .onAppear { if erasing { reset() } }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active && failed && !erasing && !origin.isEmpty { retry += 1 }
+        }
+    }
+
+    private var connectionNotice: String {
+        switch Bundle.main.preferredLocalizations.first?.split(separator: "-").first.map(String.init) {
+        case "fr": return "Connexion indisponible. Réessaie avec ton serveur de confiance."
+        case "nl": return "Verbinding niet beschikbaar. Probeer opnieuw met je vertrouwde server."
+        case "de": return "Keine Verbindung. Versuche es erneut mit deinem vertrauenswürdigen Server."
+        default: return "Connection unavailable. Retry with your trusted server."
+        }
     }
 
     private var setupView: some View {
@@ -109,6 +131,7 @@ struct RootView: View {
             return
         }
         initial = url
+        failed = false
         origin = connection
         invitation = ""
         invalidInvitation = false
@@ -131,6 +154,7 @@ struct RootView: View {
 
     private func reset() {
         erasing = true
+        failed = false
         initial = nil
         localNotifications = false
         Snapshot.clear()
@@ -149,8 +173,10 @@ struct RootView: View {
 struct SecureWeb: UIViewRepresentable {
     let url: URL
     let origin: String
+    let retry: Int
+    @Binding var failed: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(origin: origin) }
+    func makeCoordinator() -> Coordinator { Coordinator(origin: origin, retry: retry, failed: $failed) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -162,7 +188,15 @@ struct SecureWeb: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.failed = $failed
+        if context.coordinator.lastRetry != retry {
+            context.coordinator.lastRetry = retry
+            guard let root = URL(string: origin + "/") else { return }
+            // Never replay an invitation or bypass normal HTTPS validation.
+            uiView.load(URLRequest(url: root))
+        }
+    }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "kot")
@@ -171,8 +205,30 @@ struct SecureWeb: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         private let origin: String
+        var lastRetry: Int
+        var failed: Binding<Bool>
 
-        init(origin: String) { self.origin = origin }
+        init(origin: String, retry: Int, failed: Binding<Bool>) {
+            self.origin = origin
+            self.lastRetry = retry
+            self.failed = failed
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            failed.wrappedValue = false
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { failed.wrappedValue = true }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code != NSURLErrorCancelled { failed.wrappedValue = true }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            failed.wrappedValue = true
+        }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
