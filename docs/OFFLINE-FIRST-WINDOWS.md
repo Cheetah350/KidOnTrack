@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Android private trust checkpoint
+
+An opt-in private build uses a fingerprint-verified public CA limited to one exact local DNS hostname. Normal builds retain system anchors; WebView SSL failures are cancelled. Generic enrollment, builds and physical trust remain open. See LOCAL-HTTPS.md and RC1-REMAINING-WORK.md.
+
 ### Daily local tools checkpoint
 
 Child offline focus, visual countdown and account-scoped device-local appearance overrides are implemented without any server replay. Server snooze remains online-only; native local reminder behavior requires separate acceptance. See RC1-REMAINING-WORK.md.

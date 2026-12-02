@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: optional fingerprint-verified, exact-host Android private trust resource overlay for local signed builds, explicit system-only defaults and TLS failure diagnostics. Generator tests passed; Android build and generic enrollment pending.
+
 - RC1 development: offline focus and persistent on-screen countdown, cached account appearance and local device-only accessibility overrides without server writes. JS contracts passed; integrated and physical acceptance pending.
 
 - RC1 development: explicit safe-v1 replay contract and endpoint, retain pending work after server downgrade, reject incomplete legacy payloads without consuming terminal receipts, guard concurrent snapshot replacement. Isolated Python and JS contracts passed; full compatibility acceptance pending.

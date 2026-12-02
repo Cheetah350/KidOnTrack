@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche HTTPS Android : générateur d'une configuration de confiance limitée à un hôte DNS, variante privée facultative et diagnostic TLS distinct. 15 tests Python réels réussis; build Android et association/renouvellement physiques, enrôlement générique restent ouverts.
+
 Tranche offline RC1 : focus, minuteur visuel local, préférences d'accessibilité et thème sur l'appareil. Contrats JS réussis. Report des rappels serveur en ligne; clients natifs, HTTPS et notifications locales restent à poursuivre.
 
 Tranche offline RC1 : négociation de compatibilité et rejeu isolé, protection des reçus incomplets et des fenêtres concurrentes. 22 tests Python isolés et contrats JS réussis. Validation interversions réelle, inventaire des actions quotidiennes et clients natifs restent ouverts.

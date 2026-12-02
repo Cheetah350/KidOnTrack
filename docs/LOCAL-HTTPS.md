@@ -1,5 +1,31 @@
 # Local HTTPS / HTTPS local
 
+## Android: optional private build / variante privée facultative
+
+**Development only; not generic in-app enrollment.** Configure an exact local DNS name (for example `family.home.arpa`), its private address, and a matching HTTPS leaf certificate. Export the public issuer as a single DER `trust.cer`; independently verify its SHA-256 fingerprint. The build operator needs the source checkout, Python with the existing cryptography development dependency, Android SDK/Gradle and signing access. Never copy a server private key or use the shared CI for a family-specific build.
+
+From the source checkout, with a new output directory outside it:
+
+```bash
+python scripts/android_private_ca.py \
+  --host family.home.arpa \
+  --certificate /path/to/verified-public-trust.cer \
+  --sha256 <independently-verified-sha256> \
+  --output /path/to/new-private-res
+```
+
+Then on the authorized local build machine, from `mobile/android`, run the existing signed release build with the extra Gradle property:
+
+```bash
+gradle assembleRelease -PkotPrivateTrustRes=/path/to/new-private-res
+```
+
+The example paths and hash are placeholders. The output must not already exist. Use the existing signing procedure; do not install an unsigned release or distribute the private build. The generated XML trusts the CA only for the exact host, excluding subdomains; the platform still validates the matching leaf and chain. Rules are host-level, not port-level. Other hosts retain system trust, no user-CA wildcard. If the private CA changes, generate a fresh overlay and build/update with the same authorized application signing identity. Ordinary builds omit the property. No generic APK, physical trust or renewal acceptance yet. Do not bypass an SSL error.
+
+**FR :** cette variante est réservée au développement privé. Préparer un nom DNS local exact et un certificat HTTPS correspondant, vérifier indépendamment l'empreinte SHA-256 du certificat public de l'autorité, puis générer le dossier de ressources hors du dépôt avec la commande ci-dessus. L'application privée est construite et signée localement avec la propriété Gradle explicite. Aucun magasin de confiance système n'est modifié. La confiance est limitée à ce nom DNS (pas à ses sous-domaines ni à un port spécifique). Le renouvellement de l'autorité exige un nouveau build signé. Les builds ordinaires ne passent pas cette propriété. L'association générique d'une autorité familiale sans recompilation et les essais physiques restent à finaliser.
+
+Platform references: [Android network security configuration](https://developer.android.com/privacy-and-security/security-config), [WebViewClient TLS errors](https://developer.android.com/reference/android/webkit/WebViewClient).
+
 **Development guide — RC1 is not yet a validated native release.** No production use or automatic trust-store modification is authorized by this guide.
 
 ## English

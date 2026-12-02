@@ -37,6 +37,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLException;
 import java.util.Collections;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -48,6 +49,8 @@ public class MainActivity extends Activity {
     private String origin;
     private SharedPreferences prefs;
     private LinearLayout retryPanel;
+    private TextView retryMessage;
+    private enum Verification { OK, TLS_ERROR, UNAVAILABLE }
     private boolean failed;
     private LanDiscovery discovery;
     private AlertDialog discoveryDialog;
@@ -102,13 +105,13 @@ public class MainActivity extends Activity {
                 connect.setEnabled(false);
                 url.setEnabled(false);
                 new Thread(() -> {
-                    boolean verified = verifyServer(invitation);
+                    Verification verified = verifyServer(invitation);
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || origin != null || prefs.getBoolean("erasing", false)) return;
-                        if (!verified || !prefs.edit().putString("origin", candidate).commit()) {
+                        if (verified != Verification.OK || !prefs.edit().putString("origin", candidate).commit()) {
                             connect.setEnabled(true);
                             url.setEnabled(true);
-                            url.setError(connectionNotice());
+                            url.setError(verified == Verification.TLS_ERROR ? tlsNotice() : connectionNotice());
                             return;
                         }
                         origin = candidate;
@@ -171,7 +174,7 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
-    private static boolean verifyServer(URI invitation) {
+    private static Verification verifyServer(URI invitation) {
         HttpsURLConnection connection = null;
         try {
             // Do not send the invitation fragment or WebView cookies.
@@ -183,20 +186,23 @@ public class MainActivity extends Activity {
             connection.setReadTimeout(5000);
             connection.setUseCaches(false);
             connection.setRequestProperty("Accept", "application/json");
-            if (connection.getResponseCode() != 200) return false;
+            if (connection.getResponseCode() != 200) return Verification.UNAVAILABLE;
             ByteArrayOutputStream data = new ByteArrayOutputStream();
             try (InputStream stream = connection.getInputStream()) {
                 byte[] buffer = new byte[512];
                 long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
                 for (int n; (n = stream.read(buffer)) != -1;) {
-                    if (data.size() + n > 4096 || android.os.SystemClock.elapsedRealtime() > deadline) return false;
+                    if (data.size() + n > 4096 || android.os.SystemClock.elapsedRealtime() > deadline) return Verification.UNAVAILABLE;
                     data.write(buffer, 0, n);
                 }
             }
             JSONObject value = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
-            return "KidOnTrack".equals(value.optString("application")) && "ok".equals(value.optString("status"));
+            return "KidOnTrack".equals(value.optString("application")) && "ok".equals(value.optString("status"))
+                    ? Verification.OK : Verification.UNAVAILABLE;
+        } catch (SSLException ignored) {
+            return Verification.TLS_ERROR;
         } catch (Exception ignored) {
-            return false;
+            return Verification.UNAVAILABLE;
         } finally {
             if (connection != null) connection.disconnect();
         }
@@ -239,14 +245,21 @@ public class MainActivity extends Activity {
                 showFailure(false);
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (view == web && request.isForMainFrame()) showFailure(true);
+                if (view == web && request.isForMainFrame()) {
+                    showFailure(true);
+                    if (error.getErrorCode() == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE && retryMessage != null)
+                        retryMessage.setText(tlsNotice());
+                }
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
                 if (view == web && request.isForMainFrame() && error.getStatusCode() >= 500) showFailure(true);
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
-                if (view == web) showFailure(true);
+                if (view == web) {
+                    showFailure(true);
+                    if (retryMessage != null) retryMessage.setText(tlsNotice());
+                }
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
@@ -263,9 +276,9 @@ public class MainActivity extends Activity {
         root.addView(deviceSettings);
         retryPanel = new LinearLayout(this);
         retryPanel.setOrientation(LinearLayout.VERTICAL);
-        TextView unavailable = new TextView(this);
-        unavailable.setText(connectionNotice());
-        retryPanel.addView(unavailable);
+        retryMessage = new TextView(this);
+        retryMessage.setText(connectionNotice());
+        retryPanel.addView(retryMessage);
         Button retry = new Button(this);
         retry.setText(R.string.connect);
         retry.setOnClickListener(v -> retryConnection());
@@ -287,8 +300,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String tlsNotice() {
+        switch (getResources().getConfiguration().getLocales().get(0).getLanguage()) {
+            case "fr": return "Certificat HTTPS non vérifié. Demande à un parent de vérifier le nom du serveur et sa confiance TLS.";
+            case "nl": return "HTTPS-certificaat niet geverifieerd. Vraag een ouder de servernaam en TLS-vertrouwen te controleren.";
+            case "de": return "HTTPS-Zertifikat nicht verifiziert. Bitte einen Elternteil, Servername und TLS-Vertrauen zu prüfen.";
+            default: return "HTTPS certificate not verified. Ask a parent to check the server name and TLS trust.";
+        }
+    }
+
     private void showFailure(boolean value) {
         failed = value;
+        if (retryMessage != null) retryMessage.setText(connectionNotice());
         if (retryPanel != null) retryPanel.setVisibility(value ? View.VISIBLE : View.GONE);
     }
 
@@ -390,6 +413,7 @@ public class MainActivity extends Activity {
         web.destroy();
         web = null;
         retryPanel = null;
+        retryMessage = null;
         failed = false;
     }
 

@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — confiance Android de développement :** une variante privée peut intégrer une autorité familiale vérifiée par empreinte, limitée à un nom DNS local exact. L'application standard conserve la confiance système, sans approbation globale des autorités utilisateur. Cette étape ne remplace pas l'objectif d'association générique et sécurisée sans recompilation.
+
 **Décision d'implémentation RC1 — outils quotidiens locaux :** focus et minuteur visuel utilisables hors connexion, réglages d'accessibilité locaux propres à l'appareil enfant, sans modification automatique des préférences serveur. Les rappels serveur et leur report restent en ligne; les notifications locales natives nécessitent une validation distincte.
 
 **Décision d'implémentation RC1 — compatibilité de synchronisation :** un client récent transmet ses opérations seulement à un point de rejeu explicitement compatible. Une version incompatible conserve les données et identifiants d'opération en attente; aucun basculement automatique vers un ancien point de rejeu ambigu. Un planning reçu après une modification locale concurrente ne remplace pas l'état plus récent et n'est pas acquitté. Les droits, l'expiration et les validations serveur restent inchangés.

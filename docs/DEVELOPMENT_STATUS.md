@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Android private trust checkpoint
+
+Optional fingerprint-verified public CA overlay with exact local DNS domain scope, default system trust, separate TLS error diagnostics. 15 actual Python certificate/overlay tests passed; Android build and device validation not run. No generic in-app private CA enrollment yet.
+
 ## Offline daily presentation checkpoint
 
 Persistent local focus/countdown/appearance, minimized account appearance snapshot, no administrative or preference replay, offline navigation guard. JS contracts with doubles passed; one API regression added, not run. No CI/deployment.

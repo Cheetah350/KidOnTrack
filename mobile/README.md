@@ -1,5 +1,7 @@
 # Native clients
 
+For development only, [LOCAL-HTTPS.md](../docs/LOCAL-HTTPS.md) describes the optional exact-local-host Android private CA resource overlay. Default builds use system trust only. No generic in-app enrollment or device validation is claimed.
+
 The Android and iOS clients embed the KidOnTrack web interface. On first launch, enter the private server's HTTPS address or paste an invitation link. The server origin is stored on the device. Invitations are passed to the web interface for one-time redemption. The app accepts HTTPS connections with a certificate trusted by the operating system. Private network access such as Tailscale must already be configured on the device.
 
 The home-screen widgets display task progress and the next departure time from the last successful child dashboard load. Widget data is eligible for display for 24 hours, with refresh timing managed by the operating system. Confirmed sign-out, session loss detected by the web interface, and device reset clear the snapshot and cancel native reminders. A revocation made while the device is offline takes effect in the native client after reconnection or snapshot expiry.
