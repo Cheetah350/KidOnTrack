@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 remaining work and localization / presentation review — 2026-12-02
+
+See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for prioritized remaining development, the confirmed French default-routine defect in current source, and bilingual screenshot acceptance criteria. Owner wants genuine English/French presentation and another localization pass. Preserve existing school-calendar date snapshots (no original PDF). This entry records a source review and backlog only; no runtime fixes or screenshot capture performed. CI remains paused.
+
 > **Evidence scope:** results from earlier internal development stages are historical and were not transferred with the Git history. They do not establish validation of the current RC1 commit. CI remains paused pending owner approval.
 
 Owner decision: application hosting is local only. Remove Fly.io deployment assets and privileged image target, retain native ARM64 installation acceptance and optional Internet integrations. No deployment, no change to repository visibility, no CI execution. Historical test results below describe their exact commits, not the current hosting scope.

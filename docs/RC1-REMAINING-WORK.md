@@ -1,0 +1,35 @@
+# RC1 — remaining work and presentation acceptance
+
+Owner review, 2026-12-02. Baseline reviewed: `909552f8e854c54ead064d6376ebd901a8d5d506`. This is a prioritized implementation/acceptance backlog, not evidence that the work is finished. All work stays on release/v0.9RC1; no CI, public release, tag change, production deployment or private infrastructure access without the applicable owner approval. Preserve 34 enabled locales (4 primary, 30 beta), local-first hosting, manual/offline school-calendar dates (68 intervals, no original PDFs), and online-only administrative writes.
+
+## P0 — finish the agreed RC1 core
+
+- Offline: complete authorized everyday child operations (sub-checklists, cancellation/undo of queued actions, custody-dependent tasks, personal tasks and other explicitly permitted actions); parent read-only snapshots, device receipts/invalidation, conflicts, expiry/revocation, 30-day rollover and reconnection without Wi-Fi change. Do not introduce administrative drafts or replay. Test memory/CPU on realistic family size.
+- Native clients: authenticated local origin, protected per-account data, atomic web assets, real cold-start offline operation for Android/iOS/Windows, local reminders/widgets where supported, update failure/rollback without losing queued actions. Distinguish OS best-effort background sync from guaranteed delivery.
+- Windows: complete initial server setup, first-parent pairing, stable local discovery and authenticated HTTPS trust without weakening TLS, optional autostart, independent server/client installers, safe backup/uninstall, real GUI testing. Preserve Linux/Docker, Synology, QNAP and ARM64 Raspberry Pi deployment targets; no cloud hosting.
+- Localization: fix system defaults that appear in the wrong language, not just screenshots. Recheck all user-facing surfaces in FR/EN/NL/DE and the 30 beta locales; use explicit safe fallback for missing/unreliable beta strings. Never translate user-authored names, routines, event titles or historical text automatically.
+- End-to-end tests, privacy/security/license gates and artifact checks before owner-approved publication. Physical hardware and exact-commit CI are separate gates, not satisfied by prior historical reports.
+
+## Verified localization defect: default routine names
+
+`kidontrack/db.py` seeds `Matin`, `Après l’école` and `Soir` as database strings; occurrence records snapshot `routine_name`. `kidontrack/static/app.js` renders these raw names in the dashboard and routine management. There is no matching routine-name key in the primary EN/FR locale files examined. `tests/browser_release.py` changes the language on the same synthetic database and tests localized catalog task headings, but does not assert translated routine headings. Consequently an English screenshot can still contain a French default routine even if the interface itself has been switched to English.
+
+Acceptance design: distinguish system-provided routine identities from genuinely custom names, ideally stable localization keys with non-destructive persistence and explicit rename behavior. Cover default labels in dashboards, selectors, forms, history and offline snapshots; verify fresh installations and existing databases without changing a user's custom routine or rewriting historical data. Do not simply translate every occurrence of a French string or hide the defect with English demo data. Legacy rows whose origin cannot be determined must not be blindly converted. Test a parent and child using different languages in the same instance and language changes online/offline. Add regression assertions for default routine headings, preserving existing catalog assertions. Review related system-generated labels (errors, statuses, materials, notifications, native resources) and mixed-language/long-text layout across enabled locales. Report coverage and fallbacks; do not claim independent native-speaker review unless performed.
+
+## P1 — planning and family feature completeness
+
+- Packing: events already accept materials and individual checks with persistence. Add reusable editable packing-list templates by trip/camp/stage/activity/household transfer, optional quantities/categories and progress, per-child assignments and relative preparation reminders. Ensure rights, offline behavior, duplicate avoidance, history and cancellation.
+- Custody: complete rule revision history, easier copying/multi-child administration, annual named-vacation recurrence and dedicated transfer checklists. Preserve overrides, completed tasks and explicit conflict resolution.
+- Travel/stays: multi-child and multi-timezone itinerary/occurrences, reusable temporary routine profiles and explicit suspension/restoration, richer event notes/location/organizer/documents where required, prep/departure/return contexts.
+- Calendar: multi-child overlays, broader transport/task conflict detection, shared responsibility views and simpler advanced configuration rather than raw JSON.
+- School/material: robust OCR and complex documents, stable material IDs instead of string-only deduplication, richer catalog fields and parent assignments. Preserve current ICS rejection/preview rules.
+- Integrations: verify actual school/weather providers and OAuth; bulk recurring calendar operations, dedicated Home Assistant/webhooks and broader integrations remain partial/not implemented. Do not turn optional online services into a dependency of core local operation.
+- Accessibility and UI: test touch targets, responsive navigation and overlap, text scaling, keyboard, screen reader, contrast, themes, child and teen ergonomics.
+
+The P1 grouping is a proposed order, not owner approval to remove these requirements or defer them to RC2. See FINAL-RC-COVERAGE.md and OFFLINE-FIRST-WINDOWS.md for detailed scope; their older offline and locale counts must be interpreted using the latest approved decisions.
+
+## README / gallery presentation
+
+Regenerate real captures from the exact final RC1 commit in a disposable synthetic instance after localization and layout fixes. English and French presentations must each use matching locale and matching synthetic user-authored data, not reuse mismatched language images. No composited or invented product screenshots, actual family data or private addresses. Capture desktop and phone, light and dark, parent and child. Required scenes: daily routines, next departure and weather, parent dashboard, family/custody calendar, school timetable/import/OCR, tomorrow's checklist, travel packing, rewards, and genuine 30-day offline view if verified. Add packing/travel feature to both READMEs and feature gallery. Review screen content, visible dates, names, clipping, navigation and language; keep separate EN/FR screenshots with clear filenames and meaningful alt text. Record build SHA, capture script and validation status; avoid claiming screenshots validate untested features. The old 24-hour screenshot and mixed-language labels must not be carried over as current evidence.
+
+No new screenshot or runtime correction was produced by this source review. No CI or full test suite was run.
