@@ -79,7 +79,8 @@ def test_static_and_health(clients):
     p=clients
     for path in ['/','/static/app.js','/static/style.css','/manifest.webmanifest','/sw.js','/static/icon-192.png','/static/icon-512.png']:
         r=p.get(path);assert r.status_code==200,path;assert r.headers['X-Content-Type-Options']=='nosniff'
-    assert p.get('/api/health').json()['version']==module.__version__
+    health=p.get('/api/health').json()
+    assert health['application']=='KidOnTrack' and health['status']=='ok' and health['version']==module.__version__
     assert p.get('/api/me').headers['Cache-Control']=='no-store'
 
 def test_restore_and_reopen(clients,tmp_path,monkeypatch):

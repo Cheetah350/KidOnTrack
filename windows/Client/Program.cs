@@ -1,6 +1,7 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 
 internal static class Program
 {
@@ -20,7 +21,9 @@ sealed class ClientWindow : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly ToolStripStatusLabel status = new("Connect to your family server");
     Uri? origin;
-    bool erasing, failed, navigating, purging;
+    bool erasing, failed, navigating, purging, connecting;
+    static readonly HttpClient health = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
+        { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 4096 };
     string EraseMarker => Path.Combine(profile, "erase.pending");
     string AddressFile => Path.Combine(profile, "origin.txt");
 
@@ -96,20 +99,56 @@ sealed class ClientWindow : Form
         else if (explicitRequest) view.Reload();
     }
 
+    static string LocalServerSuggestion()
+    {
+        try
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "KidOnTrack", "Server", "config.json");
+            if (!File.Exists(path) || new FileInfo(path).Length > 16384) return "";
+            using var config = JsonDocument.Parse(File.ReadAllText(path));
+            var candidate = Parse(config.RootElement.GetProperty("origin").GetString() ?? "");
+            return candidate is not null && candidate.Fragment.Length == 0 ? candidate.GetLeftPart(UriPartial.Authority) : "";
+        }
+        catch { return ""; }
+    }
+
+    static async Task<bool> IsTrustedKidOnTrack(Uri candidate)
+    {
+        try
+        {
+            // No invitation, cookie, credential, redirect or TLS override.
+            using var response = await health.GetAsync(new Uri(candidate, "/api/health"));
+            if (response.StatusCode != System.Net.HttpStatusCode.OK) return false;
+            using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return result.RootElement.GetProperty("application").GetString() == "KidOnTrack"
+                && result.RootElement.GetProperty("status").GetString() == "ok";
+        }
+        catch { return false; }
+    }
+
     async Task Connect()
     {
-        if (view.CoreWebView2 is null || erasing || File.Exists(EraseMarker)) return;
+        if (view.CoreWebView2 is null || erasing || connecting || File.Exists(EraseMarker)) return;
         if (origin is not null) { status.Text = "Forget the current server before associating another one."; return; }
         using var dialog = new Form { Text = "Associate KidOnTrack", Width = 530, Height = 155, StartPosition = FormStartPosition.CenterParent };
-        var box = new TextBox { Dock = DockStyle.Top, PlaceholderText = "HTTPS address or invitation link" };
+        var box = new TextBox { Dock = DockStyle.Top, PlaceholderText = "HTTPS address or invitation link", Text = LocalServerSuggestion() };
         var button = new Button { Text = "Connect", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
         dialog.Controls.Add(box); dialog.Controls.Add(button); dialog.AcceptButton = button;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var uri = Parse(box.Text);
         if (uri is null) { status.Text = "Use a trusted HTTPS address or an invitation link."; return; }
         var candidate = new Uri(uri.GetLeftPart(UriPartial.Authority));
+        connecting = true;
         try
         {
+            status.Text = "Checking the trusted KidOnTrack server…";
+            if (!await IsTrustedKidOnTrack(candidate))
+            {
+                status.Text = "Server not verified. Check its address and certificate trust.";
+                return;
+            }
+            if (erasing || origin is not null || IsDisposed) return;
             var temp = AddressFile + ".tmp";
             await File.WriteAllTextAsync(temp, candidate.GetLeftPart(UriPartial.Authority));
             File.Move(temp, AddressFile, overwrite: true);
@@ -119,11 +158,12 @@ sealed class ClientWindow : Form
             view.CoreWebView2.Navigate(uri.AbsoluteUri);
         }
         catch { status.Text = "Unable to save the association. Retry or clear local data."; }
+        finally { connecting = false; }
     }
 
     async Task Forget()
     {
-        if (view.CoreWebView2 is null) return;
+        if (view.CoreWebView2 is null || connecting) return;
         if (MessageBox.Show(this, "Clear local data, including any unsynchronized changes?", "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         await EraseConfirmed();
     }

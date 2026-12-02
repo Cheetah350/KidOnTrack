@@ -142,7 +142,8 @@ sealed class TrayHost : ApplicationContext
             if (response.IsSuccessStatusCode)
             {
                 using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                success = result.RootElement.GetProperty("status").GetString() == "ok"
+                success = result.RootElement.GetProperty("application").GetString() == "KidOnTrack"
+                    && result.RootElement.GetProperty("status").GetString() == "ok"
                     && !string.IsNullOrEmpty(result.RootElement.GetProperty("version").GetString());
             }
         }

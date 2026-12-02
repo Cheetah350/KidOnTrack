@@ -174,7 +174,7 @@ def verify_hash(pw,h):
     except VerificationError: return False
 
 @app.get('/api/health')
-def health(): return {'status':'ok','version':__version__}
+def health(): return {'application':'KidOnTrack','status':'ok','version':__version__}
 @app.get('/api/me')
 def me(request:Request,u=Depends(actor)): return {'user':u,'today':db.today(),'secure_cookie':SECURE,'paired':getattr(request.state,'paired',False)}
 @app.post('/api/login')
