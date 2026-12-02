@@ -93,7 +93,7 @@ Choisissez un serveur local pour votre famille. Les appareils s'y connectent via
 | NAS QNAP | [Guide Container Station](docs/INSTALL-QNAP.md#français). Validation sur appareil en attente. |
 | Linux / Docker | [Guide AMD64](docs/INSTALL-DOCKER.md#français). Validation du kit définitif en attente. |
 | Raspberry Pi 64 bits | [Guide ARM64](docs/INSTALL-PI.md#français). Validation sur Pi physique en attente. |
-| Windows | Serveur léger en zone de notification avec création du premier parent. Version de développement ; configuration LAN de confiance simplifiée et installateur définitif en attente. |
+| Windows | Serveur léger en zone de notification, assistant de création du premier parent. Génération/remplacement guidés du certificat et proposition du serveur sur le même PC dans le code de développement ; confiance sur les appareils, découverte inter-appareils et installateur final à valider. |
 
 | Client | Accès |
 |---|---|
@@ -114,3 +114,5 @@ Après l’installation, créez les comptes des enfants, envoyez une invitation 
 ## Licence
 
 KidOnTrack est sous licence [GNU Affero General Public License, version 3 (AGPL-3.0-only)](LICENSE). Vous pouvez utiliser, étudier, modifier et redistribuer le logiciel selon ses conditions. Lorsqu'une version modifiée est utilisée à travers un réseau, l'AGPL impose de proposer son code source correspondant aux utilisateurs selon les conditions de l'article 13. Les composants tiers conservent leurs licences respectives ; voir les [mentions relatives aux composants tiers](THIRD-PARTY-NOTICES.md).
+
+[Configuration HTTPS locale et confiance des certificats (développement)](docs/LOCAL-HTTPS.md#français).

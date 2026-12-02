@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: opt-in local TLS generation and explicit public issuer export; stable-origin certificate replacement with previous config retained; same-PC Windows server suggestion; trusted HTTPS preflight before first native association. Local isolated tests passed; native build, device trust and cross-device discovery pending.
+
 - RC1 development: signed deferred child personal tasks and reward requests; custody-period completion reconciliation with duplicate protection; persistent conflict display, guarded cross-tab queues, exact receipts and peer refresh requests. Local isolated checks only; integrated acceptance pending.
 
 - Adopt AGPL-3.0-only for KidOnTrack project code; retain third-party license notices. Sanitize private infrastructure identifiers from current documentation. Distribution acceptance and full secret audit remain pending.

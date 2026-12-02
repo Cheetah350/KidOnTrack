@@ -74,3 +74,7 @@ Standard routine identity, unsent action cancellation, atomic offline sub-checkl
 ## Deferred daily-action continuation
 
 The new child protocol supports personal-task creation and reward requests, ordinary and custody-period sub-checklists, and historical custody completion only when the signed policy and original occurrence are still valid, including explicit carry-forward archive provenance. Reconciliation retains conflicts; acknowledged mutations flag peer devices. No administrative writes are deferred. See RC1-REMAINING-WORK.md for exact restrictions and evidence. Full API, browser and physical validation pending.
+
+## Local HTTPS / onboarding continuation
+
+Windows local identity generation, public issuer export and explicit replacement, same-PC origin suggestion, and trusted HTTPS preflight before first Android/iOS/Windows association are implemented in development source. Existing device origins are preserved. No trust store is modified automatically. True cross-device LAN discovery, Android private-CA enrollment, native cold-start and physical acceptance remain open. See LOCAL-HTTPS.md and RC1-REMAINING-WORK.md.

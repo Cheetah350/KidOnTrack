@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Local HTTPS / onboarding checkpoint
+
+Local certificate generation, explicit public certificate export, same-PC server suggestion, verified initial client association and explicit certificate replacement have been developed. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) and [LOCAL-HTTPS.md](LOCAL-HTTPS.md) for precise evidence and limitations. 27 isolated Python tests and Java/Swift origin contracts passed; native builds and actual device trust/discovery remain pending. No CI or deployment.
+
 ## Deferred daily actions — P0 continuation
 
 Personal tasks, reward requests, signed custody-period completions, and cross-tab/peer reconciliation have been extended. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise commit references, isolated test evidence, the corrected intermediate substitution defect and outstanding acceptance gates. No CI or deployment.

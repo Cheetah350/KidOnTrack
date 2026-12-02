@@ -35,3 +35,5 @@ Le kit nécessite un système Linux x86-64/AMD64 compatible avec Docker et Compo
 [Raspberry Pi ARM64](INSTALL-PI.md#français). Les paquets définitifs ARM64 et Windows attendent leur validation.
 
 [Advanced installation, migration and rollback](INSTALL-RC1.md) · [Technical overview](TECHNICAL-OVERVIEW.md)
+
+[Local HTTPS / HTTPS local — Windows development guide](LOCAL-HTTPS.md)

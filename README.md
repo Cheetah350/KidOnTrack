@@ -94,7 +94,7 @@ Choose one local server for your family. The devices connect to it over your loc
 | QNAP NAS | [Container Station guide](docs/INSTALL-QNAP.md). Device acceptance pending. |
 | Linux / Docker | [AMD64 installation guide](docs/INSTALL-DOCKER.md). Final release kit pending validation. |
 | Raspberry Pi 64-bit | [ARM64 guide](docs/INSTALL-PI.md). Physical Pi acceptance pending. |
-| Windows | Lightweight tray server with first-parent setup. Development builds; simplified trusted LAN setup and final installer pending. |
+| Windows | Lightweight tray server with first-parent setup. Development builds; guided TLS generation/replacement and same-PC discovery in source; device trust, cross-device discovery and final installer pending. |
 
 | Client | Access |
 |---|---|
@@ -115,3 +115,5 @@ Once installed, create the children's accounts, send an invitation from the pare
 ## License
 
 KidOnTrack is licensed under the [GNU Affero General Public License, version 3 (AGPL-3.0-only)](LICENSE). You may use, study, modify and redistribute the software under its terms. If users interact with a modified version over a network, the AGPL requires an offer of its Corresponding Source as specified in section 13. Third-party components retain their own licenses; see [third-party notices](THIRD-PARTY-NOTICES.md).
+
+[Local HTTPS setup and certificate trust (development)](docs/LOCAL-HTTPS.md).
