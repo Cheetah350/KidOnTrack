@@ -108,17 +108,22 @@ const OfflineWindow=(()=>{
         }catch{/* Existing usable cache is never replaced by a failed request. */return false;}
         finally{refreshing=false;}
     }
-    async function complete(item){
+    async function complete(item,checked=true){
         const expected=generation;
         await edit(old=>{
-            if(!old||!fresh(old.window))throw Error('Expired');
+            if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
             const row=old.window.tasks.find(x=>x.id===item.id);
             if(!row?.grant||row.grant!==item.grant||row.day!==civilDay(old.window.timezone))throw Error('Invalid task');
-            if(old.queue.some(x=>x.occurrence===row.id)||old.conflicts.some(x=>x.occurrence===row.id))return old;
+            const queued=old.queue.find(x=>x.occurrence===row.id);
+            if(!checked){
+                if(!queued||queued.sent!==false)throw Error('Already transmitted');
+                return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
+            }
+            if(queued||old.conflicts.some(x=>x.occurrence===row.id))return old;
             // Do not change the id or grant after transmission: ambiguous failures
             // are retried with exactly the same payload.
             return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.grant,
-                occurrence:row.id,day:row.day,title:row.title}]};
+                occurrence:row.id,day:row.day,title:row.title,sent:false}]};
         },expected);
     }
     async function pack(event,item,checked){
@@ -128,9 +133,15 @@ const OfflineWindow=(()=>{
             const row=old.window.events.find(x=>x.id===event.id&&x.day===event.day);
             const material=row?.material.find(x=>x.name===item.name);
             if(!material?.grant||material.grant!==item.grant||row.day>dayPlus(civilDay(old.window.timezone),1))throw Error('Invalid item');
-            if(old.queue.some(x=>x.grant===material.grant)||old.conflicts.some(x=>x.grant===material.grant))return old;
+            const queued=old.queue.find(x=>x.grant===material.grant);
+            if(queued){
+                if(queued.sent!==false)throw Error('Already transmitted');
+                if(checked===material.checked)return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
+                return old;
+            }
+            if(checked===material.checked||old.conflicts.some(x=>x.grant===material.grant))return old;
             return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:material.grant,
-                checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name}]};
+                checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name,sent:false}]};
         },expected);
     }
     async function flush(user){
@@ -142,7 +153,17 @@ const OfflineWindow=(()=>{
             if(!prior||prior.window.user_id!==user.id||!prior.queue.length)return;
             for(let offset=0;offset<prior.queue.length;offset+=100){
                 if(me!==user||marker()!==expected)return;
-                const batch=prior.queue.slice(offset,offset+100);
+                const ids=new Set(prior.queue.slice(offset,offset+100).map(x=>x.id));
+                // Persist transmission intent before any network call. The same
+                // IndexedDB transaction serializes cancellation across tabs.
+                // A crash/ambiguous response leaves an immutable retry payload.
+                const committed=await edit(old=>{
+                    if(!old||old.window.user_id!==user.id)return old;
+                    return {...old,queue:old.queue.map(x=>ids.has(x.id)?{...x,sent:true}:x)};
+                },expected);
+                if(me!==user||marker()!==expected||committed?.user.id!==user.id)return;
+                const batch=committed.queue.filter(x=>ids.has(x.id));
+                if(!batch.length)continue;
                 const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked})=>({id,grant,...(checked===undefined?{}:{checked})}))});
                 if(!Array.isArray(result))throw Error('Invalid sync response');
                 const replies=new Map(result.filter(x=>['applied','conflict','not_due'].includes(x.status)).map(x=>[x.id,x.status]));
@@ -187,16 +208,16 @@ const OfflineWindow=(()=>{
 // English for these new safety/freshness notices until separately reviewed.
 const OFFLINE_WINDOW_NOTICE={
     en:{expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
-        until:'Planning available through',confirmed:'Pending completions cannot be undone before synchronization.',
+        until:'Planning available through',confirmed:'Changes can be undone until transmission starts. Sent changes await synchronization.',
         conflict:'Conflicting completions need review',dismiss:'Dismiss reviewed conflicts'},
     fr:{expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
-        until:'Planning disponible jusqu’au',confirmed:'Les validations en attente ne peuvent pas être annulées avant synchronisation.',
+        until:'Planning disponible jusqu’au',confirmed:'Les modifications peuvent être annulées avant leur envoi. Après l’envoi, elles attendent la synchronisation.',
         conflict:'Validations en conflit à vérifier',dismiss:'Ignorer les conflits vérifiés'},
     nl:{expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
-        until:'Planning beschikbaar tot en met',confirmed:'Voltooide taken in afwachting kunnen pas na synchronisatie worden gewijzigd.',
+        until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen kunnen vóór verzending worden teruggedraaid. Verzonden wijzigingen wachten op synchronisatie.',
         conflict:'Conflicterende voltooiingen controleren',dismiss:'Gecontroleerde conflicten sluiten'},
     de:{expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
-        until:'Plan verfügbar bis',confirmed:'Ausstehende Abschlüsse können erst nach der Synchronisierung geändert werden.',
+        until:'Plan verfügbar bis',confirmed:'Änderungen können vor dem Senden rückgängig gemacht werden. Gesendete Änderungen warten auf die Synchronisierung.',
         conflict:'Widersprüchliche Abschlüsse prüfen',dismiss:'Geprüfte Konflikte ausblenden'}
 };
 function offlineWindowView(){
@@ -211,7 +232,7 @@ function offlineWindowView(){
     const agendaDay=dates.includes(offlineSelectedDay)?offlineSelectedDay:(dates.includes(dayPlus(live,1))?dayPlus(live,1):live);
     const agenda=w.events.filter(e=>e.day===agendaDay);
     const packing=agenda.flatMap(e=>e.material.map(m=>({event:e,material:m,queued:saved.queue.find(x=>x.grant===m.grant),conflict:saved.conflicts.some(x=>x.grant===m.grant)})));
-    const queue=new Set(saved.queue.map(x=>x.occurrence));
+    const queue=new Map(saved.queue.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
     const conflicts=new Set(saved.conflicts.map(x=>x.occurrence));
     const items=w.tasks.filter(x=>x.day===live);
     const base=hero('KidOnTrack',F('offline'),fresh?label.until+' '+fmt(w.last):label.expired);
@@ -219,14 +240,14 @@ function offlineWindowView(){
         '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
         (fresh?'<section class="card"><h2>'+esc(tr('Aujourd’hui'))+'</h2><p>'+esc(fmt(live))+'</p>'+
             items.map(item=>'<label class="task row"><input type="checkbox" data-off-window="'+item.id+'" '+(item.completed_at||queue.has(item.id)?'checked ':'')+
-                (!item.grant||queue.has(item.id)||conflicts.has(item.id)?'disabled ':'')+'><span class="grow">'+esc(taskTitle(item))+
+                (!item.grant||(queue.has(item.id)&&queue.get(item.id).sent!==false)||conflicts.has(item.id)?'disabled ':'')+'><span class="grow">'+esc(taskTitle(item))+
                 '</span><span>'+esc(item.due_time||'')+'</span></label>').join('')+
             '<p class="muted">'+esc(label.confirmed)+'</p></section>'+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+
             (agenda.length?agenda.map(e=>'<p><strong>'+esc(e.title)+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
             '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2><ul>'+
-            packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||queued||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+
+            packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||(queued&&queued.sent!==false)||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+
             '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+ (w.rewards||[]).map(g=>'<p>'+esc(g.title)+'</p>'+progress(g.progress,g.target)).join('')+'</section>':'')+
         (fresh&&saved.conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
             saved.conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+'<button id="off-conflicts">'+esc(label.dismiss)+'</button></section>':'');
@@ -237,14 +258,14 @@ function offlineWindowView(){
     main.querySelectorAll('[data-off-window]').forEach(input=>input.onchange=async()=>{
         input.disabled=true;
         const item=items.find(x=>x.id===Number(input.dataset.offWindow));
-        try{await OfflineWindow.complete(item);offlineWindowView();}
-        catch{input.checked=false;input.disabled=false;toast(F('offline_storage_error'))}
+        try{await OfflineWindow.complete(item,input.checked);offlineWindowView();}
+        catch{offlineWindowView();toast(F('offline_storage_error'))}
     });
     main.querySelectorAll('[data-off-pack]').forEach(input=>input.onchange=async()=>{
         input.disabled=true;
         const {event,material}=packing[Number(input.dataset.offPack)];
         try{await OfflineWindow.pack(event,material,input.checked);offlineWindowView()}
-        catch{input.checked=!input.checked;input.disabled=false;toast(F('offline_storage_error'))}
+        catch{offlineWindowView();toast(F('offline_storage_error'))}
     });
     if(fresh){
         const next=w.events.filter(e=>Date.parse(e.departure)>Date.now()&&!['holiday','public_holiday'].includes(e.kind)).sort((a,b)=>a.departure.localeCompare(b.departure))[0];
