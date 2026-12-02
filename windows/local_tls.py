@@ -1,6 +1,7 @@
 """Opt-in local HTTPS identity; no automatic trust installation or network I/O."""
 import csv
 import ipaddress
+import json
 import os
 import re
 import shutil
@@ -81,7 +82,7 @@ def _write(path, data):
         os.fsync(stream.fileno())
 
 
-def generate(profile, origin, bind):
+def generate(profile, origin, bind, *, replacement=False):
     """One leaf per ephemeral issuer. Only leaf key and public certs are retained.
 
     This does NOT establish device trust. The operator must explicitly verify
@@ -93,7 +94,12 @@ def generate(profile, origin, bind):
             url.hostname == 'localhost' or url.hostname.endswith(('.local', '.home.arpa'))):
         raise ValueError('Generated certificates require a private IP or local DNS name')
     profile = Path(profile)
-    if (profile / 'config.json').exists():
+    config_path=profile/'config.json'
+    if replacement:
+        existing=json.loads(config_path.read_text(encoding='utf-8'))
+        if existing['origin']!=origin or ipaddress.ip_address(existing['bind'])!=address:
+            raise ValueError('Replacement cannot change the server endpoint')
+    elif config_path.exists():
         raise ValueError('Existing server identity: generation refused')
     profile.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix='tls-', dir=profile))

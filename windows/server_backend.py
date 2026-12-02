@@ -11,6 +11,7 @@ import re
 import ssl
 import sys
 import threading
+import tempfile
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,6 +49,56 @@ def validate_config(value):
 
 def profile():
     return Path(os.environ['LOCALAPPDATA']) / 'KidOnTrack' / 'Server'
+
+
+def _saved_config(directory):
+    path=directory/'config.json'
+    with path.open('rb') as stream:
+        raw=stream.read(16385)
+    if len(raw)>16384:
+        raise ValueError('Configuration too large')
+    config=json.loads(raw)
+    endpoint(config['origin'],config['bind'])
+    return path,raw,config
+
+
+def _durable_file(directory,prefix,suffix,content):
+    fd,name=tempfile.mkstemp(prefix=prefix,suffix=suffix,dir=directory)
+    path=Path(name)
+    try:
+        with os.fdopen(fd,'wb') as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        return path
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def replace_certificate(directory,value):
+    """Update paths only, preserving the origin and all application data.
+
+    The tray must stop the server first. Existing certificates remain untouched.
+    A valid prior pair can be restored by selecting it again in the tray.
+    """
+    if set(value)!= {'certificate','key'}:
+        raise ValueError('Only certificate and key paths may change')
+    path,raw,old=_saved_config(directory)
+    updated=validate_config({'origin':old['origin'],'bind':old['bind'],**value})
+    if updated['certificate']==old['certificate'] and updated['key']==old['key']:
+        return {'origin':old['origin'],'changed':'no'}
+    temporary=_durable_file(directory,'config-next-','.tmp',
+                            json.dumps(updated).encode())
+    try:
+        if path.read_bytes()!=raw:
+            raise ValueError('Configuration changed; retry')
+        backup=_durable_file(directory,'config-previous-','.json',raw)
+        # Replacing a file does not touch the previous key, DB or device state.
+        os.replace(temporary,path)
+        return {'origin':updated['origin'],'changed':'yes','previous_config':str(backup)}
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def identity_info(directory):
@@ -123,7 +174,7 @@ def serve(directory):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info'])
+    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info', 'prepare-renewal', 'replace-tls'])
     action = parser.parse_args().action
     try:
         if action == 'prepare-tls':
@@ -138,6 +189,14 @@ def main():
             if len(raw) > 65536:
                 raise ValueError('Input too long')
             initialize(profile(), json.loads(raw))
+        elif action == 'prepare-renewal':
+            _,_,old=_saved_config(profile())
+            print(json.dumps(generate(profile(),old['origin'],old['bind'],replacement=True)),flush=True)
+        elif action == 'replace-tls':
+            raw=sys.stdin.readline(16385)
+            if len(raw)>16384:
+                raise ValueError('Input too long')
+            print(json.dumps(replace_certificate(profile(),json.loads(raw))),flush=True)
         elif action == 'identity-info':
             print(json.dumps(identity_info(profile())),flush=True)
         elif action == 'check':

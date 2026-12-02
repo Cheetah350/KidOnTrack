@@ -110,3 +110,47 @@ def test_public_identity_info(tmp_path):
     Path(result['trust']).write_bytes(Path(other['trust']).read_bytes())
     with pytest.raises(ValueError):
         identity_info(tmp_path)
+
+
+def test_replacement_preserves_origin_database_and_old_certificate(tmp_path):
+    import json
+    from windows.server_backend import replace_certificate, identity_info
+    old=generate(tmp_path,'https://localhost:8443','127.0.0.1')
+    config=tmp_path/'config.json'
+    config.write_text(json.dumps({k:old[k] for k in ('origin','bind','certificate','key')}))
+    data=tmp_path/'data'
+    data.mkdir()
+    db=data/'myroutine.sqlite3'
+    db.write_bytes(b'synthetic database fixture')
+    before=config.read_bytes()
+    with pytest.raises(ValueError):
+        generate(tmp_path,'https://localhost:8444','127.0.0.1',replacement=True)
+    new=generate(tmp_path,old['origin'],old['bind'],replacement=True)
+    with pytest.raises(ssl.SSLError):
+        replace_certificate(tmp_path,{'certificate':new['certificate'],'key':old['key']})
+    assert config.read_bytes()==before
+    with pytest.raises(ValueError):
+        replace_certificate(tmp_path,{'certificate':new['certificate'],'key':new['key'],'origin':'https://localhost:9999'})
+    assert config.read_bytes()==before
+    result=replace_certificate(tmp_path,{k:new[k] for k in ('certificate','key')})
+    assert result['changed']=='yes'
+    assert Path(result['previous_config']).read_bytes()==before
+    assert json.loads(config.read_text())['origin']==old['origin']
+    assert identity_info(tmp_path)['sha256']==new['sha256']
+    assert db.read_bytes()==b'synthetic database fixture'
+    assert Path(old['key']).is_file()
+    assert replace_certificate(tmp_path,{k:new[k] for k in ('certificate','key')})['changed']=='no'
+    replace_certificate(tmp_path,{k:old[k] for k in ('certificate','key')})
+    assert identity_info(tmp_path)['sha256']==old['sha256']
+    assert not list(tmp_path.glob('config-next-*.tmp'))
+
+
+def test_replacement_refuses_corrupt_or_missing_config(tmp_path):
+    from windows.server_backend import replace_certificate
+    with pytest.raises(FileNotFoundError):
+        replace_certificate(tmp_path,{'certificate':'unused','key':'unused'})
+    config=tmp_path/'config.json'
+    config.write_text('broken')
+    with pytest.raises(ValueError):
+        replace_certificate(tmp_path,{'certificate':'unused','key':'unused'})
+    assert config.read_text()=='broken'

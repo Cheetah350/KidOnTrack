@@ -29,6 +29,7 @@ sealed class TrayHost : ApplicationContext
     readonly ToolStripMenuItem open = new("Open KidOnTrack");
     readonly ToolStripMenuItem setup = new("First setup");
     readonly ToolStripMenuItem connection = new("Connection details");
+    readonly ToolStripMenuItem renew = new("Replace TLS certificate");
     readonly ToolStripMenuItem autostart = new("Start with Windows");
     readonly ToolStripMenuItem exit = new("Exit");
     readonly System.Windows.Forms.Timer monitor = new() { Interval = 3000 };
@@ -44,9 +45,10 @@ sealed class TrayHost : ApplicationContext
     public TrayHost()
     {
         icon.ContextMenuStrip = new ContextMenuStrip();
-        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, connection, start, stop, autostart, new ToolStripSeparator(), exit]);
+        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, connection, renew, start, stop, autostart, new ToolStripSeparator(), exit]);
         setup.Click += async (_, _) => await Setup();
         connection.Click += async (_, _) => await ConnectionDetails();
+        renew.Click += async (_, _) => await RenewCertificate();
         start.Click += async (_, _) => await Start();
         stop.Click += async (_, _) => await Stop();
         open.Click += (_, _) => OpenBrowser();
@@ -66,6 +68,7 @@ sealed class TrayHost : ApplicationContext
         status.Text = running ? (ready ? "Server ready — trusted HTTPS" : "Server process running — HTTPS not yet verified") : "Stopped";
         setup.Enabled = !working && !File.Exists(ConfigPath) && !running;
         connection.Enabled = !working && File.Exists(ConfigPath);
+        renew.Enabled = !working && !running && File.Exists(ConfigPath);
         start.Enabled = !working && File.Exists(ConfigPath) && !running;
         stop.Enabled = !working && running;
         open.Enabled = !working && running && ready;
@@ -246,6 +249,70 @@ sealed class TrayHost : ApplicationContext
             dialog.ShowDialog();
         }
         catch { MessageBox.Show("Could not read the configured HTTPS identity."); }
+        finally { working = false; Update(); }
+    }
+
+    async Task RenewCertificate()
+    {
+        if (working || backend is { HasExited: false } || !File.Exists(ConfigPath)) return;
+        working = true; Update();
+        try
+        {
+            using var dialog = new Form { Text = "KidOnTrack — replace TLS certificate", Width = 680, Height = 290,
+                StartPosition = FormStartPosition.CenterScreen };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2,
+                Padding = new Padding(12), AutoScroll = true };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var warning = new Label { Text = "The server is stopped. Its address, accounts and data will not change. "
+                + "A new issuer must be trusted on every device before reconnecting.", AutoSize = true, MaximumSize = new Size(620,0) };
+            layout.Controls.Add(warning); layout.SetColumnSpan(warning,2);
+            var fields = new Dictionary<string,TextBox>();
+            foreach (var name in new[] {"certificate","key"})
+            {
+                var field = new TextBox { Dock = DockStyle.Top,
+                    PlaceholderText = name == "certificate" ? "New server certificate PEM" : "Matching private key PEM" };
+                fields[name] = field; layout.Controls.Add(field);
+                var browse = new Button { Text = "Browse…", AutoSize = true };
+                browse.Click += (_, _) => {
+                    using var picker = new OpenFileDialog { Filter = "PEM files (*.pem)|*.pem|All files (*.*)|*.*", CheckFileExists = true };
+                    if (picker.ShowDialog(dialog) == DialogResult.OK) field.Text = picker.FileName;
+                };
+                layout.Controls.Add(browse);
+            }
+            var generate = new Button { Text = "Generate replacement identity", AutoSize = true };
+            layout.Controls.Add(generate); layout.SetColumnSpan(generate,2);
+            var apply = new Button { Text = "Apply replacement", AutoSize = true, DialogResult = DialogResult.OK };
+            layout.Controls.Add(apply); layout.SetColumnSpan(apply,2);
+            bool generating = false;
+            dialog.FormClosing += (_, e) => { if (generating) e.Cancel = true; };
+            generate.Click += async (_, _) =>
+            {
+                if (generating || MessageBox.Show(dialog,
+                    "This generates a new public issuer. All devices must explicitly trust it; remove the old issuer when no longer needed. Continue?",
+                    "KidOnTrack",MessageBoxButtons.YesNo,MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                generating = true; generate.Enabled = false; apply.Enabled = false;
+                try
+                {
+                    var info = await BackendJson("prepare-renewal");
+                    fields["certificate"].Text = info["certificate"]; fields["key"].Text = info["key"];
+                    try { ExportTrust(info,dialog); }
+                    catch { MessageBox.Show(dialog,"Public certificate export failed; you can export it after applying."); }
+                }
+                catch { MessageBox.Show(dialog,"Unable to generate the replacement identity."); }
+                finally { generating = false; generate.Enabled = true; apply.Enabled = true; }
+            };
+            dialog.Controls.Add(layout);
+            if (dialog.ShowDialog() != DialogResult.OK) return;
+            if (MessageBox.Show("Apply the selected certificate and key? Keep the previous pair for rollback.",
+                "KidOnTrack",MessageBoxButtons.YesNo,MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            var result = await BackendJson("replace-tls",fields.ToDictionary(x=>x.Key,x=>x.Value.Text));
+            var message = result["changed"] == "yes"
+                ? "Certificate replaced. Previous configuration saved at:\n"+result["previous_config"]
+                : "The selected paths are already configured.";
+            MessageBox.Show(message+"\nStart the server after configuring device trust.");
+        }
+        catch { MessageBox.Show("Replacement refused. The existing configuration was not intentionally reset."); }
         finally { working = false; Update(); }
     }
 
