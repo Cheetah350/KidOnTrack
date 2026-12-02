@@ -16,6 +16,15 @@ ROLES = {
     'client': ('KidOnTrack.Client.exe', 'KidOnTrack.Discovery/KidOnTrack.Discovery.exe'),
 }
 NOTICES = ('LICENSE', 'THIRD-PARTY-NOTICES.md')
+RESERVED_NAMES = {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'} | {
+    prefix + digit for prefix in ('COM', 'LPT') for digit in '123456789¹²³'
+}
+
+
+def validate_name(name):
+    if (name.endswith((' ', '.')) or name.split('.')[0].rstrip(' ').upper() in RESERVED_NAMES
+            or any(ord(char) < 32 or char in '<>:"/\\|?*' for char in name)):
+        raise ValueError('Unsafe Windows publish name')
 
 
 def reparse(path):
@@ -40,23 +49,29 @@ def validate_publish(root, role):
     """Refuse mixed roles, obvious profile data, links and incomplete payloads."""
     if role not in ROLES:
         raise ValueError('Unknown package role')
-    root = Path(root)
-    if not root.is_dir() or reparse(root) or reparse(root.parent):
+    root = Path(root).absolute()
+    if not root.is_dir() or any(reparse(path) for path in (root, *root.parents)):
         raise ValueError('Publish directory missing or redirected')
     # Explicit directory traversal propagates every access failure and refuses
     # a link/junction before descending into it. pathlib.rglob may hide errors.
     remaining = [root]
+    seen = set()
     while remaining:
         directory = remaining.pop()
         for path in directory.iterdir():
             if reparse(path):
                 raise ValueError('Redirected publish entry')
+            validate_name(path.name)
+            key = path.relative_to(root).as_posix().casefold()
+            if key in seen:
+                raise ValueError('Case-insensitive publish collision')
+            seen.add(key)
             name = path.name.lower()
             if (name in {'.env', 'origin.txt', 'erase.pending', 'server-key.pem', 'trust.cer'}
-                    or directory == root and name in {'config.json', 'webview', 'data', 'backups', 'profiles'}
+                    or directory == root and name in {'config.json', 'webview', 'data', 'backups', 'profiles', 'profile'}
                     or name.startswith('.env.') or name.endswith(('.sqlite', '.sqlite3', '.db',
                         '.sqlite-wal', '.sqlite-shm', '.sqlite3-wal', '.sqlite3-shm',
-                        '.db-wal', '.db-shm', '.pfx', '.p12', '.key'))):
+                        '.db-wal', '.db-shm', '.sqlite-journal', '.sqlite3-journal', '.db-journal', '.pfx', '.p12', '.key'))):
                 raise ValueError('Possible profile data in publish tree')
             if path.is_dir():
                 remaining.append(path)
@@ -64,7 +79,7 @@ def validate_publish(root, role):
                 raise ValueError('Unsupported publish entry')
     opposite = 'client' if role == 'server' else 'server'
     for name in ROLES[opposite]:
-        if (root / name).exists() or (root / name.split('/')[0]).exists():
+        if name.casefold() in seen or name.split('/')[0].casefold() in seen:
             raise ValueError('Mixed server/client publish tree')
     for name in ROLES[role]:
         executable = root / name

@@ -44,6 +44,11 @@ fr.ExistingPath=Fermez et désinstallez d'abord l'ancien programme. Conservez le
 nl.ExistingPath=Sluit en verwijder eerst het vorige programma. Bewaar het gezinsprofiel en de back-ups. Controleer een overgebleven programmamap voordat u een lege map verwijdert.
 de.ExistingPath=Beenden und deinstallieren Sie zuerst das alte Programm. Behalten Sie das Familienprofil und die Sicherungen. Prüfen Sie einen verbleibenden Programmordner, bevor Sie einen leeren Ordner löschen.
 
+en.RedirectedPath=The program path contains a redirected directory. Installation or removal was refused.
+fr.RedirectedPath=Le chemin du programme contient un dossier redirigé. Installation ou suppression refusée.
+nl.RedirectedPath=Het programmapad bevat een omgeleide map. Installatie of verwijdering geweigerd.
+de.RedirectedPath=Der Programmpfad enthält einen umgeleiteten Ordner. Installation oder Entfernung verweigert.
+
 [Files]
 Source: "..\..\out\{#RoleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -51,6 +56,27 @@ Source: "..\..\out\{#RoleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 Name: "{userprograms}\KidOnTrack {#Role}"; Filename: "{app}\KidOnTrack.{#Role}.exe"; WorkingDir: "{app}"
 
 [Code]
+function KotFileAttributes(Path: String): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function RedirectedAncestor(Path: String): Boolean;
+var
+  Attr: Cardinal;
+  Parent: String;
+begin
+  Result := False;
+  while Path <> '' do begin
+    Attr := KotFileAttributes(Path);
+    if (Attr <> $FFFFFFFF) and ((Attr and $400) <> 0) then begin
+      Result := True;
+      Exit;
+    end;
+    Parent := ExtractFileDir(Path);
+    if Parent = Path then Exit;
+    Path := Parent;
+  end;
+end;
+
 function FixedProgramPath(): String;
 begin
   Result := ExpandConstant('{localappdata}\Programs\KidOnTrack\{#Role}');
@@ -61,6 +87,8 @@ begin
   Result := '';
   if CompareText(ExpandConstant('{app}'), FixedProgramPath()) <> 0 then
     Result := CustomMessage('FixedPath')
+  else if RedirectedAncestor(FixedProgramPath()) then
+    Result := CustomMessage('RedirectedPath')
   else if DirExists(FixedProgramPath()) or FileExists(FixedProgramPath()) then
     Result := CustomMessage('ExistingPath');
 end;
@@ -69,7 +97,11 @@ function InitializeUninstall(): Boolean;
 begin
   Result := CompareText(ExpandConstant('{app}'), FixedProgramPath()) = 0;
   if not Result then
-    MsgBox(CustomMessage('FixedPath'), mbError, MB_OK);
+    MsgBox(CustomMessage('FixedPath'), mbError, MB_OK)
+  else if RedirectedAncestor(FixedProgramPath()) then begin
+    Result := False;
+    MsgBox(CustomMessage('RedirectedPath'), mbError, MB_OK);
+  end;
 end;
 
 #ifdef ServerRole

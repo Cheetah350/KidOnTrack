@@ -1,5 +1,10 @@
 # RC1 — remaining work and presentation acceptance
 
+### Windows installer preflight hardening — follow-up (2026-12-02)
+
+- Retain the single independent server/client installer architecture. Reject reserved/invalid Windows names, case-insensitive collisions and mixed-role names, extra SQLite rollback journals and profile directory, and any redirected ancestor of the publish tree. Setup/uninstall source also refuses detected redirected ancestors of the fixed program path. No adversarial filesystem race or actual Windows reparse handling claimed; trusted immutable publish tree required.
+- 29 actual pytest cases passed on Linux/Python 3.13.5 (0.17 s), including the original 16. Exact tested blobs 7e128cca175a3ac4c8daec1992f0401ac23b7355 and b84dfaf1fdc73cc657cdf9c2165e335bf03017b5. Inno source not compiled. Physical Windows acceptance, signatures and backup/rollback validation remain pending.
+
 ### Independent Windows installer recipes — development tranche (2026-12-02)
 
 - Separate Server and Client Inno Setup recipes for x64 Windows, per-user installation without requested elevation, fixed program directories separate from the existing LocalAppData/KidOnTrack/Server and Client profiles. Explicit role-specific AppId/mutex/shortcut, no network configuration, no trust-store changes, no launch or autostart imposed. Existing directories are refused: close the tray/backend or client, back up as appropriate, uninstall old program files, and install the new package. No automatic schema rollback or in-place mixing of binaries. Uninstall touches only installer-owned files and the exact installed server's own optional autostart command, not other Run entries or a portable server's command. Profiles, certificates, SQLite, browser state and offline queue are retained; actual uninstall preservation must be verified on Windows.

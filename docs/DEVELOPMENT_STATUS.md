@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Windows installer path hardening
+
+29 synthetic Python preflight tests passed; reserved names, case collisions, mixed roles, journals and ancestor links refused. Additional install/uninstall reparse guard is source-only; Windows compiler/runtime acceptance pending.
+
 ## Windows independent installer recipe checkpoint
 
 Separate per-user Inno Setup recipes, fixed program paths, conservative uninstall and isolated publish validator. 16 real Python tests passed on Linux with synthetic PE headers. Windows/ISCC builds and real install/uninstall/rollback/signing not run; see INSTALL-WINDOWS.md.

@@ -122,3 +122,49 @@ def test_directory_access_failure_propagates(publish, monkeypatch):
     monkeypatch.setattr(Path, 'iterdir', unreadable)
     with pytest.raises(PermissionError):
         build.validate_publish(root, 'server')
+
+
+@pytest.mark.parametrize('name', ['CON.txt', 'x. ', 'NUL', 'LPT¹.txt', 'bad:stream', 'COM1 .txt'])
+def test_unsafe_windows_name(name):
+    with pytest.raises(ValueError, match='Unsafe Windows'):
+        build.validate_name(name)
+
+
+@pytest.mark.parametrize('name', ['profile/settings.json', 'nested/family.sqlite-journal',
+                                  'nested/family.sqlite3-journal', 'nested/family.db-journal'])
+def test_extra_profile_refused(publish, name):
+    root = publish('server')
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('synthetic')
+    with pytest.raises(ValueError, match='profile data'):
+        build.validate_publish(root, 'server')
+
+
+def test_case_insensitive_collision(publish):
+    root = publish('server')
+    first, second = root / 'asset.txt', root / 'ASSET.TXT'
+    first.touch()
+    if second.exists():
+        pytest.skip('Case-insensitive test filesystem')
+    second.touch()
+    with pytest.raises(ValueError, match='collision'):
+        build.validate_publish(root, 'server')
+
+
+def test_uppercase_opposite_role_refused(publish):
+    root = publish('server')
+    fake_pe(root / 'KIDONTRACK.CLIENT.EXE')
+    with pytest.raises(ValueError, match='Mixed'):
+        build.validate_publish(root, 'server')
+
+
+def test_grandparent_link_refused(publish, tmp_path):
+    root = publish('client')
+    redirect = tmp_path / 'outer'
+    try:
+        redirect.symlink_to(tmp_path, target_is_directory=True)
+    except OSError:
+        pytest.skip('Creating a symlink is not permitted on this host')
+    with pytest.raises(ValueError, match='redirected'):
+        build.validate_publish(redirect / 'out' / root.name, 'client')
