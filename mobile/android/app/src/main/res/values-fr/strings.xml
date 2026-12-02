@@ -1,0 +1,14 @@
+<resources>
+    <string name="invitation">Adresse HTTPS ou lien d’invitation</string>
+    <string name="connect">Se connecter</string>
+    <string name="bad_invitation">Saisissez une adresse HTTPS ou un lien d’invitation valide.</string>
+    <string name="device_settings">Paramètres de l’appareil</string>
+    <string name="enable_reminders">Activer les rappels locaux</string>
+    <string name="disable_reminders">Désactiver les rappels locaux</string>
+    <string name="forget_server">Oublier le serveur</string>
+    <string name="confirm_forget">Effacer la session locale et les données du widget ? Les données du serveur sont conservées. Vous devrez peut-être rouvrir l’application.</string>
+    <string name="erase">Effacer</string>
+    <string name="erasing">Effacement des données locales…</string>
+    <string name="erase_failed">Effacez le stockage de KidOnTrack dans les paramètres Android.</string>
+    <string name="departure_reminder">Départ imminent</string>
+</resources>

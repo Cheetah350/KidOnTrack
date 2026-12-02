@@ -1,0 +1,248 @@
+import os,tempfile,sqlite3
+from datetime import date,timedelta
+from pathlib import Path
+import pytest
+from fastapi.testclient import TestClient
+from kidontrack import db
+from kidontrack import app as module
+
+@pytest.fixture
+def clients(tmp_path,monkeypatch):
+    monkeypatch.setattr(db,'DATA',tmp_path);monkeypatch.setattr(db,'DB',tmp_path/'app.sqlite3');monkeypatch.setattr(module,'SECURE',False);module.attempts.clear()
+    db.init()
+    with db.tx(True) as c:
+        c.execute('INSERT INTO users(username,name,role,password_hash,created_at) VALUES(?,?,?,?,?)',('admin','Parent','parent',db.PH.hash('parent-secret-123'),db.now()))
+    with TestClient(module.app,headers={'X-MyRoutine':'1'}) as p:
+        assert p.post('/api/login',json={'username':'admin','password':'parent-secret-123'}).status_code==200
+        yield p
+
+def create_child(p,name):
+    r=p.post('/api/users',json={'username':name.lower(),'name':name,'password':'child-secret-123'});assert r.status_code==200,r.text;return r.json()['id']
+
+def child(name):
+    c=TestClient(module.app,headers={'X-MyRoutine':'1'});assert c.post('/api/login',json={'username':name.lower(),'password':'child-secret-123'}).status_code==200;return c
+
+def make_task(p,ids,**kw):
+    d=dict(routine_id=p.get('/api/routines').json()[0]['id'],title='Cartable',start_date=db.today(),user_ids=ids,due_time='18:00');d.update(kw);r=p.post('/api/tasks',json=d);assert r.status_code==200,r.text;return r.json()['id'],d
+
+def items(c,**params): return c.get('/api/occurrences',params=params).json()['items']
+
+def test_auth_and_permissions(clients):
+    p=clients; a=create_child(p,'Alex'); b=create_child(p,'Casey'); s=child('Alex'); l=child('Casey')
+    assert s.get('/api/users').status_code==403
+    tid,_=make_task(p,[a]); o=items(p)[0]
+    assert len(items(s))==1 and not items(l)
+    assert len(items(s,user_id=b))==1
+    assert l.put('/api/occurrences/'+str(o['id']),json={'completed':True}).status_code==403
+    assert s.post('/api/tasks',json={}).status_code==403
+    assert s.put('/api/occurrences/'+str(o['id']),json={'completed':True}).status_code==200
+    assert items(p)[0]['completed_by']==a
+    assert s.put('/api/occurrences/'+str(o['id']),json={'completed':False}).status_code==200
+    assert not items(p)[0]['completed_at']
+    assert p.delete('/api/tasks/'+str(tid),headers={'X-MyRoutine':'0'}).status_code==403
+    assert p.delete('/api/tasks/'+str(tid),headers={'Origin':'https://evil.invalid'}).status_code==403
+    assert p.post('/api/logout').status_code==200 and p.get('/api/me').status_code==401
+
+def test_shared_rotation_history(clients):
+    p=clients;a=create_child(p,'Alex');b=create_child(p,'Casey');s=child('Alex');l=child('Casey')
+    tid,d=make_task(p,[a,b],mode='shared'); o=items(s)[0];assert items(l)[0]['id']==o['id']
+    assert s.put('/api/occurrences/'+str(o['id']),json={'completed':True}).status_code==200
+    assert items(l)[0]['completed_at'];assert l.put('/api/occurrences/'+str(o['id']),json={'completed':False}).status_code==403
+    d['title']='Nouveau titre';assert p.put('/api/tasks/'+str(tid),json=d).status_code==200;assert items(s)[0]['title']=='Cartable'
+    assert p.delete('/api/tasks/'+str(tid)).status_code==200;assert items(s)[0]['completed_at']
+    rot,_=make_task(p,[a,b],title='Table',mode='rotation');today=db.today();tom=(date.fromisoformat(today)+timedelta(days=1)).isoformat()
+    with db.tx(True) as c:
+        db.sync_day(c,tom)
+        rows=c.execute('SELECT o.day,u.user_id FROM occurrences o JOIN occurrence_users u ON u.occurrence_id=o.id WHERE o.task_id=? ORDER BY o.day',(rot,)).fetchall()
+        assert len(rows)==2 and rows[0]['user_id']!=rows[1]['user_id']
+
+def test_recurrence_edit_personal(clients):
+    p=clients;a=create_child(p,'Alex');s=child('Alex');tid,d=make_task(p,[a],recurrence='weekly',days=[date.fromisoformat(db.today()).weekday()]);o=items(s)[0]
+    d['title']='Gym';d['due_time']='20:00';assert p.put('/api/tasks/'+str(tid),json=d).status_code==200;assert items(s)[0]['title']=='Gym';assert items(s)[0]['id']==o['id']
+    assert p.delete('/api/tasks/'+str(tid)).status_code==200;assert not items(s)
+    assert s.post('/api/personal',json={'title':'Interro','routine_id':d['routine_id'],'day':db.today()}).status_code==200;assert items(s)[0]['title']=='Interro'
+    assert s.get('/api/occurrences',params={'day':'2099-01-01'}).status_code==400
+
+def test_backup_reset(clients,tmp_path):
+    p=clients;a=create_child(p,'Alex');s=child('Alex');make_task(p,[a]);r=p.post('/api/backup');assert r.status_code==200
+    b=tmp_path/'copy.sqlite3';b.write_bytes(r.content)
+    c=sqlite3.connect(b);assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok';assert c.execute('SELECT count(*) FROM sessions').fetchone()[0]==0;assert c.execute('SELECT count(*) FROM tasks').fetchone()[0]==1;c.close()
+    u=next(x for x in p.get('/api/users').json() if x['id']==a);u['password']='different-secret';assert p.put('/api/users/'+str(a),json=u).status_code==200;assert s.get('/api/me').status_code==401
+
+def test_weekly_rotation_math():
+    t={'start_date':'2026-11-30','end_date':None,'recurrence':'weekly','days':'0,2,4'}
+    assert db.rotation_index(t,date(2026,12,4))==2
+    assert db.rotation_index(t,date(2026,12,7))==3
+    assert not db.eligible(t,date(2026,12,1))
+
+def test_static_and_health(clients):
+    p=clients
+    for path in ['/','/static/app.js','/static/style.css','/manifest.webmanifest','/sw.js','/static/icon-192.png','/static/icon-512.png']:
+        r=p.get(path);assert r.status_code==200,path;assert r.headers['X-Content-Type-Options']=='nosniff'
+    assert p.get('/api/health').json()['version']==module.__version__
+    assert p.get('/api/me').headers['Cache-Control']=='no-store'
+
+def test_restore_and_reopen(clients,tmp_path,monkeypatch):
+    from kidontrack import cli
+    import sys
+    p=clients;a=create_child(p,'Alex');make_task(p,[a]);b=tmp_path/'restore.sqlite3';b.write_bytes(p.post('/api/backup').content)
+    make_task(p,[a],title='Après sauvegarde');assert len(items(p))==2
+    monkeypatch.setattr(sys,'argv',['cli','restore',str(b)]);cli.main()
+    assert p.get('/api/me').status_code==401
+    assert p.post('/api/login',json={'username':'admin','password':'parent-secret-123'}).status_code==200
+    assert len(items(p))==1
+    db.init();assert len(items(p))==1
+
+def test_pairing_permissions_expiration_and_revocation(clients,monkeypatch):
+    p=clients; a=create_child(p,'Alex'); b=create_child(p,'Casey'); s=child('Alex')
+    assert p.post('/api/pairing',json={'user_id':a}).status_code==409
+    monkeypatch.setattr(module,'SECURE',True);monkeypatch.setenv('MYROUTINE_ORIGIN','https://testserver')
+    assert s.post('/api/pairing',json={'user_id':a}).status_code==403
+    assert p.post('/api/pairing',json={'user_id':1}).status_code==404
+    r=p.post('/api/pairing',json={'user_id':a});assert r.status_code==200,r.text
+    token=r.json()['token'];assert r.json()['qr'].startswith('data:image/svg+xml;base64,')
+    assert r.json()['url']=='https://testserver/#pair='+token
+    with db.tx() as c:
+        assert c.execute('SELECT token_hash FROM pairing_tokens').fetchone()[0]==db.digest(token)
+    with TestClient(module.app,base_url='https://testserver',headers={'X-KidOnTrack':'1'}) as paired:
+        r=paired.post('/api/pairing/redeem',json={'token':token,'device_name':'Tablet'});assert r.status_code==200,r.text
+        assert 'Secure' in r.headers['set-cookie'] and 'HttpOnly' in r.headers['set-cookie']
+        assert paired.get('/api/me').json()['user']['id']==a
+        assert paired.get('/api/users').status_code==403
+        assert paired.post('/api/pairing/redeem',json={'token':token}).status_code==400
+        ds=paired.get('/api/devices').json();assert all(d['user_id']==a for d in ds)
+        assert all('token_hash' not in d for d in ds)
+        device=next(d['device_id'] for d in ds if d['device_name']=='Tablet')
+        l=child('Casey') if not module.SECURE else TestClient(module.app,base_url='https://testserver',headers={'X-KidOnTrack':'1'})
+        assert l.post('/api/login',json={'username':'casey','password':'child-secret-123'}).status_code==200
+        assert l.delete('/api/devices/'+device).status_code==403
+        assert p.delete('/api/devices/'+device).status_code==200
+        assert paired.get('/api/me').status_code==401
+    token=p.post('/api/pairing',json={'user_id':b}).json()['token']
+    with db.tx(True) as c:c.execute("UPDATE pairing_tokens SET expires_at='2000-01-01T00:00:00+00:00'")
+    assert p.post('/api/pairing/redeem',json={'token':token}).status_code==400
+    token=p.post('/api/pairing',json={'user_id':b}).json()['token']
+    assert p.delete('/api/pairing/'+str(b)).status_code==200
+    assert p.post('/api/pairing/redeem',json={'token':token}).status_code==400
+
+def test_preferences_preserve_tasks(clients):
+    p=clients;a=create_child(p,'Alex');s=child('Alex');make_task(p,[a],title='Aujourd’hui');oid=items(s)[0]['id']
+    assert s.put('/api/preferences',json={'language':'nl'}).status_code==200
+    assert s.get('/api/me').json()['user']['language']=='nl'
+    assert p.get('/api/me').json()['user']['language']=='fr'
+    assert items(s)[0]['title']=='Aujourd’hui' and items(s)[0]['id']==oid
+    assert s.put('/api/preferences',json={'language':'xx'}).status_code==422
+    for lang in ['fr','nl','en','de']: assert p.get('/static/locales/'+lang+'.json').status_code==200
+
+def test_migrate_real_v1(tmp_path,monkeypatch):
+    import importlib.util,sys
+    # Original schema fixture extracted unmodified from the previous release.
+    monkeypatch.setattr(db,'DATA',tmp_path);monkeypatch.setattr(db,'DB',tmp_path/'myroutine.sqlite3')
+    with db.tx(True) as c:
+        c.executescript((Path(__file__).parent/'schema-v1.sql').read_text())
+        c.execute("INSERT INTO users(id,username,name,role,password_hash,created_at) VALUES(7,'admin','Parent','parent','hash',?)",(db.now(),))
+        c.execute("INSERT INTO users(id,username,name,role,password_hash,created_at) VALUES(8,'alex','Alex','child','hash',?)",(db.now(),))
+        c.execute("INSERT INTO routines(id,name) VALUES(12,'Matin personnalisé')")
+        c.execute("INSERT INTO tasks(id,routine_id,title,recurrence,start_date,mode) VALUES(15,12,'Cartable','daily',?,'individual')",(db.today(),))
+        c.execute('INSERT INTO assignments VALUES(15,8)');db.sync_day(c,db.today())
+        c.execute('UPDATE occurrences SET completed_at=?,completed_by=8',(db.now(),))
+        c.execute("INSERT INTO sessions VALUES('abc',8,'2099-01-01')")
+        c.execute('PRAGMA user_version=1')
+    db.init();db.init()
+    with db.tx() as c:
+        assert c.execute('PRAGMA user_version').fetchone()[0] == 15
+        assert c.execute('SELECT count(*) FROM weather_homes').fetchone()[0] == 0
+        assert c.execute('SELECT count(*) FROM weather_cache').fetchone()[0] == 0
+        assert c.execute('SELECT language FROM users WHERE id=8').fetchone()[0]=='fr'
+        assert c.execute('SELECT title,completed_by FROM occurrences').fetchone()[:]==('Cartable',8)
+        assert c.execute('SELECT name FROM routines WHERE id=12').fetchone()[0]=='Matin personnalisé'
+        assert c.execute('SELECT device_id FROM sessions').fetchone()[0]
+        assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
+
+def test_locales_keys_and_no_user_translation():
+    import json,re
+    root=Path(__file__).parents[1]/'kidontrack/static';manifest=json.loads((root/'locales/manifest.json').read_text());ds=[json.loads((root/'locales'/f"{l['code']}.json").read_text()) for l in manifest['languages']]
+    assert all(d.keys()==ds[0].keys() for d in ds)
+    assert all(v.strip() for d in ds for v in d.values())
+    keys=set(re.findall(r'''tr\((?:"([^"]+)"|'([^']+)')\)''',(root/'app.js').read_text()))
+    assert all((a or b) in ds[0] for a,b in keys)
+
+def test_passwordless_permanent_child_association(clients,monkeypatch):
+    p=clients
+    r=p.post('/api/users',json={'username':'nopass','name':'No Password','role':'child'})
+    assert r.status_code==200,r.text
+    uid=r.json()['id']
+    assert p.post('/api/users',json={'username':'parent2','name':'Parent 2','role':'parent'}).status_code==400
+    stranger=TestClient(module.app,headers={'X-KidOnTrack':'1'})
+    assert stranger.post('/api/login',json={'username':'nopass','password':'nopass'}).status_code==401
+    monkeypatch.setattr(module,'SECURE',True);monkeypatch.setenv('MYROUTINE_ORIGIN','https://testserver')
+    invite=p.post('/api/pairing',json={'user_id':uid}).json()
+    paired=TestClient(module.app,base_url='https://testserver',headers={'X-KidOnTrack':'1'})
+    response=paired.post('/api/pairing/redeem',json={'token':invite['token'],'device_name':'Tablet'})
+    assert response.status_code==200,response.text
+    assert response.json()['paired'] is True
+    assert 'Max-Age=31536000' in response.headers['set-cookie']
+    token=paired.cookies.get(module.COOKIE)
+    with db.tx() as c:
+        row=c.execute('SELECT paired,expires_at FROM sessions WHERE token_hash=?',(db.digest(token),)).fetchone()
+        assert row[:]==(1,module.PAIRED_EXP)
+    module.tick();db.init()
+    response=paired.get('/api/me')
+    assert response.status_code==200 and response.json()['paired'] is True
+    assert 'Max-Age=31536000' in response.headers['set-cookie']
+    ds=paired.get('/api/devices').json(); assert ds[0]['paired']==1
+    assert p.delete('/api/devices/'+ds[0]['device_id']).status_code==200
+    assert paired.get('/api/me').status_code==401
+    # Re-pair without recreating the child profile.
+    invite=p.post('/api/pairing',json={'user_id':uid}).json()
+    assert paired.post('/api/pairing/redeem',json={'token':invite['token']}).status_code==200
+    assert paired.get('/api/me').json()['user']['id']==uid
+
+
+def test_multilingual_catalog_snapshots(clients):
+    p=clients;uid=create_child(p,'Alex')
+    t,body=make_task(p,[uid],title='Vider le lave-vaisselle',catalog_key='dishwasher')
+    occurrence=items(p)[0]
+    assert occurrence['catalog_key']=='dishwasher'
+    assert p.put('/api/occurrences/'+str(occurrence['id']),json={'completed':True}).status_code==200
+    body.update(title='Nouvelle tâche personnelle',catalog_key=None)
+    assert p.put('/api/tasks/'+str(t),json=body).status_code==200
+    assert items(p)[0]['catalog_key']=='dishwasher' and items(p)[0]['title']=='Vider le lave-vaisselle'
+    body.update(title='Custom',catalog_key='invalid')
+    assert p.put('/api/tasks/'+str(t),json=body).status_code==422
+    data=p.get('/static/catalog.json').json()
+    assert len(data['tasks'])==60 and len(data['courses'])==26
+    for item in data['tasks']+data['courses']:
+        assert set(item['labels'])=={x['code'] for x in p.get('/static/locales/manifest.json').json()['languages']}
+        assert (module.STATIC/'icons'/(item['svg']+'.svg')).is_file()
+
+def test_disable_legacy_password_keeps_paired_device(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');old=child('Alex')
+    monkeypatch.setattr(module,'SECURE',True);monkeypatch.setenv('MYROUTINE_ORIGIN','https://testserver')
+    token=p.post('/api/pairing',json={'user_id':uid}).json()['token']
+    paired=TestClient(module.app,base_url='https://testserver',headers={'X-KidOnTrack':'1'})
+    assert paired.post('/api/pairing/redeem',json={'token':token}).status_code==200
+    u=next(x for x in p.get('/api/users').json() if x['id']==uid);u['password_login']=False
+    assert p.put('/api/users/'+str(uid),json=u).status_code==200
+    assert old.get('/api/me').status_code==401
+    assert paired.get('/api/me').status_code==200
+    assert old.post('/api/login',json={'username':'alex','password':'child-secret-123'}).status_code==401
+    u['password_login']=True
+    assert p.put('/api/users/'+str(uid),json=u).status_code==400
+
+
+@pytest.mark.parametrize('stage',['copy','sanitize','success'])
+def test_web_backup_private_directory_cleanup(clients,tmp_path,monkeypatch,stage):
+    root=tmp_path/'exports'; root.mkdir()
+    original=tempfile.mkdtemp
+    monkeypatch.setattr(module.tempfile,'mkdtemp',lambda **kwargs: original(dir=root,**kwargs))
+    def fail(*args,**kwargs): raise RuntimeError('synthetic backup failure')
+    if stage=='copy': monkeypatch.setattr(db,'backup_to',fail)
+    if stage=='sanitize': monkeypatch.setattr(db,'invalidate_credentials',fail)
+    if stage=='success':
+        assert clients.post('/api/backup').status_code==200
+    else:
+        with pytest.raises(RuntimeError,match='synthetic backup failure'):
+            clients.post('/api/backup')
+    assert list(root.iterdir())==[]

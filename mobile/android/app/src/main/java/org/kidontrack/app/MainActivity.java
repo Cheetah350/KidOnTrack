@@ -1,0 +1,230 @@
+package org.kidontrack.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Insets;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.CookieManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebStorage;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.webkit.WebStorageCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.net.URI;
+import java.util.Collections;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** A client for one explicitly configured HTTPS origin. */
+public class MainActivity extends Activity {
+    private static final int REQUEST_NOTIFICATIONS = 11;
+    private WebView web;
+    private String origin;
+    private SharedPreferences prefs;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = NativeState.prefs(this);
+        origin = prefs.getString("origin", null);
+        if (prefs.getBoolean("erasing", false)) forgetServer();
+        else if (origin == null) configure();
+        else open(origin + "/");
+    }
+
+    private LinearLayout layout(int paddingDp) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int padding = Math.round(paddingDp * getResources().getDisplayMetrics().density);
+        root.setPadding(padding, padding, padding, padding);
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(padding + bars.left, padding + bars.top, padding + bars.right,
+                        padding + bars.bottom);
+                return insets;
+            });
+        }
+        return root;
+    }
+
+    private void configure() {
+        LinearLayout root = layout(16);
+        TextView title = new TextView(this);
+        title.setText(R.string.app_name);
+        title.setTextSize(24);
+        root.addView(title);
+
+        EditText url = new EditText(this);
+        url.setSingleLine(true);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        url.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        url.setSaveEnabled(false);
+        url.setHint(R.string.invitation);
+        root.addView(url);
+
+        Button connect = new Button(this);
+        connect.setText(R.string.connect);
+        connect.setOnClickListener(view -> {
+            try {
+                URI invitation = PrivateOrigin.invitation(url.getText().toString());
+                origin = PrivateOrigin.from(invitation);
+                prefs.edit().putString("origin", origin).apply();
+                url.setText("");
+                open(invitation.toString());
+            } catch (IllegalArgumentException ex) {
+                url.setError(getString(R.string.bad_invitation));
+            }
+        });
+        root.addView(connect);
+        setContentView(root);
+    }
+
+    private boolean matchesOrigin(String url) {
+        try {
+            return origin.equals(PrivateOrigin.from(URI.create(url)));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private void open(String url) {
+        web = new WebView(this);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSupportMultipleWindows(false);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !matchesOrigin(request.getUrl().toString());
+            }
+
+            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (!matchesOrigin(url)) view.stopLoading();
+            }
+        });
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(web, "KotNative", Collections.singleton(origin),
+                    (view, message, source, isMain, reply) -> {
+                        if (isMain && matchesOrigin(source.toString())) receive(message.getData());
+                    });
+        }
+
+        LinearLayout root = layout(0);
+        Button deviceSettings = new Button(this);
+        deviceSettings.setText(R.string.device_settings);
+        deviceSettings.setOnClickListener(view -> showDeviceSettings());
+        root.addView(deviceSettings);
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+        web.loadUrl(url);
+    }
+
+    private void receive(String data) {
+        if (data == null || data.length() > 256) return;
+        try {
+            JSONObject message = new JSONObject(data);
+            if ("clear".equals(message.optString("type"))) {
+                NativeState.clear(this);
+                return;
+            }
+            if (!"snapshot".equals(message.optString("type"))) return;
+            long now = System.currentTimeMillis();
+            DaySnapshot snapshot = DaySnapshot.read(integer(message, "done"),
+                    integer(message, "total"), integer(message, "next"), now, now);
+            if (snapshot != null) NativeState.save(this, snapshot, message.optString("language"));
+        } catch (JSONException ignored) {
+            // Invalid bridge messages do not modify native state.
+        }
+    }
+
+    private static long integer(JSONObject message, String key) throws JSONException {
+        Object value = message.get(key);
+        if (value instanceof Integer || value instanceof Long) return ((Number) value).longValue();
+        throw new JSONException(key);
+    }
+
+    private void showDeviceSettings() {
+        boolean enabled = NativeState.remindersEnabled(this);
+        String[] items = {getString(enabled ? R.string.disable_reminders : R.string.enable_reminders),
+                getString(R.string.forget_server)};
+        new AlertDialog.Builder(this).setItems(items, (dialog, selected) -> {
+            if (selected == 0) setReminders(!enabled);
+            else new AlertDialog.Builder(this).setMessage(R.string.confirm_forget)
+                    .setPositiveButton(R.string.erase, (confirm, which) -> forgetServer())
+                    .setNegativeButton(android.R.string.cancel, null).show();
+        }).show();
+    }
+
+    private void setReminders(boolean enabled) {
+        if (enabled && !ReminderReceiver.canPost(this)) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+        } else {
+            NativeState.setReminders(this, enabled);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == REQUEST_NOTIFICATIONS) NativeState.setReminders(this, ReminderReceiver.canPost(this));
+    }
+
+    private void forgetServer() {
+        prefs.edit().putBoolean("erasing", true).apply();
+        NativeState.clear(this);
+        TextView status = new TextView(this);
+        status.setText(R.string.erasing);
+        setContentView(status);
+        closeWebView();
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+            WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), () -> {
+                CookieManager.getInstance().flush();
+                prefs.edit().clear().apply();
+                origin = null;
+                if (!isFinishing() && !isDestroyed()) configure();
+            });
+        } else if (!getSystemService(ActivityManager.class).clearApplicationUserData()) {
+            status.setText(R.string.erase_failed);
+        }
+    }
+
+    private void closeWebView() {
+        if (web == null) return;
+        web.stopLoading();
+        if (web.getParent() instanceof LinearLayout) ((LinearLayout) web.getParent()).removeView(web);
+        web.destroy();
+        web = null;
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (web != null) CookieManager.getInstance().flush();
+    }
+
+    @Override protected void onDestroy() {
+        closeWebView();
+        super.onDestroy();
+    }
+}

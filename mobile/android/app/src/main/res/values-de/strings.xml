@@ -1,0 +1,14 @@
+<resources>
+    <string name="invitation">HTTPS-Adresse oder Einladungslink</string>
+    <string name="connect">Verbinden</string>
+    <string name="bad_invitation">Gib eine gültige HTTPS-Adresse oder einen gültigen Einladungslink ein.</string>
+    <string name="device_settings">Geräteeinstellungen</string>
+    <string name="enable_reminders">Lokale Erinnerungen aktivieren</string>
+    <string name="disable_reminders">Lokale Erinnerungen deaktivieren</string>
+    <string name="forget_server">Server vergessen</string>
+    <string name="confirm_forget">Lokale Sitzung und Widget-Daten löschen? Die Serverdaten bleiben erhalten. Eventuell musst du die App erneut öffnen.</string>
+    <string name="erase">Löschen</string>
+    <string name="erasing">Lokale Daten werden gelöscht…</string>
+    <string name="erase_failed">Lösche den KidOnTrack-Speicher in den Android-Einstellungen.</string>
+    <string name="departure_reminder">Abfahrt steht bevor</string>
+</resources>

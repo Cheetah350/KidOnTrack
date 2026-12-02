@@ -1,0 +1,1586 @@
+{
+  "ro": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "catalog",
+        "key": "tasks/vacuum",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "sk": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "sl": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "sv": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Ven",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Alternance",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Tableau de bord",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Installation",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "timer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "lavender",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "normal",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "pickup",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "et": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Progression",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "fi": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "hr": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Tableau de bord",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "interval",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "lavender",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "hu": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Archiver",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "mint",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "catalog",
+        "key": "courses/latin",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "it": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mot de passe",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "home_id",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "password",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "snooze_minutes",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "catalog",
+        "key": "category/home",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "android",
+        "key": "erase",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ios",
+        "key": "Erase",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "lv": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sam",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Progression",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "lt": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "pl": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Ordre",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "custody",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "mint",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "preview",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "pt": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Individuelle",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "android",
+        "key": "erase",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ios",
+        "key": "Erase",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "mt": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "Helsinki-NLP/opus-mt-en-mt",
+    "revision": "c0ce1eed30f6c419955730df41faffb3f0b1119c",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Paramètres",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Jeu",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Ven",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mot de passe",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Progression",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Tableau de bord",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Bonjour",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "· Archivée",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Archiver",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Télécharger la sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Routine",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Archivé",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Révoquer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "timer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "routine",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "suspend",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "password",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "catalog",
+        "key": "courses/art",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "android",
+        "key": "erase",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ios",
+        "key": "Erase",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "bg": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "cs": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Rôle",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "da": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Ven",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Alternance",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Tableau de bord",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Administration",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Télécharger la sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Installation",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Lien d’invitation",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Connexion par mot de passe désactivée",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "edit_event",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "weekly",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "timer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "anchor",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "start_timer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "pickup",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "start_offset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "history_baseline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "tools_admin",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_direction",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "manual_overlap",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "el": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "es": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Individuelle",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "android",
+        "key": "erase",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ios",
+        "key": "Erase",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "bs": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Tableau de bord",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "interval",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "ca": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Individuelle",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Erreur",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Parent",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "import_csv",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "coparents",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "normal",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "catalog",
+        "key": "category/pets",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "catalog",
+        "key": "courses/art",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "lb": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Paramètres",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "frequency",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "exam",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "end",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "body",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_event",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "mk": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": []
+  },
+  "uk": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "gl": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Individuelle",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "no": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Mer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Ven",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Progression",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Tableau de bord",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "trip",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "timer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "start_timer",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "lavender",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "berry",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "pickup",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "start_offset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "end_offset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "ru": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "vacation_archived_review",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "sq": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "sunset",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "pickup",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "sr": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sauvegarde",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  },
+  "tr": {
+    "source_sha256": "0d693d77f1ddf56e44ccb4f94b30e9990ca44bdb1e14531eaded3e2d35c3d4f5",
+    "model": "facebook/m2m100_418M",
+    "revision": "1fa802356610a66e78d152c9f4a16206f88315e5",
+    "issues": [
+      {
+        "group": "ui",
+        "key": "Lun",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Sam",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "Modifier",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "offline",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "avatar",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "normal",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "token",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "reward_grant",
+        "reason": "unchanged source; review"
+      },
+      {
+        "group": "ui",
+        "key": "calendar_sync",
+        "reason": "unchanged source; review"
+      }
+    ]
+  }
+}

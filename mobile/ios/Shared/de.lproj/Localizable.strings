@@ -1,0 +1,11 @@
+"HTTPS address or invitation link" = "HTTPS-Adresse oder Einladungslink";
+"Connect" = "Verbinden";
+"Enter a valid HTTPS address or invitation link." = "Gib eine gültige HTTPS-Adresse oder einen gültigen Einladungslink ein.";
+"Enable local reminders" = "Lokale Erinnerungen aktivieren";
+"Disable local reminders" = "Lokale Erinnerungen deaktivieren";
+"Forget server" = "Server vergessen";
+"Erase the local session and widget data? Server data stays intact." = "Lokale Sitzung und Widget-Daten löschen? Die Serverdaten bleiben erhalten.";
+"Erase" = "Löschen";
+"Erasing local data…" = "Lokale Daten werden gelöscht…";
+"Departure soon" = "Abfahrt steht bevor";
+"Daily progress and next departure" = "Tagesfortschritt und nächste Abfahrt";

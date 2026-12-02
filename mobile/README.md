@@ -1,0 +1,25 @@
+# Native clients
+
+The Android and iOS clients embed the KidOnTrack web interface. On first launch, enter the private server's HTTPS address or paste an invitation link. The server origin is stored on the device. Invitations are passed to the web interface for one-time redemption. The app accepts HTTPS connections with a certificate trusted by the operating system. Private network access such as Tailscale must already be configured on the device.
+
+The home-screen widgets display task progress and the next departure time from the last successful child dashboard load. Widget data is eligible for display for 24 hours, with refresh timing managed by the operating system. Confirmed sign-out, session loss detected by the web interface, and device reset clear the snapshot and cancel native reminders. A revocation made while the device is offline takes effect in the native client after reconnection or snapshot expiry.
+
+Local reminders are optional. Enable or disable them in the native controls. The app schedules a generic reminder around five minutes before the next departure in the snapshot. Android alarm delivery is inexact and can be delayed by power management. Enablement and reminder delivery depend on the platform's notification permissions. Native reminders are independent of Web Push. The native controls and reminder text have English, French, Dutch and German resources.
+
+## Android
+
+Use JDK 17, Gradle 8.9, Android SDK 35 and build-tools 35.0.0. From `mobile/android` run:
+
+```bash
+gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. With a test emulator or device connected, `adb install -r app/build/outputs/apk/debug/app-debug.apk` installs the debug build. Use a synthetic HTTPS server and synthetic child account for association, widget and notification checks. Forgetting the server clears browsing data on supported WebView versions. Older WebViews use Android's app-storage reset and may require the user to reopen the app.
+
+Signed release builds require `KOT_KEYSTORE`, `KOT_STORE_PASSWORD`, `KOT_KEY_ALIAS` and `KOT_KEY_PASSWORD` in the signing environment, followed by `gradle :app:assembleRelease`. The app uses the AndroidX WebKit origin-scoped message bridge. Actual device association, Android permission prompts, widget expiry timing and reminders across reboot remain physical-device checks.
+
+## iOS
+
+Use macOS, Xcode and XcodeGen. From `mobile/ios` run `xcodegen generate` and open `KidOnTrack.xcodeproj` to build the app and embedded WidgetKit extension. For device signing, select an Apple developer team, set unique bundle IDs in `project.yml` and configure the same App Group in both target entitlements and `Shared/Snapshot.swift`. Test the HTTPS association, widget refresh, notification permission, and forget-server flow with synthetic data. Swift syntax, localizations and project metadata can also be checked on Linux.
+
+The hosted iOS simulator workflow checks native Swift contracts, builds the unsigned app and extension, validates their bundle metadata, installs and launches the app, and captures the setup screen. Passing it is not evidence of physical-device delivery, App Group signing or real notifications.

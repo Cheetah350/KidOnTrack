@@ -1,0 +1,174 @@
+{
+  "languages": [
+    {
+      "code": "fr",
+      "name": "Français",
+      "status": "baseline"
+    },
+    {
+      "code": "nl",
+      "name": "Nederlands",
+      "status": "baseline"
+    },
+    {
+      "code": "en",
+      "name": "English",
+      "status": "baseline"
+    },
+    {
+      "code": "de",
+      "name": "Deutsch",
+      "status": "baseline"
+    },
+    {
+      "code": "ro",
+      "name": "Română",
+      "status": "machine-draft"
+    },
+    {
+      "code": "sk",
+      "name": "Slovenčina",
+      "status": "machine-draft"
+    },
+    {
+      "code": "sl",
+      "name": "Slovenščina",
+      "status": "machine-draft"
+    },
+    {
+      "code": "sv",
+      "name": "Svenska",
+      "status": "machine-draft"
+    },
+    {
+      "code": "et",
+      "name": "Eesti",
+      "status": "machine-draft"
+    },
+    {
+      "code": "fi",
+      "name": "Suomi",
+      "status": "machine-draft"
+    },
+    {
+      "code": "hr",
+      "name": "Hrvatski",
+      "status": "machine-draft"
+    },
+    {
+      "code": "hu",
+      "name": "Magyar",
+      "status": "machine-draft"
+    },
+    {
+      "code": "it",
+      "name": "Italiano",
+      "status": "machine-draft"
+    },
+    {
+      "code": "lv",
+      "name": "Latviešu",
+      "status": "machine-draft"
+    },
+    {
+      "code": "lt",
+      "name": "Lietuvių",
+      "status": "machine-draft"
+    },
+    {
+      "code": "pl",
+      "name": "Polski",
+      "status": "machine-draft"
+    },
+    {
+      "code": "pt",
+      "name": "Português",
+      "status": "machine-draft"
+    },
+    {
+      "code": "mt",
+      "name": "Malti",
+      "status": "machine-draft"
+    },
+    {
+      "code": "bg",
+      "name": "Български",
+      "status": "machine-draft"
+    },
+    {
+      "code": "cs",
+      "name": "Čeština",
+      "status": "machine-draft"
+    },
+    {
+      "code": "da",
+      "name": "Dansk",
+      "status": "machine-draft"
+    },
+    {
+      "code": "el",
+      "name": "Ελληνικά",
+      "status": "machine-draft"
+    },
+    {
+      "code": "es",
+      "name": "Español",
+      "status": "machine-draft"
+    },
+    {
+      "code": "bs",
+      "name": "Bosanski",
+      "status": "machine-draft"
+    },
+    {
+      "code": "ca",
+      "name": "Català",
+      "status": "machine-draft"
+    },
+    {
+      "code": "lb",
+      "name": "Lëtzebuergesch",
+      "status": "machine-draft"
+    },
+    {
+      "code": "mk",
+      "name": "Македонски",
+      "status": "machine-draft"
+    },
+    {
+      "code": "uk",
+      "name": "Українська",
+      "status": "machine-draft"
+    },
+    {
+      "code": "gl",
+      "name": "Galego",
+      "status": "machine-draft"
+    },
+    {
+      "code": "no",
+      "name": "Norsk",
+      "status": "machine-draft"
+    },
+    {
+      "code": "ru",
+      "name": "Русский",
+      "status": "machine-draft"
+    },
+    {
+      "code": "sq",
+      "name": "Shqip",
+      "status": "machine-draft"
+    },
+    {
+      "code": "sr",
+      "name": "Српски",
+      "status": "machine-draft"
+    },
+    {
+      "code": "tr",
+      "name": "Türkçe",
+      "status": "machine-draft"
+    }
+  ]
+}

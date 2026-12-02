@@ -1,0 +1,4 @@
+# Toolchain initiale; actualiser uniquement avec vérification.
+pytest==9.0.3
+playwright==1.57.0
+httpx==0.29.0

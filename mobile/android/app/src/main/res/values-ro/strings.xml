@@ -1,0 +1,14 @@
+<resources>
+    <string name="invitation">Adresă HTTPS sau link de invitație</string>
+    <string name="connect">Conectează-te</string>
+    <string name="bad_invitation">Enter a valid HTTPS address or invitation link.</string>
+    <string name="device_settings">Setările dispozitivului</string>
+    <string name="enable_reminders">Enable local reminders</string>
+    <string name="disable_reminders">Disable local reminders</string>
+    <string name="forget_server">Forget server</string>
+    <string name="confirm_forget">Erase the local session and widget data? Server data stays intact. You may need to reopen the app.</string>
+    <string name="erase">Erase</string>
+    <string name="erasing">Erasing local data…</string>
+    <string name="erase_failed">Use Android app settings to clear KidOnTrack storage.</string>
+    <string name="departure_reminder">Plecare în curând</string>
+</resources>

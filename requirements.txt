@@ -1,0 +1,11 @@
+# Direct runtime dependencies, versions tested on test-nas.
+fastapi==0.165.0
+uvicorn==0.55.0
+argon2-cffi==25.1.0
+qrcode==8.2
+
+# Extended beta runtime; validate exact pins on NAS and CI.
+pywebpush==2.5.0
+cryptography==50.0.2
+pypdf==7.2.0
+defusedxml==0.7.1

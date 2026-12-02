@@ -1,0 +1,10 @@
+data/
+.git/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.venv/
+kidontrack/static/vendor/
+test-artifacts/
+.env
+*.sqlite3*

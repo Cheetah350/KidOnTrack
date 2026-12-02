@@ -1,0 +1,117 @@
+'use strict';
+const rewardsApi=(p='',m='GET',b)=>api('/rewards'+p,m,b);
+function rewardEditor(goal,childId){
+    const value=goal||{};
+    showForm(F(goal?'Modifier':'reward_new'),
+        extText('title',value.title||'','text','required maxlength="100"')+
+        extText('reward_label',value.reward||'','text','required maxlength="160"')+
+        extText('start',value.start_day||today,'date','required')+
+        extText('reward_target',value.target||10,'number','min="1" max="1000" required'),
+        form=>rewardsApi(goal?'/'+goal.id:'',goal?'PUT':'POST',{
+            child_id:childId,title:s(form,'title'),reward:s(form,'reward_label'),
+            start_day:s(form,'start'),target:Number(s(form,'reward_target'))
+        }));
+}
+async function showRewards(element,childId,isParent){
+    const items=await rewardsApi('?child_id='+Number(childId));
+    element.innerHTML='<h2>'+esc(F('rewards'))+'</h2><p class="muted">'+esc(F('reward_explain'))+'</p>'+
+        (isParent?extButton('reward-add','reward_new'):'')+
+        '<div class="reward-grid">'+(items.length?items.map(goal=>{
+            const done=goal.granted?F('reward_granted'):goal.achieved?F('reward_achieved'):F('reward_in_progress');
+            const actions=goal.granted?'':isParent?
+                '<button class="secondary" data-reward-edit="'+goal.id+'">'+esc(F('Modifier'))+'</button>'+
+                '<button class="secondary" data-reward-archive="'+goal.id+'">'+esc(F('Archiver'))+'</button>'+
+                (goal.achieved?'<button data-reward-grant="'+goal.id+'">'+esc(F('reward_grant'))+'</button>':''):
+                goal.achieved&&!goal.requested?'<button data-reward-request="'+goal.id+'">'+esc(F('reward_request'))+'</button>':'';
+            return '<article class="reward-card"><div class="eyebrow">'+esc(done)+'</div><h3>'+esc(goal.title)+'</h3><p>'+esc(goal.reward)+'</p>'+
+                progress(Math.min(goal.progress,goal.target),goal.target)+'<p class="muted small">'+esc(fmt(goal.start_day))+
+                (goal.requested&&!goal.granted?' · '+esc(F('reward_requested')):'')+'</p><div class="actions">'+actions+'</div></article>';
+        }).join(''):'<p class="muted">'+esc(F('reward_empty'))+'</p>')+'</div>';
+    if(isParent)$('#reward-add').onclick=()=>rewardEditor(null,childId);
+    element.querySelectorAll('[data-reward-edit]').forEach(x=>x.onclick=()=>rewardEditor(items.find(g=>g.id===Number(x.dataset.rewardEdit)),childId));
+    for(const [attr,method,suffix,key] of [['archive','DELETE','','confirm_remove'],['grant','POST','/grant','reward_confirm_grant'],['request','POST','/request','reward_confirm_request']]){
+        element.querySelectorAll('[data-reward-'+attr+']').forEach(button=>button.onclick=async()=>{
+            if(!confirm(F(key)))return;
+            button.disabled=true;
+            try{await rewardsApi('/'+Number(button.getAttribute('data-reward-'+attr))+suffix,method);await showRewards(element,childId,isParent);}
+            catch(e){toast(e.message)}finally{button.disabled=false}
+        });
+    }
+}
+async function showSeriesHistory(id){
+    try{
+        const path='/series-history/'+Number(id);
+        const versions=await fam(path);
+        if(!versions.length){toast(F('series_history_empty'));return}
+        const labels={baseline:'history_baseline',exception_baseline:'history_baseline',create:'history_create',
+            series:'history_series',exception:'history_exception',restore:'history_restore'};
+        const choices=versions.map(row=>[row.id,new Date(row.changed).toLocaleString(language)+' · '+F(labels[row.action]||'history_series')+(row.day?' · '+fmt(row.day):'')]);
+        showForm(F('series_history'),extSelect('history_revision',choices,versions[0].id)+
+            '<div id="series-snapshot" class="full history-snapshot" aria-live="polite"></div>',
+            ()=>true);
+        $('#editor button[type="submit"]').textContent=F('occ_close');
+        let serial=0;
+        async function display(){
+            const target=$('#series-snapshot'),seq=++serial;
+            try{
+                const data=await fam(path+'/'+Number($('#f-history_revision').value));
+                if(seq!==serial||!target.isConnected)return;
+                const e=data.series;
+                const period=fmt(e.repeat.start)+(e.repeat.until?' → '+fmt(e.repeat.until):'');
+                target.innerHTML='<p class="muted">'+esc(F('history_scope_warning'))+'</p>'+
+                    '<h3>'+esc(e.title)+'</h3><p>'+esc(period)+' · '+esc(F(e.repeat.frequency))+'</p>'+
+                    '<p>'+esc(e.start_time)+' → '+esc(e.end_time)+' · '+esc(e.timezone)+'</p>'+
+                    (data.archived?'<p>'+esc(F('Archiver'))+'</p>':'')+
+                    '<h3>'+esc(F('occ_exceptions'))+'</h3>'+
+                    (Object.entries(data.exceptions).map(([day,v])=>'<p>'+esc(fmt(day))+' · '+esc(v?v.title+' · '+v.start_time+'–'+v.end_time:F('occ_cancelled'))+'</p>').join('')||'<p>'+esc(F('occ_none'))+'</p>');
+            }catch(e){if(target.isConnected)target.textContent=e.message}
+        }
+        $('#f-history_revision').onchange=display;
+        await display();
+    }catch(error){toast(error.message)}
+}
+function toolGroups(sections){
+    const groups=[
+        ['tools_daily',['tomorrow','notes','timer','rewards']],
+        ['tools_planning',['family_calendar','school_sync','documents','advanced_tasks','event_settings','custody_tools']],
+        ['tools_personal',['appearance','push','catalog_edit','templates']],
+        ['tools_admin',['coparents','integrations','calendar_sync']]
+    ];
+    return groups.map(([label,keys])=>{
+        const list=keys.filter(k=>sections.includes(k));
+        if(!list.length)return '';
+        return '<div class="tool-group"><h3>'+esc(F(label))+'</h3><div class="tool-buttons">'+list.map(x=>
+            '<button type="button" class="'+(x===extSection?'':'secondary')+'" data-section="'+x+'" aria-pressed="'+(x===extSection)+'">'+esc(F(x))+'</button>').join('')+'</div></div>';
+    }).join('');
+}
+
+function vacationEditor(holidays,homes,childId,linked=null){
+    if(!holidays.length||homes.length<2){toast(F('vacation_requirements'));return}
+    const v=linked?.plan||{},id=linked?.event_id||holidays[0].id;
+    const localInput=value=>{
+        if(!value)return '';
+        const d=new Date(value);
+        if(!Number.isFinite(d.getTime()))return '';
+        return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    };
+    showForm(F(linked?'vacation_revise':'vacation_split'),
+        (linked?'<p class="full muted">'+esc(F('vacation_replace_rules'))+': '+linked.rules.length+'</p>':'')+
+        extSelect('event_id',holidays.filter(e=>!linked||e.id===id).map(e=>[e.id,e.title+' · '+fmt(e.repeat.start)]),id)+
+        extSelect('home_a',homes.map(h=>[h.id,h.name]),v.home_a||homes[0].id)+
+        extSelect('home_b',homes.map(h=>[h.id,h.name]),v.home_b||homes[1].id)+
+        extText('transfer',localInput(v.transfer),'datetime-local','required')+
+        '<p class="full muted">'+esc(F('vacation_transfer_zone'))+': '+esc(Intl.DateTimeFormat().resolvedOptions().timeZone)+'</p>'+
+        extText('reference_year',v.reference_year||new Date().getFullYear(),'number','min="1900" max="2200"')+
+        field('first_home_a',F('vacation_first_home_a'),check('first_home_a',F('vacation_first_home_a'),v.first_home_a!==false))+
+        field('alternate_year',F('alternate_year'),check('alternate_year',F('alternate_year'),!!v.alternate_year)),
+        async form=>{
+            const b={child_id:childId,event_id:Number(s(form,'event_id')),home_a:Number(s(form,'home_a')),home_b:Number(s(form,'home_b')),
+                transfer:new Date(s(form,'transfer')).toISOString(),reference_year:Number(s(form,'reference_year')),
+                alternate_year:on(form,'alternate_year'),first_home_a:on(form,'first_home_a')};
+            const r=await fam('/vacation-split','POST',b);
+            if(r.issues.length){toast(F('Resolve custody conflicts before applying vacation plan'));return false}
+            const text=r.rules.map(x=>homes.find(h=>h.id===x.home_id)?.name+' '+x.repeat.start+' '+x.start_time+' → '+dayPlus(x.repeat.start,x.end_day_offset)+' '+x.end_time).join('\n');
+            if(!confirm(text+'\n'+F('vacation_replace_rules')+': '+r.replaces.length))return false;
+            await fam('/vacation-split','POST',{...b,confirm:true,revision:r.revision});return true;
+        });
+}

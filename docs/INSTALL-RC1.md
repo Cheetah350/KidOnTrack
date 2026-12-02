@@ -1,0 +1,60 @@
+# KidOnTrack v0.9RC1 — installation and controlled acceptance
+
+RC1 is not certified for production or public exposure. These steps are for an authorized human operator using an independent test instance. No automatic deployment or network configuration is performed. Keep the existing installation untouched until the physical acceptance gates are met.
+
+## Fresh installation
+
+Prerequisites: AMD64 Linux host, Docker/Compose or an AMD64 image built elsewhere, trusted private HTTPS endpoint, enough disk for the image and backups. The supplied compose file uses a single worker/container, 256 MiB memory limit and local SQLite data. The server runs as UID/GID 10001. The target legacy NAS hardware has not been validated with RC1.
+
+From the RC1 checkout, on a fresh isolated test host:
+```bash
+docker build --platform linux/amd64 -t kidontrack:0.9.0-rc1 .
+cp .env.example .env
+chmod 600 .env
+mkdir -m 700 data
+sudo chown 10001:10001 data
+```
+
+Edit .env: keep MYROUTINE_BIND=127.0.0.1, MYROUTINE_SECURE_COOKIE=true, choose an unused port (default 8088) and set MYROUTINE_ORIGIN to the exact private HTTPS origin. Do not use the example domain literally. Configure the private HTTPS endpoint separately; ensure Host/origin handling and certificate trust match the actual browser URL. No public WAN exposure. Check that the backend port is not reachable by unauthorized LAN clients, especially with older Docker versions. Do not paste .env contents into logs.
+
+Initialize only an empty database:
+```bash
+docker compose run --rm --no-deps kidontrack python -m kidontrack.cli init-admin --username admin --name Parent
+docker compose up -d
+docker compose ps
+curl -fsS http://127.0.0.1:8088/api/health
+docker stats --no-stream kidontrack
+```
+Compose v1 uses docker-compose instead. Do not use init-admin against an existing database. Sign in through the configured private HTTPS URL, create synthetic children, then issue a one-use invitation in Devices. For PWA, install from a compatible browser; use the invitation in the installed app if browser and PWA sessions are separate. Do not publish or log invitation tokens.
+
+## Legacy NAS image transfer
+
+On a separate build host with Podman:
+```bash
+podman build --platform linux/amd64 --format docker -t localhost/kidontrack:0.9.0-rc1 .
+podman save --format docker-archive -o kidontrack-0.9RC1-amd64.tar localhost/kidontrack:0.9.0-rc1
+sha256sum kidontrack-0.9RC1-amd64.tar > kidontrack-0.9RC1-amd64.tar.sha256
+```
+Transfer the image, checksum and RC1 compose file by an operator-approved method. Verify checksum before loading. On the isolated target:
+```bash
+sha256sum -c kidontrack-0.9RC1-amd64.tar.sha256
+sudo docker load -i kidontrack-0.9RC1-amd64.tar
+sudo docker tag localhost/kidontrack:0.9.0-rc1 kidontrack:0.9.0-rc1
+```
+Use a separate data directory and nonconflicting container name/port for any side-by-side test. Verify the actual architecture, container startup, health and resource measurements. A successful hosted build does not prove that dependencies run without SSE4/AVX on the older NAS.
+
+## Existing installations: migration and rollback
+
+Do not overwrite the existing .env, data directory or old compose file. Record the exact old image/version and keep the old image locally. Stop writes and use the **old version's** documented backup CLI to create a unique SQLite backup; the module name differs on older MyRoutine releases. Verify the backup with SQLite integrity_check and retain a second protected copy outside the live data directory. Perform the migration first on a copy of that backup in an isolated test instance. RC1 uses schema 15; V5 and V14 migration/restore/rollback and earlier schema fixtures are covered by automated tests, not by an actual family database test.
+
+For rollback, stop the candidate, preserve a separate backup of new data if required, restore a copy of the pre-migration backup with its matching old executable/image and configuration. Do not start the old image against a migrated V15 database or use the RC1 restore command as a downgrade tool. A restore invalidates credentials on the restored candidate; device pairing may be necessary again. Never remove the data volume or use down -v. Keep backups private.
+
+## Optional integrations and mobile
+
+- Core web/PWA use does not require Google, Microsoft, Open-Meteo or other external providers.
+- Web Push requires a real contact in KOT_VAPID_SUBJECT and a compatible browser, network and explicit permission. Actual delivery depends on the platform.
+- See [calendar OAuth](CALENDAR-OAUTH.md), [school holidays](MANUAL-SCHOOL-HOLIDAYS.md), [weather](WEATHER.md).
+- Android debug APK and iOS simulator artifacts are for evaluation, not signed distribution packages. Native signing and testing are separate.
+- Keep the data directory and backup credentials protected. Do not expose remote administrative ports.
+
+Complete [physical acceptance H01–H12](PHYSICAL-ACCEPTANCE.md) before considering production use.

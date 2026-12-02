@@ -1,0 +1,56 @@
+name: KidOnTrack security scans
+"on":
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve runtime dependencies in isolated environment
+        run: |
+          set -euo pipefail
+          mkdir -p security-artifacts
+          python -m venv "$RUNNER_TEMP/kot-runtime"
+          "$RUNNER_TEMP/kot-runtime/bin/python" -m pip install --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt
+          "$RUNNER_TEMP/kot-runtime/bin/python" -m pip check
+          "$RUNNER_TEMP/kot-runtime/bin/python" -m pip freeze > security-artifacts/python-runtime.txt
+      - name: Install audit-only tools outside runtime
+        run: |
+          python -m venv "$RUNNER_TEMP/kot-audit"
+          "$RUNNER_TEMP/kot-audit/bin/python" -m pip install --only-binary=:all: pip-audit==2.10.1 bandit==1.9.4
+      - name: Python dependency advisory scan
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/kot-audit/bin/pip-audit" --strict --no-deps --disable-pip --progress-spinner off --timeout 20 -r security-artifacts/python-runtime.txt --format json --output security-artifacts/python-advisories.json
+      - name: Python static security analysis (all findings, fail on medium or higher)
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p security-artifacts
+          "$RUNNER_TEMP/kot-audit/bin/bandit" -r kidontrack -f json -o security-artifacts/bandit.json --exit-zero
+          "$RUNNER_TEMP/kot-audit/bin/bandit" -r kidontrack -ll -f screen
+      - name: OCR JavaScript lockfile advisory scan
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p security-artifacts
+          cd scripts/ocr
+          npm audit --omit=optional --audit-level=low --json > ../../security-artifacts/npm-advisories.json
+      - name: Store audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-audit
+          path: security-artifacts/
+          if-no-files-found: warn

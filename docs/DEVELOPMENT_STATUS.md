@@ -1,0 +1,211 @@
+# RC1 continuation — approved branding and hosting
+
+Owner decision: application hosting is local only. Remove Fly.io deployment assets and privileged image target, retain native ARM64 installation acceptance and optional Internet integrations. No deployment, no change to repository visibility, no CI execution. Historical test results below describe their exact commits, not the current hosting scope.
+
+Owner requested no CI until final acceptance. Seven RC1 workflows now manual (0626805). New development commits through 2fa8e4e add parent snapshots, self-pairing, per-device sync request/receipt, integrity-checked web shell, offline equipment and cached rewards, refresh after administrative mutations. See [OFFLINE-FIRST-WINDOWS.md](OFFLINE-FIRST-WINDOWS.md) for precise limitations and isolated checks. Full tests and platform compilation NOT rerun; baseline ad770aa green. No publish, deployment or tag change.
+
+Owner clarification: admin changes require online authenticated server; no persisted drafts or admin replay. Commit b013f15 adds common UI save gating, live authenticated probe, write preflight and browser regression coverage. Parent cold-start offline consultation remains pending. Earlier Windows prototype build and frozen backend HTTPS smoke [passed](https://github.com/Cheetah350/KidOnTrack/actions/runs/46876044596); all four baseline workflows on d97d94c green. New CI pending; no deployment or release replacement.
+
+## RC1 — offline-first et Windows (2 décembre 2026)
+
+Owner approved the architecture in [OFFLINE-FIRST-WINDOWS.md](OFFLINE-FIRST-WINDOWS.md). Commits d411fc0 and a79322b added a bounded 30-day child planning/replay API and IndexedDB client; initial SQL quoting regression fixed at 87cbbdf. All four workflows green for 87cbbdf: [functional](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624162), [security](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624052), [iOS](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624037), [ARM64/Fly](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624026). Windows prototypes added at 6d607bb; [Windows build CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46876044596) pending at the time of writing. Remaining: full parent/child offline CRUD, secure LAN setup, first-parent QR, native persistent offline cold start, server sync requests and signed web update protocol, physical tests. No publication or deployment.
+
+Owner clarification (2026-12-02): the request to remove beta languages concerns only the eight quarantined packs (is, ga, be, hy, ka, az, cy, gd), not all 38. Restore the other 30 exactly from the previous source; 34 active languages in RC1. Preserve the existing safety tests, fallback policy and user history. Only preferences for the eight retired languages fall back to English. Schema V15 and original release assets unchanged; exact-commit CI required.
+
+Documentation follow-up (2026-12-02): both READMEs enumerate the 42 implemented language choices from `kidontrack/static/locales/manifest.json` (4 primary, 30 beta, 8 beta with extensive English fallback). Roadmap and specification now target RC1; historical references and the inactive RC2 branch are preserved. No runtime, release tag or published artifact changes.
+
+
+Owner directed that all further work, including approved child/checklist artwork, PWA/native icons, Raspberry Pi and Fly.io guides and packaging, belongs to RC1 until explicitly authorized to start RC2. The RC1 continuation retains version 0.9.0-rc1 and schema V15. Source assets and hosted build/acceptance preparation are brought over without modifying the existing RC2 branch. The originally published tag 8dd644c and downloadable AMD64 archive remain unchanged. Exact-commit CI, physical Pi and real Fly deployment remain pending; no external resources created.
+
+# RC1 — presentation and ready-made installation kit
+
+Validation complete: private workflow [46854979015](https://github.com/Cheetah350/KidOnTrack/actions/runs/46854979015) verified the tagged RC1 artifact, all new relative documentation links, thirteen authentic screenshots, archive checksums, first-time interactive installer in an extracted kit, overwrite refusal, administrator creation, RC1 health endpoint and 256 MiB container limit. The earlier test-run error reading the intentionally root-owned configuration was corrected without weakening file permissions. The private release now includes `KidOnTrack-v0.9RC1-install-amd64.zip` (83,969,529 bytes; SHA256 a281cb978d57d2f696d392ff661d0686bdf4e85c89263b19af16137e88a27e01) and its checksum. Physical NAS/HTTPS setup remains an operator task. The temporary write-enabled packaging workflow was removed after the successful run.
+
+Owner requested a bilingual parent-oriented home, feature gallery and separated technical docs. Documentation/packaging-only follow-up: RC1 tag and runtime stay at 8dd644c. The kit repackages the exact validated AMD64 image, keeps private HTTPS and one-worker compose defaults, and provides a fresh-install helper. No public registry, NAS access, native SPK/QPKG or physical compatibility claim. See INSTALL.md and packaging/rc1. RC2 remains separate and inactive.
+
+# v0.9RC1 — release candidate packaging
+
+At initial packaging, the owner approved integrating the latest verified candidate into main and creating RC2 separately; the subsequent instruction supersedes that development direction. Baseline 74e790b: all four workflows green, 199 Python tests, 341 explicit Chromium interactions, 31,752 structural locale entries (zero errors), V5/V14 rollback, hosted AMD64 container, Android debug and iOS simulator. RC1 packaging sets release metadata, app label and cache version; no schema or behavior changes intended. See RELEASE-RC1.md and INSTALL-RC1.md. No physical deployment or public distribution.
+
+# Campagne finale — nettoyage des exports et audit météo
+
+Protection des exports SQLite par répertoire temporaire privé; suppression du fichier et des journaux SQLite en cas d'échec de copie ou d'anonymisation et après transfert réussi. Tests injectant deux erreurs et vérifiant le succès. Extension de l'inventaire linguistique aux 29 libellés météo effectifs par langue (38 bêta en repli anglais explicite). Aucune validation physique. CI à vérifier.
+
+# Campagne finale — ressources natives et preuves
+
+304 libellés natifs courants relus (8 × 38), maintien du repli anglais pour prompts sensibles. Inventaire structurel complet web/catalogue/Android/iOS des 42 langues avec JSON par langue, et archive source Git exacte SHA256 dans la CI privée. Contrôles en cours; pas de publication.
+
+# Campagne finale — agenda par foyer
+
+Filtre foyer ajouté à l'agenda et à l'export ICS (événements communs conservés, droits/foyer validés côté serveur); modification du nom et de la couleur du foyer avec ID inchangé. Tests API et Chromium ajoutés, CI à confirmer. Pas d'archivage de foyer destructif; superposition multi-enfants et historique complet restent partiels.
+
+# Campagne finale — acceptation du cahier des charges
+
+Matrice détaillée des 20 scénarios §10 et des exigences transversales dans FINAL-RC-COVERAGE.md. Ajout de scénarios composés A01/A02/A03/A05, familles synthétiques 1/2/5/10 enfants et vérification de l'isolation. CI à confirmer. Les fonctions partielles sont distinguées des validations physiques; aucun déploiement.
+
+# Campagne finale — catalogue enfant
+
+Relecture de 608 libellés quotidiens (16 × 38) et mise en repli des autres libellés automatiques du catalogue, dont les erreurs concrètes étaient importantes. Les modèles personnalisés, historiques, identifiants et 4 langues principales restent intacts. Tests et cache versionné; CI à vérifier. Les 42 langues restent disponibles, relecture native nécessaire.
+
+# Campagne finale — troisième passe linguistique
+
+646 entrées ciblées (17 × 38), libellés quotidiens, récompenses et push. Repli anglais pour les explications sensibles qui perdaient leur sens, contrôle des répétitions dans tous les packs bêta. Les 42 langues restent disponibles, sans promotion de statut. Tests et invalidation cache ajoutés; CI à confirmer. Voir EUROPEAN-LOCALIZATION.md.
+
+# Campagne finale — optimisation SQL (schéma 15)
+
+Baseline e834a6d intégralement verte : 180 tests Python, rollbacks V5/V14, 339 interactions Chromium, sécurité, Docker, Android et iOS simulateur. Optimisation agenda : packing_checks groupé par bloc de 32 jours par série, pas de requête sans matériel; maintien des valeurs d'occurrence, y compris exceptions non triées. Tick push sans transaction d'écriture si aucune inscription ni récupération à faire. Tests SQL instrumentés, CI à confirmer. Aucune modification du schéma ni accès physique.
+
+# Reprise — présentation native iOS
+
+La CI du commit visuel 7fb5afd a réussi intégralement. Capture réelle du simulateur iOS 46843086317 examinée : application lancée, écran d'association rudimentaire avec letterboxing. Ajout de métadonnées de lancement générées et d'une présentation SwiftUI responsive, couleurs système et marque locale, clavier/submit natifs et contrôle du plist compilé. CI macOS et captures à vérifier; aucune signature de distribution ni installation physique.
+
+# Reprise — import ICS général
+
+Commit météo 79fa997 : CI fonctionnelle, sécurité et iOS entièrement réussies (157 tests, V5/V14 rollback, 339 interactions). Relecture de l'import général ICS : enveloppe et imbrication strictes, alarmes et métadonnées VTIMEZONE ignorées sans écraser les champs, refus des doublons, règles et dates non représentables, exclusion dans le fuseau de l'événement. Nouveaux tests de régression, CI à confirmer. Les calendriers complexes non représentables doivent être développés/exportés en occurrences à la source.
+
+# Reprise — revue visuelle et Bandit faible
+
+iOS commit 3d8a9d2: [run 46843086317](https://github.com/Cheetah350/KidOnTrack/actions/runs/46843086317) passed Swift contracts, unsigned app/widget build, metadata, simulator install and live launch/screenshot. Inspected eight actual browser screenshots from f6cf6d7; fixed observed mobile navigation/departure layout, desktop header, weather placement and focus loss during refresh. New Chromium assertions; see UI-VISUAL-REVIEW.md. Inspected all four low Bandit findings from artifact 46843086460; documented two OAuth public endpoints and two intentional fixed PDF subprocess findings, no suppression. Current CI pending; physical gates remain open.
+
+# Reprise — météo, validation fournisseur et icônes
+
+CI Codex f6cf6d7 confirmée : 154 tests, rollbacks V5 et V14, 86 langues/rôles, 202 navigations, 37 sections, 339 clics. Nouvelle tranche : désactivation météo évite le calcul de garde; distinction des homonymes, déduplication et contrôle du format géocodage; contrôle de l'horodatage réel et codes WMO; icônes SVG originales accessibles, cache PWA invalidé. Tests synthétiques ajoutés; CI à vérifier. Pas d'appel réel au fournisseur ni déploiement.
+
+# Reprise de la campagne finale — iOS
+
+Codex a livré 5ac5d41 et f6cf6d7. CI fonctionnelle 46842401427 et sécurité 46842401536 réussies. CI iOS 46842401492 : contrats Swift et compilation application/widget réussis, installation refusée par CoreSimulator (CFBundleName absent dans le plist du widget). Correction du plist et contrôle des métadonnées des produits compilés avant installation. Relance CI nécessaire; aucune signature de distribution, validation physique ou fusion.
+
+# Campagne finale sur la RC 0.9.0
+
+Branche `campaign/final-rc-quality`, issue de la tête de la PR #2 `e817f7d`. Données de test synthétiques. Le schéma reste en V15.
+
+| Jalon | Résultat reproduit |
+|---|---|
+| Diagnostic des migrations | Sur la base exacte, les deux tests annoncés s’arrêtent sur `15 == 14`. La migration crée les tables météo, désactivées par défaut. Les assertions portent maintenant sur V15, les deux tables vides et les invariants historiques existants. Trois régressions ciblées réussies. |
+| Retour arrière | Les programmes V5 (`4366963`) et V14 (`cae6417`) créent chacun une base et sa sauvegarde. La RC migre deux fois, restaure, conserve les identifiants, les validations et le matériel. L’ancien programme refuse V15 et rouvre la sauvegarde pré-migration dans un répertoire indépendant. Les deux parcours ont réussi localement et sont exécutés en CI. |
+
+# Current continuation — optional home weather (schema 15)
+
+Baseline cae6417: functional CI 46827425198 and security CI 46827424960 both succeeded; Bandit medium/high zero. This tranche adds optional Open-Meteo household weather, town search, custody selection, bounded cache and compact child UI. New schema 15; exact old V5 rollback test updated and V14 migration fixture added. Provider calls mocked in tests, no real family data. See WEATHER.md. Current CI must confirm separately. No deployment.
+
+---
+
+# Current continuation — Bandit triage (schema 14)
+
+Baseline 626bbba: functional CI 46826214434 green; security run 46826214458 pip-audit/npm audit passed, Bandit failed with six B608 and two B314 medium findings (zero high). All eight addressed with literal SQL, closed option stores and explicit defusedxml parsing; no suppressions. Added regression tests. Current CI pending separate confirmation. See [security audit](SECURITY-PERFORMANCE-AUDIT.md).
+
+---
+
+# Current continuation — second localization review (schema 14)
+
+Security/performance commit 7d60b44: [CI 46825346660](https://github.com/Cheetah350/KidOnTrack/actions/runs/46825346660) passed all three jobs, 124 Python tests and full Chromium audit (86 locale checks, 200 route clicks, 37 section clicks, 333 explicit clicks). This tranche reviews 22 navigation/action keys in each of 38 draft web languages (836 entries); one structural fallback, explicit English beta marker, placeholder/control regressions and cache refresh. No promotion to native-speaker-reviewed status. Latest CI remains separate. No migration or deployment.
+
+---
+
+# Current continuation — security and SQL audit (schema 14)
+
+At 873b8da, CI 46783256297 passed Python (113), Docker, Android and prior Chromium suites; new browser audit reached its timer sound assertion but failed. This tranche fixes virtual clock setup, hardens XML/ZIP and request validation, bounds simultaneous imports, optimizes repeated agenda SQL and ordinary-task event scans, and protects display of known corrupt historical catalog labels. Added focused security and query-count tests; current CI remains separate. No migration or deployment.
+
+---
+
+# Current continuation — functional and browser audit (schema 14)
+
+Strict all-day ICS parsing rejects duplicate dates, invalid calendar envelopes, unsupported recurring/timed components and reversed intervals without partial import. Published-copy provenance cannot be forged via preview/apply. Restarting the timer cancels the previous timeout loop; finish sound plays once. New deterministic exotic-date, recurrence, race, source and browser acceptance suites. Browser audit covers all 42 locale selectors for both roles, all top-level routes/tool tabs, numerous actual form actions and state assertions; inventory of controls and clicks is retained as a CI artifact. External provider discovery is mocked; no production data. Current CI and coverage report must be checked before declaring success. Full physical-device and NAS acceptance remain pending.
+
+---
+
+# Current continuation — linguistic safety hardening (schema 14)
+
+The preceding FWB commit 0cc9fc4 passed [all three hosted CI jobs](https://github.com/Cheetah350/KidOnTrack/actions/runs/46780528917). Targeted semantic review found severe machine-draft contamination; 380 high-impact UI translations revised, eight bundles quarantined with explicit English fallback, native critical prompts and remaining unreviewed sensitive UI messages use English, generator/reapplication guards and regression tests added. See [localization safety review](EUROPEAN-LOCALIZATION.md). New CI results must be checked separately. No production deployment.
+
+---
+
+# Current continuation — supplied FWB calendar data (schema 14 unchanged)
+
+The previous head f2f878f passed all three hosted CI jobs and installed 42 planned locale packs. The supplied FWB PDF dates are now a distinct offline snapshot (32 intervals), with a Mardi Gras ICS parser regression fix. See [source reconciliation](MANUAL-SCHOOL-HOLIDAYS.md) and [browser acceptance](CHROMIUM-ACCEPTANCE.md). Current CI and real-browser acceptance of this new change must be checked separately. No production deployment.
+
+---
+
+# Current continuation — schema 14
+
+Draft PR #2 (`review/codex-pr1-hardening`), not main. Manual school holiday and published Flemish snapshot functionality added. Commit d47ae90 passed [full hosted CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46776565578): 85 Python tests, V5→V14→V5 rollback, existing Chromium smoke and full suite, AMD64 container and Android build. European localization is a separate tranche: inspect the manifest for actually installed languages and the current commit's CI, not this earlier checkpoint. New packs are machine drafts, with explicit English fallback for rejected translations. [Translation generation](https://github.com/Cheetah350/KidOnTrack/actions/runs/46776871120). [Browser acceptance handoff](CHROMIUM-ACCEPTANCE.md). No production access or deployment.
+
+---
+
+# Current continuation — schema 13
+
+Eight additional development tracks are in PR #2. See [RC-8-MODULES.md](RC-8-MODULES.md) for functionality, verified CI and gates. Historical sections below describe older commits, not the current schema.
+
+---
+
+# Current continuation — schema 10
+
+See [RC-CONTINUATION.md](RC-CONTINUATION.md) for verified commits, tests, acceptance limitations and migration decisions. The latest validated functional commit 13abef1 passed 66 Python tests and all three CI jobs. Commit df706fc adds rollback and load controls, whose results are separate. The older journal below describes historical stages.
+
+---
+
+# Point de reprise — consolidation Codex / dev2
+
+La branche de référence pour la prochaine campagne est `review/codex-pr1-hardening`. Voir [la matrice de consolidation](CONSOLIDATION-DEV2-CODEX.md) pour les choix, les preuves CI et les blocages. La tranche 905063e a réussi 52 tests Python et tous les jobs GitHub Actions. Le commit 8f107d2 introduit le schéma SQLite V7, dont la CI est en cours au moment de ce relevé. La PR #1 et le WIP d'édition d'occurrences restent intacts. Les mentions de schéma V5 ci-dessous décrivent l'état historique de la PR #1, pas cette branche.
+
+---
+
+# KidOnTrack 0.9.0 — journal du candidat
+
+Branche de travail `release/0.9.0-rc`, issue du commit intégré `f90d70a` de `main`. Les travaux de validation 0.1.2 restent dans le stash local du même dépôt. Les écarts de référence sont décrits dans le [handoff 0.9](V0.9-DEVELOPMENT-HANDOFF.md).
+
+## 2 décembre 2026 — validation Cloud
+
+| Tranche | Preuve obtenue | État |
+|## Point d'arrêt demandé et validations restantes
+
+| Exigences | Résultats de la branche | Suite proposée |
+|---|---|---|
+| A01–A07, A09, A13–A15 · garde, agenda et trajets | Aperçu non destructif sur trois mois, conflits et trous, ancres de préparation et de départ indépendantes, grilles mois/année, édition coparent sur autorisation explicite, réévaluation des tâches et routines temporaires. | Tester un lundi de transfert avec un changement d'heure, deux enfants et calendriers A/B distincts. Terminer l'édition d'une occurrence et la reconstruction de l'historique, les tâches uniques par période de garde et les voyages multi-fuseaux. |
+| A10 · migration et restauration | Fixture du schéma v1, contrôle d'intégrité et restauration sur copie avant remplacement. Les sessions, abonnements et jetons d'intégration sont invalidés. | Exécuter les chemins v2–v5 sur copies synthétiques et effectuer un vrai aller-retour avec l'ancien binaire. |
+| A11–A12 · calendriers scolaires | Fenêtre glissante, découverte de groupes, cache partagé et conservation de la dernière donnée valide. OpenHolidays a retourné des périodes pour BE-FR et BE-NL sur 2026–2028. Pour BE-DE, aucune période exploitable n'a été obtenue sur cette fenêtre. | Tester les adaptateurs officiels et le repli ICS manuel. Vérifier une révision de source pendant une garde de vacances, puis contrôler la deuxième année publiée. |
+| A08, A18 · notifications et appareils | Chiffrement Web Push réel et transport simulé, préférences par appareil, délai et purge à la révocation. | Envoyer des push sur Android et iOS avec consentement. Vérifier plusieurs appareils, mode silencieux, redémarrage, expiration et absence de doublons. |
+| A16–A20 · langues, OCR et utilisation hors ligne | Chromium en FR/NL/EN/DE. OCR local d'une image et d'un PDF scanné, import ICS COUNT/EXDATE et cellules numériques XLSX, confirmation humaine. Agenda et matériel disponibles hors ligne, validations réconciliées et purge après révocation. | Essayer des scans de faible qualité et des grilles complexes, vérifier les modèles OCR FR/NL/DE et faire relire les traductions. Tester le mode avion, deux appareils concurrents et une révocation pendant une coupure. |
+| Android et iOS · validation externe | APK de débogage signé, quatre tests JVM, lint sans erreur, installation et démarrage sur émulateur Android 15. Le widget a été enregistré. Sources et métadonnées iOS vérifiées sous Linux. | Android réel pour association, hors-ligne, affichage du widget, redémarrage et rappels. macOS/Xcode pour compilation iOS, App Group, signature et essais sur appareils. |
+| Conteneur et distribution | Build Linux amd64 intermédiaire avec dépendances épinglées et assets OCR locaux. Audits PyPI/npm sans avis connu après correction de pytest. | Refaire le build sur le SHA de la PR, mesurer RAM et CPU au repos et en charge avec la limite 256 Mio, puis vérifier le DS1513+ séparément. Évaluer les webhooks, l'audit final et la preuve de rollback avant tout déploiement. |
+
+L'édition d'occurrences et la proposition de schéma 6 ont été isolées avant la PR. Le schéma de cette branche reste en version 5. Les validations GitHub Actions du SHA de la PR et sur matériel réel restent à réaliser.
+
+---|---|---|
+| Baseline intégrée | 29 tests et smoke Chromium réussis dans le Cloud. L'installation binaire exclusive échouait sur `http-ece`. La CI et l'image acceptent le seul sdist Python requis. | CI hébergée sur le SHA corrigé à confirmer |
+| Conteneur et OCR | Premier build amd64 avec dépendances épinglées, bundle CA privé au build et OCR local. Le build final et les mesures sont enregistrés séparément. | Build intermédiaire vérifié |
+| Sécurité et migrations | Restauration préparée sur copie, refus de sauvegarde invalide sans modification de la base active, authentification et révocation, protection des réponses de validation. | Tests de régression locaux |
+| Planification et rappels | ICS COUNT/EXDATE, réévaluation des tâches liées aux événements, historique des sous-tâches, fraîcheur du cache scolaire. Chiffrement Web Push réel contrôlé avec un transport local simulé. | Livraison physique en attente |
+| Navigateur | Chromium réel, parent et enfant en FR/NL/EN/DE, agenda et matériel hors ligne, réconciliation des validations et révocation. OCR local d'une image synthétique sans requête tierce. | Vérifié en Cloud |
+| Mobile | Android et iOS suivis dans [la documentation mobile](../mobile/README.md). | Essais physiques et signature de distribution en attente |
+
+Les contrôles utilisent les fixtures du dépôt, des comptes synthétiques et les endpoints publics de fournisseur lorsqu'ils sont explicitement testés. Les résultats hébergés antérieurs référencent le commit intégré. [Run GitHub Actions 46755757155](https://github.com/Cheetah350/KidOnTrack/actions/runs/46755757155)
+
+---
+
+# État de développement — point de reprise
+
+- Code fourni : V0.1.2, non confirmé sur NAS. V0.1.1 API validée sur NAS par l'utilisateur; la mesure CPU/RAM est ponctuelle.
+- Suite V0.1.2 : 14 tests avaient été déclarés réussis dans l'environnement de génération (versions locales différentes des versions NAS); browser smoke bloqué par Chromium. Dépendances exactes, CI et conteneur V0.1.2 restent à valider. Tailscale 1.58.2 déconnecté à la dernière observation; aucun changement réseau autorisé.
+- Le cahier des charges détaillé est `SPECIFICATION.md`. Les ajouts V0.1.2 et demandes ultérieures sont précisés dans `README.md`, `AGENTS.md` et `ROADMAP.md`.
+- Première tâche : établir un état de référence reproductible, vérifier la CI, créer une matrice exigence -> test -> résultat et une branche de développement. Ne pas considérer les modules futurs comme réalisés.
+
+## Vérification locale du kit
+
+- 14/14 tests API réussis (Python 3.13.5, FastAPI 0.128.2, Uvicorn 0.48.0, HTTPX 0.28.1; ce ne sont pas les versions exactes NAS). Fixtures anonymisées. Syntaxe JS, Bash et parsing YAML réussis. CI GitHub, Chromium, image et NAS non exécutés pour ce kit.
+
+## Journal à compléter par l'agent à chaque tranche
+
+| Jalon / exigence | Statut (todo, in progress, verified, blocked, manual pending) | Test / commande / résultat | Commit | Limite / prochaine action |
+|---|---|---|---|---|
+| Baseline 0.1.2 | todo | Rejouer suite, browser, image | — | CI initiale à exécuter |
+| 0.2.0–0.9.0 | todo | Voir ROADMAP et SPECIFICATION | — | Décomposer en critères testables |
+| NAS ancien / appareils réels / signatures / publication | manual pending | Aucune validation nouvelle | — | Action humaine ultérieure |
+
+## Independent alpha snapshot
+
+This worktree is `0.9.0a1`, not full 0.9.0. See `PARALLEL_ALPHA.md` for the executed tests, requirements matrix and blockers. Do not infer completion of a milestone from the version string. No production deployment. Review separately from active Codex Cloud branch.
+
+Owner approved AGPL-3.0-only. Current source documentation is sanitized for private host/service identifiers. Historical Git objects, old releases, workflow logs and PR revisions are not sanitized by a normal commit; publication remains blocked pending full secret/content audit and clean public export.
+
+Publication preflight: root AGPL-3.0-only license and third-party notice inventory added, future container/Windows/ARM64 packages include notices. Current source and documentation have been sanitized for known private infrastructure identifiers. Targeted review of 125 text files for known identifiers, known non-noreply commit emails and common secret formats did not reveal a matching secret format. This is not Gitleaks and not an exhaustive historical/binary audit. Three obsolete open pull requests were closed without merging. Branch and release deletion, historical author-email removal and discussion archiving are not supported by the available connector. `scripts/audit-publication.sh` provides a local Gitleaks history and tree check; no Gitleaks result yet. Keep the original repository private. Prefer a reviewed, newly initialized public source snapshot rather than publishing historical private metadata. CI remains manual.

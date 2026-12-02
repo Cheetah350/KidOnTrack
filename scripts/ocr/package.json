@@ -1,0 +1,14 @@
+{
+  "name": "kidontrack-ocr-assets",
+  "version": "0.9.0",
+  "private": true,
+  "dependencies": {
+    "@tesseract.js-data/deu": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/fra": "1.0.0",
+    "@tesseract.js-data/nld": "1.0.0",
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.1.2"
+  }
+}

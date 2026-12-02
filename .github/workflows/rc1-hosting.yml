@@ -1,0 +1,65 @@
+name: RC1 ARM64 local installation acceptance
+"on":
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native ARM64 build using the exact runtime pins
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          docker build --platform linux/arm64 -t kidontrack:0.9.0-rc1 .
+          test "$(docker image inspect -f '{{.Architecture}}/{{.Os}}' kidontrack:0.9.0-rc1)" = arm64/linux
+          docker run --rm --network none kidontrack:0.9.0-rc1 python -c 'import platform,os,sqlite3; assert platform.machine()=="aarch64" and os.getuid()==10001; print(platform.machine(),sqlite3.sqlite_version)'
+      - name: Build and verify ready-to-import ARM64 kit
+        run: |
+          set -euo pipefail
+          kit="$RUNNER_TEMP/kit"
+          mkdir "$kit"
+          docker save -o "$kit/kidontrack-v0.9RC1-arm64.tar" kidontrack:0.9.0-rc1
+          cp docker-compose.yml .env.example packaging/rc1/setup.sh packaging/rc1/START-HERE.txt "$kit/"
+          cp -r docs "$kit/docs"
+          cp README.md README.fr.md CHANGELOG.md AGENTS.md LICENSE THIRD-PARTY-NOTICES.md "$kit/"
+          mkdir -p "$kit/kidontrack/static/icons"
+          cp kidontrack/static/icons/LICENSE.txt "$kit/kidontrack/static/icons/"
+          cd "$kit"
+          printf '%s\n' "$GITHUB_SHA" > COMMIT.txt
+          sha256sum kidontrack-v0.9RC1-arm64.tar docker-compose.yml .env.example setup.sh > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          bash -n setup.sh
+          zip -qr -1 "$RUNNER_TEMP/KidOnTrack-RC1-refresh-arm64.zip" .
+          unzip -tq "$RUNNER_TEMP/KidOnTrack-RC1-refresh-arm64.zip"
+      - name: First-time installer acceptance on native ARM64
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/kit-test"
+          unzip -q "$RUNNER_TEMP/KidOnTrack-RC1-refresh-arm64.zip" -d "$RUNNER_TEMP/kit-test"
+          trap 'docker rm -f kidontrack >/dev/null 2>&1 || true' EXIT
+          docker image rm kidontrack:0.9.0-rc1
+          python3 packaging/rc1/test_setup.py "$RUNNER_TEMP/kit-test"
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8088/api/health > "$RUNNER_TEMP/health.json"; then break; fi
+            sleep 1
+          done
+          python3 -c 'import json,os; d=json.load(open(os.environ["RUNNER_TEMP"]+"/health.json")); assert d["status"]=="ok" and d["version"]=="0.9.0-rc1"'
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' kidontrack)" = 268435456
+          test "$(docker inspect -f '{{.State.OOMKilled}}' kidontrack)" = false
+          docker exec kidontrack python -c 'from kidontrack import db; c=db.connect(); assert c.execute("SELECT COUNT(*) FROM users WHERE username=? AND role=?",("admin","parent")).fetchone()[0]==1'
+          docker restart kidontrack
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8088/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          docker exec kidontrack python -c 'from kidontrack import db; assert db.connect().execute("SELECT COUNT(*) FROM users").fetchone()[0]==1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kidontrack-rc1-arm64-install-kit
+          path: ${{ runner.temp }}/KidOnTrack-RC1-refresh-arm64.zip
+          retention-days: 7

@@ -1,0 +1,127 @@
+name: KidOnTrack checks
+"on":
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: Europe/Brussels
+      SCREEN_DIR: ${{ github.workspace }}/test-artifacts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact baseline dependencies and dev tools
+        run: >-
+          python -m pip install --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt -r requirements-dev.txt
+      - name: Full localization inventory
+        run: python scripts/audit_localization.py --output test-artifacts/localization-audit.json
+      - name: API and JS tests
+        run: bash scripts/check.sh
+      - name: Rollback against exact V5 and V14 code (synthetic databases)
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 43669639431e359768797b28f2b700bd038eae2a
+          git worktree add --detach "$RUNNER_TEMP/kot-legacy-v5" FETCH_HEAD
+          python tests/rollback_release.py "$RUNNER_TEMP/kot-legacy-v5"
+          git fetch --depth=1 origin cae641715735554a4f5b85fce9668f32725508c2
+          git worktree add --detach "$RUNNER_TEMP/kot-legacy-v14" FETCH_HEAD
+          python tests/rollback_release.py "$RUNNER_TEMP/kot-legacy-v14" --schema 14
+      - name: Build local OCR assets
+        run: bash scripts/vendor-ocr.sh
+      - name: Browser smoke (synthetic accounts, temporary DB)
+        run: |
+          set -euo pipefail
+          mkdir -p "$SCREEN_DIR"
+          CHROMIUM="$(command -v google-chrome || command -v chromium)"
+          export CHROMIUM
+          "$CHROMIUM" --version
+          python tests/browser_smoke.py
+          python -m tests.browser_release
+          python -m tests.browser_audit
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: test-artifacts/
+          if-no-files-found: ignore
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build amd64 image
+        run: docker build --platform linux/amd64 -t kidontrack:ci .
+      - name: Smoke with 256 MiB limit (modern runner, not Synology validation)
+        run: |
+          set -euo pipefail
+          trap 'docker logs kot-ci || true; docker rm -f kot-ci || true' EXIT
+          docker run -d --name kot-ci --memory=256m -e MYROUTINE_SECURE_COOKIE=false --cap-drop=ALL --security-opt no-new-privileges:true -p 127.0.0.1:18777:8080 kidontrack:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18777/api/health > /tmp/kot-health.json; then break; fi
+            sleep 1
+          done
+          python3 -c 'import json; d=json.load(open("/tmp/kot-health.json")); assert d["status"]=="ok"'
+          docker stats --no-stream kot-ci
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' kot-ci)" = 268435456
+          docker exec kot-ci python -c 'import os; assert os.getuid()==10001'
+          mkdir -p test-artifacts
+          python3 tests/container_load.py --container kot-ci --url http://127.0.0.1:18777 --report test-artifacts/container-load.json
+          test "$(docker inspect -f '{{.State.OOMKilled}}' kot-ci)" = false
+          test "$(docker inspect -f '{{.RestartCount}}' kot-ci)" = 0
+          docker save -o kidontrack-ci-amd64.tar kidontrack:ci
+      - name: Store container load report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-load-report
+          path: test-artifacts/container-load.json
+          if-no-files-found: warn
+      - name: Store image for review, not deployment
+        uses: actions/upload-artifact@v4
+        with:
+          name: kidontrack-ci-amd64
+          path: kidontrack-ci-amd64.tar
+          retention-days: 7
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      # Provision Android SDK command-line tools on the hosted runner.
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK (not a release signature)
+        run: |
+          set -euo pipefail
+          test -d "${ANDROID_HOME:?Android SDK is required on the hosted runner}"
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          cd mobile/android
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kidontrack-android-debug
+          path: mobile/android/app/build/outputs/apk/debug/*.apk

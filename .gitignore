@@ -1,0 +1,46 @@
+.env
+data/
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite3*
+*.tar
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key
+*.tar.gz
+*.zip
+.env.*
+!.env.example
+/test-artifacts/
+
+# Generated assets and native builds
+/kidontrack/static/vendor/
+/mobile/android/.gradle/
+/mobile/android/**/build/
+/mobile/android/local.properties
+/mobile/ios/*.xcodeproj/
+*.jks
+*.keystore
+
+# Operator-local hosting configuration and generated packages
+/fly.toml
+*.tar
+
+# Local secrets, signing material, audit reports and packaging output
+*.p12
+*.pfx
+*.mobileprovision
+*.p8
+*.kdbx
+*.log
+*.sqlite
+*.sqlite-*
+/gitleaks-report*
+/security-artifacts/
+/windows/out/
+/windows/dist/
+/out/
+/dist/

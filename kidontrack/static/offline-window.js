@@ -1,0 +1,279 @@
+'use strict';
+// A single origin/account cache. No tokens other than device-bound grants are stored here.
+// Writes are serialized by IndexedDB transactions; a generation marker invalidates stale
+// asynchronous writes after logout or account switching, including in another browser tab.
+const OfflineWindow=(()=>{
+    const DB='kot-offline-window-v1', GEN='kot-offline-generation';
+    let opening=null, state=null, generation=null, refreshing=false, flushing=false, syncing=false;
+    const valid=s=>s?.window?.protocol===1 && s.generation===generation;
+    function marker(){
+        try{
+            let value=localStorage.getItem(GEN);
+            if(!value){value=crypto.randomUUID();localStorage.setItem(GEN,value);}
+            return value;
+        }catch{return null;}
+    }
+    function open(){
+        if(!opening)opening=new Promise((resolve,reject)=>{
+            if(!window.indexedDB){reject(Error('IndexedDB unavailable'));return;}
+            const request=indexedDB.open(DB,1);
+            request.onupgradeneeded=()=>request.result.createObjectStore('state');
+            request.onsuccess=()=>resolve(request.result);
+            request.onerror=()=>reject(request.error);
+            request.onblocked=()=>reject(Error('IndexedDB blocked'));
+        }).catch(error=>{opening=null;throw error;});
+        return opening;
+    }
+    async function read(){
+        const db=await open();
+        return new Promise((resolve,reject)=>{
+            const tx=db.transaction('state','readonly');
+            const req=tx.objectStore('state').get('current');
+            req.onsuccess=()=>resolve(req.result||null);
+            req.onerror=()=>reject(req.error);
+        });
+    }
+    async function edit(transform, expected=generation){
+        const db=await open();
+        return new Promise((resolve,reject)=>{
+            const tx=db.transaction('state','readwrite'), store=tx.objectStore('state');
+            let next=null;
+            const req=store.get('current');
+            req.onsuccess=()=>{
+                if(!expected||marker()!==expected){tx.abort();return;}
+                try{
+                    const prior=req.result?.generation===expected?req.result:null;
+                    next=transform(prior);
+                    if(next)store.put({...next,generation:expected},'current');
+                    else store.delete('current');
+                }catch{tx.abort();}
+            };
+            tx.oncomplete=()=>{
+                if(marker()===expected){generation=expected;state=next?{...next,generation:expected}:null;}
+                resolve(state);
+            };
+            tx.onerror=()=>reject(tx.error||Error('Local storage unavailable'));
+            tx.onabort=()=>reject(tx.error||Error('Account changed'));
+        });
+    }
+    async function load(){
+        generation=marker();
+        if(!generation)return;
+        try{
+            const data=await read();
+            state=valid(data)&&marker()===generation?data:null;
+        }catch{state=null;}
+    }
+    function clear(){
+        state=null;
+        try{
+            generation=crypto.randomUUID();
+            localStorage.setItem(GEN,generation);
+            edit(()=>null,generation).catch(()=>{});
+        }catch{generation=null;}
+    }
+    function get(){
+        return valid(state)&&marker()===generation?state:null;
+    }
+    function civilDay(zone,now=new Date()){
+        const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
+            timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'
+        }).formatToParts(now).map(x=>[x.type,x.value]));
+        return parts.year+'-'+parts.month+'-'+parts.day;
+    }
+    function fresh(w,now=Date.now()){
+        return Number.isFinite(Date.parse(w?.issued_at)) && Date.parse(w.issued_at)<=now
+            && now<Date.parse(w.expires_at) && civilDay(w.timezone,new Date(now))<=w.last;
+    }
+    async function refresh(user,force=false){
+        if(!user||user.scoped||!(user.role==='parent'||user.role==='child'&&paired)||refreshing||flushing||!generation)return false;
+        const prior=get();
+        if(prior&&prior.user.id!==user.id){clear();return false;}
+        if(prior?.queue.length)return false; // replay before replacing a planning window
+        if(!force&&prior?.window.user_id===user.id&&fresh(prior.window)
+           && Date.now()-Date.parse(prior.window.issued_at)<15*60*1000)return false;
+        refreshing=true;
+        const expected=generation;
+        try{
+            const w=await api(user.role==='parent'?'/offline/v1/parent-window':'/offline/v1/window','POST');
+            if(me!==user||w.protocol!==1||w.user_id!==user.id||w.role!==user.role||!fresh(w))return false;
+            const committed=await edit(old=>{
+                if(old?.queue.length)return old;
+                return {window:w,user:{...user},paired:!!paired,
+                    queue:[],conflicts:old?.window.user_id===user.id?old.conflicts:[]};
+            },expected);
+            if(committed?.window.delivery_nonce!==w.delivery_nonce||me!==user||marker()!==expected)return false;
+            await api('/offline/v1/ack','POST',{delivery_nonce:w.delivery_nonce,request_id:w.request_id});
+            return true;
+        }catch{/* Existing usable cache is never replaced by a failed request. */return false;}
+        finally{refreshing=false;}
+    }
+    async function complete(item){
+        const expected=generation;
+        await edit(old=>{
+            if(!old||!fresh(old.window))throw Error('Expired');
+            const row=old.window.tasks.find(x=>x.id===item.id);
+            if(!row?.grant||row.grant!==item.grant||row.day!==civilDay(old.window.timezone))throw Error('Invalid task');
+            if(old.queue.some(x=>x.occurrence===row.id)||old.conflicts.some(x=>x.occurrence===row.id))return old;
+            // Do not change the id or grant after transmission: ambiguous failures
+            // are retried with exactly the same payload.
+            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.grant,
+                occurrence:row.id,day:row.day,title:row.title}]};
+        },expected);
+    }
+    async function pack(event,item,checked){
+        const expected=generation;
+        await edit(old=>{
+            if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
+            const row=old.window.events.find(x=>x.id===event.id&&x.day===event.day);
+            const material=row?.material.find(x=>x.name===item.name);
+            if(!material?.grant||material.grant!==item.grant||row.day>dayPlus(civilDay(old.window.timezone),1))throw Error('Invalid item');
+            if(old.queue.some(x=>x.grant===material.grant)||old.conflicts.some(x=>x.grant===material.grant))return old;
+            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:material.grant,
+                checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name}]};
+        },expected);
+    }
+    async function flush(user){
+        if(!user||user.role!=='child'||!paired||flushing||!generation)return;
+        flushing=true;
+        const expected=generation;
+        try{
+            const prior=get();
+            if(!prior||prior.window.user_id!==user.id||!prior.queue.length)return;
+            for(let offset=0;offset<prior.queue.length;offset+=100){
+                if(me!==user||marker()!==expected)return;
+                const batch=prior.queue.slice(offset,offset+100);
+                const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked})=>({id,grant,...(checked===undefined?{}:{checked})}))});
+                if(!Array.isArray(result))throw Error('Invalid sync response');
+                const replies=new Map(result.filter(x=>['applied','conflict','not_due'].includes(x.status)).map(x=>[x.id,x.status]));
+                await edit(old=>{
+                    if(!old||old.window.user_id!==user.id)return old;
+                    const confirmed=old.queue.filter(x=>replies.get(x.id)==='applied');
+                    const conflict=old.queue.filter(x=>replies.get(x.id)==='conflict');
+                    const finished=new Set([...confirmed,...conflict].map(x=>x.id));
+                    const completed=new Set(confirmed.filter(x=>x.checked===undefined).map(x=>x.occurrence));
+                    return {...old,queue:old.queue.filter(x=>!finished.has(x.id)),
+                        conflicts:[...old.conflicts,...conflict],
+                        window:{...old.window,tasks:old.window.tasks.map(x=>completed.has(x.id)?
+                            {...x,completed_at:new Date().toISOString(),grant:null}:x),events:old.window.events.map(e=>({...e,material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
+                },expected);
+                if(result.some(x=>x.status==='conflict'))toast(F('sync_conflict'));
+            }
+        }finally{flushing=false;}
+    }
+    async function sync(){
+        if(syncing||offlineMode||!me||me.scoped||document.hidden||!(me.role==='parent'||me.role==='child'&&paired))return;
+        const user=me;
+        syncing=true;
+        try{
+            const status=await api('/offline/v1/status');
+            if(me!==user)return;
+            const hadPending=!!get()?.queue.length;
+            if(user.role==='child')await flush(user);
+            if(me===user)await refresh(user,!!status.request_id||hadPending);
+        }catch{/* Retry automatically without replaying administrative changes. */}
+        finally{syncing=false;}
+    }
+    async function dismissConflicts(){
+        await edit(old=>old?{...old,conflicts:[]}:null);
+    }
+    window.addEventListener('storage',e=>{
+        if(e.key===GEN&&e.newValue!==generation){generation=e.newValue;state=null;location.reload();}
+    });
+    return {load,clear,get,refresh,complete,pack,flush,sync,dismissConflicts,civilDay,fresh};
+})();
+
+// Four primary translations; the existing 30 beta languages deliberately use
+// English for these new safety/freshness notices until separately reviewed.
+const OFFLINE_WINDOW_NOTICE={
+    en:{expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
+        until:'Planning available through',confirmed:'Pending completions cannot be undone before synchronization.',
+        conflict:'Conflicting completions need review',dismiss:'Dismiss reviewed conflicts'},
+    fr:{expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
+        until:'Planning disponible jusqu’au',confirmed:'Les validations en attente ne peuvent pas être annulées avant synchronisation.',
+        conflict:'Validations en conflit à vérifier',dismiss:'Ignorer les conflits vérifiés'},
+    nl:{expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
+        until:'Planning beschikbaar tot en met',confirmed:'Voltooide taken in afwachting kunnen pas na synchronisatie worden gewijzigd.',
+        conflict:'Conflicterende voltooiingen controleren',dismiss:'Gecontroleerde conflicten sluiten'},
+    de:{expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
+        until:'Plan verfügbar bis',confirmed:'Ausstehende Abschlüsse können erst nach der Synchronisierung geändert werden.',
+        conflict:'Widersprüchliche Abschlüsse prüfen',dismiss:'Geprüfte Konflikte ausblenden'}
+};
+function offlineWindowView(){
+    const saved=OfflineWindow.get();
+    if(!saved||saved.user.role!=='child')return false;
+    offlineMode=true;me=saved.user;
+    const w=saved.window, label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
+    const live=OfflineWindow.civilDay(w.timezone),fresh=OfflineWindow.fresh(w);
+    main.dataset.offlineDay=live;main.dataset.offlineFresh=String(fresh);
+    today=live;$('#header').hidden=true;
+    const dates=Array.from({length:30},(_,i)=>dayPlus(w.first,i));
+    const agendaDay=dates.includes(offlineSelectedDay)?offlineSelectedDay:(dates.includes(dayPlus(live,1))?dayPlus(live,1):live);
+    const agenda=w.events.filter(e=>e.day===agendaDay);
+    const packing=agenda.flatMap(e=>e.material.map(m=>({event:e,material:m,queued:saved.queue.find(x=>x.grant===m.grant),conflict:saved.conflicts.some(x=>x.grant===m.grant)})));
+    const queue=new Set(saved.queue.map(x=>x.occurrence));
+    const conflicts=new Set(saved.conflicts.map(x=>x.occurrence));
+    const items=w.tasks.filter(x=>x.day===live);
+    const base=hero('KidOnTrack',F('offline'),fresh?label.until+' '+fmt(w.last):label.expired);
+    main.innerHTML=base+'<section class="card"><p>'+saved.queue.length+' '+esc(F('pending_sync'))+'</p>'+
+        '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
+        (fresh?'<section class="card"><h2>'+esc(tr('Aujourd’hui'))+'</h2><p>'+esc(fmt(live))+'</p>'+
+            items.map(item=>'<label class="task row"><input type="checkbox" data-off-window="'+item.id+'" '+(item.completed_at||queue.has(item.id)?'checked ':'')+
+                (!item.grant||queue.has(item.id)||conflicts.has(item.id)?'disabled ':'')+'><span class="grow">'+esc(taskTitle(item))+
+                '</span><span>'+esc(item.due_time||'')+'</span></label>').join('')+
+            '<p class="muted">'+esc(label.confirmed)+'</p></section>'+
+            '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
+            dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+
+            (agenda.length?agenda.map(e=>'<p><strong>'+esc(e.title)+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
+            '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2><ul>'+
+            packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||queued||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+
+            '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+ (w.rewards||[]).map(g=>'<p>'+esc(g.title)+'</p>'+progress(g.progress,g.target)).join('')+'</section>':'')+
+        (fresh&&saved.conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
+            saved.conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+'<button id="off-conflicts">'+esc(label.dismiss)+'</button></section>':'');
+    $('#off-reconnect').onclick=()=>location.reload();
+    $('#off-clear').onclick=()=>{resetSession();loginView()};
+    if($('#off-day'))$('#off-day').onchange=e=>{offlineSelectedDay=e.target.value;offlineWindowView()};
+    if($('#off-conflicts'))$('#off-conflicts').onclick=async()=>{try{await OfflineWindow.dismissConflicts();offlineWindowView()}catch{toast(F('offline_storage_error'))}};
+    main.querySelectorAll('[data-off-window]').forEach(input=>input.onchange=async()=>{
+        input.disabled=true;
+        const item=items.find(x=>x.id===Number(input.dataset.offWindow));
+        try{await OfflineWindow.complete(item);offlineWindowView();}
+        catch{input.checked=false;input.disabled=false;toast(F('offline_storage_error'))}
+    });
+    main.querySelectorAll('[data-off-pack]').forEach(input=>input.onchange=async()=>{
+        input.disabled=true;
+        const {event,material}=packing[Number(input.dataset.offPack)];
+        try{await OfflineWindow.pack(event,material,input.checked);offlineWindowView()}
+        catch{input.checked=!input.checked;input.disabled=false;toast(F('offline_storage_error'))}
+    });
+    if(fresh){
+        const next=w.events.filter(e=>Date.parse(e.departure)>Date.now()&&!['holiday','public_holiday'].includes(e.kind)).sort((a,b)=>a.departure.localeCompare(b.departure))[0];
+        sendNative({type:'snapshot',done:items.filter(i=>i.completed_at||queue.has(i.id)).length,total:items.length,next:next?Date.parse(next.departure):0,language});
+    }else sendNative({type:'clear'});
+    return true;
+}
+let checkingOffline=false;
+async function checkOfflineConnection(){
+    if(!offlineMode||me?.role==='parent'||document.hidden||checkingOffline)return;
+    checkingOffline=true;
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
+    try{
+        const r=await fetch('/api/me',{cache:'no-store',signal:controller.signal});
+        if(r.ok||r.status===401)location.reload();
+    }catch{/* Wi-Fi may be connected while the family server is powered off. */}
+    finally{clearTimeout(timer);checkingOffline=false;}
+}
+setInterval(checkOfflineConnection,30000);
+document.addEventListener('visibilitychange',checkOfflineConnection);
+
+setInterval(()=>void OfflineWindow.sync(),30000);
+document.addEventListener('visibilitychange',()=>void OfflineWindow.sync());
+window.addEventListener('online',()=>void OfflineWindow.sync());
+
+setInterval(()=>{
+    if(offlineMode&&me?.role==='child'&&!document.hidden){
+        const saved=OfflineWindow.get();
+        if(saved&&(main.dataset.offlineDay!==OfflineWindow.civilDay(saved.window.timezone)||
+            main.dataset.offlineFresh!==String(OfflineWindow.fresh(saved.window))))offlineWindowView();
+    }
+},15000);

@@ -1,0 +1,14 @@
+<resources>
+    <string name="invitation">HTTPS-adres of uitnodigingslink</string>
+    <string name="connect">Verbinden</string>
+    <string name="bad_invitation">Voer een geldig HTTPS-adres of een geldige uitnodigingslink in.</string>
+    <string name="device_settings">Apparaatinstellingen</string>
+    <string name="enable_reminders">Lokale herinneringen inschakelen</string>
+    <string name="disable_reminders">Lokale herinneringen uitschakelen</string>
+    <string name="forget_server">Server vergeten</string>
+    <string name="confirm_forget">De lokale sessie en widgetgegevens wissen? De servergegevens blijven behouden. Mogelijk moet je de app opnieuw openen.</string>
+    <string name="erase">Wissen</string>
+    <string name="erasing">Lokale gegevens wissen…</string>
+    <string name="erase_failed">Wis de opslag van KidOnTrack in de Android-instellingen.</string>
+    <string name="departure_reminder">Bijna tijd om te vertrekken</string>
+</resources>

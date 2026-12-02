@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python -m pip check
+python -m pytest -q tests
+node --check kidontrack/static/weather.js
+node --check kidontrack/static/app.js
+node --check kidontrack/static/offline-window.js
+node --check kidontrack/static/admin-connection.js
+node --check kidontrack/static/offline-parent.js
+node --check kidontrack/static/planner.js
+node --check kidontrack/static/sw.js
+node --check kidontrack/static/extended.js
+node --check kidontrack/static/timetable.js
+node --check kidontrack/static/family_experience.js
+node --check kidontrack/static/calendar_sync.js
+node --check kidontrack/static/calendar-oauth.js
+node --check kidontrack/static/manual_holidays.js
+python -m py_compile scripts/generate_locale_drafts.py scripts/apply_locale_drafts.py
+node tests/timetable_geometry.cjs
+bash -n scripts/vendor-ocr.sh

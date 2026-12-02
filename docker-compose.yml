@@ -1,0 +1,32 @@
+version: '2.4'
+services:
+  kidontrack:
+    image: kidontrack:0.9.0-rc1
+    container_name: kidontrack
+    restart: unless-stopped
+    ports:
+      - '${MYROUTINE_BIND:-127.0.0.1}:${MYROUTINE_PORT:-8088}:8080'
+    volumes:
+      - ./data:/app/data
+    environment:
+      TZ: Europe/Brussels
+      MYROUTINE_SECURE_COOKIE: '${MYROUTINE_SECURE_COOKIE:-true}'
+      MYROUTINE_ORIGIN: '${MYROUTINE_ORIGIN:-}'
+      KOT_CALENDAR_ENCRYPTION_KEY: '${KOT_CALENDAR_ENCRYPTION_KEY:-}'
+      KOT_GOOGLE_CLIENT_ID: '${KOT_GOOGLE_CLIENT_ID:-}'
+      KOT_GOOGLE_CLIENT_SECRET: '${KOT_GOOGLE_CLIENT_SECRET:-}'
+      KOT_MICROSOFT_CLIENT_ID: '${KOT_MICROSOFT_CLIENT_ID:-}'
+      KOT_MICROSOFT_CLIENT_SECRET: '${KOT_MICROSOFT_CLIENT_SECRET:-}'
+      KOT_VAPID_SUBJECT: '${KOT_VAPID_SUBJECT:-mailto:admin@example.invalid}'
+    mem_limit: 256m
+    mem_reservation: 128m
+    cpu_shares: 256
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: '5m'
+        max-file: '3'

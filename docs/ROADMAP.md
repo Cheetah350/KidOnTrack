@@ -1,0 +1,37 @@
+# KidOnTrack — roadmap de campagne autonome
+
+Dernière version candidate : v0.9RC1 (schéma V15, déploiement non confirmé). La branche active `release/v0.9RC1` couvre les travaux restants de FINAL-RC-COVERAGE.md et les portes de validation de PHYSICAL-ACCEPTANCE.md. RC2 reste inactive jusqu'à autorisation explicite du propriétaire. Les anciennes étapes ci-dessous restent historiques. V0.1.1 : démarrage et API validés sur NAS, 34,25 Mio, CPU ponctuel 0,27 %. V0.1.0 : déploiement validé. Tailscale/HTTPS et PWA réelle restent à valider. Les jalons sont internes; pas d'installation NAS requise entre eux. `SPECIFICATION.md` contient les exigences détaillées, ce fichier fixe l'ordre de la campagne selon la dernière discussion.
+
+| Jalon | Périmètre | Porte de qualité |
+|---|---|---|
+| 0.1.2 baseline | Audit code existant, catalogue, association durable, 4 langues, CI | Suite existante, navigateur, build, migration; noter les échecs réels |
+| 0.2.0 Planning Engine | Foyers et permissions, garde horaire, cycles N jours, hebdomadaire/mensuel/ordinal, semaines A/B, exceptions, agenda scolaire/extrascolaire et familial, jour/semaine/mois/année, préparation/départ/transport par contexte, tâches relatives, conflits, duplication | Cas garde lundi à lundi, week-ends 1/3 et alternés, mercredi-samedi, jours sans école, DST, chevauchements, isolation et historique |
+| 0.2.1 Holidays & Travel | Vacances par enfant/pays/autorité, OpenHolidays et adaptateurs officiels, cache, règles garde vacances, journées pédagogiques, séjours/camps/stages/voyages, bagages et routines temporaires | Sources idempotentes, données indisponibles, Noël, garde/reprise, stage de jour et camp nuitées, multi-fuseaux |
+| 0.2.2 Design & Library | Catalogue éditable tâches/matières/activités/matériel, couleurs/icônes/avatars, thèmes, glisser-déposer, sous-listes, focus, accessibilité et UI enfant/admin | CRUD et historique, UI mobile/desktop quatre langues, contrôle clavier et contraste |
+| 0.3.0 Smart Reminders | Web Push conditionnel, X min/jours avant préparation/départ/activité/échéance, report, silence, son et animations, compte à rebours, minuteur | Simulateur et tests de planification, déduplication et reprise; push réels sur appareils à valider séparément |
+| 0.4.0 School Intelligence | OCR navigateur, Excel/Word/PDF/CSV/ICS, validation et conflits import, catalogue matériel, cartable/sport, journal de classe, devoirs/examens, IA locale facultative | Fixtures synthétiques variées, doublons, erreurs, checklist fiable, aucune IA obligatoire |
+| 0.5.0 Mobile Apps | PWA hors ligne, file d'attente et synchronisation, conflits, QR/lien durable, Capacitor Android APK, widgets/notifications locales, iOS selon faisabilité | Tests hors ligne et reconnexion, build Android si outils présents, signatures/installation physique et iOS explicitement conditionnels |
+| 0.6.0 Family Experience | Statistiques non compétitives, transports et conflits, notes/aide, calendriers externes facultatifs, modèles, API/webhooks/Home Assistant, langues supplémentaires selon relecture, gamification facultative non punitive | Droits, intégrations simulées, export/import, absence de comparaison imposée |
+| 0.9.0 Public Beta candidate | Audit sécurité, confidentialité/RGPD, sauvegardes, upgrades, docs, AMD64/ARM64 si validés, licences, tests externes | Rapport de sécurité, migration et rollback, build reproductible, aucun blocage critique; validations externes à obtenir |
+| 1.0.0 Public Release | Stable après essais familiaux, validation NAS, appareils et licences, décision publication humaine | Ne pas déclarer atteint sans preuves physiques et feu vert humain |
+
+Objectif de campagne : candidat intégré 0.9.0 (ou meilleur état vérifié) qui couvre le maximum du périmètre 1.0, rapport de couverture traçable, tests, documentation et image exportable. Aucun déploiement automatique. Les jalons 0.2 à 0.6 doivent conserver les fonctionnalités déjà existantes. Les dépendances de calendrier et de données précèdent les notifications, l'import et les interfaces natives. Les tests de sécurité/migration/i18n sont transversaux.
+
+
+Ajout utilisateur du 2 décembre 2026 : météo facultative par foyer, commune configurée par adulte, garde et cache partagé, icône/température, min/max et conseils facultatifs. Validation dans la RC (schéma 15), sans déploiement.
+
+
+RC1 documentation/packaging: bilingual family-facing homepage, detailed gallery and installation kit from exact verified RC1 image. RC1 continuation: guided setup improvements and ARM64 evaluation; native SPK/QPKG only after platform validation and maintenance review. No store availability claimed.
+
+
+RC1 continuation (owner decision, December 2, 2026): approved child/checklist identity (large logo plus square mobile icon); native ARM64 Pi 4/5 image and compatible fresh-install helper. Prepare eventual public distribution only; verify license, dependency attribution, repository history/secrets and public documentation before owner approval. Do not publish or deploy automatically.
+
+Décision propriétaire : RC1 conserve 34 langues (4 principales + 30 bêta) ; seuls les huit packs mis en quarantaine sont retirés. Aucune réintroduction sans autorisation explicite et revue linguistique.
+
+**Nouvelle campagne RC1 prioritaire :** [Offline-first et Windows](OFFLINE-FIRST-WINDOWS.md), tranches A à G. Le noyau enfant et les prototypes Windows ne valent pas validation de l'administration hors ligne, des appareils natifs ni de l'installateur final.
+
+Clarification : supprimer du périmètre le CRUD administratif hors ligne et tout mécanisme de brouillons persistants. Consultation parent hors ligne, formulaire courant seulement, sauvegarde explicite sur serveur connecté. La synchronisation différée est réservée aux actions quotidiennes autorisées.
+
+Campagne offline-first/Windows : progression et validations isolées dans [OFFLINE-FIRST-WINDOWS.md](OFFLINE-FIRST-WINDOWS.md). Pause CI sur instruction propriétaire ; préserver les tests et réserver la campagne complète à la fin, sans déclarer les nouveaux commits validés avant leur exécution.
+
+Décision propriétaire : supprimer Fly.io et le déploiement cloud du périmètre actif ; concentrer les efforts sur Windows, NAS, Pi, HTTPS local et fonctionnement autonome. Ne pas réintroduire de cible cloud sans accord explicite. CI manuelle jusqu'à validation finale autorisée.

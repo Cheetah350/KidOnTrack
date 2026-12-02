@@ -1,0 +1,11 @@
+"HTTPS address or invitation link" = "HTTPS-adres of uitnodigingslink";
+"Connect" = "Verbinden";
+"Enter a valid HTTPS address or invitation link." = "Voer een geldig HTTPS-adres of een geldige uitnodigingslink in.";
+"Enable local reminders" = "Lokale herinneringen inschakelen";
+"Disable local reminders" = "Lokale herinneringen uitschakelen";
+"Forget server" = "Server vergeten";
+"Erase the local session and widget data? Server data stays intact." = "De lokale sessie en widgetgegevens wissen? De servergegevens blijven behouden.";
+"Erase" = "Wissen";
+"Erasing local data…" = "Lokale gegevens wissen…";
+"Departure soon" = "Bijna tijd om te vertrekken";
+"Daily progress and next departure" = "Voortgang van vandaag en volgend vertrek";

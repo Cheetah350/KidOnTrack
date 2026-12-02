@@ -1,0 +1,174 @@
+# RC1 continuation — approved branding and hosting
+
+- Adopt AGPL-3.0-only for KidOnTrack project code; retain third-party license notices. Sanitize private infrastructure identifiers from current documentation. Distribution acceptance and full secret audit remain pending.
+
+- RC1 development scope: local application hosting only; remove Fly.io deployment template, privileged Docker target and dedicated Fly smoke job. Keep native ARM64 acceptance and optional Internet integrations.
+
+- RC1 development: read-only parent offline snapshots, authenticated self-pairing, per-device synchronization requests and receipts, server-origin integrity-checked web shell, offline packing checks and cached rewards; automatic refresh flags after administrative changes. Automatic CI temporarily paused by owner. Full acceptance pending.
+
+- RC1: require live server for administrative saves. No persistent drafts, queued administrative mutations or automatic save at reconnection. Keep the existing child deferred-action protocol.
+
+- RC1 development: bounded 30-day paired-child offline window, session-bound deferred completion grants and idempotent receipts, IndexedDB client and automatic reconnect. Windows tray-server and WebView2 client development prototypes. Full offline CRUD, native cold-start and trusted zero-configuration LAN setup remain acceptance gates; see docs/OFFLINE-FIRST-WINDOWS.md.
+
+- RC1 continuation: retain 34 languages (4 baseline and 30 beta), retire only the eight quarantined packs (is, ga, be, hy, ka, az, cy, gd) from web, built-in catalog and native apps. Preserve the other translations and safety checks; retired preferences fall back to English, PWA cache refreshed, schema V15 and original published assets unchanged.
+
+- Integrate approved PWA, Android and iOS artwork, cache invalidation, native ARM64 test kit and opt-in private Fly.io template into RC1, keeping runtime 0.9.0-rc1 and schema V15. Exact-commit CI and physical acceptance pending; the initial published tag and archive remain unchanged.
+- Include bilingual overview and Raspberry Pi/Fly.io guides. RC2 is not the active development target.
+- Clarify the 42 implemented locale choices in both READMEs (4 primary, 30 beta, 8 beta with extensive English fallback); align roadmap and specification with active RC1 development. Documentation only.
+
+# RC1 documentation and installation kit (runtime unchanged)
+
+- Parent-friendly English/French overview, expanded real screenshot gallery, separate technical reference and platform guides. Prebuilt AMD64 kit and optional fresh-install helper. The immutable RC1 tag is not moved.
+
+# v0.9RC1 — 2026-12-02
+
+- First integrated private release candidate, schema V15. Runtime/API/container version 0.9.0-rc1; Android build 901 and iOS 0.9.0 build 901.
+- English project overview, real synthetic-data screenshots, installation and rollback guide, requirements and release notes. Functional baseline 74e790b passed all CI, 199 Python tests and 341 explicit browser interactions. Physical and semantic language acceptance remains pending.
+
+# 0.9.0 RC — private backup cleanup and weather inventory
+
+- Clean temporary SQLite exports and sidecars on copy/sanitization failure and completed download. Include effective weather locale fallbacks in the structural inventory.
+
+# 0.9.0 RC — native locale and release evidence inventory
+
+- Review 304 native high-use labels, retain exact English safety prompts, audit all shipped web/catalog/native entries and package a private exact-commit source archive with checksum.
+
+# 0.9.0 RC — household agenda usability
+
+- Filter agenda and ICS export by a child-owned household, retaining common events; edit household name/color without changing its identity. Add access and browser checks.
+
+# 0.9.0 RC — specification acceptance matrix
+
+- Map all twenty specification scenarios and cross-cutting requirements to code, evidence and explicit gaps; add compound custody/anchor and 1/2/5/10-child tests and physical acceptance checklist.
+
+# 0.9.0 RC — catalog linguistic safety
+
+- Review 608 daily task labels across all 38 draft locales. Use explicit English fallback for remaining unreviewed built-in models; no historical or user data changes.
+
+# 0.9.0 RC — third editorial localization pass
+
+- Review 646 high-frequency daily, reward and push labels across 38 beta packs. Preserve full offline/privacy/reward explanations via English fallback where unverified; reject repeated-token corruption.
+
+# 0.9.0 RC — bounded agenda packing queries and idle push
+
+- Batch packing reads per series and civil-date block; skip unused packing reads and unnecessary idle push writer transactions. Regression tests cover checked items and occurrence edits.
+
+# 0.9.0 RC — native iOS setup polish
+
+- Responsive, accessible SwiftUI connection screen, local symbol and KidOnTrack accent, generated launch/scene metadata and compiled launch-screen check. No changes to private-origin validation.
+
+# 0.9.0 RC — general ICS parser audit
+
+- Strict calendar envelope and component handling, reject ambiguous duplicate fields, malformed recurrence/date semantics and nonexistent local times, preserve multiple EXDATE and prevent nested alarm field collisions. Regression tests for import atomicity.
+
+# 0.9.0 RC — visual review and low-risk scan triage
+
+- Compact responsive navigation and header, child departure layout, larger task control, weather placement and keyboard focus preservation. Add visual acceptance assertions and document all four remaining low Bandit findings without suppressions.
+
+# 0.9.0 RC — weather review
+
+- Validate provider timestamps and discrete codes, distinguish and deduplicate geocoding results, bypass custody work when disabled. Original accessible SVG weather artwork replaces emoji; new synthetic tests.
+
+# 0.9.0 RC — native iOS simulator packaging
+
+- Add the required widget bundle name to its Info.plist and check embedded app/extension metadata before installing on the iPhone simulator. Build, installation and launch are distinct gates; no distribution signing or physical-device claim.
+
+# 0.9.0 — optional household weather (schema 15)
+
+- Adult-selected town/postcode per home, no GPS; child current temperature and icon, optional daily range and daytime clothing suggestions. Shared bounded 30-minute cache and labelled stale/offline display. No provider call until adult opt-in; no background polling. Migration 15 and synthetic API/browser tests. Four baseline translations, explicit English fallback in 38 beta locales.
+
+# 0.9.0 — Bandit remediation (schema 14)
+
+- Replace six flagged SQL constructions with fixed statements/closed mappings, preserve permission and migration behavior. Use pinned defusedxml for untrusted Office XML, forbid all DTDs/entities/external references. Add regression tests; no scanner exclusions or schema changes.
+
+# 0.9.0 — second localization pass (schema 14)
+
+- AI-assisted editorial review of 836 high-frequency web labels across the 38 beta packs; explicit English fallback indicator, all-pack placeholder/control tests, and cache invalidation. All draft locales remain beta. No production deployment.
+
+# 0.9.0 — security and SQL audit (schema 14)
+
+- Reject XML DTDs at parser level across encodings, duplicate ZIP members and amplified spreadsheet text; serialize document extraction, reject bodies on bodyless methods and invalid pairing origins.
+- Cache custody rules, event options and subject material per agenda calculation; stop conflict scanning at the existing cap; avoid scanning routine-neutral events and duplicate occurrence membership lookups. Preserve revision hashes and historical snapshots.
+- Filter known corrupted historical catalog labels at presentation without modifying saved data. Fix browser audit clock setup without disabling CSP.
+- New security and deterministic query-count regression tests. Hosted CI must confirm this commit separately.
+
+# 0.9.0 — extended functional audit (schema 14)
+
+- Harden all-day ICS envelope/property validation, shared parser, static published-copy provenance; single-loop timer restart.
+- Deterministic reference simulations of recurrence, unusual civil timezones and concurrent import; expanded Chromium UI audit, all 42 locale choices, independent accounts and button inventory. Actual test results are CI-specific.
+
+# 0.9.0 — linguistic safety hardening (schema 14)
+
+- Targeted editorial correction of 380 safety/action labels across 38 draft languages; quarantine eight unreliable packs using explicit English fallback; native and catalog safeguards, cache invalidation and regression tests. Not full linguistic review or a stable release.
+
+# 0.9.0 — FWB supplied calendar continuation (schema 14)
+
+- Explicit offline copy of FWB 2026–2029 PDF markings, 32 intervals; provenance, inclusive boundaries and idempotent multi-child preview. No extrapolation beyond July 2029.
+- Recognize Mardi Gras in FWB ICS; document discrepancies with the supplied PDF calendars. Live source and browser acceptance remain separate gates.
+
+# 0.9.0 — school holidays and European localization (schema 14; candidate)
+
+- Manual school closure periods, multi-child selection, duplicate/overlap preview and optimistic revision, local FWB or generic all-day ICS import, published Flemish dates 2026–27 through 2029–30.
+- Effective school closures suppress ordinary lessons, with explicit event-level override. Future holiday-linked custody review remains explicit; no automatic custody rewrite.
+- Expanded registry, static European locale bundles (new ones marked beta), local built-in catalog labels, push strings, Android/iOS resources and offline locale caching. No runtime translation model or cloud inference.
+- See docs/CHROMIUM-ACCEPTANCE.md, docs/MANUAL-SCHOOL-HOLIDAYS.md, docs/EUROPEAN-LOCALIZATION.md and the current commit's CI. Not a production release.
+
+# 0.9.0 — eight-module continuation (schema 13; candidate)
+
+- Optional official school calendar adapters (FWB ICS, Flanders, Ostbelgien, France), guarded source selection and non-destructive refresh.
+- Linked future vacation custody revisions, preview/conflict detection, stable IDs; append-only series/exception revisions and read-only history viewer.
+- Local timetable OCR geometry and editable TSV preview, A/B weeks, material matching; selectable 1/3/7-day offline agenda and equipment.
+- Individual positive milestones and reward request/grant; responsive grouped tools and history controls.
+- Optional Google/Outlook OAuth with encrypted credentials and explicit two-way sync of selected one-off events; no bulk or scheduled transfer.
+- See docs/RC-8-MODULES.md for evidence and remaining limitations. Not a production release.
+
+# 0.9.0 — extended consolidated candidate (schema 10)
+
+- Single-event exceptions with optimistic concurrency, cancellation/restore, history and translated browser UI.
+- Individual tasks once per continuous custody period, including superseding pending items, DST and recalculation.
+- Explicit school-calendar change preview/acceptance without silently rewriting custody rules.
+- Hosted 66 Python tests and all three CI jobs passed on 13abef1. Add exact V5 source rollback and concurrent container-load CI controls; consult current results.
+
+# 0.9.0 — Codex + dev2 consolidation (candidate, not released)
+
+- Retain Codex's tested browser, OCR, mobile and custody implementation. Integrate independent dev2 safeguards for task revisions, reminders, historical catalogue, custom models, invites, CSV, rotations and data recovery.
+- Introduce consolidated SQLite schema 7. Existing V6 WIP occurrence edits are not included. Hosted CI of the prior integrated tranche passed; latest migration requires validation. See docs/CONSOLIDATION-DEV2-CODEX.md.
+
+# 0.9.0-dev — stabilisation du candidat
+
+- Prévisualisation de garde, grilles de calendrier, édition coparent limitée au foyer autorisé et réévaluation des tâches selon les changements d'agenda.
+- Sauvegarde sans migration implicite et restauration testée avant modification de la base active. Révocation des abonnements push avec la session.
+- OCR local des images et PDF scannés, dates et heures Excel, ICS avec COUNT et EXDATE.
+- Agenda et matériel hors ligne sur appareil enfant associé, tests Chromium en quatre langues et corrections des widgets et rappels natifs.
+- Les validations du SHA hébergé, la mesure finale sous 256 Mio et les essais sur appareils restent dans le journal de développement.
+
+# 0.9.0-dev — integrated development handoff
+
+- Integrated planning, custody, school holidays, stays, scoped co-parent access, reminders, imports, extended catalog, offline completion, native mobile source projects and external integrations.
+- SQLite schema V5; 29 local tests passing. Browser, exact dependency build, real delivery and native builds pending. See docs/V0.9-DEVELOPMENT-HANDOFF.md for functional gaps and verification.
+
+# Changelog
+
+## 0.1.1 — Candidate
+- MyRoutine devient KidOnTrack, nouveau logo, couleurs, icônes PWA.
+- Interface FR/NL/EN/DE, préférence individuelle, ressources JSON, texte utilisateur conservé.
+- Schéma SQLite v2 additif, conservation des identifiants, routines, occurrences et sessions existantes.
+- Association QR HTTPS à usage unique et expiration 10 minutes; révocation des sessions et invitations.
+- Guide Tailscale Serve privé, mise à jour Podman/Docker et rollback.
+- Dépendance QR pure Python qrcode 8.2. Pas de nouveau conteneur.
+- 11 tests automatisés réussis localement; navigateur réel bloqué par l'environnement; validation NAS/mobile à effectuer.
+
+## 0.1.0 — MyRoutine
+- Authentification, comptes parents/enfants, tâches récurrentes, tâches communes/tournantes, historique, mode focus, sauvegarde, PWA.
+
+## 0.1.2 — candidate
+- Comptes enfants sans mot de passe par défaut, désactivation facultative de la connexion legacy, associations QR durables et renouvelables, révocation, partage du lien par mailto.
+- Bibliothèque FR/NL/EN/DE : 60 tâches et 26 matières; choix de modèle, identifiant stable sur tâche/occurrence, 61 SVG sous CC BY 4.0, couleurs et illustration originale.
+- Position dans la routine clarifiée; nouvelle position proposée en fin de routine.
+- Migration SQLite 2 -> 3; 14 tests automatisés réussis. Test Chromium bloqué, validation NAS et PWA réelle nécessaire.
+
+## 0.9.0a1 — independent integration preview (not beta)
+
+- Add additive schema 4, scoped planning engine, dated custody rules, agenda and event material checklists.
+- Add colored planner UI and FR/NL/EN/DE labels; manual CSV and holiday import previews, individual statistics and ICS export.
+- Preserve legacy core and test migration/restore; see `docs/PARALLEL_ALPHA.md` for evidence, incomplete requirements and test restrictions.

@@ -1,0 +1,371 @@
+"""Edition, localisation, local OCR and offline reconciliation in real Chromium."""
+
+import base64
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from datetime import date, timedelta
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, EncodedStreamObject, NameObject, NumberObject
+
+from kidontrack import db
+from kidontrack.app import PAIRED_EXP
+
+ROOT = Path(__file__).resolve().parents[1]
+LANGUAGES = ('fr', 'nl', 'en', 'de')
+SCREENS = os.getenv('SCREEN_DIR')
+
+
+def start_server(data):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    url = f'http://127.0.0.1:{port}'
+    env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='false')
+    process = subprocess.Popen(
+        [sys.executable, '-m', 'uvicorn', 'kidontrack.app:app', '--host', '127.0.0.1',
+         '--port', str(port), '--no-access-log'], env=env, cwd=ROOT, stdout=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            try:
+                with urllib.request.urlopen(url + '/api/health', timeout=0.5) as response:
+                    assert json.load(response)['status'] == 'ok'
+                return process, url
+            except OSError:
+                if process.poll() is not None:
+                    break
+                time.sleep(0.1)
+        raise RuntimeError('Synthetic browser release server did not start')
+    except BaseException:
+        process.terminate()
+        process.wait(timeout=10)
+        raise
+
+
+def seed_accounts(data):
+    db.DB = data / 'myroutine.sqlite3'
+    db.init()
+    token = secrets.token_urlsafe(32)
+    with db.tx(True) as connection:
+        connection.execute("""INSERT INTO users(username,name,role,password_hash,created_at)
+            VALUES('release-parent','Camille','parent',?,?)""",
+            (db.hash_password('parent-browser-fixture'), db.now()))
+        uid = connection.execute("""INSERT INTO users(username,name,role,password_hash,created_at,password_login)
+            VALUES('release-alex','Alex','child',?,?,0)""",
+            (db.hash_password(secrets.token_urlsafe(32)), db.now())).lastrowid
+        connection.execute("""INSERT INTO sessions(token_hash,user_id,expires_at,device_id,device_name,created_at,paired)
+            VALUES(?,?,?,?,?,?,1)""", (db.digest(token), uid, PAIRED_EXP, 'release-browser', 'Fixture', db.now()))
+    return uid, token
+
+
+def api(page, method, path, body=None):
+    response = page.request.fetch(path, method=method, data=body, headers={'X-KidOnTrack': '1'})
+    assert response.ok, (path, response.status, response.text())
+    return response.json()
+
+
+def catalog(lang):
+    return json.loads((ROOT / 'kidontrack/static/locales' / f'{lang}.json').read_text())
+
+
+def dashboard(page, locale, child=False):
+    heading = f'{locale["Bonjour"]} Alex' if child else locale['Tableau de bord']
+    expect(page.get_by_role('heading', name=heading, exact=True)).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+
+def screenshot(page, name):
+    if SCREENS:
+        directory = Path(SCREENS)
+        directory.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=directory / f'{name}.png', full_page=True)
+
+
+def scan_fixture(jpeg):
+    import io
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(1200, 260)
+    image = EncodedStreamObject()
+    image._data = jpeg
+    image.update({
+        NameObject('/Type'): NameObject('/XObject'), NameObject('/Subtype'): NameObject('/Image'),
+        NameObject('/Width'): NumberObject(1200), NameObject('/Height'): NumberObject(260),
+        NameObject('/ColorSpace'): NameObject('/DeviceRGB'), NameObject('/BitsPerComponent'): NumberObject(8),
+        NameObject('/Filter'): NameObject('/DCTDecode'),
+    })
+    page[NameObject('/Resources')] = DictionaryObject({
+        NameObject('/XObject'): DictionaryObject({NameObject('/Scan'): writer._add_object(image)}),
+    })
+    content = DecodedStreamObject()
+    content.set_data(b'q 1200 0 0 260 0 0 cm /Scan Do Q')
+    page[NameObject('/Contents')] = writer._add_object(content)
+    result = io.BytesIO()
+    writer.write(result)
+    return result.getvalue()
+
+
+def run(browser, url, uid, token):
+    parent = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
+    alex = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
+    errors = []
+    external = []
+    for page in (parent, alex):
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.on('request', lambda request: external.append(request.url)
+                if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
+
+    parent.goto('/')
+    french = catalog('fr')
+    parent.get_by_label(french['Identifiant']).fill('release-parent')
+    parent.get_by_label(french['Mot de passe']).fill('parent-browser-fixture')
+    parent.get_by_role('button', name=french['Se connecter']).click()
+    dashboard(parent, french)
+    # A running Wi-Fi connection is not proof that the family server is up.
+    # No administrative request, queue or draft may be created while unavailable.
+    parent.locator('#nav a[href="#routines"]').click()
+    parent.locator('[data-action="edit-routine"][data-id=""]').click()
+    form = parent.locator('#editor')
+    save = form.locator('button[type="submit"]')
+    expect(save).to_be_enabled()
+    writes = []
+    parent.on('request', lambda request: writes.append(request.url)
+              if request.method == 'POST' and request.url.endswith('/api/routines') else None)
+    parent.route('**/api/me', lambda route: route.abort('failed'))
+    parent.evaluate('AdminConnection.probe()')
+    expect(save).to_be_disabled()
+    expect(parent.locator('#admin-server-status')).to_be_visible()
+    form.locator('#f-name').fill('Offline admin fixture')
+    form.evaluate("(form) => form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
+    assert not writes
+    assert not any(row['name'] == 'Offline admin fixture' for row in api(parent, 'GET', '/api/routines'))
+    parent.unroute('**/api/me')
+    parent.evaluate('AdminConnection.probe()')
+    expect(save).to_be_enabled()
+    expect(form.locator('#f-name')).to_have_value('Offline admin fixture')
+    assert not writes
+    save.click()
+    expect(form).not_to_be_visible()
+    assert len(writes) == 1
+    assert any(row['name'] == 'Offline admin fixture' for row in api(parent, 'GET', '/api/routines'))
+    # Cancel an unsaved form. A new form must not restore its contents.
+    parent.locator('[data-action="edit-routine"][data-id=""]').click()
+    form.locator('#f-name').fill('Unsaved transient input')
+    form.locator('#cancel').click()
+    parent.locator('[data-action="edit-routine"][data-id=""]').click()
+    expect(form.locator('#f-name')).to_have_value('')
+    form.locator('#cancel').click()
+    parent.locator('#nav a[href="#today"]').click()
+    dashboard(parent, french)
+    print('Browser admin connectivity PASS: disabled save, no replay, explicit save after reconnect')
+    parent.wait_for_function("OfflineWindow.get()?.user?.role === 'parent'")
+    parent.wait_for_function('navigator.serviceWorker.controller !== null')
+    parent.context.set_offline(True)
+    parent.reload()
+    expect(parent.get_by_role('heading', name=french['offline'], exact=True)).to_be_visible()
+    parent.locator('#nav a[href="#routines"]').click()
+    parent.locator('[data-action="edit-routine"][data-id=""]').click()
+    expect(parent.locator('#editor button[type="submit"]')).to_be_disabled()
+    parent.locator('#cancel').click()
+    parent.context.set_offline(False)
+    parent.locator('#nav a[href="#today"]').click()
+    dashboard(parent,french)
+    alex.context.add_cookies([{'name': 'myroutine_session', 'value': token, 'url': url, 'httpOnly': True}])
+    today = api(parent, 'GET', '/api/me')['today']
+    tomorrow = str(date.fromisoformat(today) + timedelta(days=1))
+    routines = api(parent, 'GET', '/api/routines')
+    api(parent, 'POST', '/api/tasks', {
+        'routine_id': routines[0]['id'], 'title': 'Vider le lave-vaisselle',
+        'catalog_key': 'dishwasher', 'start_date': today, 'user_ids': [uid],
+    })
+    algebra = api(parent, 'POST', '/api/planner/series', {
+        'child_id': uid, 'kind': 'school', 'title': 'Algebra', 'repeat': {'start': tomorrow},
+        'start_time': '09:00', 'end_time': '10:00', 'end_day_offset': 0, 'material': ['Calculator'],
+    })
+    later = str(date.fromisoformat(today) + timedelta(days=4))
+    api(parent, 'POST', '/api/planner/series', {
+        'child_id': uid, 'kind': 'activity', 'title': 'Swimming fixture', 'repeat': {'start': later},
+        'start_time': '15:00', 'end_time': '16:00', 'end_day_offset': 0, 'material': ['Swim bag'],
+    })
+    api(parent, 'POST', '/api/rewards', {
+        'child_id': uid, 'title': 'My milestone', 'reward': 'Choose a story', 'target': 1, 'start_day': today,
+    })
+    api(alex, 'PUT', '/api/family/options', {'offline': True, 'offline_days': 7})
+
+    models = json.loads((ROOT / 'kidontrack/static/catalog.json').read_text())
+    labels = next(item['labels'] for item in models['tasks'] if item['key'] == 'dishwasher')
+    for lang in LANGUAGES:
+        locale = catalog(lang)
+        for page, role in ((parent, 'parent'), (alex, 'child')):
+            api(page, 'PUT', '/api/preferences', {'language': lang})
+            page.goto('/#today')
+            page.reload()
+            dashboard(page, locale, role == 'child')
+            expect(page.get_by_role('heading', name=labels[lang], exact=True)).to_be_visible()
+            assert page.locator('html').get_attribute('lang') == lang
+            screenshot(page, f'{role}-{lang}')
+    print('Browser locales PASS (FR / NL / EN / DE, desktop parent and mobile child)')
+
+    english = catalog('en')
+    for page in (parent, alex):
+        api(page, 'PUT', '/api/preferences', {'language': 'en'})
+        page.reload()
+    dashboard(alex, english, child=True)
+    alex.wait_for_function('navigator.serviceWorker.controller !== null')
+    alex.wait_for_function("""JSON.parse(localStorage.getItem('kot-offline-v2'))?.material?.includes('Calculator')""")
+    alex.wait_for_function("OfflineWindow.get()?.window?.tasks?.length > 0")
+    alex.context.set_offline(True)
+    alex.reload()
+    expect(alex.get_by_role('heading', name=english['offline'], exact=True)).to_be_visible()
+    expect(alex.get_by_text('Algebra', exact=True)).to_be_visible()
+    expect(alex.get_by_text('Calculator', exact=True)).to_be_visible()
+    alex.locator('#off-day').select_option(later)
+    expect(alex.get_by_text('Swimming fixture', exact=True)).to_be_visible()
+    expect(alex.get_by_text('Swim bag', exact=True)).to_be_visible()
+    screenshot(alex, 'child-offline-later')
+    alex.locator('#off-day').select_option(tomorrow)
+    expect(alex.get_by_text('Calculator', exact=True)).to_be_visible()
+    alex.get_by_role('checkbox', name=labels['en'], exact=True).check()
+    screenshot(alex, 'child-offline')
+    alex.context.set_offline(False)
+    dashboard(alex, english, child=True)
+    expect(alex.get_by_role('button', name=f'{english["Annuler"]} : {labels["en"]}')).to_be_visible()
+    alex.locator('#nav a[href="#extended"]').click()
+    alex.get_by_role('button', name=english['rewards'], exact=True).click()
+    expect(alex.get_by_role('heading', name='My milestone', exact=True)).to_be_visible()
+    alex.once('dialog',lambda dialog:dialog.accept())
+    alex.get_by_role('button',name=english['reward_request'],exact=True).click()
+    expect(alex.get_by_text(english['reward_requested'],exact=False)).to_be_visible()
+    screenshot(alex,'child-reward')
+    parent.get_by_role('link',name=english['family_tools'],exact=True).click()
+    parent.get_by_role('button',name=english['rewards'],exact=True).click()
+    expect(parent.get_by_role('heading',name='My milestone',exact=True)).to_be_visible()
+    parent.once('dialog',lambda dialog:dialog.accept())
+    parent.get_by_role('button',name=english['reward_grant'],exact=True).click()
+    expect(parent.get_by_text(english['reward_granted'],exact=True)).to_be_visible()
+    screenshot(parent,'parent-reward')
+    print('Browser rewards PASS (request, grant, private progress)')
+    api(parent, 'DELETE', '/api/devices/release-browser')
+    alex.reload()
+    expect(alex.get_by_role('heading', name=english['Connexion'], exact=True)).to_be_visible()
+    assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
+    print('Browser offline PASS (agenda, equipment, queued completion, reconnection, revocation purge)')
+
+    parent.get_by_role('link', name=english['Agenda'], exact=True).click()
+    parent.get_by_role('button', name=english['calendar_year'], exact=True).click()
+    expect(parent.locator('[data-calendar-month]')).to_have_count(12)
+    parent.locator(f'[data-calendar-month="{tomorrow[:7]}-01"]').click()
+    expect(parent.locator(f'[data-calendar-day="{tomorrow}"]')).to_be_visible()
+    screenshot(parent, 'parent-calendar')
+    parent.locator(f'[data-calendar-day="{tomorrow}"]').click()
+    expect(parent.get_by_role('heading', name='Algebra', exact=True)).to_be_visible()
+    print('Browser calendar PASS (year grid, month grid and event day)')
+    # Exercise the actual occurrence editor, cancellation, and recovery from the series list.
+    parent.locator(f'[data-occ-edit="{algebra["id"]}"][data-occ-day="{tomorrow}"]').click()
+    expect(parent.locator('#editor')).to_be_visible()
+    parent.locator('#f-title').fill('Algebra exception')
+    parent.locator('#f-start_time').fill('09:30')
+    parent.locator('#f-end_time').fill('10:30')
+    parent.locator('#editor button[type=submit]').click()
+    expect(parent.get_by_role('heading',name='Algebra exception',exact=True)).to_be_visible()
+    screenshot(parent,'parent-occurrence-edited')
+    parent.once('dialog',lambda dialog:dialog.accept())
+    parent.locator(f'[data-occ-cancel="{algebra["id"]}"][data-occ-day="{tomorrow}"]').click()
+    expect(parent.get_by_role('heading',name='Algebra exception',exact=True)).to_have_count(0)
+    parent.locator(f'[data-occ-exceptions="{algebra["id"]}"]').click()
+    expect(parent.locator('#f-occ_restore')).to_be_visible()
+    parent.once('dialog',lambda dialog:dialog.accept())
+    parent.locator('#editor button[type=submit]').click()
+    expect(parent.get_by_role('heading',name='Algebra',exact=True)).to_be_visible()
+    print('Browser occurrence exceptions PASS (edit, cancel, restore)')
+    parent.locator(f'[data-series-history="{algebra["id"]}"]').click()
+    expect(parent.locator('#series-snapshot')).to_contain_text('Algebra')
+    expect(parent.locator('#f-history_revision option')).not_to_have_count(1)
+    screenshot(parent,'parent-series-history')
+    parent.locator('#cancel').click()
+    print('Browser series history PASS (reconstructed revisions)')
+    parent.get_by_role('link',name=english['family_tools'],exact=True).click()
+    parent.get_by_role('button',name=english['calendar_sync'],exact=True).click()
+    expect(parent.get_by_text(english['calendar_not_configured'],exact=True)).to_be_visible()
+    expect(parent.locator('[data-cal-connect="google"]')).to_be_disabled()
+    print('Browser OAuth screen PASS (disabled by default without credentials)')
+
+    parent.get_by_role('button', name=english['documents'], exact=True).click()
+    fixture = parent.evaluate("""() => {
+        const c = document.createElement('canvas');
+        c.width = 1200;
+        c.height = 260;
+        const g = c.getContext('2d');
+        g.fillStyle = 'white';
+        g.fillRect(0, 0, c.width, c.height);
+        g.fillStyle = 'black';
+        g.font = 'bold 84px sans-serif';
+        g.fillText('SCHOOL TIMETABLE', 48, 155);
+        return ['image/png','image/jpeg'].map(type => c.toDataURL(type).split(',')[1]);
+    }""")
+    parent.locator('#document-file').set_input_files({
+        'name': 'synthetic-timetable.png', 'mimeType': 'image/png', 'buffer': base64.b64decode(fixture[0]),
+    })
+    parent.locator('#ocr-lang').select_option('eng')
+    parent.locator('#doc-preview').click()
+    expect(parent.locator('#doc-output')).to_have_value('SCHOOL TIMETABLE\n', timeout=60000)
+    parent.locator('#document-file').set_input_files({
+        'name': 'synthetic-scan.pdf', 'mimeType': 'application/pdf', 'buffer': scan_fixture(base64.b64decode(fixture[1])),
+    })
+    parent.locator('#doc-scan').click()
+    expect(parent.locator('#doc-output')).to_have_value('SCHOOL TIMETABLE\n', timeout=60000)
+    screenshot(parent, 'parent-ocr')
+    grid = parent.evaluate("""() => {
+        const c = document.createElement('canvas');
+        c.width=1500;c.height=460;
+        const g=c.getContext('2d');
+        g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
+        g.fillStyle='black';g.font='bold 54px sans-serif';
+        g.fillText('Monday',490,90);g.fillText('Tuesday',1000,90);
+        g.fillText('08:00',25,240);g.fillText('09:00',220,240);
+        g.fillText('Math',520,240);g.fillText('Science',1020,240);
+        g.fillText('09:00',25,390);g.fillText('10:00',220,390);
+        g.fillText('French',520,390);g.fillText('History',1020,390);
+        return c.toDataURL('image/png').split(',')[1];
+    }""")
+    parent.locator('#document-file').set_input_files({
+        'name':'synthetic-grid.png','mimeType':'image/png','buffer':base64.b64decode(grid),
+    })
+    parent.locator('#doc-grid').click()
+    expect(parent.locator('#doc-output')).to_have_value('start\tend\tmon\ttue\n08:00\t09:00\tMath\tScience\n09:00\t10:00\tFrench\tHistory',timeout=60000)
+    parent.locator('#doc-grid-preview').click()
+    expect(parent.locator('#doc-result')).to_contain_text('Math')
+    expect(parent.locator('#doc-result')).to_contain_text('History')
+    screenshot(parent,'parent-timetable-grid')
+    print('Browser timetable OCR PASS (real image to editable grid and preview)')
+    assert not errors, errors
+    assert not external, external
+    print('Browser OCR PASS (synthetic image and scanned PDF, local worker and model, no external requests)')
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        uid, token = seed_accounts(Path(tmp))
+        process, url = start_server(Path(tmp))
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
+                run(browser, url, uid, token)
+                browser.close()
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+
+if __name__ == '__main__':
+    main()

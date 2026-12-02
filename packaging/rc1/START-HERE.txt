@@ -1,0 +1,5 @@
+KidOnTrack v0.9RC1 — refreshed candidate installation kit / kit de test actualisé
+EN: Private exact-commit test package, not the original published RC1 archive. Choose AMD64 or ARM64 to match your host. Prepare private HTTPS, extract into a fresh folder and run sudo bash setup.sh. Never use to upgrade an existing installation. Physical Pi acceptance remains pending. See docs/INSTALL-PI.md, docs/INSTALL-DOCKER.md and docs/INSTALL-RC1.md.
+FR : Paquet de test privé lié à un commit précis, distinct de l'archive RC1 initialement publiée. Choisir AMD64 ou ARM64 selon l'hôte. Préparer HTTPS privé, décompresser dans un dossier neuf et lancer sudo bash setup.sh. Ne jamais utiliser pour une mise à jour. Validation physique Pi en attente. Consulter docs/INSTALL-PI.md, docs/INSTALL-DOCKER.md et docs/INSTALL-RC1.md.
+
+KidOnTrack: GNU AGPL-3.0-only. See LICENSE and THIRD-PARTY-NOTICES.md. Obtain the corresponding source for the exact distributed version; do not treat a development archive as the final release.

@@ -1,0 +1,52 @@
+package org.kidontrack.app;
+
+import static org.junit.Assert.*;
+
+import java.net.URI;
+import org.junit.Test;
+
+public class MobileStateTest {
+    private static final long NOW = 1_800_000_000_000L;
+
+    @Test public void acceptsOnlyHttpsRootAndExactPairingFragment() {
+        String token = "A".repeat(43);
+        assertEquals("https://test.example/#pair=" + token,
+                PrivateOrigin.invitation(" HTTPS://TEST.example:443/#pair=" + token + " ").toString());
+        assertEquals("https://test.example:8443/", PrivateOrigin.invitation("https://test.example:8443").toString());
+        for (String invalid : new String[]{"http://test.example/", "https://name@test.example/",
+                "https://test.example:0/", "https://test.example:65536/", "https://test.example/a",
+                "https://test.example/?pair=" + token, "https://test.example/#pair=wrong",
+                "https://test.example/#pair=" + token + "%0a", "https://test.example/#settings"}) {
+            assertThrows(invalid, IllegalArgumentException.class, () -> PrivateOrigin.invitation(invalid));
+        }
+    }
+
+    @Test public void navigationOriginIncludesTheEffectivePort() {
+        assertEquals("https://test.example:8443",
+                PrivateOrigin.from(URI.create("https://TEST.example:8443/path?q=1#today")));
+        assertNotEquals("https://test.example",
+                PrivateOrigin.from(URI.create("https://test.example:8443/")));
+    }
+
+    @Test public void staleAndMalformedSnapshotsAreDiscarded() {
+        assertNull(DaySnapshot.read(1, 2, 0, NOW - DaySnapshot.MAX_AGE, NOW));
+        assertNull(DaySnapshot.read(1, 2, 0, NOW + 1, NOW));
+        assertNull(DaySnapshot.read(3, 2, 0, NOW, NOW));
+        assertNull(DaySnapshot.read(1, 5001, 0, NOW, NOW));
+        assertNull(DaySnapshot.read(1, 2, NOW + 2 * DaySnapshot.MAX_AGE + 1, NOW, NOW));
+        assertNotNull(DaySnapshot.read(1, 2, 0, NOW, NOW));
+    }
+
+    @Test public void delayedAlarmsExpireAndLongRangeAlarmsNeedFreshData() {
+        long departure = NOW + 600_000;
+        DaySnapshot snapshot = DaySnapshot.read(1, 2, departure, NOW, NOW);
+        assertEquals(NOW + 300_000, snapshot.reminderAt(NOW));
+        assertEquals(NOW + 330_000, snapshot.reminderAt(NOW + 330_000));
+        assertFalse(snapshot.canNotify(NOW + 299_999));
+        assertTrue(snapshot.canNotify(NOW + 300_000));
+        assertFalse(snapshot.canNotify(departure));
+        assertEquals(0, snapshot.reminderAt(departure));
+        DaySnapshot distant = DaySnapshot.read(1, 2, NOW + 2 * DaySnapshot.MAX_AGE, NOW, NOW);
+        assertEquals(0, distant.reminderAt(NOW));
+    }
+}

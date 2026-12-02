@@ -1,0 +1,29 @@
+name: RC source evidence
+"on":
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Create deterministic source archive of exact reviewed commit
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          sha=$(git rev-parse HEAD)
+          printf '%s\n' "$sha" > evidence/COMMIT.txt
+          git archive --format=zip --prefix=KidOnTrack/ "$sha" > evidence/KidOnTrack-source.zip
+          (cd evidence && sha256sum KidOnTrack-source.zip > SHA256SUMS)
+          python3 scripts/audit_localization.py --output evidence/localization-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc-source-evidence
+          path: evidence/
+          retention-days: 7
