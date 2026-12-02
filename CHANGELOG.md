@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: signed deferred child personal tasks and reward requests; custody-period completion reconciliation with duplicate protection; persistent conflict display, guarded cross-tab queues, exact receipts and peer refresh requests. Local isolated checks only; integrated acceptance pending.
+
 - Adopt AGPL-3.0-only for KidOnTrack project code; retain third-party license notices. Sanitize private infrastructure identifiers from current documentation. Distribution acceptance and full secret audit remain pending.
 
 - RC1 development scope: local application hosting only; remove Fly.io deployment template, privileged Docker target and dedicated Fly smoke job. Keep native ARM64 acceptance and optional Internet integrations.

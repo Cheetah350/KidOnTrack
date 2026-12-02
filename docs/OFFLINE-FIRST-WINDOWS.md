@@ -70,3 +70,7 @@ Fly.io et le déploiement cloud sont retirés du périmètre RC1. Un serveur fam
 ## Priority 1 follow-up
 
 Standard routine identity, unsent action cancellation, atomic offline sub-checklists, Windows TLS setup checks and autostart, native retry/purge hardening, and verified pre-activation shell rollback are implemented in development commits. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise evidence and limitations. These changes supersede the earlier blanket statement that unsent completions cannot be undone and that incomplete checklists cannot be replayed. Server-issued grants, online-only administration, private HTTPS and physical acceptance remain mandatory. No CI was run.
+
+## Deferred daily-action continuation
+
+The new child protocol supports personal-task creation and reward requests, ordinary and custody-period sub-checklists, and historical custody completion only when the signed policy and original occurrence are still valid, including explicit carry-forward archive provenance. Reconciliation retains conflicts; acknowledged mutations flag peer devices. No administrative writes are deferred. See RC1-REMAINING-WORK.md for exact restrictions and evidence. Full API, browser and physical validation pending.

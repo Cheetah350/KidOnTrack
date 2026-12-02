@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Deferred daily actions — P0 continuation
+
+Personal tasks, reward requests, signed custody-period completions, and cross-tab/peer reconciliation have been extended. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise commit references, isolated test evidence, the corrected intermediate substitution defect and outstanding acceptance gates. No CI or deployment.
+
 ## Priority 1 development checkpoint
 
 Six focused implementation commits and this follow-up are recorded in [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md), with exact local-test evidence and unresolved P0 gates. No CI or native build was run. No deployment or publication.
