@@ -9,3 +9,31 @@ KidOnTrack project code is licensed under AGPL-3.0-only (see LICENSE). This does
 - Optional external data: observe provider-specific data licenses and attribution (e.g. OpenHolidays and Open-Meteo). No third-party data service is required for the local core.
 
 This inventory is not a completed dependency license compliance audit. Before releasing binaries, verify the resolved dependency licenses, all redistribution rights, notices, build instructions and the Corresponding Source for the exact release, including changes to copyleft dependencies where required. Do not distribute unsigned or unvalidated artifacts as a final release.
+
+## RC1 source inventory and distribution gates
+
+This is a source-level review, not certification of a built release. The following packages and versions are declared in the RC1 manifests. A package's declared license does not necessarily cover every file bundled inside its binary.
+
+| Component | Declared version | License / review scope |
+|---|---|---|
+| Tesseract.js | 6.0.1 | Apache-2.0; preserve upstream license and applicable notices |
+| Tesseract.js-core | 6.1.2 | Apache-2.0 for project source; audit licenses of libraries compiled into each distributed WASM binary |
+| PDF.js (pdfjs-dist) | 6.5.438 | Apache-2.0; preserve applicable bundled dependency notices |
+| @tesseract.js-data/deu, eng, fra, nld | 1.0.0 each | npm package metadata declares MIT; separately verify the actual traineddata files and retain their upstream model license |
+| Remaining OCR/PDF npm dependencies | see scripts/ocr/package-lock.json | lockfile declares MIT, Apache-2.0 or BSD-2-Clause; confirm which code is incorporated into the shipped assets |
+| Python runtime | see requirements.txt and requirements-validated.txt | collect the exact resolved package licenses, including native dependencies in wheels |
+| Android | androidx.webkit 1.13.0; JUnit 4.13.2 for tests | distinguish runtime, test and build dependencies; inspect resolved artifacts and notices |
+| Windows | Microsoft.Web.WebView2 1.0.4370.26; PyInstaller 6.22.3 and tzdata 2026.6 in build requirements | verify applicable redistributable terms, frozen Python components and .NET runtime notices |
+| Container bases | exact Node and Python image digests in Dockerfile | base-image OS, runtime packages and corresponding-source obligations must be reviewed separately |
+
+The Tesseract language data distributed by Project Naptha includes integerized Tesseract models; the upstream Tesseract model repositories identify their data as Apache-2.0. Do not rely on the npm wrapper's MIT metadata alone. Identify the selected model variant, exact file hashes and license for each language. See [Project Naptha data provenance](https://github.com/naptha/tessdata/blob/gh-pages/README.md), [Tesseract tessdata](https://github.com/tesseract-ocr/tessdata), [Tesseract.js core](https://github.com/naptha/tesseract.js-core) and [PDF.js](https://github.com/mozilla/pdf.js).
+
+The current OCR vendoring script copies top-level license files for the seven direct npm packages when present; this does not establish that all NOTICE files, compiled-in library notices and upstream model terms are retained. Before distributing an image or installation package, inventory the actual copied files, collect missing notices and license texts, and ensure the build fails if required notices are absent. Review the equivalent obligations for native and frozen desktop artifacts. Test this on each final artifact, not only on source manifests.
+
+### Optional data and network services
+
+- [OpenHolidays API terms](https://www.openholidaysapi.org/en/faq/): processed data is under ODbL; retain attribution and assess obligations for redistributed databases. Separately verify provenance and redistribution terms of embedded official school-calendar snapshots.
+- [Open-Meteo](https://open-meteo.com/en/pricing): weather data is CC BY 4.0; the hosted free API has non-commercial-use conditions distinct from the data license. Keep attribution and do not imply that commercial access to that endpoint is unrestricted.
+- Calendar integrations and push providers have separate service terms. Their use is optional and does not change the license of KidOnTrack source.
+
+Before public source publication, verify rights to the actual tracked assets and embedded datasets and scan all reachable Git history. Before distributing binaries or container images, additionally complete the artifact-level audit above. These checks are pending until their evidence is recorded against the exact release commit.
