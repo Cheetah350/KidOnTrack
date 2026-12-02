@@ -2,8 +2,8 @@
 
 No client clock is trusted. A server-issued capability binds the device session,
 occurrence, date, revision and expiry. It is not a replacement for authentication.
-Historical corrections and historical once-per-custody completions require a
-separate conflict-resolution design. Child-only daily actions are versioned.
+Historical corrections remain forbidden. Deferred custody completions require
+an unchanged policy, a signed occurrence and proof of no competing completion.
 """
 import base64
 import hashlib
@@ -135,6 +135,133 @@ def _checklist_apply(c,key,session,op,user,now,current):
                json.dumps({'day':str(day),'received_at':received,'steps':op.steps,'completed':op.finish}),
                'offline:checklist'))
     return 'applied'
+
+
+def _policy_digest(c, queries):
+    # Stream rows to avoid materializing a family's entire policy in RAM.
+    h=hashlib.sha256()
+    for sql,args in queries:
+        h.update(b'[')
+        for row in c.execute(sql,args):
+            h.update(json.dumps(list(row),ensure_ascii=False,separators=(',',':')).encode())
+            h.update(b'\n')
+        h.update(b']')
+    return h.hexdigest()
+
+
+def _custody_policy(c, task_id, uid, memo):
+    family=('offline-policy-family',uid)
+    if family not in memo:
+        memo[family]=_policy_digest(c,[
+            ('SELECT * FROM custody WHERE child_id=? ORDER BY id',(uid,)),
+            ('SELECT * FROM homes WHERE child_id=? ORDER BY id',(uid,)),
+            ('SELECT * FROM events WHERE child_id=? ORDER BY id',(uid,)),
+            ('SELECT o.* FROM event_overrides o JOIN events e ON e.id=o.event_id WHERE e.child_id=? ORDER BY o.event_id,o.day',(uid,)),
+            ('SELECT o.* FROM event_options o JOIN events e ON e.id=o.event_id WHERE e.child_id=? ORDER BY o.event_id',(uid,)),
+        ])
+    task=('offline-policy-task',task_id,uid)
+    if task not in memo:
+        memo[task]=_policy_digest(c,[
+            ('SELECT * FROM tasks WHERE id=?',(task_id,)),
+            ('SELECT r.* FROM routines r JOIN tasks t ON t.routine_id=r.id WHERE t.id=?',(task_id,)),
+            ('SELECT * FROM task_options WHERE task_id=?',(task_id,)),
+            ('SELECT * FROM assignments WHERE task_id=? ORDER BY user_id',(task_id,)),
+            ('SELECT * FROM task_context WHERE task_id=? ORDER BY child_id',(task_id,)),
+        ])
+    return db.digest(json.dumps([str(db.TZ),memo[family],memo[task]],separators=(',',':')))
+
+
+def _custody_revision(c,row,uid,memo):
+    normalized=dict(row)
+    normalized['archived']=0
+    return db.digest(json.dumps([db.occurrence_revision(c,normalized),
+        _custody_policy(c,row['task_id'],uid,memo)],separators=(',',':')))
+
+
+def _custody_apply(c,user,grant,op,current,checklist):
+    from .custody_tasks import candidate,same_period
+    from .family import task_rule,task_permitted,relative_due
+    occurrence,day,revision=grant
+    if day>current:
+        return 'not_due',False
+    if day<current-timedelta(days=DAYS) or op.checked is not None or op.personal is not None:
+        return 'conflict',False
+    if checklist:
+        if op.steps is None or op.finish is None:
+            return 'conflict',False
+    elif op.steps is not None or op.finish is not None:
+        return 'conflict',False
+    row=c.execute('SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id '
+                  'WHERE o.id=? AND o.day=? AND m.user_id=?',
+                  (occurrence,str(day),user['id'])).fetchone()
+    uid=user['id']
+    if (not row or row['completed_at'] or not row['custody_snapshot'] or row['slot']!=uid
+            or row['mode']!='individual' or (row['archived'] and not row['custody_superseded'])
+            or not custody_enabled(c,row['task_id'])):
+        return 'conflict',False
+    memo={}
+    if _custody_revision(c,row,uid,memo)!=revision:
+        return 'conflict',False
+    task=c.execute('SELECT t.*,r.start_time FROM tasks t JOIN routines r ON r.id=t.routine_id '
+                   'JOIN assignments a ON a.task_id=t.id WHERE t.id=? AND t.active=1 AND r.active=1 AND a.user_id=?',
+                   (row['task_id'],uid)).fetchone()
+    if not task or task['mode']!='individual':
+        return 'conflict',False
+    rule=task_rule(c,task)
+    if not (db.eligible(task,day) if rule is None else rule.matches(day)):
+        return 'conflict',False
+    task=dict(task)
+    task['due_time']=relative_due(c,task,uid,day)
+    if not planner.task_allowed(c,task,uid,day) or not task_permitted(c,task,uid,day):
+        return 'conflict',False
+    snapshot=json.loads(row['custody_snapshot'])
+    if candidate(c,task,uid,day,memo)!=snapshot:
+        return 'conflict',False
+    anchor=datetime.fromisoformat(snapshot['anchor'])
+    home=snapshot['home_id']
+    later=c.execute('SELECT day,custody_snapshot FROM occurrences WHERE task_id=? AND slot=? AND day>? '
+                    'AND completed_at IS NOT NULL ORDER BY day LIMIT 1',
+                    (row['task_id'],uid,str(day))).fetchone()
+    if later:
+        if not later['custody_snapshot'] or later['day']>str(current):
+            return 'conflict',False
+        next_snapshot=json.loads(later['custody_snapshot'])
+        after=datetime.fromisoformat(next_snapshot['anchor'])
+        if after<=anchor or (next_snapshot['home_id']==home and same_period(c,uid,home,anchor,after,memo)):
+            return 'conflict',False
+    steps=_steps(c,occurrence)
+    finish=True
+    if checklist:
+        finish=op.finish
+        if not steps or len(steps)!=len(op.steps) or (finish and not all(op.steps)):
+            return 'conflict',False
+        # A partial historical checklist cannot be silently transferred to a
+        # different day's occurrence. Full completion can be reconciled.
+        if not finish and (day!=current or row['archived']):
+            return 'conflict',False
+        c.executemany('UPDATE task_steps SET done=? WHERE occurrence_id=? AND step=?',
+                      [(int(done),occurrence,step['step']) for step,done in zip(steps,op.steps)])
+    elif any(not step['done'] for step in steps):
+        return 'conflict',False
+    received=db.now()
+    if finish:
+        c.execute('UPDATE occurrences SET completed_at=?,completed_by=?,archived=0,custody_superseded=0 WHERE id=?',
+                  (received,uid,occurrence))
+        # Reconcile only pending snapshots in the authorized 30-day history,
+        # never alter another completed item or a different household period.
+        others=c.execute('SELECT id,custody_snapshot FROM occurrences WHERE task_id=? AND slot=? AND id<>? '
+                         'AND day BETWEEN ? AND ? AND completed_at IS NULL AND archived=0 AND custody_snapshot IS NOT NULL',
+                         (row['task_id'],uid,occurrence,str(current-timedelta(days=DAYS)),str(current))).fetchall()
+        for other in others:
+            snap=json.loads(other['custody_snapshot'])
+            at=datetime.fromisoformat(snap['anchor'])
+            if snap['home_id']==home and same_period(c,uid,home,min(anchor,at),max(anchor,at),memo):
+                c.execute('UPDATE occurrences SET archived=1,custody_superseded=1 WHERE id=?',(other['id'],))
+    c.execute('INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES(?,?,?,?,?,?)',
+              ('occurrence',occurrence,uid,received,
+               json.dumps({'day':str(day),'received_at':received,'completed':finish,'steps':op.steps}),
+               'offline:custody'))
+    return 'applied',finish
 
 
 def _reward_revision(row):
@@ -282,6 +409,7 @@ def router(actor, cookie):
             if len(rows) > MAX_TASKS:
                 raise HTTPException(413, 'Offline window exceeds device task limit')
             tasks = []
+            custody_memo={}
             for row in rows:
                 revision = db.occurrence_revision(c, row)
                 item = {k: row[k] for k in (
@@ -292,6 +420,13 @@ def router(actor, cookie):
                 item['steps'] = _steps(c,row['id'])
                 item['checklist_grant'] = (_grant(key,session,row,revision,expires,version=3)
                     if item['steps'] and _checklist_eligible(c,row) else None)
+                if row['custody_snapshot'] and not row['completed_at'] and custody_enabled(c,row['task_id']):
+                    custody_revision=_custody_revision(c,row,u['id'],custody_memo)
+                    if item['steps']:
+                        item['checklist_grant']=_grant(key,session,row,custody_revision,expires,version=7)
+                    else:
+                        item['grant']=_grant(key,session,row,custody_revision,expires,version=6)
+                    item['custody_period']=True
                 tasks.append(item)
             events = planner.agenda(c, u['id'], first, last)['events']
             if len(events) > MAX_EVENTS:
@@ -405,6 +540,7 @@ def router(actor, cookie):
             session = _session(c, request, u, cookie)
             key = _key(c)
             personal_created=False
+            custody_completed=False
             for op in body.ops:
                 # A namespace separates these receipts from the legacy sync endpoint.
                 op_id = 'v1:' + op.id
@@ -418,7 +554,7 @@ def router(actor, cookie):
                 # Detect payloads lost by an older client before examining receipts.
                 # This path makes no mutation, even when the grant is expired.
                 if op.personal is None and op.steps is None and op.finish is None and op.checked is None:
-                    if any(_verify(key,session,op.grant,now,expected_version=v,allow_expired=True) for v in (3,5)):
+                    if any(_verify(key,session,op.grant,now,expected_version=v,allow_expired=True) for v in (3,5,7)):
                         results.append({'id':op.id,'status':'upgrade_required'})
                         continue
                 existing = c.execute(
@@ -432,6 +568,16 @@ def router(actor, cookie):
                 # A rolled-back client may omit newer payload fields. Never
                 # turn an incomplete but authenticated request into a terminal
                 # conflict: the newer client can still send the original payload.
+                custody_checklist=_verify(key,session,op.grant,now,expected_version=7)
+                custody_grant=custody_checklist or _verify(key,session,op.grant,now,expected_version=6)
+                if custody_grant:
+                    status,finished=_custody_apply(c,u,custody_grant,op,current,bool(custody_checklist))
+                    custody_completed |= finished
+                    if status!='not_due':
+                        c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
+                                  (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    results.append({'id':op.id,'status':status})
+                    continue
                 personal_grant=_verify(key,session,op.grant,now,expected_version=5)
                 if personal_grant or op.personal is not None:
                     status='conflict'
@@ -497,7 +643,7 @@ def router(actor, cookie):
                 c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                           (u['id'], op_id, json.dumps({'status': status, 'request_hash': fingerprint}), db.now()))
                 results.append({'id': op.id, 'status': status})
-            if personal_created:
+            if personal_created or custody_completed:
                 db.sync_pending(c)
             c.execute("DELETE FROM sync_ops WHERE op_id LIKE 'v1:%' AND created<?",
                       ((now - timedelta(days=60)).isoformat(),))

@@ -91,8 +91,11 @@ def supersede_pending(c,task_id,uid,day,snapshot,memo):
     rows=c.execute("""SELECT id,custody_snapshot FROM occurrences
         WHERE task_id=? AND slot=? AND day<? AND archived=0 AND completed_at IS NULL
           AND custody_snapshot IS NOT NULL ORDER BY day DESC""",(task_id,uid,str(day))).fetchall()
+    has_marker='custody_superseded' in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}
     for row in rows:
         old=json.loads(row['custody_snapshot'])
         if old['home_id']!=home or not same_period(c,uid,home,datetime.fromisoformat(old['anchor']),at,memo):
             break
         c.execute('UPDATE occurrences SET archived=1 WHERE id=?',(row['id'],))
+        if has_marker:
+            c.execute('UPDATE occurrences SET custody_superseded=1 WHERE id=?',(row['id'],))

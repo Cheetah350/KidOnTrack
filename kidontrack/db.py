@@ -121,6 +121,8 @@ def init(path=None):
         c.execute('INSERT OR IGNORE INTO materialized_days SELECT DISTINCT day FROM occurrences WHERE day>=?',(today(),))
         if 'custody_snapshot' not in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}:
             c.execute('ALTER TABLE occurrences ADD COLUMN custody_snapshot TEXT')
+        if 'custody_superseded' not in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}:
+            c.execute('ALTER TABLE occurrences ADD COLUMN custody_superseded INTEGER NOT NULL DEFAULT 0')
         if 'source_missing' not in {r['name'] for r in c.execute('PRAGMA table_info(holiday_links)')}:
             c.execute('ALTER TABLE holiday_links ADD COLUMN source_missing INTEGER NOT NULL DEFAULT 0')
         from .vacation_plans import migrate as migrate_vacations
@@ -172,7 +174,9 @@ def sync_day(c,ds):
     d=date.fromisoformat(ds)
     wanted=set()
     custody_memo={}
-    has_period='custody_snapshot' in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}
+    occurrence_columns={r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}
+    has_period='custody_snapshot' in occurrence_columns
+    has_superseded='custody_superseded' in occurrence_columns
     has_context=c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_context'").fetchone() is not None
     tasks=c.execute('SELECT t.*,r.name routine_name,r.start_time,r.position routine_position FROM tasks t JOIN routines r ON r.id=t.routine_id WHERE t.active=1 AND r.active=1').fetchall()
     # Legacy test/rollback fixtures can materialize before db.init().
@@ -221,6 +225,8 @@ def sync_day(c,ds):
             o=c.execute('SELECT id,completed_at FROM occurrences WHERE task_id=? AND day=? AND slot=?',(t['id'],ds,slot)).fetchone(); oid=o['id']; wanted.add(oid)
             if o['completed_at'] is not None: continue
             c.execute('UPDATE occurrences SET title=?,description=?,routine_name=?,start_time=?,due_time=?,routine_position=?,position=?,mode=?,archived=0 WHERE id=?',(*vals,oid))
+            if has_superseded:
+                c.execute('UPDATE occurrences SET custody_superseded=0 WHERE id=?',(oid,))
             if has_routine_key:
                 c.execute('UPDATE occurrences SET routine_system_key=? WHERE id=?',(routine_keys.get(t['routine_id']),oid))
             if 'catalog_key' in t.keys():
@@ -238,7 +244,10 @@ def sync_day(c,ds):
                     from .custody_tasks import supersede_pending
                     supersede_pending(c,t['id'],slot,d,snapshot,custody_memo)
     for o in c.execute('SELECT id FROM occurrences WHERE day=? AND completed_at IS NULL AND archived=0',(ds,)).fetchall():
-        if o['id'] not in wanted: c.execute('UPDATE occurrences SET archived=1 WHERE id=?',(o['id'],))
+        if o['id'] not in wanted:
+            c.execute('UPDATE occurrences SET archived=1 WHERE id=?',(o['id'],))
+            if has_superseded:
+                c.execute('UPDATE occurrences SET custody_superseded=0 WHERE id=?',(o['id'],))
     # Legacy fixture generation may run before schema migration.
     if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='materialized_days'").fetchone():
         c.execute('INSERT OR IGNORE INTO materialized_days VALUES(?)',(ds,))

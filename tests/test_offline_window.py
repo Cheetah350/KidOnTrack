@@ -185,3 +185,49 @@ def test_old_client_missing_checklist_payload_does_not_consume_receipt(clients,m
     assert replay(device,token,'checklist-upgrade-001')=='upgrade_required'
     response=device.post(BASE+'/replay',json={'ops':[{'id':'checklist-upgrade-001','grant':token,'steps':[True],'finish':True}]})
     assert response.status_code==200 and response.json()[0]['status']=='applied'
+
+
+def test_offline_custody_carry_forward_reconciles_without_duplicate(clients,monkeypatch):
+    from test_custody_tasks import setup_day,home,period,enable
+    p=clients;first=date.fromisoformat(db.today());move=setup_day(monkeypatch,first)
+    uid=create_child(p,'Alex');a=home(p,uid,'A');b=home(p,uid,'B')
+    period(p,uid,a,first,3)
+    period(p,uid,b,first+timedelta(days=3),2)
+    tid,_=make_task(p,[uid]);enable(p,tid)
+    device=pair(p,uid,monkeypatch)
+    rows=window(device)['tasks']
+    old=next(x for x in rows if x['day']==str(first))
+    tomorrow=next(x for x in rows if x['day']==str(first+timedelta(days=1)))
+    assert old['grant'] and old['custody_period']
+    move(1)
+    with db.tx() as c:
+        saved=c.execute('SELECT archived,custody_superseded FROM occurrences WHERE id=?',(old['id'],)).fetchone()
+        assert tuple(saved)==(1,1)
+    assert replay(device,old['grant'],'custody-historical-001')=='applied'
+    assert replay(device,old['grant'],'custody-historical-001')=='applied'
+    assert replay(device,tomorrow['grant'],'custody-duplicate-001')=='conflict'
+    with db.tx() as c:
+        row=c.execute('SELECT archived,completed_by FROM occurrences WHERE id=?',(old['id'],)).fetchone()
+        assert tuple(row)==(0,uid)
+        assert c.execute('SELECT COUNT(*) FROM occurrences WHERE task_id=? AND completed_at IS NOT NULL',(tid,)).fetchone()[0]==1
+        assert c.execute('SELECT archived FROM occurrences WHERE id=?',(tomorrow['id'],)).fetchone()[0]==1
+    move(3)
+    current=next(x for x in window(device)['tasks'] if x['day']==db.today())
+    assert replay(device,current['grant'],'custody-new-period-001')=='applied'
+
+
+def test_offline_custody_rejects_later_completion_and_changed_policy(clients,monkeypatch):
+    from test_custody_tasks import setup_day,home,period,enable
+    p=clients;first=date.fromisoformat(db.today());move=setup_day(monkeypatch,first)
+    uid=create_child(p,'Alex');a=home(p,uid,'A');period(p,uid,a,first,4)
+    tid,body=make_task(p,[uid]);enable(p,tid)
+    device=pair(p,uid,monkeypatch)
+    old=window(device)['tasks'][0]
+    move(1)
+    current=next(x for x in window(device)['tasks'] if x['day']==db.today())
+    assert replay(device,current['grant'],'custody-later-001')=='applied'
+    assert replay(device,old['grant'],'custody-earlier-001')=='conflict'
+    tid2,body2=make_task(p,[uid],title='Another task');enable(p,tid2)
+    token=next(x['grant'] for x in window(device)['tasks'] if x['title']=='Another task' and x['day']==db.today())
+    assert p.put('/api/tasks/'+str(tid2),json={**body2,'title':'Changed'}).status_code==200
+    assert replay(device,token,'custody-stale-001')=='conflict'
