@@ -171,6 +171,42 @@ const OfflineWindow=(()=>{
                 checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name,sent:false}]};
         },expected);
     }
+    async function requestReward(goal){
+        await edit(old=>{
+            if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
+            const row=(old.window.rewards||[]).find(x=>x.id===goal.id);
+            if(!row?.request_grant||row.request_grant!==goal.request_grant||!row.achieved||row.granted||row.requested
+                ||old.conflicts.some(x=>x.reward_id===row.id))throw Error('Unavailable reward');
+            const queued=old.queue.find(x=>x.reward_id===row.id);
+            if(queued){
+                if(queued.sent!==false)throw Error('Already transmitted');
+                return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
+            }
+            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.request_grant,
+                reward_id:row.id,title:row.title,day:civilDay(old.window.timezone),sent:false}]};
+        });
+    }
+    async function addPersonal(routine,draft){
+        await edit(old=>{
+            if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
+            const row=(old.window.personal_routines||[]).find(x=>x.id===routine.id);
+            const live=civilDay(old.window.timezone);
+            const title=draft.title.trim();
+            if(!row?.personal_grant||row.personal_grant!==routine.personal_grant||!title||title.length>120
+                ||!/^\d{4}-\d{2}-\d{2}$/.test(draft.day)||draft.day<live||draft.day<old.window.first||draft.day>old.window.last
+                ||(draft.due_time!==null&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(draft.due_time)))throw Error('Invalid personal task');
+            if(old.queue.filter(x=>x.personal).length>=30)throw Error('Too many pending personal tasks');
+            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.personal_grant,
+                personal:{title,day:draft.day,due_time:draft.due_time},title,day:draft.day,sent:false}]};
+        });
+    }
+    async function cancelPersonal(id){
+        await edit(old=>{
+            const op=old?.queue.find(x=>x.id===id&&x.personal);
+            if(!op||op.sent!==false||!fresh(old.window))throw Error('Already transmitted or expired');
+            return {...old,queue:old.queue.filter(x=>x.id!==id)};
+        });
+    }
     async function flush(user){
         if(!user||user.role!=='child'||!paired||flushing||!generation)return;
         flushing=true;
@@ -191,7 +227,7 @@ const OfflineWindow=(()=>{
                 if(me!==user||marker()!==expected||committed?.user.id!==user.id)return;
                 const batch=committed.queue.filter(x=>ids.has(x.id));
                 if(!batch.length)continue;
-                const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked,steps,finish})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps,finish})}))});
+                const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked,steps,finish,personal})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps,finish}),...(personal===undefined?{}:{personal})}))});
                 if(!Array.isArray(result))throw Error('Invalid sync response');
                 const replies=new Map(result.filter(x=>['applied','conflict','not_due'].includes(x.status)).map(x=>[x.id,x.status]));
                 await edit(old=>{
@@ -202,7 +238,8 @@ const OfflineWindow=(()=>{
                     const taskOps=new Map(confirmed.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
                     return {...old,queue:old.queue.filter(x=>!finished.has(x.id)),
                         conflicts:[...old.conflicts,...conflict],
-                        window:{...old.window,tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
+                        window:{...old.window,rewards:(old.window.rewards||[]).map(g=>confirmed.some(x=>x.reward_id===g.id)?
+                            {...g,requested:new Date().toISOString(),request_grant:null}:g),tasks:old.window.tasks.map(x=>{const op=taskOps.get(x.id);if(!op)return x;const done=op.steps===undefined||op.finish;return {...x,steps:op.steps?x.steps.map((s,i)=>({...s,done:op.steps[i]})):x.steps,completed_at:done?new Date().toISOString():x.completed_at,completed_by:done?user.id:x.completed_by,grant:null,checklist_grant:null};}),events:old.window.events.map(e=>({...e,material:e.material.map(m=>{const op=confirmed.find(x=>x.checked!==undefined&&x.event_id===e.id&&x.day===e.day&&x.item===m.name);return op?{...m,checked:op.checked,grant:null}:m;})}))}};
                 },expected);
                 if(result.some(x=>x.status==='conflict'))toast(F('sync_conflict'));
             }
@@ -227,7 +264,7 @@ const OfflineWindow=(()=>{
     window.addEventListener('storage',e=>{
         if(e.key===GEN&&e.newValue!==generation){generation=e.newValue;state=null;location.reload();}
     });
-    return {load,clear,get,refresh,complete,changeChecklist,pack,flush,sync,dismissConflicts,civilDay,fresh};
+    return {load,clear,get,refresh,complete,changeChecklist,pack,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -264,6 +301,25 @@ function offlineWindowView(){
     const taskDone=item=>!!item.completed_at||!!(queue.has(item.id)&&(queue.get(item.id).steps===undefined||queue.get(item.id).finish));
     const taskLocked=item=>!!item.completed_at||conflicts.has(item.id)||(queue.has(item.id)&&queue.get(item.id).sent!==false);
     const stepStates=item=>queue.get(item.id)?.steps??(item.steps||[]).map(s=>s.done);
+    const pendingPersonal=saved.queue.filter(x=>x.personal);
+    const personalRoutines=w.personal_routines||[];
+    const personalForm=personalRoutines.length?
+        '<section class="card"><h2>'+esc(tr('Ma nouvelle tâche'))+'</h2><form id="off-personal">'+
+        '<label for="off-title">'+esc(tr('À faire'))+'</label><input id="off-title" name="title" maxlength="120" required>'+
+        '<label for="off-routine">'+esc(tr('Routine'))+'</label><select id="off-routine" name="routine_id">'+
+        personalRoutines.map(r=>'<option value="'+r.id+'">'+esc(routineLabel(r))+'</option>').join('')+'</select>'+
+        '<label for="off-personal-day">'+esc(tr('Date'))+'</label><input id="off-personal-day" type="date" name="day" min="'+esc(live)+'" max="'+esc(w.last)+'" value="'+esc(live)+'" required>'+
+        '<label for="off-personal-time">'+esc(tr('Heure limite'))+'</label><input id="off-personal-time" type="time" name="due_time">'+
+        '<button type="submit">'+esc(tr('Enregistrer'))+'</button></form>'+
+        pendingPersonal.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+' · '+esc(F('pending_sync'))+
+            (x.sent===false?' <button class="secondary" data-off-personal-cancel="'+esc(x.id)+'">'+esc(tr('Annuler'))+'</button>':'')+'</p>').join('')+'</section>':'';
+    const rewardMarkup=(w.rewards||[]).map(g=>{
+        const pending=saved.queue.find(x=>x.reward_id===g.id),conflict=saved.conflicts.some(x=>x.reward_id===g.id);
+        const action=g.request_grant&&!g.requested&&!g.granted&&!conflict&&(!pending||pending.sent===false);
+        return '<article><p>'+esc(g.title)+'</p>'+progress(g.progress,g.target)+
+            (g.granted?'<p>'+esc(F('reward_granted'))+'</p>':g.requested?'<p>'+esc(F('reward_requested'))+'</p>':pending?'<p>'+esc(F('pending_sync'))+'</p>':'')+
+            (action?'<button data-off-reward="'+g.id+'">'+esc(pending?tr('Annuler'):F('reward_request'))+'</button>':'')+'</article>';
+    }).join('');
     const base=hero('KidOnTrack',F('offline'),fresh?label.until+' '+fmt(w.last):label.expired);
     main.innerHTML=base+'<section class="card"><p>'+saved.queue.length+' '+esc(F('pending_sync'))+'</p>'+
         '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
@@ -279,13 +335,30 @@ function offlineWindowView(){
             (agenda.length?agenda.map(e=>'<p><strong>'+esc(e.title)+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
             '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2><ul>'+
             packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||(queued&&queued.sent!==false)||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+
-            '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+ (w.rewards||[]).map(g=>'<p>'+esc(g.title)+'</p>'+progress(g.progress,g.target)).join('')+'</section>':'')+
+            '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+ rewardMarkup+'</section>'+personalForm:'')+
         (fresh&&saved.conflicts.length?'<section class="card"><h2>'+esc(label.conflict)+'</h2>'+
             saved.conflicts.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+'</p>').join('')+'<button id="off-conflicts">'+esc(label.dismiss)+'</button></section>':'');
     $('#off-reconnect').onclick=()=>location.reload();
     $('#off-clear').onclick=()=>{resetSession();loginView()};
     if($('#off-day'))$('#off-day').onchange=e=>{offlineSelectedDay=e.target.value;offlineWindowView()};
     if($('#off-conflicts'))$('#off-conflicts').onclick=async()=>{try{await OfflineWindow.dismissConflicts();offlineWindowView()}catch{toast(F('offline_storage_error'))}};
+    if($('#off-personal'))$('#off-personal').onsubmit=async e=>{
+        e.preventDefault();
+        const form=e.target,submit=form.querySelector('button[type=submit]'),data=new FormData(form);
+        submit.disabled=true;
+        const routine=personalRoutines.find(r=>r.id===Number(data.get('routine_id')));
+        try{await OfflineWindow.addPersonal(routine,{title:String(data.get('title')),day:String(data.get('day')),due_time:data.get('due_time')||null});offlineWindowView()}
+        catch{submit.disabled=false;toast(F('offline_storage_error'))}
+    };
+    main.querySelectorAll('[data-off-personal-cancel]').forEach(button=>button.onclick=async()=>{
+        try{await OfflineWindow.cancelPersonal(button.dataset.offPersonalCancel);offlineWindowView()}
+        catch{offlineWindowView();toast(F('offline_storage_error'))}
+    });
+    main.querySelectorAll('[data-off-reward]').forEach(button=>button.onclick=async()=>{
+        const goal=w.rewards.find(g=>g.id===Number(button.dataset.offReward));
+        try{await OfflineWindow.requestReward(goal);offlineWindowView()}
+        catch{offlineWindowView();toast(F('offline_storage_error'))}
+    });
     main.querySelectorAll('[data-off-window]').forEach(input=>input.onchange=async()=>{
         input.disabled=true;
         const item=items.find(x=>x.id===Number(input.dataset.offWindow));

@@ -119,3 +119,69 @@ def test_offline_checklist_atomic_replay_and_conflict(clients,monkeypatch):
     with db.tx() as c:
         assert c.execute('SELECT completed_by FROM occurrences WHERE id=?',(row['id'],)).fetchone()[0]==uid
         assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:checklist'",(row['id'],)).fetchone()[0]==2
+
+
+
+def test_offline_reward_requests_require_live_progress_and_unchanged_goal(clients,monkeypatch):
+    p=clients
+    uid=create_child(p,'Alex')
+    make_task(p,[uid])
+    goal={'child_id':uid,'title':'Milestone','reward':'Choose a book','target':1,'start_day':db.today()}
+    gid=p.post('/api/rewards',json=goal).json()['id']
+    device=pair(p,uid,monkeypatch)
+    assert window(device)['rewards'][0]['request_grant'] is None
+    row=window(device)['tasks'][0]
+    assert replay(device,row['grant'],'reward-progress-001')=='applied'
+    token=window(device)['rewards'][0]['request_grant']
+    assert token
+    other=pair(p,uid,monkeypatch)
+    assert replay(other,token,'reward-other-001')=='conflict'
+    assert p.put('/api/rewards/'+str(gid),json={**goal,'reward':'Choose a game'}).status_code==200
+    assert replay(device,token,'reward-stale-001')=='conflict'
+    token=window(device)['rewards'][0]['request_grant']
+    assert replay(device,token,'reward-request-001')=='applied'
+    assert replay(device,token,'reward-request-001')=='applied'
+    current=p.get('/api/rewards',params={'child_id':uid}).json()[0]
+    assert current['requested'] and not current['granted']
+
+
+def test_offline_personal_creation_is_scoped_idempotent_and_not_backdated(clients,monkeypatch):
+    p=clients
+    uid=create_child(p,'Alex')
+    other_uid=create_child(p,'Casey')
+    device=pair(p,uid,monkeypatch)
+    other=pair(p,other_uid,monkeypatch)
+    w=window(device)
+    routine=w['personal_routines'][0]
+    draft={'title':'Read chapter','day':w['first'],'due_time':'16:00'}
+    token=routine['personal_grant']
+    def send(client,grant,draft,op):
+        res=client.post(BASE+'/replay',json={'ops':[{'id':op,'grant':grant,'personal':draft}]})
+        assert res.status_code==200,res.text
+        return res.json()[0]['status']
+    assert replay(device,token,'personal-old-client')=='upgrade_required'
+    assert send(other,token,draft,'personal-other-001')=='conflict'
+    assert send(device,token,draft,'personal-old-client')=='applied'
+    assert send(device,token,draft,'personal-old-client')=='applied'
+    assert send(device,token,{**draft,'title':'Changed'},'personal-old-client')=='conflict'
+    assert send(device,token,{**draft,'day':str(date.fromisoformat(w['first'])-timedelta(days=1))},'personal-past-001')=='conflict'
+    assert send(device,token,{**draft,'day':str(date.fromisoformat(w['last'])+timedelta(days=1))},'personal-future-001')=='conflict'
+    with db.tx() as c:
+        rows=c.execute('SELECT * FROM tasks WHERE personal_owner IS NOT NULL').fetchall()
+        assert len(rows)==1 and rows[0]['personal_owner']==uid
+        assert c.execute('SELECT user_id FROM assignments WHERE task_id=?',(rows[0]['id'],)).fetchone()[0]==uid
+    assert any(x['title']=='Read chapter' for x in window(device)['tasks'])
+    assert not window(other)['tasks']
+    assert p.delete('/api/routines/'+str(routine['id'])).status_code==200
+    assert send(device,token,draft,'personal-archived-001')=='conflict'
+
+
+def test_old_client_missing_checklist_payload_does_not_consume_receipt(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex')
+    tid,_=make_task(p,[uid])
+    assert p.put('/api/family/task-options/'+str(tid),json={'steps':['Pencil']}).status_code==200
+    device=pair(p,uid,monkeypatch)
+    token=window(device)['tasks'][0]['checklist_grant']
+    assert replay(device,token,'checklist-upgrade-001')=='upgrade_required'
+    response=device.post(BASE+'/replay',json={'ops':[{'id':'checklist-upgrade-001','grant':token,'steps':[True],'finish':True}]})
+    assert response.status_code==200 and response.json()[0]['status']=='applied'
