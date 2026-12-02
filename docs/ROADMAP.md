@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Deuxième tranche offline RC1 : création et complétion atomiques d'une nouvelle tâche personnelle du jour, avant son premier reçu. Tests isolés réussis; validation API/navigateur, projection de garde et récompenses hors connexion restent à terminer.
+
 Dernière tranche offline RC1 : annulation signée des validations du jour, sous-checklists et garde encore applicable, avec révision anti-rejeu. Tests isolés réussis ; validation intégrée, rotation et autonomie des nouvelles tâches personnelles restent à terminer. Voir `RC1-REMAINING-WORK.md`.
 
 Dernière version candidate : v0.9RC1 (schéma V15, déploiement non confirmé). La branche active `release/v0.9RC1` couvre les travaux restants de FINAL-RC-COVERAGE.md et les portes de validation de PHYSICAL-ACCEPTANCE.md. RC2 reste inactive jusqu'à autorisation explicite du propriétaire. Les anciennes étapes ci-dessous restent historiques. V0.1.1 : démarrage et API validés sur NAS, 34,25 Mio, CPU ponctuel 0,27 %. V0.1.0 : déploiement validé. Tailscale/HTTPS et PWA réelle restent à valider. Les jalons sont internes; pas d'installation NAS requise entre eux. `SPECIFICATION.md` contient les exigences détaillées, ce fichier fixe l'ordre de la campagne selon la dernière discussion.

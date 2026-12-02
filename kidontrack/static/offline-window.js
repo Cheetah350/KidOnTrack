@@ -276,6 +276,19 @@ const OfflineWindow=(()=>{
                 personal:{title,day:draft.day,due_time:draft.due_time},title,day:draft.day,sent:false}]};
         });
     }
+    async function completePersonal(id,checked){
+        await edit(old=>{
+            const op=old?.queue.find(x=>x.id===id&&x.personal);
+            if(!op||old.user.role!=='child'||op.sent!==false||!fresh(old.window)
+                ||op.day!==civilDay(old.window.timezone))throw Error('Already transmitted or invalid date');
+            const routine=(old.window.personal_routines||[]).find(r=>r.personal_grant===op.grant||r.personal_complete_grant===op.grant);
+            if(!routine?.personal_complete_grant||!routine.personal_grant)throw Error('Personal completion unavailable');
+            const {finish,...original}=op;
+            const next=checked?{...original,grant:routine.personal_complete_grant,finish:true}:
+                {...original,grant:routine.personal_grant};
+            return {...old,queue:old.queue.map(x=>x.id===id?next:x)};
+        });
+    }
     async function cancelPersonal(id){
         await edit(old=>{
             const op=old?.queue.find(x=>x.id===id&&x.personal);
@@ -304,7 +317,7 @@ const OfflineWindow=(()=>{
                 if(me!==user||marker()!==expected||committed?.user.id!==user.id)return;
                 const batch=committed.queue.filter(x=>ids.has(x.id));
                 if(!batch.length)continue;
-                const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked,steps,finish,personal})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps,finish}),...(personal===undefined?{}:{personal})}))});
+                const result=await api('/offline/v1/replay','POST',{ops:batch.map(({id,grant,checked,steps,finish,personal})=>({id,grant,...(checked===undefined?{}:{checked}),...(steps===undefined?{}:{steps}),...(finish===undefined?{}:{finish}),...(personal===undefined?{}:{personal})}))});
                 const expectedIds=new Set(batch.map(x=>x.id));
                 if(!Array.isArray(result)||result.length!==expectedIds.size||
                     result.some(x=>!x||!expectedIds.has(x.id)||!['applied','conflict','not_due','upgrade_required'].includes(x.status))||
@@ -357,7 +370,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
+    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,dismissConflicts,civilDay,fresh};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -439,8 +452,11 @@ function offlineWindowView(){
         '<label for="off-personal-day">'+esc(tr('Date'))+'</label><input id="off-personal-day" type="date" name="day" min="'+esc(live)+'" max="'+esc(w.last)+'" value="'+esc(live)+'" required>'+
         '<label for="off-personal-time">'+esc(tr('Heure limite'))+'</label><input id="off-personal-time" type="time" name="due_time">'+
         '<button type="submit">'+esc(tr('Enregistrer'))+'</button></form>'+
-        pendingPersonal.map(x=>'<p>'+esc(x.title)+' · '+esc(fmt(x.day))+' · '+esc(F('pending_sync'))+
-            (x.sent===false?' <button class="secondary" data-off-personal-cancel="'+esc(x.id)+'">'+esc(tr('Annuler'))+'</button>':'')+'</p>').join('')+'</section>':'';
+        pendingPersonal.map(x=>'<div class="task"><label class="row"><input type="checkbox" data-off-personal-finish="'+esc(x.id)+'" '+
+            (x.finish?'checked ':'')+(x.sent!==false||x.day!==live||
+                !personalRoutines.some(r=>r.personal_complete_grant&&(r.personal_grant===x.grant||r.personal_complete_grant===x.grant))?'disabled ':'')+
+            '><span class="grow">'+esc(x.title)+' · '+esc(fmt(x.day))+' · '+esc(F('pending_sync'))+'</span></label>'+
+            (x.sent===false?' <button class="secondary" data-off-personal-cancel="'+esc(x.id)+'">'+esc(tr('Annuler'))+'</button>':'')+'</div>').join('')+'</section>':'';
     const rewardMarkup=(w.rewards||[]).map(g=>{
         const pending=saved.queue.find(x=>x.reward_id===g.id),conflict=saved.conflicts.some(x=>x.reward_id===g.id);
         const action=g.request_grant&&!g.requested&&!g.granted&&!conflict&&(!pending||pending.sent===false);
@@ -481,6 +497,11 @@ function offlineWindowView(){
         try{await OfflineWindow.addPersonal(routine,{title:String(data.get('title')),day:String(data.get('day')),due_time:data.get('due_time')||null});offlineWindowView()}
         catch{submit.disabled=false;toast(F('offline_storage_error'))}
     };
+    main.querySelectorAll('[data-off-personal-finish]').forEach(input=>input.onchange=async()=>{
+        input.disabled=true;
+        try{await OfflineWindow.completePersonal(input.dataset.offPersonalFinish,input.checked);offlineWindowView()}
+        catch{offlineWindowView();toast(F('offline_storage_error'))}
+    });
     main.querySelectorAll('[data-off-personal-cancel]').forEach(button=>button.onclick=async()=>{
         try{await OfflineWindow.cancelPersonal(button.dataset.offPersonalCancel);offlineWindowView()}
         catch{offlineWindowView();toast(F('offline_storage_error'))}

@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Personal-task completion checkpoint
+
+A new personal task can be marked complete in the persistent child queue before its first server receipt. Creation and completion are atomic with a distinct version-11 grant and current-day server validation. No backdated creation, no administrative writes, no dependency change. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise evidence and limits.
+
 ### Latest implementation checkpoint
 
 Current-day undo of the child's own synchronized individual/shared tasks, including applicable custody/checklist tasks, is implemented in development source using a distinct signed grant and a per-occurrence undo nonce. No retroactive correction or administrative replay. A new snapshot is needed to receive a grant and after accepting undo. Rotation and mixed-version acceptance remain open. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise isolated evidence and remaining gates.

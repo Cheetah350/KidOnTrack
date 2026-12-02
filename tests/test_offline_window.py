@@ -343,3 +343,53 @@ def test_offline_undo_shared_owner_policy_and_date(clients,monkeypatch):
     assert replay(device,refreshed['undo_grant'],'undo-yesterday-001')=='conflict'
     with db.tx() as c:
         assert c.execute('SELECT completed_by FROM occurrences WHERE id=?',(row['id'],)).fetchone()[0]==uid
+
+
+
+def test_offline_personal_creation_completion_atomic(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');other_uid=create_child(p,'Casey')
+    make_task(p,[uid],title='Existing task')
+    device=pair(p,uid,monkeypatch);other=pair(p,other_uid,monkeypatch)
+    w=window(device);routine=w['personal_routines'][0]
+    draft={'title':'New completed personal task','day':w['first'],'due_time':'16:00'}
+    token=routine['personal_complete_grant']
+    def send(client,grant,draft,op,finish=True):
+        payload={'id':op,'grant':grant,'personal':draft}
+        if finish is not None:payload['finish']=finish
+        res=client.post(BASE+'/replay',json={'ops':[payload]})
+        assert res.status_code==200,res.text
+        return res.json()[0]['status']
+    assert send(device,token,draft,'personal-finish-001',None)=='upgrade_required'
+    assert send(other,token,draft,'personal-finish-foreign')=='conflict'
+    assert send(device,routine['personal_grant'],draft,'personal-finish-v5')=='conflict'
+    assert send(device,token,{**draft,'day':str(date.fromisoformat(w['first'])+timedelta(days=1))},'personal-finish-future')=='conflict'
+    assert send(device,token,draft,'personal-finish-001')=='applied'
+    assert send(device,token,draft,'personal-finish-001')=='applied'
+    assert send(device,token,draft,'personal-finish-001',None)=='upgrade_required'
+    assert send(device,token,{**draft,'title':'Changed'},'personal-finish-001')=='conflict'
+    result=window(device)
+    row=next(x for x in result['tasks'] if x['title']==draft['title'])
+    assert row['completed_by']==uid and row['undo_grant']
+    assert any(x['title']=='Existing task' and not x['completed_at'] for x in result['tasks'])
+    assert not window(other)['tasks']
+    with db.tx() as c:
+        assert c.execute('SELECT COUNT(*) FROM tasks WHERE personal_owner=?',(uid,)).fetchone()[0]==1
+        assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:personal_complete'",(row['id'],)).fetchone()[0]==1
+    monkeypatch.setattr(db,'today',lambda:str(date.fromisoformat(w['first'])+timedelta(days=1)))
+    assert send(device,token,draft,'personal-finish-past')=='conflict'
+
+
+def test_offline_personal_completion_rolls_back_if_no_occurrence(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');device=pair(p,uid,monkeypatch)
+    w=window(device);routine=w['personal_routines'][0]
+    real_sync=db.sync_day
+    def no_target(c,day,*,task_id=None):
+        if task_id is None:real_sync(c,day)
+    monkeypatch.setattr(db,'sync_day',no_target)
+    draft={'title':'Unavailable personal task','day':w['first']}
+    response=device.post(BASE+'/replay',json={'ops':[{'id':'personal-finish-rollback',
+        'grant':routine['personal_complete_grant'],'personal':draft,'finish':True}]})
+    assert response.status_code==200 and response.json()[0]['status']=='conflict'
+    with db.tx() as c:
+        assert not c.execute('SELECT 1 FROM tasks WHERE personal_owner=?',(uid,)).fetchone()
+        assert not c.execute("SELECT 1 FROM history_log WHERE action='offline:personal_complete'").fetchone()

@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 (2 décembre 2026) — tâche personnelle hors connexion :** l'enfant peut cocher ou décocher une nouvelle tâche personnelle locale avant son premier envoi. Le serveur accepte création et complétion ensemble, en une transaction, uniquement si la date correspond encore au jour civil courant du serveur et si la routine est valide. Aucun report ni création rétroactive implicite; un conflit reste visible.
+
 **Décision d'implémentation RC1 (2 décembre 2026) — annulation hors connexion :** l'enfant peut demander l'annulation d'une validation personnelle déjà acceptée uniquement pour le jour civil courant du serveur, sous autorisation signée, révision exacte et droits encore valides. Une annulation conserve les cases de sous-checklist comme l'action en ligne et fait évoluer la révision pour empêcher un rejeu ancien. Une tâche de garde doit encore correspondre à la période applicable. Aucun droit administratif hors connexion ni modification rétroactive. La rotation et la validation intégrée restent à finaliser ; voir `RC1-REMAINING-WORK.md`.
 
 Révision 0.4.1 du 1er décembre 2026 · proposition de conception à intégrer après V0.1.0

@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Offline personal-task completion checkpoint
+
+Version-11 combined creation/completion, scoped planning refresh and savepoint rollback; legacy payload detection, queue toggling and immutable retries. Nine isolated SQLite tests and JS contracts passed with doubles; two API regression tests added, not run. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md). No CI/deployment.
+
 ## Current-day offline undo checkpoint
 
 Implemented version-10 signed undo, V15 additive occurrence revision nonce, current policy/owner/date verification, checklist preservation, custody refresh and immutable queued undo. Ten isolated SQLite cases and persistent JS contracts with doubles passed. Three API tests added, not run; see [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md). No CI or deployment.

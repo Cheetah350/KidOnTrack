@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: check a newly created personal task before first synchronization; distinct signed create-and-complete capability, targeted planning materialization and savepoint rollback. No backdated creation. Isolated SQLite and JS contracts passed; full integration pending.
+
 - RC1 development: signed current-day undo of the child's own accepted individual/shared task completion, including applicable custody and checklist tasks; anti-replay undo revision, persistent queue and peer refresh. Isolated SQLite and JavaScript contracts passed; full API, migration, browser and native acceptance pending.
 
 - RC1 development: signed offline preparation/departure confirmations, readiness revision invalidation, legacy cache retirement without silent loss of pending operations, and minimized weather in the 30-day cache. Local isolated tests and simulations passed; integrated acceptance pending.

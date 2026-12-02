@@ -359,9 +359,10 @@ class PersonalDraft(BaseModel):
         return value
 
 
-def _personal_apply(c,user,grant,draft,current):
+def _personal_apply(c,user,grant,draft,current,*,finish=False):
     routine_id,first,revision=grant
-    if not max(first,current)<=draft.day<=first+timedelta(days=DAYS-1):
+    if (not max(first,current)<=draft.day<=first+timedelta(days=DAYS-1)
+            or finish and draft.day!=current):
         return 'conflict'
     routine=c.execute('SELECT * FROM routines WHERE id=? AND active=1',(routine_id,)).fetchone()
     if not routine or _routine_revision(routine)!=revision:
@@ -370,10 +371,28 @@ def _personal_apply(c,user,grant,draft,current):
     # administrative options or reassignment. Bound expansion on legacy hosts.
     if c.execute('SELECT COUNT(*) FROM tasks WHERE active=1').fetchone()[0]>=250:
         return 'conflict'
+    if finish:
+        c.execute('SAVEPOINT offline_personal_finish')
     tid=c.execute("""INSERT INTO tasks(routine_id,title,due_time,recurrence,start_date,mode,personal_owner)
         VALUES(?,?,?,'once',?,'individual',?)""",
         (routine_id,draft.title,draft.due_time,str(draft.day),user['id'])).lastrowid
     c.execute('INSERT INTO assignments(task_id,user_id) VALUES(?,?)',(tid,user['id']))
+    if finish:
+        # Use the normal planning rules, scoped to this new task only.
+        db.sync_day(c,str(draft.day),task_id=tid)
+        occurrence=c.execute('SELECT o.id FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id '
+                             'WHERE o.task_id=? AND o.day=? AND o.archived=0 AND o.completed_at IS NULL AND m.user_id=?',
+                             (tid,str(draft.day),user['id'])).fetchone()
+        if not occurrence:
+            c.execute('ROLLBACK TO offline_personal_finish')
+            c.execute('RELEASE offline_personal_finish')
+            return 'conflict'
+        received=db.now()
+        c.execute('UPDATE occurrences SET completed_at=?,completed_by=? WHERE id=?',(received,user['id'],occurrence['id']))
+        c.execute('INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES(?,?,?,?,?,?)',
+                  ('occurrence',occurrence['id'],user['id'],received,
+                   json.dumps({'day':str(draft.day),'received_at':received}),'offline:personal_complete'))
+        c.execute('RELEASE offline_personal_finish')
     return 'applied'
 
 
@@ -499,7 +518,9 @@ def router(actor, cookie):
             for row in c.execute('SELECT * FROM routines WHERE active=1 ORDER BY position,id LIMIT 101'):
                 routines.append({'id':row['id'],'name':row['name'],'system_key':row['system_key'],
                     'personal_grant':_grant(key,session,{'id':row['id'],'day':str(first)},
-                        _routine_revision(row),expires,version=5)})
+                        _routine_revision(row),expires,version=5),
+                    'personal_complete_grant':_grant(key,session,{'id':row['id'],'day':str(first)},
+                        _routine_revision(row),expires,version=11)})
             if len(routines)>100:
                 raise HTTPException(413,'Too many routines for offline window')
             for event in events:
@@ -624,6 +645,10 @@ def router(actor, cookie):
                     if any(_verify(key,session,op.grant,now,expected_version=v,allow_expired=True) for v in (3,5,7)):
                         results.append({'id':op.id,'status':'upgrade_required'})
                         continue
+                if ((op.personal is None or op.finish is None)
+                        and _verify(key,session,op.grant,now,expected_version=11,allow_expired=True)):
+                    results.append({'id':op.id,'status':'upgrade_required'})
+                    continue
                 existing = c.execute(
                     'SELECT result FROM sync_ops WHERE user_id=? AND op_id=?',
                     (u['id'], op_id)).fetchone()
@@ -673,12 +698,16 @@ def router(actor, cookie):
                     changed |= status=='applied'
                     results.append({'id':op.id,'status':status})
                     continue
+                personal_finish_grant=_verify(key,session,op.grant,now,expected_version=11)
                 personal_grant=_verify(key,session,op.grant,now,expected_version=5)
-                if personal_grant or op.personal is not None:
+                if personal_grant or personal_finish_grant or op.personal is not None:
                     status='conflict'
-                    if personal_grant and op.personal is not None and op.checked is None and op.steps is None and op.finish is None:
-                        status=_personal_apply(c,u,personal_grant,op.personal,current)
-                        personal_created |= status=='applied'
+                    if op.personal is not None and op.checked is None and op.steps is None:
+                        if personal_grant and op.finish is None:
+                            status=_personal_apply(c,u,personal_grant,op.personal,current)
+                        elif personal_finish_grant and op.finish is True:
+                            status=_personal_apply(c,u,personal_finish_grant,op.personal,current,finish=True)
+                    personal_created |= status=='applied'
                     c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                               (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
                     changed |= status=='applied'

@@ -172,8 +172,9 @@ def rotation_index(t,d):
     weeks,rest=divmod(delta,7)
     return weeks*len(weekdays)+sum((start.weekday()+i)%7 in weekdays for i in range(rest))
 
-def sync_day(c,ds):
-    # Only current day is materialized; historical snapshots never rewritten.
+def sync_day(c,ds,*,task_id=None):
+    # A targeted refresh for a newly created personal task must not archive
+    # unrelated occurrences or mark the entire day as materialized.
     d=date.fromisoformat(ds)
     wanted=set()
     custody_memo={}
@@ -181,7 +182,10 @@ def sync_day(c,ds):
     has_period='custody_snapshot' in occurrence_columns
     has_superseded='custody_superseded' in occurrence_columns
     has_context=c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_context'").fetchone() is not None
-    tasks=c.execute('SELECT t.*,r.name routine_name,r.start_time,r.position routine_position FROM tasks t JOIN routines r ON r.id=t.routine_id WHERE t.active=1 AND r.active=1').fetchall()
+    if task_id is None:
+        tasks=c.execute('SELECT t.*,r.name routine_name,r.start_time,r.position routine_position FROM tasks t JOIN routines r ON r.id=t.routine_id WHERE t.active=1 AND r.active=1').fetchall()
+    else:
+        tasks=c.execute('SELECT t.*,r.name routine_name,r.start_time,r.position routine_position FROM tasks t JOIN routines r ON r.id=t.routine_id WHERE t.active=1 AND r.active=1 AND t.id=?',(task_id,)).fetchall()
     # Legacy test/rollback fixtures can materialize before db.init().
     routine_keys = dict(c.execute('SELECT id,system_key FROM routines')) if 'system_key' in {r['name'] for r in c.execute('PRAGMA table_info(routines)')} else {}
     has_routine_key = 'routine_system_key' in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}
@@ -246,13 +250,17 @@ def sync_day(c,ds):
                 if snapshot:
                     from .custody_tasks import supersede_pending
                     supersede_pending(c,t['id'],slot,d,snapshot,custody_memo)
-    for o in c.execute('SELECT id FROM occurrences WHERE day=? AND completed_at IS NULL AND archived=0',(ds,)).fetchall():
+    if task_id is None:
+        pending=c.execute('SELECT id FROM occurrences WHERE day=? AND completed_at IS NULL AND archived=0',(ds,)).fetchall()
+    else:
+        pending=c.execute('SELECT id FROM occurrences WHERE day=? AND task_id=? AND completed_at IS NULL AND archived=0',(ds,task_id)).fetchall()
+    for o in pending:
         if o['id'] not in wanted:
             c.execute('UPDATE occurrences SET archived=1 WHERE id=?',(o['id'],))
             if has_superseded:
                 c.execute('UPDATE occurrences SET custody_superseded=0 WHERE id=?',(o['id'],))
     # Legacy fixture generation may run before schema migration.
-    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='materialized_days'").fetchone():
+    if task_id is None and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='materialized_days'").fetchone():
         c.execute('INSERT OR IGNORE INTO materialized_days VALUES(?)',(ds,))
 
 def sync_pending(c):

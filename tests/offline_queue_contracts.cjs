@@ -46,6 +46,7 @@ async function readiness(){
     const tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10),user={id:1,role:'child'};
     const initial={window:{protocol:1,user_id:1,role:'child',timezone:'UTC',first:today,last,
         issued_at:new Date(Date.now()-1000).toISOString(),expires_at:new Date(Date.now()+30*86400000).toISOString(),
+        personal_routines:[{id:1,name:'Evening',personal_grant:'personal-create',personal_complete_grant:'personal-finish'}],
         tasks:[{id:17,day:today,title:'Task',completed_at:new Date().toISOString(),completed_by:1,
             steps:[{step:'Pencil',done:true}],undo_grant:'undo-grant'}],events:[{id:3,day:tomorrow,title:'Trip',material:[],readiness:[
             {anchor:'preparation',day:today,ready:false,grant:'prep-grant'},
@@ -99,9 +100,30 @@ async function readiness(){
     assert(O.get().queue.length===0&&!reopened.completed_at&&!reopened.completed_by&&!reopened.undo_grant
         &&reopened.steps[0].done&&O.get().needsRefresh,'undo receipt preserves steps and requires refresh');
     await rejects(()=>O.complete(reopened,true),'fresh grant required before another completion');
+    const routine=O.get().window.personal_routines[0];
+    await O.addPersonal(routine,{title:'New task',day:today,due_time:null});
+    const personal=O.get().queue[0];
+    await O.completePersonal(personal.id,true);
+    assert(O.get().queue[0].finish&&O.get().queue[0].grant==='personal-finish','local personal completion');
+    await O.completePersonal(personal.id,false);
+    assert(!Object.hasOwn(O.get().queue[0],'finish')&&O.get().queue[0].grant==='personal-create','local personal undo');
+    await O.completePersonal(personal.id,true);
+    resolveSend=null;
+    const personalSend=O.flush(user);
+    for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
+    assert(resolveSend&&sentPayload.ops[0].finish===true&&sentPayload.ops[0].personal.title==='New task','atomic personal payload');
+    await rejects(()=>O.completePersonal(personal.id,false),'inflight personal immutable');
+    resolveSend([{id:personal.id,status:'upgrade_required'}]);await personalSend;
+    assert(O.get().queue.length===1&&O.get().queue[0].finish===true,'upgrade retains finish');
+    resolveSend=null;
+    const retry=O.flush(user);
+    for(let i=0;i<100&&!resolveSend;i++)await Promise.resolve();
+    assert(resolveSend&&sentPayload.ops[0].id===personal.id&&sentPayload.ops[0].finish===true,'retry preserves personal payload');
+    resolveSend([{id:personal.id,status:'applied'}]);await retry;
+    assert(O.get().queue.length===0&&O.get().needsRefresh,'personal receipt');
     await O.rememberWeather(user,today,{temperature:6,icon:'rain',fetched:Date.now()/1000,stale:false,lat:50,lon:4,label:'private'});
     assert(O.get().weather.temperature===6&&!Object.hasOwn(O.get().weather,'lat')&&!Object.hasOwn(O.get().weather,'label'),'minimized weather');
     await O.rememberWeather(user,today,null);assert(O.get().weather===null,'weather cleared');
 }
-async function run(){await legacy();await readiness();console.log('Offline legacy queue, readiness, undo and weather contracts: PASS')}
+async function run(){await legacy();await readiness();console.log('Offline legacy queue, readiness, undo, personal completion and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});
