@@ -12,6 +12,7 @@ import re
 import ssl
 import sys
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -26,16 +27,41 @@ def validate_config(value):
     if (url.scheme != 'https' or not url.hostname or url.username or url.password
             or url.path or url.query or url.fragment or origin != origin.strip()):
         raise ValueError('A canonical HTTPS origin without a path is required')
-    port = url.port or 443
+    port = 443 if url.port is None else url.port
     if not 1 <= port <= 65535:
         raise ValueError('Invalid port')
     bind = ipaddress.ip_address(value['bind'])
     if not any(bind.version == net.version and bind in net for net in PRIVATE):
         raise ValueError('Select a private LAN or loopback bind address')
+    try:
+        host_ip = ipaddress.ip_address(url.hostname)
+    except ValueError:
+        host_ip = None
+    if host_ip is not None and host_ip != bind:
+        raise ValueError('The HTTPS address must match the selected bind IP')
+    if url.hostname == 'localhost' and not bind.is_loopback:
+        raise ValueError('localhost requires a loopback bind')
     certificate = Path(value['certificate']).resolve(strict=True)
     key = Path(value['key']).resolve(strict=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(str(certificate), str(key))
+    # Check the leaf certificate before writing an account or configuration.
+    # This is not a trust-store validation: clients must independently trust it.
+    from cryptography import x509
+    leaf = x509.load_pem_x509_certificate(certificate.read_bytes())
+    now = datetime.now(timezone.utc)
+    if not leaf.not_valid_before_utc <= now < leaf.not_valid_after_utc:
+        raise ValueError('TLS certificate is not currently valid')
+    try:
+        san = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound as exc:
+        raise ValueError('TLS certificate requires a matching subject alternative name') from exc
+    if host_ip is not None:
+        matched = host_ip in san.get_values_for_type(x509.IPAddress)
+    else:
+        matched = url.hostname.lower() in {n.lower() for n in san.get_values_for_type(x509.DNSName)}
+    if not matched:
+        raise ValueError('TLS certificate does not match the HTTPS address')
     return {'origin': origin, 'bind': str(bind), 'certificate': str(certificate), 'key': str(key)}
 
 

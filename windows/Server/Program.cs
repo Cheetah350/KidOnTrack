@@ -1,5 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using Microsoft.Win32;
 
 internal static class Program
 {
@@ -22,7 +26,13 @@ sealed class TrayHost : ApplicationContext
     readonly ToolStripMenuItem stop = new("Stop");
     readonly ToolStripMenuItem open = new("Open KidOnTrack");
     readonly ToolStripMenuItem setup = new("First setup");
+    readonly ToolStripMenuItem autostart = new("Start with Windows");
     readonly ToolStripMenuItem exit = new("Exit");
+    readonly System.Windows.Forms.Timer monitor = new() { Interval = 3000 };
+    static readonly HttpClient health = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2), MaxResponseContentBufferSize = 4096 };
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName = "KidOnTrack.Server";
+    bool checking, ready;
     Process? backend;
     bool working;
     string BackendPath => Path.Combine(AppContext.BaseDirectory, "KidOnTrack.Backend", "KidOnTrack.Backend.exe");
@@ -31,12 +41,15 @@ sealed class TrayHost : ApplicationContext
     public TrayHost()
     {
         icon.ContextMenuStrip = new ContextMenuStrip();
-        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, start, stop, new ToolStripSeparator(), exit]);
+        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, start, stop, autostart, new ToolStripSeparator(), exit]);
         setup.Click += async (_, _) => await Setup();
         start.Click += async (_, _) => await Start();
         stop.Click += async (_, _) => await Stop();
         open.Click += (_, _) => OpenBrowser();
-        exit.Click += async (_, _) => { await Stop(); icon.Visible = false; icon.Dispose(); ExitThread(); };
+        autostart.Click += (_, _) => ToggleAutostart();
+        monitor.Tick += async (_, _) => await Probe();
+        monitor.Start();
+        exit.Click += async (_, _) => { await Stop(); monitor.Stop(); monitor.Dispose(); icon.Visible = false; icon.Dispose(); ExitThread(); };
         icon.DoubleClick += (_, _) => OpenBrowser();
         Update();
         if (File.Exists(ConfigPath)) _ = Start();
@@ -46,12 +59,94 @@ sealed class TrayHost : ApplicationContext
     void Update()
     {
         bool running = backend is { HasExited: false };
-        status.Text = running ? "Server process running (HTTPS must be trusted)" : "Stopped";
+        status.Text = running ? (ready ? "Server ready — trusted HTTPS" : "Server process running — HTTPS not yet verified") : "Stopped";
         setup.Enabled = !working && !File.Exists(ConfigPath) && !running;
         start.Enabled = !working && File.Exists(ConfigPath) && !running;
         stop.Enabled = !working && running;
-        open.Enabled = !working && running;
+        open.Enabled = !working && running && ready;
+        autostart.Enabled = !working && File.Exists(ConfigPath) && Environment.ProcessPath is not null;
+        autostart.Checked = IsAutostartEnabled();
         exit.Enabled = !working;
+    }
+
+    string? StartupCommand => Environment.ProcessPath is string path ? "\"" + path + "\"" : null;
+
+    bool IsAutostartEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return StartupCommand is string cmd && string.Equals(key?.GetValue(RunName) as string, cmd, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    void ToggleAutostart()
+    {
+        try
+        {
+            if (StartupCommand is not string command || !File.Exists(ConfigPath)) return;
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (string.Equals(key.GetValue(RunName) as string, command, StringComparison.OrdinalIgnoreCase))
+                key.DeleteValue(RunName, false);
+            else
+                key.SetValue(RunName, command, RegistryValueKind.String);
+        }
+        catch { MessageBox.Show("Could not change the current user's startup preference."); }
+        Update();
+    }
+
+    static string[] PrivateLanAddresses()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
+                .Where(a => {
+                    var bytes = a.GetAddressBytes();
+                    return bytes[0] == 10 || bytes[0] == 192 && bytes[1] == 168 || bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31;
+                })
+                .Select(a => a.ToString()).Distinct().OrderBy(a => a).ToArray();
+        }
+        catch { return []; }
+    }
+
+    Uri ConfiguredOrigin()
+    {
+        using var config = JsonDocument.Parse(File.ReadAllText(ConfigPath));
+        var value = config.RootElement.GetProperty("origin").GetString();
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https"
+            || uri.UserInfo.Length != 0 || uri.AbsolutePath != "/" || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+            throw new InvalidOperationException();
+        return uri;
+    }
+
+    async Task Probe()
+    {
+        if (checking || working || backend is not { HasExited: false }) return;
+        checking = true;
+        var process = backend;
+        bool success = false;
+        try
+        {
+            var endpoint = new Uri(ConfiguredOrigin(), "/api/health");
+            using var response = await health.GetAsync(endpoint);
+            if (response.IsSuccessStatusCode)
+            {
+                using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                success = result.RootElement.GetProperty("status").GetString() == "ok"
+                    && !string.IsNullOrEmpty(result.RootElement.GetProperty("version").GetString());
+            }
+        }
+        catch { /* No TLS bypass and no proxy; readiness stays false. */ }
+        finally
+        {
+            if (ReferenceEquals(process, backend)) { ready = success; Update(); }
+            checking = false;
+        }
     }
 
     Process Launch(string argument)
@@ -73,7 +168,7 @@ sealed class TrayHost : ApplicationContext
     async Task Setup()
     {
         if (working || File.Exists(ConfigPath)) return;
-        using var dialog = new Form { Text = "KidOnTrack — first setup", Width = 580, Height = 410, StartPosition = FormStartPosition.CenterScreen };
+        using var dialog = new Form { Text = "KidOnTrack — first setup", Width = 650, Height = 560, StartPosition = FormStartPosition.CenterScreen };
         var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12), AutoScroll = true };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -89,9 +184,32 @@ sealed class TrayHost : ApplicationContext
             var box = new TextBox { Text = field.Item3, Dock = DockStyle.Top, UseSystemPasswordChar = field.Item1 is "password" or "confirm" };
             entries[field.Item1] = box;
             grid.Controls.Add(new Label { Text = field.Item2, AutoSize = true });
-            grid.Controls.Add(box);
+            if (field.Item1 is "certificate" or "key")
+            {
+                var panel = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true };
+                panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                var browse = new Button { Text = "Browse…", AutoSize = true };
+                browse.Click += (_, _) => {
+                    using var picker = new OpenFileDialog { Filter = "PEM files (*.pem)|*.pem|All files (*.*)|*.*", CheckFileExists = true };
+                    if (picker.ShowDialog(dialog) == DialogResult.OK) box.Text = picker.FileName;
+                };
+                panel.Controls.Add(box); panel.Controls.Add(browse); grid.Controls.Add(panel);
+            }
+            else grid.Controls.Add(box);
         }
-        var warning = new Label { Text = "A certificate trusted by every client is required. No firewall or router changes are made.", AutoSize = true, MaximumSize = new Size(500, 0) };
+        var addresses = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+        addresses.Items.Add("This computer only (loopback)");
+        addresses.Items.AddRange(PrivateLanAddresses());
+        addresses.SelectedIndex = 0;
+        addresses.SelectedIndexChanged += (_, _) => {
+            var address = addresses.SelectedIndex <= 0 ? "127.0.0.1" : addresses.SelectedItem!.ToString()!;
+            entries["bind"].Text = address;
+            entries["origin"].Text = "https://" + (addresses.SelectedIndex <= 0 ? "localhost" : address) + ":8443";
+        };
+        grid.Controls.Add(new Label { Text = "Choose local network", AutoSize = true });
+        grid.Controls.Add(addresses);
+        var warning = new Label { Text = "Select a local address and matching certificate/key. Trust must be configured on each client; no automatic certificate, firewall or router changes are made.", AutoSize = true, MaximumSize = new Size(500, 0) };
         grid.Controls.Add(warning); grid.SetColumnSpan(warning, 2);
         var confirm = new Button { Text = "Create first parent", DialogResult = DialogResult.OK, AutoSize = true };
         grid.Controls.Add(confirm); grid.SetColumnSpan(confirm, 2);
@@ -122,12 +240,14 @@ sealed class TrayHost : ApplicationContext
         try
         {
             backend?.Dispose();
+            ready = false;
             backend = Launch("serve");
             await Task.Delay(750);
             if (backend.HasExited) throw new InvalidOperationException();
         }
         catch { MessageBox.Show("Unable to start KidOnTrack. Check the server configuration."); }
         finally { working = false; Update(); }
+        await Probe();
     }
 
     async Task Stop()
@@ -146,19 +266,15 @@ sealed class TrayHost : ApplicationContext
             }
         }
         catch { MessageBox.Show("Server shutdown needs verification."); }
-        finally { backend.Dispose(); backend = null; working = false; Update(); }
+        finally { backend.Dispose(); backend = null; ready = false; working = false; Update(); }
     }
 
     void OpenBrowser()
     {
         try
         {
-            using var config = JsonDocument.Parse(File.ReadAllText(ConfigPath));
-            var value = config.RootElement.GetProperty("origin").GetString();
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https"
-                || uri.UserInfo.Length != 0 || uri.AbsolutePath != "/" || uri.Query.Length != 0 || uri.Fragment.Length != 0)
-                throw new InvalidOperationException();
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            if (!ready) throw new InvalidOperationException();
+            Process.Start(new ProcessStartInfo(ConfiguredOrigin().AbsoluteUri) { UseShellExecute = true });
         }
         catch { MessageBox.Show("Complete the HTTPS setup first."); }
     }
