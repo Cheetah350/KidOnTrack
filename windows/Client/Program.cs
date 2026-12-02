@@ -2,6 +2,9 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.Text.RegularExpressions;
 using System.Text.Json;
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 internal static class Program
 {
@@ -127,13 +130,84 @@ sealed class ClientWindow : Form
         catch { return false; }
     }
 
+    static string DiscoveryPath => Path.Combine(AppContext.BaseDirectory, "KidOnTrack.Discovery", "KidOnTrack.Discovery.exe");
+
+    static string[] PrivateInterfaces()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
+                .Where(a => { var b = a.GetAddressBytes(); return b[0] == 10 ||
+                    b[0] == 172 && b[1] >= 16 && b[1] <= 31 || b[0] == 192 && b[1] == 168; })
+                .Select(a => a.ToString()).Distinct().Take(8).ToArray();
+        }
+        catch { return []; }
+    }
+
+    static async Task<string[]> Browse(CancellationToken cancellation)
+    {
+        var interfaces = PrivateInterfaces();
+        if (interfaces.Length == 0 || !File.Exists(DiscoveryPath)) return [];
+        using var process = new Process { StartInfo = new ProcessStartInfo(DiscoveryPath) {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true } };
+        if (!process.Start()) return [];
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+        try
+        {
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(interfaces));
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(timeout.Token);
+            var json = await output;
+            await errors;
+            if (process.ExitCode != 0 || json.Length > 8192) return [];
+            return (JsonSerializer.Deserialize<string[]>(json) ?? []).Take(16)
+                .Where(s => s.Length <= 240 && Parse(s) is Uri uri && uri.Fragment.Length == 0)
+                .Distinct().ToArray();
+        }
+        finally
+        {
+            if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+            try { await Task.WhenAll(output, errors); } catch { }
+        }
+    }
+
     async Task Connect()
     {
         if (view.CoreWebView2 is null || erasing || connecting || File.Exists(EraseMarker)) return;
         if (origin is not null) { status.Text = "Forget the current server before associating another one."; return; }
-        using var dialog = new Form { Text = "Associate KidOnTrack", Width = 530, Height = 155, StartPosition = FormStartPosition.CenterParent };
+        using var dialog = new Form { Text = "Associate KidOnTrack", Width = 570, Height = 360, StartPosition = FormStartPosition.CenterParent };
         var box = new TextBox { Dock = DockStyle.Top, PlaceholderText = "HTTPS address or invitation link", Text = LocalServerSuggestion() };
         var button = new Button { Text = "Connect", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
+        var find = new Button { Dock = DockStyle.Top, Text = "Find local server", Enabled = File.Exists(DiscoveryPath) };
+        var hints = new ListBox { Dock = DockStyle.Fill };
+        var note = new Label { Dock = DockStyle.Top, AutoSize = true, Text = "Discovery results are unverified addresses." };
+        using var cancel = new CancellationTokenSource();
+        dialog.FormClosed += (_, _) => cancel.Cancel();
+        hints.SelectedIndexChanged += (_, _) => { if (hints.SelectedItem is string choice) box.Text = choice; };
+        find.Click += async (_, _) =>
+        {
+            find.Enabled = false; button.Enabled = false; hints.Items.Clear();
+            note.Text = "Searching for local servers…";
+            try
+            {
+                var result = await Browse(cancel.Token);
+                if (dialog.IsDisposed || cancel.IsCancellationRequested) return;
+                hints.Items.AddRange(result);
+                note.Text = result.Length == 0 ? "No server found. Use its address or invitation link."
+                    : "Select an unverified address, then Connect.";
+            }
+            catch { if (!dialog.IsDisposed) note.Text = "Discovery unavailable. Enter the address manually."; }
+            finally { if (!dialog.IsDisposed) { find.Enabled = true; button.Enabled = true; } }
+        };
+        dialog.Controls.Add(hints); dialog.Controls.Add(note); dialog.Controls.Add(find);
         dialog.Controls.Add(box); dialog.Controls.Add(button); dialog.AcceptButton = button;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var uri = Parse(box.Text);

@@ -29,8 +29,12 @@ jobs:
         run: bash scripts/vendor-ocr.sh
       - name: Package backend
         run: |
-          python -m py_compile windows/server_backend.py
+          python -m py_compile windows/server_backend.py windows/lan_discovery.py windows/discovery_client.py
           python -m PyInstaller --noconfirm --clean --onedir --name KidOnTrack.Backend --paths . --add-data "kidontrack/static;kidontrack/static" --collect-all tzdata --collect-submodules uvicorn windows/server_backend.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package independent discovery helper
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --name KidOnTrack.Discovery --paths . windows/discovery_client.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish unsigned Windows x64 applications
         run: |
@@ -39,6 +43,7 @@ jobs:
           dotnet publish windows/Client/KidOnTrack.Client.csproj -c Release -r win-x64 --self-contained true -o out/client
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item dist/KidOnTrack.Backend out/server/KidOnTrack.Backend -Recurse
+          Copy-Item dist/KidOnTrack.Discovery out/client/KidOnTrack.Discovery -Recurse
           Copy-Item LICENSE,THIRD-PARTY-NOTICES.md out/server/
           Copy-Item LICENSE,THIRD-PARTY-NOTICES.md out/client/
       - name: Smoke packaged backend with synthetic HTTPS and fresh profile
