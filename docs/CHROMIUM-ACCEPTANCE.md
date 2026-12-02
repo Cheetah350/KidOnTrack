@@ -1,5 +1,7 @@
 # Codex browser acceptance — schema 14 candidate
 
+> **Historical development record — not an active instruction.** This document describes a previous internal development stage. Old branches, pull requests, commits, CI runs and artifacts were not transferred to this repository. Historical results are not validation of the current RC1 snapshot. Follow `AGENTS.md` and the current RC1 specification; CI remains manual and must not run without owner approval.
+
 Work on the head of draft PR #2, branch review/codex-pr1-hardening. Fetch first; do not start from PR #1, main, an earlier archive or an old SHA. Read AGENTS.md and the current specification. No production data, credentials, NAS access, public service exposure, deployment, merge or publication. Use disposable synthetic accounts and a temporary SQLite database.
 
 ## Preflight

@@ -1,5 +1,7 @@
 # Superseded continuation record
 
+> **Historical development record — not an active instruction.** This document describes a previous internal development stage. Old branches, pull requests, commits, CI runs and artifacts were not transferred to this repository. Historical results are not validation of the current RC1 snapshot. Follow `AGENTS.md` and the current RC1 specification; CI remains manual and must not run without owner approval.
+
 For the later eight-module continuation (schema 13), see [RC-8-MODULES.md](RC-8-MODULES.md). The following record describes the earlier schema-10 checkpoint.
 
 ---
@@ -12,11 +14,11 @@ Branch: review/codex-pr1-hardening; PR #2. The main branch, Codex PR #1 and WIP 
 
 | Commit | Scope | Hosted proof |
 |---|---|---|
-| ca82d8f | Consolidation of dev2 and Codex; schema 7 | 54 Python tests; all three jobs [passed](https://github.com/Cheetah350/KidOnTrack/actions/runs/46765321920) |
-| 4c2fcca | Effective occurrence editing, cancellation, restoration, translated UI; schema 8 | 59 tests; real Chromium edit/cancel/restore, Docker and Android [passed](https://github.com/Cheetah350/KidOnTrack/actions/runs/46766988190) |
-| ac98306 | Once per continuous custody period; schema 9 | 63 tests; all three jobs [passed](https://github.com/Cheetah350/KidOnTrack/actions/runs/46767692601) |
-| 13abef1 | Explicit review and acceptance of provider holiday changes; schema 10 | 66 Python tests; browser/OCR, Docker and Android [passed](https://github.com/Cheetah350/KidOnTrack/actions/runs/46768149621) |
-| df706fc | Synthetic V5 source/runtime rollback and five-device container load tests in CI | [Run](https://github.com/Cheetah350/KidOnTrack/actions/runs/46768641440); inspect results separately. |
+| ca82d8f | Consolidation of dev2 and Codex; schema 7 | 54 Python tests; all three jobs passed (historical evidence, not transferred) |
+| 4c2fcca | Effective occurrence editing, cancellation, restoration, translated UI; schema 8 | 59 tests; real Chromium edit/cancel/restore, Docker and Android passed (historical evidence, not transferred) |
+| ac98306 | Once per continuous custody period; schema 9 | 63 tests; all three jobs passed (historical evidence, not transferred) |
+| 13abef1 | Explicit review and acceptance of provider holiday changes; schema 10 | 66 Python tests; browser/OCR, Docker and Android passed (historical evidence, not transferred) |
+| df706fc | Synthetic V5 source/runtime rollback and five-device container load tests in CI | Run (historical evidence, not transferred); inspect results separately. |
 
 ## Technical decisions and remaining constraints
 

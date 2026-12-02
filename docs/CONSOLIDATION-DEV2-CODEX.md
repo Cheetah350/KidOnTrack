@@ -1,12 +1,14 @@
 # Consolidation Codex RC + independent dev2
 
+> **Historical development record — not an active instruction.** This document describes a previous internal development stage. Old branches, pull requests, commits, CI runs and artifacts were not transferred to this repository. Historical results are not validation of the current RC1 snapshot. Follow `AGENTS.md` and the current RC1 specification; CI remains manual and must not run without owner approval.
+
 ## Scope and evidence
 
 - Base: Codex PR #1, commit 43669639431e359768797b28f2b700bd038eae2a, four commits and 44 passing Python tests on hosted CI. Preserve the browser/OCR, Android/iOS, grants and rolling school-calendar implementations from that branch.
 - Source: independent dev2 audit archive and its regression tests (52 previously passed in a different environment). Port changes semantically rather than overwrite Codex files or reuse incompatible migrations.
-- Hosted run [46764190421](https://github.com/Cheetah350/KidOnTrack/actions/runs/46764190421): all three jobs passed for a0df9f1.
-- Hosted run [46764485048](https://github.com/Cheetah350/KidOnTrack/actions/runs/46764485048): all three jobs passed for 905063e; 52 Python tests, browser smoke, four languages, local OCR image/PDF, offline/revocation, calendar; container and Android build successful.
-- Commit 8f107d2 adds the consolidated SQLite V7 migration, historical label snapshots, anchor-aware readiness, bounded snooze, materialized-day tracking, ICS EXDATE validation and feed type handling. The corresponding hosted run [46765031080](https://github.com/Cheetah350/KidOnTrack/actions/runs/46765031080) is pending when this report is written. Do not equate prior green CI with validation of this commit.
+- Hosted run 46764190421 (historical evidence, not transferred): all three jobs passed for a0df9f1.
+- Hosted run 46764485048 (historical evidence, not transferred): all three jobs passed for 905063e; 52 Python tests, browser smoke, four languages, local OCR image/PDF, offline/revocation, calendar; container and Android build successful.
+- Commit 8f107d2 adds the consolidated SQLite V7 migration, historical label snapshots, anchor-aware readiness, bounded snooze, materialized-day tracking, ICS EXDATE validation and feed type handling. The corresponding hosted run 46765031080 (historical evidence, not transferred) is pending when this report is written. Do not equate prior green CI with validation of this commit.
 
 ## Reconciliation of independent dev2 work
 

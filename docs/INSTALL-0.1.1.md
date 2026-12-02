@@ -1,5 +1,7 @@
 # KidOnTrack 0.1.1 — version candidate
 
+> **Historical development record — not an active instruction.** This document describes a previous internal development stage. Old branches, pull requests, commits, CI runs and artifacts were not transferred to this repository. Historical results are not validation of the current RC1 snapshot. Follow `AGENTS.md` and the current RC1 specification; CI remains manual and must not run without owner approval.
+
 Plan. Prepare. Remember. — Assistant quotidien pour tous les enfants et familles.
 
 Cette version succède à MyRoutine 0.1.0, déjà déployée sur test-nas. Elle conserve le moteur de tâches et le stockage SQLite, et ajoute l'identité KidOnTrack, FR/NL/EN/DE, l'association QR et la gestion des sessions. Un seul conteneur, UID 10001, limite 256 Mio, Python Bookworm avec le digest déjà testé sur test-nas. Aucun changement de Podman ou unrelated private services. Ce n'est pas encore une version auditée pour une exposition publique.

@@ -1,14 +1,16 @@
 # RC1 continuation — approved branding and hosting
 
+> **Evidence scope:** results from earlier internal development stages are historical and were not transferred with the Git history. They do not establish validation of the current RC1 commit. CI remains paused pending owner approval.
+
 Owner decision: application hosting is local only. Remove Fly.io deployment assets and privileged image target, retain native ARM64 installation acceptance and optional Internet integrations. No deployment, no change to repository visibility, no CI execution. Historical test results below describe their exact commits, not the current hosting scope.
 
 Owner requested no CI until final acceptance. Seven RC1 workflows now manual (0626805). New development commits through 2fa8e4e add parent snapshots, self-pairing, per-device sync request/receipt, integrity-checked web shell, offline equipment and cached rewards, refresh after administrative mutations. See [OFFLINE-FIRST-WINDOWS.md](OFFLINE-FIRST-WINDOWS.md) for precise limitations and isolated checks. Full tests and platform compilation NOT rerun; baseline ad770aa green. No publish, deployment or tag change.
 
-Owner clarification: admin changes require online authenticated server; no persisted drafts or admin replay. Commit b013f15 adds common UI save gating, live authenticated probe, write preflight and browser regression coverage. Parent cold-start offline consultation remains pending. Earlier Windows prototype build and frozen backend HTTPS smoke [passed](https://github.com/Cheetah350/KidOnTrack/actions/runs/46876044596); all four baseline workflows on d97d94c green. New CI pending; no deployment or release replacement.
+Owner clarification: admin changes require online authenticated server; no persisted drafts or admin replay. Commit b013f15 adds common UI save gating, live authenticated probe, write preflight and browser regression coverage. Parent cold-start offline consultation remains pending. Earlier Windows prototype build and frozen backend HTTPS smoke passed (historical evidence, not transferred); all four baseline workflows on d97d94c green. New CI pending; no deployment or release replacement.
 
 ## RC1 — offline-first et Windows (2 décembre 2026)
 
-Owner approved the architecture in [OFFLINE-FIRST-WINDOWS.md](OFFLINE-FIRST-WINDOWS.md). Commits d411fc0 and a79322b added a bounded 30-day child planning/replay API and IndexedDB client; initial SQL quoting regression fixed at 87cbbdf. All four workflows green for 87cbbdf: [functional](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624162), [security](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624052), [iOS](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624037), [ARM64/Fly](https://github.com/Cheetah350/KidOnTrack/actions/runs/46875624026). Windows prototypes added at 6d607bb; [Windows build CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46876044596) pending at the time of writing. Remaining: full parent/child offline CRUD, secure LAN setup, first-parent QR, native persistent offline cold start, server sync requests and signed web update protocol, physical tests. No publication or deployment.
+Owner approved the architecture in [OFFLINE-FIRST-WINDOWS.md](OFFLINE-FIRST-WINDOWS.md). Commits d411fc0 and a79322b added a bounded 30-day child planning/replay API and IndexedDB client; initial SQL quoting regression fixed at 87cbbdf. All four workflows green for 87cbbdf: functional (historical evidence, not transferred), security (historical evidence, not transferred), iOS (historical evidence, not transferred), ARM64/Fly (historical evidence, not transferred). Windows prototypes added at 6d607bb; Windows build CI (historical evidence, not transferred) pending at the time of writing. Remaining: full parent/child offline CRUD, secure LAN setup, first-parent QR, native persistent offline cold start, server sync requests and signed web update protocol, physical tests. No publication or deployment.
 
 Owner clarification (2026-12-02): the request to remove beta languages concerns only the eight quarantined packs (is, ga, be, hy, ka, az, cy, gd), not all 38. Restore the other 30 exactly from the previous source; 34 active languages in RC1. Preserve the existing safety tests, fallback policy and user history. Only preferences for the eight retired languages fall back to English. Schema V15 and original release assets unchanged; exact-commit CI required.
 
@@ -19,7 +21,7 @@ Owner directed that all further work, including approved child/checklist artwork
 
 # RC1 — presentation and ready-made installation kit
 
-Validation complete: private workflow [46854979015](https://github.com/Cheetah350/KidOnTrack/actions/runs/46854979015) verified the tagged RC1 artifact, all new relative documentation links, thirteen authentic screenshots, archive checksums, first-time interactive installer in an extracted kit, overwrite refusal, administrator creation, RC1 health endpoint and 256 MiB container limit. The earlier test-run error reading the intentionally root-owned configuration was corrected without weakening file permissions. The private release now includes `KidOnTrack-v0.9RC1-install-amd64.zip` (83,969,529 bytes; SHA256 a281cb978d57d2f696d392ff661d0686bdf4e85c89263b19af16137e88a27e01) and its checksum. Physical NAS/HTTPS setup remains an operator task. The temporary write-enabled packaging workflow was removed after the successful run.
+Validation complete: private workflow 46854979015 (historical evidence, not transferred) verified the tagged RC1 artifact, all new relative documentation links, thirteen authentic screenshots, archive checksums, first-time interactive installer in an extracted kit, overwrite refusal, administrator creation, RC1 health endpoint and 256 MiB container limit. The earlier test-run error reading the intentionally root-owned configuration was corrected without weakening file permissions. The private release now includes `KidOnTrack-v0.9RC1-install-amd64.zip` (83,969,529 bytes; SHA256 a281cb978d57d2f696d392ff661d0686bdf4e85c89263b19af16137e88a27e01) and its checksum. Physical NAS/HTTPS setup remains an operator task. The temporary write-enabled packaging workflow was removed after the successful run.
 
 Owner requested a bilingual parent-oriented home, feature gallery and separated technical docs. Documentation/packaging-only follow-up: RC1 tag and runtime stay at 8dd644c. The kit repackages the exact validated AMD64 image, keeps private HTTPS and one-worker compose defaults, and provides a fresh-install helper. No public registry, NAS access, native SPK/QPKG or physical compatibility claim. See INSTALL.md and packaging/rc1. RC2 remains separate and inactive.
 
@@ -65,7 +67,7 @@ Commit météo 79fa997 : CI fonctionnelle, sécurité et iOS entièrement réuss
 
 # Reprise — revue visuelle et Bandit faible
 
-iOS commit 3d8a9d2: [run 46843086317](https://github.com/Cheetah350/KidOnTrack/actions/runs/46843086317) passed Swift contracts, unsigned app/widget build, metadata, simulator install and live launch/screenshot. Inspected eight actual browser screenshots from f6cf6d7; fixed observed mobile navigation/departure layout, desktop header, weather placement and focus loss during refresh. New Chromium assertions; see UI-VISUAL-REVIEW.md. Inspected all four low Bandit findings from artifact 46843086460; documented two OAuth public endpoints and two intentional fixed PDF subprocess findings, no suppression. Current CI pending; physical gates remain open.
+iOS commit 3d8a9d2: run 46843086317 (historical evidence, not transferred) passed Swift contracts, unsigned app/widget build, metadata, simulator install and live launch/screenshot. Inspected eight actual browser screenshots from f6cf6d7; fixed observed mobile navigation/departure layout, desktop header, weather placement and focus loss during refresh. New Chromium assertions; see UI-VISUAL-REVIEW.md. Inspected all four low Bandit findings from artifact 46843086460; documented two OAuth public endpoints and two intentional fixed PDF subprocess findings, no suppression. Current CI pending; physical gates remain open.
 
 # Reprise — météo, validation fournisseur et icônes
 
@@ -98,7 +100,7 @@ Baseline 626bbba: functional CI 46826214434 green; security run 46826214458 pip-
 
 # Current continuation — second localization review (schema 14)
 
-Security/performance commit 7d60b44: [CI 46825346660](https://github.com/Cheetah350/KidOnTrack/actions/runs/46825346660) passed all three jobs, 124 Python tests and full Chromium audit (86 locale checks, 200 route clicks, 37 section clicks, 333 explicit clicks). This tranche reviews 22 navigation/action keys in each of 38 draft web languages (836 entries); one structural fallback, explicit English beta marker, placeholder/control regressions and cache refresh. No promotion to native-speaker-reviewed status. Latest CI remains separate. No migration or deployment.
+Security/performance commit 7d60b44: CI 46825346660 (historical evidence, not transferred) passed all three jobs, 124 Python tests and full Chromium audit (86 locale checks, 200 route clicks, 37 section clicks, 333 explicit clicks). This tranche reviews 22 navigation/action keys in each of 38 draft web languages (836 entries); one structural fallback, explicit English beta marker, placeholder/control regressions and cache refresh. No promotion to native-speaker-reviewed status. Latest CI remains separate. No migration or deployment.
 
 ---
 
@@ -116,7 +118,7 @@ Strict all-day ICS parsing rejects duplicate dates, invalid calendar envelopes, 
 
 # Current continuation — linguistic safety hardening (schema 14)
 
-The preceding FWB commit 0cc9fc4 passed [all three hosted CI jobs](https://github.com/Cheetah350/KidOnTrack/actions/runs/46780528917). Targeted semantic review found severe machine-draft contamination; 380 high-impact UI translations revised, eight bundles quarantined with explicit English fallback, native critical prompts and remaining unreviewed sensitive UI messages use English, generator/reapplication guards and regression tests added. See [localization safety review](EUROPEAN-LOCALIZATION.md). New CI results must be checked separately. No production deployment.
+The preceding FWB commit 0cc9fc4 passed all three hosted CI jobs (historical evidence, not transferred). Targeted semantic review found severe machine-draft contamination; 380 high-impact UI translations revised, eight bundles quarantined with explicit English fallback, native critical prompts and remaining unreviewed sensitive UI messages use English, generator/reapplication guards and regression tests added. See [localization safety review](EUROPEAN-LOCALIZATION.md). New CI results must be checked separately. No production deployment.
 
 ---
 
@@ -128,7 +130,7 @@ The previous head f2f878f passed all three hosted CI jobs and installed 42 plann
 
 # Current continuation — schema 14
 
-Draft PR #2 (`review/codex-pr1-hardening`), not main. Manual school holiday and published Flemish snapshot functionality added. Commit d47ae90 passed [full hosted CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46776565578): 85 Python tests, V5→V14→V5 rollback, existing Chromium smoke and full suite, AMD64 container and Android build. European localization is a separate tranche: inspect the manifest for actually installed languages and the current commit's CI, not this earlier checkpoint. New packs are machine drafts, with explicit English fallback for rejected translations. [Translation generation](https://github.com/Cheetah350/KidOnTrack/actions/runs/46776871120). [Browser acceptance handoff](CHROMIUM-ACCEPTANCE.md). No production access or deployment.
+Draft PR #2 (`review/codex-pr1-hardening`), not main. Manual school holiday and published Flemish snapshot functionality added. Commit d47ae90 passed full hosted CI (historical evidence, not transferred): 85 Python tests, V5→V14→V5 rollback, existing Chromium smoke and full suite, AMD64 container and Android build. European localization is a separate tranche: inspect the manifest for actually installed languages and the current commit's CI, not this earlier checkpoint. New packs are machine drafts, with explicit English fallback for rejected translations. Translation generation (historical evidence, not transferred). [Browser acceptance handoff](CHROMIUM-ACCEPTANCE.md). No production access or deployment.
 
 ---
 
@@ -179,7 +181,7 @@ L'édition d'occurrences et la proposition de schéma 6 ont été isolées avant
 | Navigateur | Chromium réel, parent et enfant en FR/NL/EN/DE, agenda et matériel hors ligne, réconciliation des validations et révocation. OCR local d'une image synthétique sans requête tierce. | Vérifié en Cloud |
 | Mobile | Android et iOS suivis dans [la documentation mobile](../mobile/README.md). | Essais physiques et signature de distribution en attente |
 
-Les contrôles utilisent les fixtures du dépôt, des comptes synthétiques et les endpoints publics de fournisseur lorsqu'ils sont explicitement testés. Les résultats hébergés antérieurs référencent le commit intégré. [Run GitHub Actions 46755757155](https://github.com/Cheetah350/KidOnTrack/actions/runs/46755757155)
+Les contrôles utilisent les fixtures du dépôt, des comptes synthétiques et les endpoints publics de fournisseur lorsqu'ils sont explicitement testés. Les résultats hébergés antérieurs référencent le commit intégré. Run GitHub Actions 46755757155 (historical evidence, not transferred)
 
 ---
 

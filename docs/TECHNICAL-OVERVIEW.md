@@ -1,8 +1,10 @@
 # Technical overview — v0.9RC1
 
+> **Evidence scope:** results from earlier internal development stages are historical and were not transferred with the Git history. They do not establish validation of the current RC1 commit. CI remains paused pending owner approval.
+
 [English home](../README.md) · [Accueil français](../README.fr.md) · [Installation](INSTALL.md)
 
-For system administrators and contributors. The parent-facing overview lives on the repository home page. The RC1 release tag remains immutable; the installation kit packages the existing tested runtime.
+For system administrators and contributors. The parent-facing overview lives on the repository home page. The public repository has no RC1 tag yet. Tag and installation packages will identify the exact accepted commit after validation; any published tag must remain immutable.
 
 ## Features
 
@@ -109,7 +111,7 @@ Server-side data remains in the persistent data directory. External requests are
 
 ## Release status
 
-**v0.9RC1 — December 2, 2026.** The functional baseline (commit [74e790b](https://github.com/Cheetah350/KidOnTrack/commit/74e790bf7239567b5e10438c1cbc5f0c0cbb4528)) passed 199 Python tests, 341 explicit Chromium interactions, V5/V14-to-V15 migration and rollback, Android JVM/lint/debug build, iOS simulator checks and hosted AMD64 container checks. The structural localization inventory covered 31,752 entries with zero structural errors; this is not certification of every translation. Security scans reported no medium/high Bandit findings; documented low findings remain visible.
+**v0.9RC1 — December 2, 2026.** The functional baseline (commit 74e790b (historical evidence, not transferred)) passed 199 Python tests, 341 explicit Chromium interactions, V5/V14-to-V15 migration and rollback, Android JVM/lint/debug build, iOS simulator checks and hosted AMD64 container checks. The structural localization inventory covered 31,752 entries with zero structural errors; this is not certification of every translation. Security scans reported no medium/high Bandit findings; documented low findings remain visible.
 
 RC1 is a release candidate, not a production or public distribution certification. Physical NAS and device tests, real external provider acceptance, full linguistic review and some advanced planning features remain open. Database schema: V15.
 

@@ -1,5 +1,7 @@
 # KidOnTrack RC — eight-module continuation
 
+> **Historical development record — not an active instruction.** This document describes a previous internal development stage. Old branches, pull requests, commits, CI runs and artifacts were not transferred to this repository. Historical results are not validation of the current RC1 snapshot. Follow `AGENTS.md` and the current RC1 specification; CI remains manual and must not run without owner approval.
+
 All changes are on review/codex-pr1-hardening, draft PR #2. No merge to main, deployment, NAS access or unrelated private services changes. Only synthetic CI data used. SQLite schema 13. This is a development candidate, not an assertion that the full specification or device acceptance is complete.
 
 ## Implemented and limits
@@ -17,10 +19,10 @@ All changes are on review/codex-pr1-hardening, draft PR #2. No merge to main, de
 
 ## Verified checkpoints
 
-- 07edd69: [72 tests, full CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46771047960), schema 11, exact V5 rollback.
-- 9b4c6af: [full CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46771451171), geometry parser and longer offline cache.
-- 78aa657: [76 tests, full CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46771820821), schema 12, rewards/history/ergonomics.
-- cf353e9: [79 tests, full CI](https://github.com/Cheetah350/KidOnTrack/actions/runs/46772817232), schema 13, Google OAuth round trip mocked, Outlook mapping, sanitized backups, rollback V5 -> V13 -> V5. Container on hosted AMD64: 42.97 MiB idle, 0.12% CPU sample; 111 requests / 5 concurrent clients, 48.46 MiB sampled maximum, p95 185.53 ms. Not an Atom D2701 measurement.
+- 07edd69: 72 tests, full CI (historical evidence, not transferred), schema 11, exact V5 rollback.
+- 9b4c6af: full CI (historical evidence, not transferred), geometry parser and longer offline cache.
+- 78aa657: 76 tests, full CI (historical evidence, not transferred), schema 12, rewards/history/ergonomics.
+- cf353e9: 79 tests, full CI (historical evidence, not transferred), schema 13, Google OAuth round trip mocked, Outlook mapping, sanitized backups, rollback V5 -> V13 -> V5. Container on hosted AMD64: 42.97 MiB idle, 0.12% CPU sample; 111 requests / 5 concurrent clients, 48.46 MiB sampled maximum, p95 185.53 ms. Not an Atom D2701 measurement.
 - 2973f49: added Microsoft OAuth mock round trip, UI tests and identifier hardening; browser test first failed on two identically labelled navigation links. Fix scopes locator to navigation element. Inspect current CI for new verification, do not infer success from older commits.
 
 ## Optional Google / Outlook configuration (disabled by default)

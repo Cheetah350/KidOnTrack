@@ -1,5 +1,7 @@
 # KidOnTrack 0.9.0a1 — parallel development snapshot
 
+> **Historical development record — not an active instruction.** This document describes a previous internal development stage. Old branches, pull requests, commits, CI runs and artifacts were not transferred to this repository. Historical results are not validation of the current RC1 snapshot. Follow `AGENTS.md` and the current RC1 specification; CI remains manual and must not run without owner approval.
+
 **Not a full 0.9.0 beta and not ready for deployment.** This is an independently developed working slice from the exact Codex Starter 0.1.2 archive. It is not a copy of the active Cloud branch. No GitHub write, merge, production access, or real child data was used. Keep Cloud development separate and review the diff before selectively integrating.
 
 ## Run (isolated test data)

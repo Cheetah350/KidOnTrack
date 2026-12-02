@@ -1,5 +1,7 @@
 # RC1 — architecture offline-first et clients Windows
 
+> **Evidence scope:** results from earlier internal development stages are historical and were not transferred with the Git history. They do not establish validation of the current RC1 commit. CI remains paused pending owner approval.
+
 Décision propriétaire du 2 décembre 2026. RC1 est la première version destinée aux utilisateurs. Ce document est une spécification technique et un état de réalisation, non une annonce publique.
 
 ## Objectif fonctionnel
@@ -34,7 +36,7 @@ Aucun système de brouillon : les champs d'un formulaire déjà ouvert peuvent r
 
 Le commit b013f15 ajoute la garde d'interface commune, le cache shell versionné et un scénario Chromium de coupure du serveur avec Wi-Fi simulé actif, envoi clavier/programmatique bloqué, reconnexion sans écriture et sauvegarde explicite. CI de ce commit et du suivi documentaire ad770aa réussie avant la pause. Cette tranche initiale est complétée par les instantanés parentaux décrits ci-dessous. Les écrans déjà ouverts restent disponibles en mémoire, dans les limites de la session ; une nouvelle vue nécessitant des données serveur peut rester indisponible. Les formulaires existants ne sont pas dotés d'un protocole universel de révision administrative ; le serveur reste source de vérité et contrôle droits et règles métier.
 
-Windows : [build x64 et smoke HTTPS](https://github.com/Cheetah350/KidOnTrack/actions/runs/46876044596) réussis. Binaires non signés, tests physiques et installation utilisateur non validés.
+Windows : build x64 et smoke HTTPS (historical evidence, not transferred) réussis. Binaires non signés, tests physiques et installation utilisateur non validés.
 
 ## Tranches restantes et portes de qualité
 

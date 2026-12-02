@@ -1,5 +1,7 @@
 # Démarrage Codex / GitHub
 
+> **Historical development record — not an active instruction.** This document describes a previous internal development stage. Old branches, pull requests, commits, CI runs and artifacts were not transferred to this repository. Historical results are not validation of the current RC1 snapshot. Follow `AGENTS.md` and the current RC1 specification; CI remains manual and must not run without owner approval.
+
 1. Décompresser le dossier dans un emplacement de développement dédié. Créer un dépôt GitHub privé vide, avec accès limité au seul dépôt KidOnTrack. N'importer aucune base de données, clé, archive de sauvegarde, configuration .env ni code unrelated private services. Les fixtures sont synthétiques. Vérifier le contenu avec `git status --short --untracked-files=all` après `git add .` et avant commit/push. Ne pas publier ce dépôt sans revue des noms, données, licences et secrets.
 2. Depuis le dossier extrait (si Git est installé) :
    ```bash
