@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UserNotifications
 import WebKit
@@ -17,6 +18,8 @@ struct RootView: View {
     @State private var invitation = ""
     @State private var initial: URL?
     @State private var invalidInvitation = false
+    @State private var checking = false
+    @State private var verificationFailed = false
     @State private var confirmReset = false
     @State private var failed = false
     @State private var retry = 0
@@ -97,12 +100,17 @@ struct RootView: View {
                         .submitLabel(.go)
                         .onSubmit(connect)
                         .privacySensitive()
+                        .disabled(checking)
                     if invalidInvitation {
                         Text("Enter a valid HTTPS address or invitation link.")
                             .font(.callout)
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if verificationFailed {
+                        Text(connectionNotice).font(.callout).foregroundStyle(.red)
+                    }
+                    if checking { ProgressView() }
                     Button(action: connect) {
                         Text("Connect")
                             .font(.headline)
@@ -110,6 +118,7 @@ struct RootView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
+                    .disabled(checking)
                 }
                 .padding(20)
                 .background(Color(uiColor: .secondarySystemGroupedBackground),
@@ -125,16 +134,28 @@ struct RootView: View {
     }
 
     private func connect() {
+        guard !checking else { return }
+        verificationFailed = false
         guard let url = PrivateOrigin.invitation(invitation),
               let connection = PrivateOrigin.from(url) else {
             invalidInvitation = true
             return
         }
-        initial = url
-        failed = false
-        origin = connection
-        invitation = ""
         invalidInvitation = false
+        checking = true
+        Task { @MainActor in
+            let verified = await ServerProbe.verify(url)
+            checking = false
+            guard origin.isEmpty, !erasing else { return }
+            guard verified else {
+                verificationFailed = true
+                return
+            }
+            initial = url
+            failed = false
+            origin = connection
+            invitation = ""
+        }
     }
 
     private func toggleReminders() {
@@ -167,6 +188,43 @@ struct RootView: View {
                 erasing = false
             }
         }
+    }
+}
+
+private final class ServerProbe: NSObject, URLSessionTaskDelegate {
+    // Reject redirects. The default TLS challenge handler is not overridden.
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+    static func verify(_ invitation: URL) async -> Bool {
+        guard let url = PrivateOrigin.health(invitation) else { return false }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 5
+        configuration.timeoutIntervalForResource = 10
+        configuration.waitsForConnectivity = false
+        let session = URLSession(configuration: configuration, delegate: ServerProbe(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        do {
+            var request = URLRequest(url: url)
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (bytes, response) = try await session.bytes(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < 4096 else { return false }
+                data.append(byte)
+            }
+            guard let value = try JSONSerialization.jsonObject(with: data) as? [String:Any] else { return false }
+            return value["application"] as? String == "KidOnTrack" && value["status"] as? String == "ok"
+        } catch { return false }
     }
 }
 

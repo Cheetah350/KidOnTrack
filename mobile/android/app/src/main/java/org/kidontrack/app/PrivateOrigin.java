@@ -18,6 +18,10 @@ final class PrivateOrigin {
                 + (port == -1 || port == 443 ? "" : ":" + port);
     }
 
+    static URI health(URI invitation) {
+        return URI.create(from(invitation) + "/api/health");
+    }
+
     static URI invitation(String raw) {
         URI url = URI.create(raw.trim());
         String origin = from(url);

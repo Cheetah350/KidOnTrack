@@ -21,6 +21,14 @@ public class MobileStateTest {
         }
     }
 
+    @Test public void associationProbeNeverContainsInvitation() {
+        URI invitation = PrivateOrigin.invitation("https://test.example:8443/#pair=" + "A".repeat(43));
+        URI health = PrivateOrigin.health(invitation);
+        assertEquals("https://test.example:8443/api/health", health.toString());
+        assertNull(health.getRawFragment());
+        assertNull(health.getRawQuery());
+    }
+
     @Test public void navigationOriginIncludesTheEffectivePort() {
         assertEquals("https://test.example:8443",
                 PrivateOrigin.from(URI.create("https://TEST.example:8443/path?q=1#today")));

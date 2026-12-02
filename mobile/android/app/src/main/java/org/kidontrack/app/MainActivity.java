@@ -32,6 +32,11 @@ import androidx.webkit.WebStorageCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.net.URI;
+import java.net.Proxy;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import javax.net.ssl.HttpsURLConnection;
 import java.util.Collections;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -91,16 +96,61 @@ public class MainActivity extends Activity {
         connect.setOnClickListener(view -> {
             try {
                 URI invitation = PrivateOrigin.invitation(url.getText().toString());
-                origin = PrivateOrigin.from(invitation);
-                prefs.edit().putString("origin", origin).apply();
-                url.setText("");
-                open(invitation.toString());
+                String candidate = PrivateOrigin.from(invitation);
+                connect.setEnabled(false);
+                url.setEnabled(false);
+                new Thread(() -> {
+                    boolean verified = verifyServer(invitation);
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || origin != null || prefs.getBoolean("erasing", false)) return;
+                        if (!verified || !prefs.edit().putString("origin", candidate).commit()) {
+                            connect.setEnabled(true);
+                            url.setEnabled(true);
+                            url.setError(connectionNotice());
+                            return;
+                        }
+                        origin = candidate;
+                        url.setText("");
+                        open(invitation.toString());
+                    });
+                }, "kot-association-check").start();
             } catch (IllegalArgumentException ex) {
                 url.setError(getString(R.string.bad_invitation));
             }
         });
         root.addView(connect);
         setContentView(root);
+    }
+
+    private static boolean verifyServer(URI invitation) {
+        HttpsURLConnection connection = null;
+        try {
+            // Do not send the invitation fragment or WebView cookies.
+            // Retain platform hostname and certificate-chain validation.
+            URI health = PrivateOrigin.health(invitation);
+            connection = (HttpsURLConnection) health.toURL().openConnection(Proxy.NO_PROXY);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "application/json");
+            if (connection.getResponseCode() != 200) return false;
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            try (InputStream stream = connection.getInputStream()) {
+                byte[] buffer = new byte[512];
+                long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+                for (int n; (n = stream.read(buffer)) != -1;) {
+                    if (data.size() + n > 4096 || android.os.SystemClock.elapsedRealtime() > deadline) return false;
+                    data.write(buffer, 0, n);
+                }
+            }
+            JSONObject value = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
+            return "KidOnTrack".equals(value.optString("application")) && "ok".equals(value.optString("status"));
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     private boolean matchesOrigin(String url) {

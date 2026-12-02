@@ -6,6 +6,7 @@ enum NativeContracts {
         let origin = "https://family.example.test"
         let token = String(repeating: "a", count: 43)
         precondition(PrivateOrigin.invitation(origin + "/#pair=" + token)?.absoluteString == origin + "/#pair=" + token)
+        precondition(PrivateOrigin.health(PrivateOrigin.invitation(origin + "/#pair=" + token)!)?.absoluteString == origin + "/api/health")
         precondition(PrivateOrigin.invitation("http://family.example.test") == nil)
         precondition(PrivateOrigin.invitation(origin + "/unrelated") == nil)
         precondition(PrivateOrigin.invitation(origin + "/?token=private") == nil)

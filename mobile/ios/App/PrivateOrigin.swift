@@ -14,6 +14,11 @@ enum PrivateOrigin {
         return "https://\(host)"
     }
 
+    static func health(_ invitation: URL) -> URL? {
+        guard let origin = from(invitation) else { return nil }
+        return URL(string: origin + "/api/health")
+    }
+
     static func invitation(_ raw: String) -> URL? {
         guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
               let origin = from(url),
