@@ -37,3 +37,7 @@ The current OCR vendoring script copies top-level license files for the seven di
 - Calendar integrations and push providers have separate service terms. Their use is optional and does not change the license of KidOnTrack source.
 
 Before public source publication, verify rights to the actual tracked assets and embedded datasets and scan all reachable Git history. Before distributing binaries or container images, additionally complete the artifact-level audit above. These checks are pending until their evidence is recorded against the exact release commit.
+
+## Detailed RC1 review
+
+See [RC1 license audit](docs/LICENSE-AUDIT.md) for the source-level evidence, Python direct dependency licenses, school-calendar provenance, native distribution terms and remaining gates. Use `scripts/audit-python-licenses.py` against actual build artifacts to collect installed Python metadata. This review does not certify third-party redistribution rights or approve publication.

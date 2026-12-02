@@ -1,0 +1,49 @@
+# RC1 third-party license review
+
+Review date: 2026-12-02. Source baseline: `e7a1f1bb9f9ad273d871a44aa32265a309f7f60b`. Scope: tracked source and dependency declarations, not a built artifact or legal certification.
+
+## Python direct dependencies
+
+| Package | RC1 pin | Upstream license | Evidence |
+|---|---|---|---|
+| FastAPI | 0.165.0 | MIT | [project](https://pypi.org/project/fastapi/); exact wheel pending |
+| Uvicorn | 0.55.0 | BSD | [project and release](https://pypi.org/project/uvicorn/); exact wheel notice pending |
+| argon2-cffi | 25.1.0 | MIT | [release](https://pypi.org/project/argon2-cffi/25.1.0/) |
+| qrcode | 8.2 | BSD (metadata also lists Other/Proprietary) | [release](https://pypi.org/project/qrcode/8.2/); inspect actual license text |
+| pywebpush | 2.5.0 | MPL-2.0 | [release](https://pypi.org/project/pywebpush/2.5.0/) |
+| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | [project](https://pypi.org/project/cryptography/); exact wheel and bundled OpenSSL notices pending |
+| pypdf | 7.2.0 | BSD-3-Clause | [release](https://pypi.org/project/pypdf/7.2.0/) |
+| defusedxml | 0.7.1 | PSF license | [release](https://pypi.org/project/defusedxml/0.7.1/) |
+
+The constraints file is an observed package snapshot, not an exhaustive, platform-specific resolved lock. It does not establish what is shipped. Certifi 2026.11.20 is [MPL-2.0](https://pypi.org/project/certifi/2026.11.20/); pywebpush is also MPL-2.0, not MIT. Preserve their license notices and source availability obligations for covered files; do not relicense third-party files as AGPL. See [GNU license compatibility guidance](https://www.gnu.org/licenses/license-list.html), including the MPL secondary-license caveat. Check actual packages including py-vapid, http-ece, native extensions, and any bundled C/Rust libraries. No direct Python dependency identified here requires replacing AGPL for KidOnTrack source. This does not resolve all transitive licenses.
+
+Run the read-only inventory on an actual RC1 image, separately for every architecture, or in a disposable environment using the exact Dockerfile installation command. The inventory reports installed distribution versions, license metadata, hashes of retained notice files and native library filenames. It does not download, install, import application dependencies, or certify compliance. Review missing/ambiguous declarations and actual license contents separately. The script's presence is not evidence that a release image has been scanned.
+
+```bash
+# Replace IMAGE with the exact existing RC1 image reference or ID.
+podman run --rm -i --network none --entrypoint python IMAGE - \
+  < scripts/audit-python-licenses.py > /tmp/kidontrack-python-licenses.json
+```
+
+Record image digest, architecture, build commit, OS package inventory and relevant notices separately. Never publish host-specific reports containing private information without review.
+
+## Tracked data and artwork
+
+- 61 SVGs in kidontrack/static/icons; retained Font Awesome Free license file and sampled 6.7.2 SVG headers identify CC BY 4.0, copyright 2024 Fonticons, Inc. Full per-file verification remains to be recorded. No tracked font files in the tree. Retain the attribution.
+- Branding documentation records the two owner-selected generated illustrations and derived launcher assets. Screenshots were previously reviewed against synthetic fixtures. Owner should confirm rights to release generated artwork; no third-party ownership or exclusive copyright is asserted by this audit.
+- No tracked OCR model binaries, WASM, PDF, ICS, archives, native executables or fonts found by extension in the source tree. They may be generated or fetched by build scripts.
+- School-calendar source copies: 36 Flemish periods (2026–2030) and 32 FWB periods (2026–2029) in kidontrack/manual_holidays.py. Only date pairs and labels are transcribed, no original PDFs or graphics. [Flanders website terms](https://www.vlaanderen.be/over-vlaanderenbe/disclaimer) permit information reuse; retain attribution and distinguish the copied factual dates from official authentic documents.
+- [FWB website conditions](https://www.enseignement.be/en/conditions-dutilisation) restrict commercial reproduction of site information; public accessibility is not by itself a general commercial redistribution license. The code reproduces factual dates, not the protected PDF layouts. Belgian Code of Economic Law XI.172 §2 excludes official acts from copyright ([Chamber explanation](https://www.dekamer.be/kvvcr/showpage.cfm?html=%2Fsite%2Fwwwroot%2Fsearchlist%2FfaqF.html&language=fr&section=%2Fsearchlist)); see [school-rhythm decree](https://etaamb.openjustice.be/fr/decret-du-31-mars-2022_n2022040888.html). This does not establish that the specific website/PDF compilation is an official act or resolve database rights. Obtain confirmation or independently reconstruct and verify dates from official acts/appropriately licensed data before unrestricted publication. Do not silently remove offline functionality or relabel third-party data as AGPL. FWB redistribution clearance remains open.
+
+## Native distributions
+
+- Android: AndroidX WebKit 1.13.0 runtime, JUnit 4.13.2 test only, Android Gradle plugin 8.7.3 build only. Inspect resolved AAR/JAR license files and APK contents. Android/iOS system runtimes are distinct from the project source.
+- iOS project has no declared external Swift package dependencies; check actual linked frameworks, Apple distribution terms and AGPL obligations before distribution. No App Store approval claimed.
+- Windows: WebView2 SDK 1.0.4370.26 is a reference in the client project. Follow [Microsoft redistribution instructions](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) and the exact SDK terms. Prefer the official Evergreen runtime installation route where suitable. PyInstaller's [license exception](https://github.com/pyinstaller/pyinstaller/blob/develop/doc/license.rst) permits licensing generated applications independently, subject to all dependencies' terms; check the pinned 6.22.3 distribution and bootloader notices. Audit the frozen Python backend and .NET dependencies.
+- OCR: npm lock declares MIT, Apache-2.0 and BSD-2-Clause; [Naptha data provenance](https://github.com/naptha/tessdata) identifies the integerized Best models and [upstream Apache-2.0](https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE). Preserve model-specific notices and verify exact files; do not rely solely on MIT wrapper metadata. Audit generated WASM, PDF worker and compiled dependencies before redistribution.
+
+## Remaining publication gates
+
+Source: confirm FWB date reuse and artwork rights; complete tracked asset attribution review, remaining privacy/history review, and owner approval. Gitleaks initial scan had five reviewed synthetic fixture matches; owner accepted closure, rerun with the narrow allowlist has not been independently observed. No CI or runtime build was executed for this review.
+
+Artifacts: actual runtime inventories, license/NOTICE texts, native and OS components, corresponding-source arrangements, OCR and model provenance, exact-build acceptance and signed packages where applicable. No public binary or source release is authorized by this report.
