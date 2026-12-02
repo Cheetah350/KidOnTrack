@@ -172,6 +172,30 @@ def rotation_index(t,d):
     weeks,rest=divmod(delta,7)
     return weeks*len(weekdays)+sum((start.weekday()+i)%7 in weekdays for i in range(rest))
 
+def task_participants(c,t,d,*,has_context=True):
+    """The same active participants and effective due time used by materialization."""
+    users=[r[0] for r in c.execute('SELECT u.id FROM assignments a JOIN users u ON u.id=a.user_id WHERE a.task_id=? AND u.active=1 AND u.role=\'child\' ORDER BY u.id',(t['id'],))]
+    all_users=users.copy()
+    if has_context:
+        from .family import task_permitted,relative_due
+        from .planner import task_allowed
+        if users:
+            due=relative_due(c,t,users[0],d)
+            t=dict(t);t['due_time']=due
+        users=[u for u in users if task_allowed(c,t,u,d) and task_permitted(c,t,u,d)]
+    return t,all_users,users
+
+
+def rotation_member(t,d,custom,all_users,users):
+    """Return the effective participant without changing any history."""
+    if not all_users or not users:
+        return None
+    index=(custom.count_through(d)-1-sum(custom.start<=x<d and custom.matches_pattern(x) for x in set(custom.excluded))) if custom else rotation_index(t,d)
+    phase=index%len(all_users)
+    ordered=all_users[phase:]+all_users[:phase]
+    return next((u for u in ordered if u in users),None)
+
+
 def sync_day(c,ds,*,task_id=None):
     # A targeted refresh for a newly created personal task must not archive
     # unrelated occurrences or mark the entire day as materialized.
@@ -190,18 +214,10 @@ def sync_day(c,ds,*,task_id=None):
     routine_keys = dict(c.execute('SELECT id,system_key FROM routines')) if 'system_key' in {r['name'] for r in c.execute('PRAGMA table_info(routines)')} else {}
     has_routine_key = 'routine_system_key' in {r['name'] for r in c.execute('PRAGMA table_info(occurrences)')}
     for t in tasks:
-        from .family import task_rule,task_permitted,relative_due,sync_steps,opts
+        from .family import task_rule,sync_steps,opts
         custom=task_rule(c,t) if has_context else None
         if not (eligible(t,d) if custom is None else custom.matches(d)): continue
-        users=[r[0] for r in c.execute('SELECT u.id FROM assignments a JOIN users u ON u.id=a.user_id WHERE a.task_id=? AND u.active=1 AND u.role=\'child\' ORDER BY u.id',(t['id'],))]
-        all_users=users.copy()
-        from .planner import task_allowed
-        if has_context:
-            # Relative task due time is computed before applying context boundaries.
-            if users:
-                due=relative_due(c,t,users[0],d)
-                t=dict(t);t['due_time']=due
-            users=[u for u in users if task_allowed(c,t,u,d) and task_permitted(c,t,u,d)]
+        t,all_users,users=task_participants(c,t,d,has_context=has_context)
         period_snapshots={}
         if has_period and has_context and opts(c,'task_options','task_id',t['id']).get('once_per_custody'):
             from .custody_tasks import candidate
@@ -222,10 +238,9 @@ def sync_day(c,ds,*,task_id=None):
         elif t['mode']=='shared':
             groups=[(0,users)]
         else:
-            index=(custom.count_through(d)-1-sum(custom.start<=x<d and custom.matches_pattern(x) for x in set(custom.excluded))) if custom else rotation_index(t,d)
-            phase=index%len(all_users)
-            ordered=all_users[phase:]+all_users[:phase]
-            groups=[(0,[next(u for u in ordered if u in users)])]
+            member=rotation_member(t,d,custom,all_users,users)
+            if member is None:continue
+            groups=[(0,[member])]
         for slot,members in groups:
             vals=(t['title'],t['description'],t['routine_name'],t['start_time'],t['due_time'],t['routine_position'],t['position'],t['mode'])
             c.execute('''INSERT INTO occurrences(task_id,day,slot,title,description,routine_name,start_time,due_time,routine_position,position,mode) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(task_id,day,slot) DO NOTHING''',(t['id'],ds,slot,*vals))

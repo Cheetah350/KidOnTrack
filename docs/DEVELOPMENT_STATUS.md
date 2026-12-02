@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Offline rotation undo checkpoint
+
+Shared materialization/undo participant selection and rotation fallback, v10 current-day rotation undo. Eight isolated SQLite/rotation tests passed with context doubles; two API cases and a rotation regression added, not run. No schema change, CI or deployment.
+
 ## Offline custody and reward projection checkpoint
 
 Continuous custody groups, local completion/undo projection, provisional reward baseline and pending personal progress, signed request eligibility, reward-last replay. Eight isolated Python tests (real reward SQL, custody preview double) and persistent JS contracts passed. Two new API cases and strengthened existing assertions await execution. No CI/deployment.

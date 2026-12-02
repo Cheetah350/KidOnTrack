@@ -247,3 +247,11 @@ def test_web_backup_private_directory_cleanup(clients,tmp_path,monkeypatch,stage
         with pytest.raises(RuntimeError,match='synthetic backup failure'):
             clients.post('/api/backup')
     assert list(root.iterdir())==[]
+
+
+def test_rotation_member_skips_unavailable_without_changing_phase():
+    task={'start_date':'2026-11-30','recurrence':'daily'}
+    assert db.rotation_member(task,date(2026,11,30),None,[1,2,3],[2,3])==2
+    assert db.rotation_member(task,date(2026,12,1),None,[1,2,3],[1,3])==3
+    assert db.rotation_member(task,date(2026,12,2),None,[1,2,3],[1,2])==1
+    assert db.rotation_member(task,date(2026,12,3),None,[1,2,3],[]) is None

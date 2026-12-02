@@ -1,5 +1,14 @@
 # RC1 — remaining work and presentation acceptance
 
+### Rotation undo and participant selection — development tranche (2026-12-02)
+
+- The existing signed v10 current-day undo now also covers a rotation occurrence completed by the child who is still the effective assignee. Normal materialization and undo eligibility share the same active participant selection, relative due calculation, contextual filtering, and rotation phase/exclusion/fallback algorithm. A child's persisted completion is not sufficient if another participant has become the correct assignee. The completed snapshot is preserved on rejection. No retroactive change, no client-clock authorization, no change to the phase or historical rotation algorithm, no new schema or frontend dependency.
+- Individual/shared undo also uses the exact materialization participant filter, instead of separately resolving the child's relative due time. Assignment and task/routine revision changes remain checked by the existing signed undo mechanism. A change to another participant's custody that changes the effective assignee is caught by live selection, even if it is not included in the child's own policy digest.
+- Eight isolated pytest cases passed (Python 3.13.5, 0.05 s), with real SQLite active-assignment queries and exact candidate excerpts verified by FNV64: recurrence/participant/rotation helpers 9ce093fa1a56b607 (blob `a27e9d365c72051c7b5d5079a2bc9dc1275e75eb`), undo eligibility 1e12e65a56813902 (blob `40512a53a05d2bea8869576dd36703466484d3b0`). Context, recurrence-rule object and custody calculation doubles, not integrated API tests. Two new API tests and a rotation helper regression added; not run. Existing integrated planning, old-database rollback, real browser/native and physical/resource validation remain pending.
+- Compatibility: older servers will refuse undo of a rotation even with the existing grant version. No change to a previously issued individual/shared grant format. No CI, deployment or publication.
+
+**Next:** explicit conflict review/resolution without bulk silent deletion or stale grant replay, longer-outage and mixed-version acceptance, remaining daily action inventory, native HTTPS/installation and physical gates.
+
 ### Custody projection and offline reward milestones — development tranche (2026-12-02)
 
 - The child snapshot adds opaque per-task `custody_group` IDs, derived from one authoritative 30-day custody preview (not the home name or a simple same-home comparison). Consecutive rules for the same effective home are treated as a continuous period; different homes, unassigned/conflicting intervals and later returns do not merge. No extra household identifiers or coordinates are exposed. A missing group on an older snapshot preserves previous behavior.

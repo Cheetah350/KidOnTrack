@@ -203,10 +203,10 @@ def _projection_groups(c,rows,uid,first,last):
 
 def _undo_eligible(c,row,uid,day,memo):
     """Only the child's own current-day completion under the live task policy."""
-    from .family import task_rule,task_permitted,relative_due
+    from .family import task_rule
     from .custody_tasks import candidate
     if (row['day']!=str(day) or row['archived'] or not row['completed_at']
-            or row['completed_by']!=uid or row['mode'] not in ('individual','shared')):
+            or row['completed_by']!=uid or row['mode'] not in ('individual','shared','rotation')):
         return False
     task=c.execute('SELECT t.*,r.start_time FROM tasks t JOIN routines r ON r.id=t.routine_id '
                    'JOIN assignments a ON a.task_id=t.id WHERE t.id=? AND t.active=1 AND r.active=1 AND a.user_id=?',
@@ -216,9 +216,10 @@ def _undo_eligible(c,row,uid,day,memo):
     rule=task_rule(c,task)
     if not (db.eligible(task,day) if rule is None else rule.matches(day)):
         return False
-    task=dict(task)
-    task['due_time']=relative_due(c,task,uid,day)
-    if not planner.task_allowed(c,task,uid,day) or not task_permitted(c,task,uid,day):
+    task,all_users,users=db.task_participants(c,task,day)
+    if uid not in users:
+        return False
+    if row['mode']=='rotation' and (row['slot']!=0 or db.rotation_member(task,day,rule,all_users,users)!=uid):
         return False
     if row['custody_snapshot'] or custody_enabled(c,row['task_id']):
         return bool(row['custody_snapshot'] and custody_enabled(c,row['task_id'])

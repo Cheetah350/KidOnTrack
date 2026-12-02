@@ -441,3 +441,43 @@ def test_projection_groups_distinguish_same_home_after_gap(clients,monkeypatch):
     assert groups[str(first)]==groups[str(first+timedelta(days=2))]
     assert groups[str(first)]!=groups[str(first+timedelta(days=4))]
     assert groups[str(first+timedelta(days=3))]!=groups[str(first+timedelta(days=4))]
+
+
+def test_offline_undo_rotation_uses_current_participant(clients,monkeypatch):
+    p=clients;first=date.fromisoformat(db.today())
+    uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    tid,body=make_task(p,[uid,other],mode='rotation',title='Rotation undo')
+    device=pair(p,uid,monkeypatch);peer=pair(p,other,monkeypatch)
+    row=next(x for x in window(device)['tasks'] if x['day']==str(first))
+    assert replay(device,row['grant'],'rotation-done-001')=='applied'
+    done=next(x for x in window(device)['tasks'] if x['id']==row['id'])
+    assert done['undo_grant'] and done['completed_by']==uid
+    assert replay(peer,done['undo_grant'],'rotation-foreign-001')=='conflict'
+    assert replay(device,done['undo_grant'],'rotation-undo-001')=='applied'
+    assert replay(device,done['undo_grant'],'rotation-undo-001')=='applied'
+    assert replay(device,row['grant'],'rotation-old-done-001')=='conflict'
+    reopened=next(x for x in window(device)['tasks'] if x['id']==row['id'])
+    assert replay(device,reopened['grant'],'rotation-done-002')=='applied'
+    done=next(x for x in window(device)['tasks'] if x['id']==row['id'])
+    assert p.put('/api/tasks/'+str(tid),json={**body,'user_ids':[other]}).status_code==200
+    assert replay(device,done['undo_grant'],'rotation-changed-001')=='conflict'
+    assert not next(x for x in window(device)['tasks'] if x['id']==row['id']).get('undo_grant')
+    with db.tx() as c:
+        assert c.execute('SELECT completed_by FROM occurrences WHERE id=?',(row['id'],)).fetchone()[0]==uid
+
+
+def test_offline_undo_rotation_rejects_changed_custody_of_other_participant(clients,monkeypatch):
+    from test_custody_tasks import home,period
+    p=clients;first=date.fromisoformat(db.today())
+    uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    h=home(p,uid,'A')
+    tid,_=make_task(p,[uid,other],mode='rotation',title='Rotation context')
+    assert p.put(f'/api/planner/task-context/{tid}',json={'child_id':uid,'home_id':h}).status_code==200
+    device=pair(p,other,monkeypatch)
+    row=next(x for x in window(device)['tasks'] if x['day']==str(first))
+    assert replay(device,row['grant'],'rotation-fallback-done')=='applied'
+    done=next(x for x in window(device)['tasks'] if x['id']==row['id'])
+    assert done['undo_grant']
+    period(p,uid,h,first,1)
+    assert replay(device,done['undo_grant'],'rotation-fallback-stale')=='conflict'
+    assert not next(x for x in window(device)['tasks'] if x['id']==row['id']).get('undo_grant')

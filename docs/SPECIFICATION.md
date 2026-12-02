@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 — rotation et annulation :** la validation du jour d'une tâche en rotation peut être annulée hors connexion sous autorisation signée si l'enfant qui l'a validée reste le participant désigné par le moteur de planning actuel. Un changement de garde, d'affectation ou de disponibilité qui modifie ce choix provoque un conflit. Les phases et l'historique ne sont pas recalculés rétroactivement.
+
 **Décision d'implémentation RC1 (2 décembre 2026) — projection hors connexion :** les tâches uniques par période de garde suivent des groupes opaques calculés par le serveur, sans fusionner deux séjours séparés au même foyer. Les validations locales complètes masquent les occurrences ultérieures correspondantes; l'annulation ou le rejet rétablit la projection. La progression des récompenses tient compte provisoirement des validations et annulations locales; le serveur vérifie la progression réelle avant d'accepter une demande. Attribution parentale exclusivement en ligne.
 
 **Décision d'implémentation RC1 (2 décembre 2026) — tâche personnelle hors connexion :** l'enfant peut cocher ou décocher une nouvelle tâche personnelle locale avant son premier envoi. Le serveur accepte création et complétion ensemble, en une transaction, uniquement si la date correspond encore au jour civil courant du serveur et si la routine est valide. Aucun report ni création rétroactive implicite; un conflit reste visible.

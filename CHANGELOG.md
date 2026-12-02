@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: signed current-day rotation undo, sharing the normal materialization participant/phase selection and rejecting stale assignments or changed effective assignees. Isolated SQLite/rotation tests passed; integrated acceptance pending.
+
 - RC1 development: authoritative custody-group projections and provisional offline reward progress, including personal completions; replay task operations before requesting rewards and recheck actual server progress. Isolated Python and JS contracts passed; integrated acceptance pending.
 
 - RC1 development: check a newly created personal task before first synchronization; distinct signed create-and-complete capability, targeted planning materialization and savepoint rollback. No backdated creation. Isolated SQLite and JS contracts passed; full integration pending.

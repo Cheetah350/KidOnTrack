@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Rotation undo checkpoint
+
+Signed current-day undo supports the child's own rotation completion only while the normal planning engine still selects that child. Participant selection is shared with materialization; no history rewrite or change in administrative offline restrictions. See RC1-REMAINING-WORK.md for isolated evidence and remaining gates.
+
 ### Custody and reward projection checkpoint
 
 Server-provided continuous custody grouping and provisional local reward progress are implemented. A child can request a milestone achieved offline; the server validates actual progress after replaying task operations. No administrative writes, automatic reward grant, or trust in the client clock. See [RC1-REMAINING-WORK.md](RC1-REMAINING-WORK.md) for precise evidence and limits.
