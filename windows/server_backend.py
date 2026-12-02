@@ -50,6 +50,28 @@ def profile():
     return Path(os.environ['LOCALAPPDATA']) / 'KidOnTrack' / 'Server'
 
 
+def identity_info(directory):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    config=validate_config(json.loads((directory/'config.json').read_text(encoding='utf-8')))
+    cert_path=Path(config['certificate'])
+    result={'origin':config['origin']}
+    folder=cert_path.parent
+    if (folder.parent==directory.resolve() and folder.name.startswith('tls-')
+            and cert_path.name=='server.pem' and Path(config['key'])==folder/'server-key.pem'):
+        trust=folder/'trust.cer'
+        if trust.is_file() and not trust.is_symlink() and trust.stat().st_size<=16384:
+            root=x509.load_der_x509_certificate(trust.read_bytes())
+            leaf=x509.load_pem_x509_certificate(cert_path.read_bytes())
+            root.verify_directly_issued_by(root)
+            leaf.verify_directly_issued_by(root)
+            if not root.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
+                raise ValueError('Issuer is not a CA')
+            result.update(trust=str(trust),sha256=root.fingerprint(hashes.SHA256()).hex(),
+                          expires=leaf.not_valid_after_utc.isoformat())
+    return result
+
+
 def configure_environment(directory, config):
     os.environ['MYROUTINE_DATA'] = str(directory / 'data')
     os.environ['MYROUTINE_ORIGIN'] = config['origin']
@@ -101,7 +123,7 @@ def serve(directory):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls'])
+    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info'])
     action = parser.parse_args().action
     try:
         if action == 'prepare-tls':
@@ -116,6 +138,8 @@ def main():
             if len(raw) > 65536:
                 raise ValueError('Input too long')
             initialize(profile(), json.loads(raw))
+        elif action == 'identity-info':
+            print(json.dumps(identity_info(profile())),flush=True)
         elif action == 'check':
             validate_config(json.loads((profile() / 'config.json').read_text(encoding='utf-8')))
         else:

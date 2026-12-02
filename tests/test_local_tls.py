@@ -96,3 +96,17 @@ def test_no_overwrite_and_failed_acl(tmp_path,monkeypatch):
     with pytest.raises(RuntimeError):
         generate(tmp_path,'https://localhost','127.0.0.1')
     assert not list(tmp_path.iterdir())
+
+
+def test_public_identity_info(tmp_path):
+    import json
+    from windows.server_backend import identity_info
+    result=generate(tmp_path,'https://localhost','127.0.0.1')
+    (tmp_path/'config.json').write_text(json.dumps(result))
+    info=identity_info(tmp_path)
+    assert info=={k:result[k] for k in ('origin','trust','sha256','expires')}
+    assert 'key' not in info and 'certificate' not in info
+    other=generate(tmp_path/'other','https://localhost','127.0.0.1')
+    Path(result['trust']).write_bytes(Path(other['trust']).read_bytes())
+    with pytest.raises(ValueError):
+        identity_info(tmp_path)

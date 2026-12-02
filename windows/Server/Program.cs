@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Microsoft.Win32;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 
 internal static class Program
 {
@@ -26,6 +28,7 @@ sealed class TrayHost : ApplicationContext
     readonly ToolStripMenuItem stop = new("Stop");
     readonly ToolStripMenuItem open = new("Open KidOnTrack");
     readonly ToolStripMenuItem setup = new("First setup");
+    readonly ToolStripMenuItem connection = new("Connection details");
     readonly ToolStripMenuItem autostart = new("Start with Windows");
     readonly ToolStripMenuItem exit = new("Exit");
     readonly System.Windows.Forms.Timer monitor = new() { Interval = 3000 };
@@ -41,8 +44,9 @@ sealed class TrayHost : ApplicationContext
     public TrayHost()
     {
         icon.ContextMenuStrip = new ContextMenuStrip();
-        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, start, stop, autostart, new ToolStripSeparator(), exit]);
+        icon.ContextMenuStrip.Items.AddRange([status, new ToolStripSeparator(), open, setup, connection, start, stop, autostart, new ToolStripSeparator(), exit]);
         setup.Click += async (_, _) => await Setup();
+        connection.Click += async (_, _) => await ConnectionDetails();
         start.Click += async (_, _) => await Start();
         stop.Click += async (_, _) => await Stop();
         open.Click += (_, _) => OpenBrowser();
@@ -61,6 +65,7 @@ sealed class TrayHost : ApplicationContext
         bool running = backend is { HasExited: false };
         status.Text = running ? (ready ? "Server ready — trusted HTTPS" : "Server process running — HTTPS not yet verified") : "Stopped";
         setup.Enabled = !working && !File.Exists(ConfigPath) && !running;
+        connection.Enabled = !working && File.Exists(ConfigPath);
         start.Enabled = !working && File.Exists(ConfigPath) && !running;
         stop.Enabled = !working && running;
         open.Enabled = !working && running && ready;
@@ -149,7 +154,7 @@ sealed class TrayHost : ApplicationContext
         }
     }
 
-    Process Launch(string argument)
+    Process Launch(string argument, bool capture = false)
     {
         var info = new ProcessStartInfo(BackendPath) {
             UseShellExecute = false, CreateNoWindow = true,
@@ -160,15 +165,93 @@ sealed class TrayHost : ApplicationContext
         process.OutputDataReceived += (_, _) => { };
         process.ErrorDataReceived += (_, _) => { };
         if (!process.Start()) throw new InvalidOperationException();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        if (!capture)
+        {
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+        }
         return process;
+    }
+
+    async Task<Dictionary<string,string>> BackendJson(string action, Dictionary<string,string>? input = null)
+    {
+        using var process = Launch(action, capture: true);
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            if (input is not null) await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(input));
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(timeout.Token);
+            var json = await output;
+            await error;
+            if (process.ExitCode != 0 || json.Length > 8192) throw new InvalidOperationException();
+            return JsonSerializer.Deserialize<Dictionary<string,string>>(json) ?? throw new InvalidOperationException();
+        }
+        catch
+        {
+            if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+            throw;
+        }
+    }
+
+    static void ExportTrust(Dictionary<string,string> info, IWin32Window? owner = null)
+    {
+        if (!info.TryGetValue("trust", out var path) || !info.TryGetValue("sha256", out var expected))
+            return;
+        // Only a DER public certificate is exported; never export a PEM key.
+        if (Path.GetFileName(path) != "trust.cer" || new FileInfo(path).Length > 16384)
+            throw new InvalidOperationException();
+        var data = File.ReadAllBytes(path);
+        using var cert = X509CertificateLoader.LoadCertificate(data);
+        if (!data.SequenceEqual(cert.RawData) ||
+            !string.Equals(Convert.ToHexString(SHA256.HashData(data)), expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException();
+        var message = "Public certificate SHA-256:\n" + expected + "\n\n"
+            + "Valid server certificate until " + info["expires"] + ".\n"
+            + "Verify this fingerprint on each device before trusting the issuer. "
+            + "Adding a root certificate can extend system trust; remove it when no longer needed. "
+            + "Never share the server private key. No certificate will be installed automatically.\n\nExport the public certificate?";
+        if (MessageBox.Show(owner, message, "KidOnTrack — certificate trust", MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        using var picker = new SaveFileDialog { Filter = "Public certificate (*.cer)|*.cer",
+            FileName = "KidOnTrack-trust.cer", AddExtension = true, DefaultExt = "cer", OverwritePrompt = true };
+        if (picker.ShowDialog(owner) != DialogResult.OK) return;
+        if (!string.Equals(Path.GetExtension(picker.FileName), ".cer", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException();
+        using var stream = new FileStream(picker.FileName, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        stream.Write(data);
+        stream.Flush(flushToDisk: true);
+    }
+
+    async Task ConnectionDetails()
+    {
+        if (working) return;
+        working = true; Update();
+        try
+        {
+            var info = await BackendJson("identity-info");
+            var url = info["origin"];
+            using var dialog = new Form { Text = "KidOnTrack — connection details", Width = 580, Height = 210,
+                StartPosition = FormStartPosition.CenterScreen };
+            var box = new TextBox { Dock = DockStyle.Top, ReadOnly = true, Text = url };
+            var copy = new Button { Dock = DockStyle.Top, Text = "Copy HTTPS address", AutoSize = true };
+            copy.Click += (_, _) => { try { Clipboard.SetText(url); } catch { } };
+            var trust = new Button { Dock = DockStyle.Top, Text = "Verify / export public certificate",
+                Enabled = info.ContainsKey("trust"), AutoSize = true };
+            trust.Click += (_, _) => { try { ExportTrust(info, dialog); } catch { MessageBox.Show(dialog,"Certificate export failed. Choose a new file."); } };
+            dialog.Controls.Add(trust); dialog.Controls.Add(copy); dialog.Controls.Add(box);
+            dialog.ShowDialog();
+        }
+        catch { MessageBox.Show("Could not read the configured HTTPS identity."); }
+        finally { working = false; Update(); }
     }
 
     async Task Setup()
     {
         if (working || File.Exists(ConfigPath)) return;
-        using var dialog = new Form { Text = "KidOnTrack — first setup", Width = 650, Height = 560, StartPosition = FormStartPosition.CenterScreen };
+        using var dialog = new Form { Text = "KidOnTrack — first setup", Width = 650, Height = 620, StartPosition = FormStartPosition.CenterScreen };
         var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12), AutoScroll = true };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -209,10 +292,37 @@ sealed class TrayHost : ApplicationContext
         };
         grid.Controls.Add(new Label { Text = "Choose local network", AutoSize = true });
         grid.Controls.Add(addresses);
-        var warning = new Label { Text = "Select a local address and matching certificate/key. Trust must be configured on each client; no automatic certificate, firewall or router changes are made.", AutoSize = true, MaximumSize = new Size(500, 0) };
+        var warning = new Label { Text = "Select a local address and generate a local certificate or select existing PEM files. Trust must be configured on each client; no automatic trust, firewall or router changes are made.", AutoSize = true, MaximumSize = new Size(500, 0) };
         grid.Controls.Add(warning); grid.SetColumnSpan(warning, 2);
+        var prepare = new Button { Text = "Generate local certificate", AutoSize = true };
+        grid.Controls.Add(prepare); grid.SetColumnSpan(prepare, 2);
         var confirm = new Button { Text = "Create first parent", DialogResult = DialogResult.OK, AutoSize = true };
         grid.Controls.Add(confirm); grid.SetColumnSpan(confirm, 2);
+        bool preparing = false;
+        dialog.FormClosing += (_, e) => { if (preparing) e.Cancel = true; };
+        prepare.Click += async (_, _) =>
+        {
+            if (preparing || MessageBox.Show(dialog,
+                "Generate a new local server identity? Device trust must be configured explicitly. "
+                + "Keep the same server address; a new identity will require new device trust. No trust store is modified.",
+                "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            preparing = true; confirm.Enabled = false; prepare.Enabled = false; addresses.Enabled = false;
+            entries["origin"].Enabled = false; entries["bind"].Enabled = false;
+            try
+            {
+                var info = await BackendJson("prepare-tls", new() {
+                    ["origin"] = entries["origin"].Text, ["bind"] = entries["bind"].Text });
+                entries["certificate"].Text = info["certificate"];
+                entries["key"].Text = info["key"];
+                try { ExportTrust(info, dialog); }
+                catch { MessageBox.Show(dialog, "Certificate generated; export failed. Retry from connection details after setup."); }
+            }
+            catch { MessageBox.Show(dialog, "Certificate generation refused. Check the private address and profile permissions."); }
+            finally {
+                preparing = false; confirm.Enabled = true; prepare.Enabled = true; addresses.Enabled = true;
+                entries["origin"].Enabled = true; entries["bind"].Enabled = true;
+            }
+        };
         dialog.AcceptButton = confirm; dialog.Controls.Add(grid);
         if (dialog.ShowDialog() != DialogResult.OK) return;
         if (entries["password"].Text != entries["confirm"].Text) { MessageBox.Show("Passwords do not match."); return; }
