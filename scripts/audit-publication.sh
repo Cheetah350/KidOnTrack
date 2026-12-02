@@ -8,9 +8,9 @@ chmod 700 "$report"
 printf 'Local audit reports: %s\n' "$report"
 gitleaks version
 status=0
-gitleaks git --log-opts="--all --full-history" --redact=100 --report-format json --report-path "$report/history.json" . || status=$?
+gitleaks git --config .gitleaks.toml --log-opts="--all --full-history" --redact=100 --report-format json --report-path "$report/history.json" . || status=$?
 tree_status=0
-gitleaks dir --redact=100 --report-format json --report-path "$report/tree.json" . || tree_status=$?
+gitleaks dir --config .gitleaks.toml --redact=100 --report-format json --report-path "$report/tree.json" . || tree_status=$?
 printf 'History exit: %s; working tree exit: %s\n' "$status" "$tree_status"
 if [ "$status" -ne 0 ] || [ "$tree_status" -ne 0 ]; then
   echo "Publication blocked: review redacted reports locally."
