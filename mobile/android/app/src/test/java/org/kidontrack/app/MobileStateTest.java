@@ -29,6 +29,17 @@ public class MobileStateTest {
         assertNull(health.getRawQuery());
     }
 
+    @Test public void discoveryHintsArePrivateAndNeverInvitations() {
+        assertEquals("https://192.168.20.2:8443",PrivateOrigin.discoveryHint("https://192.168.20.2:8443","192.168.20.2",8443));
+        assertEquals("https://family.home.arpa",PrivateOrigin.discoveryHint("https://family.home.arpa","10.0.0.2",443));
+        assertNull(PrivateOrigin.discoveryHint("https://192.168.20.3","192.168.20.2",443));
+        assertNull(PrivateOrigin.discoveryHint("https://192.168.20.2","192.168.20.2",8443));
+        assertNull(PrivateOrigin.discoveryHint("https://example.com","192.168.20.2",443));
+        assertNull(PrivateOrigin.discoveryHint("https://192.168.20.2/#pair="+"A".repeat(43),"192.168.20.2",443));
+        assertNull(PrivateOrigin.discoveryHint("https://family.local","8.8.8.8",443));
+        assertNull(PrivateOrigin.discoveryHint("https://family.local","127.0.0.1",443));
+    }
+
     @Test public void navigationOriginIncludesTheEffectivePort() {
         assertEquals("https://test.example:8443",
                 PrivateOrigin.from(URI.create("https://TEST.example:8443/path?q=1#today")));

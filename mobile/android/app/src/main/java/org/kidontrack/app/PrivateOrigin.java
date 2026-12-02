@@ -18,6 +18,31 @@ final class PrivateOrigin {
                 + (port == -1 || port == 443 ? "" : ":" + port);
     }
 
+    static boolean privateIpv4(String host) {
+        if (host == null || !host.matches("(?:0|[1-9][0-9]{0,2})(?:\\.(?:0|[1-9][0-9]{0,2})){3}")) return false;
+        String[] parts = host.split("\\.");
+        int[] numbers = new int[4];
+        for (int i=0;i<4;i++) {
+            numbers[i]=Integer.parseInt(parts[i]);
+            if (numbers[i]>255) return false;
+        }
+        return numbers[0]==10 || numbers[0]==172 && numbers[1]>=16 && numbers[1]<=31
+                || numbers[0]==192 && numbers[1]==168;
+    }
+
+    static String discoveryHint(String raw, String resolved, int port) {
+        if (raw == null || raw.length()>240 || !privateIpv4(resolved) || port<1 || port>65535) return null;
+        try {
+            URI url=invitation(raw);
+            if (url.getRawFragment()!=null || (url.getPort()==-1?443:url.getPort())!=port) return null;
+            String host=url.getHost().toLowerCase(Locale.ROOT);
+            if (privateIpv4(host)) {
+                if (!host.equals(resolved)) return null;
+            } else if (!(host.endsWith(".local") || host.endsWith(".home.arpa"))) return null;
+            return from(url);
+        } catch (IllegalArgumentException ex) { return null; }
+    }
+
     static URI health(URI invitation) {
         return URI.create(from(invitation) + "/api/health");
     }

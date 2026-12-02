@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout retryPanel;
     private boolean failed;
+    private LanDiscovery discovery;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -119,7 +120,51 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(connect);
+        Button find = new Button(this);
+        find.setText(discoveryText(0));
+        find.setOnClickListener(v -> {
+            if (origin != null || !connect.isEnabled()) return;
+            if(discovery!=null)discovery.cancel();
+            LanDiscovery scan=new LanDiscovery(this);
+            discovery=scan;
+            AlertDialog progress=new AlertDialog.Builder(this).setMessage(discoveryText(1))
+                .setNegativeButton(android.R.string.cancel,(d,w)->scan.cancel()).create();
+            progress.setOnCancelListener(d->scan.cancel());
+            progress.show();
+            scan.start(hints->{
+                if(discovery!=scan||isFinishing()||isDestroyed()||origin!=null)return;
+                discovery=null;
+                progress.dismiss();
+                if(hints.isEmpty()){
+                    new AlertDialog.Builder(this).setMessage(discoveryText(2))
+                        .setPositiveButton(android.R.string.ok,null).show();
+                    return;
+                }
+                String[] choices=hints.toArray(new String[0]);
+                new AlertDialog.Builder(this).setTitle(discoveryText(3)).setItems(choices,(d,w)->{
+                    if(origin==null&&connect.isEnabled())url.setText(choices[w]);
+                }).setNegativeButton(android.R.string.cancel,null).show();
+            });
+        });
+        root.addView(find);
         setContentView(root);
+    }
+
+    private String discoveryText(int index) {
+        String language=getResources().getConfiguration().getLocales().get(0).getLanguage();
+        String[] values;
+        switch(language){
+            case "fr": values=new String[]{"Rechercher un serveur local","Recherche de serveurs…","Aucun serveur détecté. Utilise son adresse ou son lien d’invitation.","Sélectionner une adresse non vérifiée"};break;
+            case "nl": values=new String[]{"Lokale server zoeken","Servers zoeken…","Geen server gevonden. Gebruik het adres of de uitnodigingslink.","Kies een niet-geverifieerd adres"};break;
+            case "de": values=new String[]{"Lokalen Server suchen","Server werden gesucht…","Kein Server gefunden. Verwende die Adresse oder den Einladungslink.","Nicht verifizierte Adresse auswählen"};break;
+            default: values=new String[]{"Find local server","Searching for servers…","No server found. Use its address or invitation link.","Select an unverified address"};
+        }
+        return values[index];
+    }
+
+    @Override protected void onStop(){
+        if(discovery!=null){discovery.cancel();discovery=null;}
+        super.onStop();
     }
 
     private static boolean verifyServer(URI invitation) {
