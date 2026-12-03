@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Native Java shell verification checkpoint
+
+Native Java shell-verification primitive added, not yet invoked by WebView. Reconstructs the ordered protocol-1 identity, validates Ed25519 against independently supplied key and bundle pins, checks every asset and raw worker using bounded streams. 15 actual JVM contracts passed (OpenJDK 21.0.12.1, javac --release 17), including a Python cryptography public-only test vector. Exact source/test blobs c8ac474c877cfee0263d6f287ab6073350583489 / 1c0e96f145df261d036311535246e063bd64f7df. Android platform Signature Ed25519 is documented from API 33; API 26–32 compatible provider still needed. No minSdk increase, fallback to unsigned shell, production pin, native activation, runtime policy or TLS change. Trusted staging, strict JSON envelope decoding, atomic activation, queue-compatible rollback, Apple/Windows verifiers and real device tests remain open.
+
 ### Independent web-shell signature checkpoint
 
 Offline detached Ed25519 release tooling can reconstruct and verify a candidate's web-shell identity with externally authenticated key and bundle pins. This is a prerequisite for native cold-start trust, not a change to the installed service worker. Production root distribution, verification before execution, compatibility-aware authorized rollback and native implementation remain required. See WEB-SHELL-SIGNING.md.

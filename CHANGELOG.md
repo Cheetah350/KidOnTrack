@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 offline-first: native Java shell verification primitive and public-only Python-to-Java signature contract. 15 JVM assertions passed; runtime activation and compatibility with Android API 26–32 remain open.
+
 - RC1 offline-first: independent detached Ed25519 web-shell signing and verification tool. Recompute the manifest from candidate bytes without executing candidate code; require independently known public-key fingerprint and exact expected bundle identity. 12 local Python cases passed. No production key, signed release or client enforcement yet.
 
 - RC1 P1: reusable editable packing-template library with revision-checked administrator CRUD and explicit copy/merge into the normal event editor. Existing event material/check history is independent. Additive V15 table; 34 language resources updated. 13 isolated API/SQLite tests and seven Node merge assertions passed; full integration/browser/offline acceptance pending.

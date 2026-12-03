@@ -1,5 +1,11 @@
 # RC1 — remaining work and presentation acceptance
 
+### Native signature verification — Java tranche (2026-12-03)
+
+Native Java shell-verification primitive added, not yet invoked by WebView. Reconstructs the ordered protocol-1 identity, validates Ed25519 against independently supplied key and bundle pins, checks every asset and raw worker using bounded streams. 15 actual JVM contracts passed (OpenJDK 21.0.12.1, javac --release 17), including a Python cryptography public-only test vector. Exact source/test blobs c8ac474c877cfee0263d6f287ab6073350583489 / 1c0e96f145df261d036311535246e063bd64f7df. Android platform Signature Ed25519 is documented from API 33; API 26–32 compatible provider still needed. No minSdk increase, fallback to unsigned shell, production pin, native activation, runtime policy or TLS change. Trusted staging, strict JSON envelope decoding, atomic activation, queue-compatible rollback, Apple/Windows verifiers and real device tests remain open.
+
+Android platform reference: https://developer.android.com/reference/java/security/Signature . Provider unavailability causes rejection, not a bypass. This helper takes typed manifest fields and an immutable staging source, not a network response; no untrusted URL fetch or WebView origin change. It deliberately accepts a narrower ASCII URL grammar than the signing tool; current shell inventory uses that grammar. No claim that a staged file remains safe if modified after verification. No CI or deployment.
+
 ### Independent web-shell signature — development tranche (2026-12-03)
 
 - Standalone release tooling now creates and verifies a detached Ed25519 signature over a domain-separated protocol-1 bundle identity. An independently trusted verifier reconstructs the ordered manifest from the candidate static directory rather than importing its code. Verification requires a separately authenticated expected public-key fingerprint and exact expected bundle ID. This is not a signature over the entire server or native package, nor runtime enforcement in PWA/WebViews. The inventory and worker rules match the existing server for the tested fixture, and stricter path and LF checks fail closed.

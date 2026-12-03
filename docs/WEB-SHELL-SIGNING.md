@@ -1,5 +1,20 @@
 # Independent web-shell signature (RC1 development)
 
+## Native Java verification primitive (development)
+
+Native Java shell-verification primitive added, not yet invoked by WebView. Reconstructs the ordered protocol-1 identity, validates Ed25519 against independently supplied key and bundle pins, checks every asset and raw worker using bounded streams. 15 actual JVM contracts passed (OpenJDK 21.0.12.1, javac --release 17), including a Python cryptography public-only test vector. Exact source/test blobs c8ac474c877cfee0263d6f287ab6073350583489 / 1c0e96f145df261d036311535246e063bd64f7df. Android platform Signature Ed25519 is documented from API 33; API 26–32 compatible provider still needed. No minSdk increase, fallback to unsigned shell, production pin, native activation, runtime policy or TLS change. Trusted staging, strict JSON envelope decoding, atomic activation, queue-compatible rollback, Apple/Windows verifiers and real device tests remain open.
+
+Reproduce the isolated contract from the repository root with a JDK supporting Ed25519 (Java 17+):
+
+```sh
+out=$(mktemp -d)
+javac --release 17 -d "$out" mobile/android/app/src/main/java/org/kidontrack/app/ShellVerifier.java tests/ShellVerifierContracts.java
+java -cp "$out" ShellVerifierContracts
+rm -rf "$out"
+```
+
+The contract contains only a synthetic public key and signature. It is not a trusted production key. Android provider support: https://developer.android.com/reference/java/security/Signature .
+
 This tool is release preparation, not a native runtime security feature. The existing protocol-1 SHA-256 integrity checks remain unchanged. No production key or release signature is included.
 
 ## Trust boundary

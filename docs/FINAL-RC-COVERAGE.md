@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-03): P, not V.** Native Java verification primitive passes 15 JVM contracts. No WebView activation, trusted staging or physical Android verification; API 26–32 crypto provider and iOS/Windows implementations remain pending.
+
 **Current RC1 addendum (2026-12-03): P, not V.** Detached Ed25519 offline web-shell signing/verification utility implemented; 12 local Python cases passed on synthetic assets. Production signature, real release-tree verification, native enforcement and key lifecycle not implemented/validated.
 
 **Current RC1 addendum (2026-12-03): P, not V.** Reusable packing draft library, explicit event editor merge, administrator access and revision guards implemented. 13 isolated API/SQLite and seven merge checks passed. Integrated browser/API/offline acceptance and structured quantities/categories/IDs, transfers and relative reminders remain pending.
