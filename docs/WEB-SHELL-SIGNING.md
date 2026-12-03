@@ -1,0 +1,49 @@
+# Independent web-shell signature (RC1 development)
+
+This tool is release preparation, not a native runtime security feature. The existing protocol-1 SHA-256 integrity checks remain unchanged. No production key or release signature is included.
+
+## Trust boundary
+
+Use a previously trusted copy of the verifier and cryptography runtime, **not** a script obtained from the untrusted candidate being checked. Work offline on an immutable staged static tree. Verify the complete native distribution and server artifacts separately: this format covers only the web shell inventory and the raw worker, not every server file or dynamically fetched resource.
+
+The signature is Ed25519 over ASCII domain separator `KidOnTrack web shell signature v1`, one zero byte, then the 32 binary bytes of the SHA-256 protocol-1 bundle identity. The identity hashes canonical sorted compact JSON (ASCII encoding) containing the ordered asset records and the worker hash. The detached JSON envelope contains the format, bundle ID, SHA-256 of the raw 32-byte public key, and canonical base64 signature. Only LF UTF-8 worker sources are accepted by the tool. Existing server identity parity is tested.
+
+The signing key belongs on an isolated owner-controlled signing system, never in the server container, Git, client app, CI logs or release archive. Use encrypted PKCS#8 PEM and restrictive filesystem permissions; the passphrase is requested interactively, not passed on the command line. The key must be outside the verifier checkout and directory containing the staged static tree. Keep the staging tree immutable during signing and verification; the tool is not a defense against concurrent malicious filesystem changes.
+
+## Sign a reviewed candidate
+
+Run from the trusted verifier checkout with its established cryptography dependency. Example paths are placeholders; the output must not already exist. Key generation and custody are separate owner-controlled procedures.
+
+```sh
+python scripts/sign_web_bundle.py sign \
+  --static-root /staging/candidate/static \
+  --private-key /secure-offline/signing-key.pem \
+  --ask-passphrase \
+  --signature /staging/release/web-shell.sig.json
+```
+
+Record the reported bundle ID and public-key fingerprint in an independently authenticated release record.
+
+## Verify the staged candidate
+
+Obtain the public PEM key, expected fingerprint and exact allowed bundle ID through the trusted release/distribution channel, not from the candidate or family server alone.
+
+```sh
+python scripts/sign_web_bundle.py verify \
+  --static-root /staging/candidate/static \
+  --signature /staging/release/web-shell.sig.json \
+  --public-key /trusted/release-public-key.pem \
+  --expected-key-sha256 EXPECTED_TRUSTED_FINGERPRINT \
+  --expected-bundle-id EXPECTED_TRUSTED_BUNDLE_ID
+```
+
+Exit 0 means the supplied static inventory and worker match the authorized identity and signature. Exit 2 means verification or signing failed. Do not install on failure. The exact expected identity is mandatory to avoid accepting an arbitrary previously signed version; authorized rollback must be a separate explicit release decision.
+
+## Remaining acceptance
+
+- Sign and verify the actual frozen release tree with the established dependency versions on the supported release-building host.
+- Distribute and protect the root of trust independently in signed native clients; design key rotation/revocation and version compatibility. Do not add a downloadable trust-on-first-use key from the family server.
+- Enforce verification before executing or activating a native local shell; verify downloaded bytes, preserve existing data/queue on failure, and test rollback. A service worker delivered by an origin cannot defend independently against a malicious replacement of its own verifier.
+- Prove native cold start, browser/device lifecycle and performance separately. Existing HTTPS and offline protocol are unchanged.
+
+Local isolated tests: `python -m pytest -q tests/test_bundle_signing.py`. These use synthetic assets and temporary test keys, not production signing material.

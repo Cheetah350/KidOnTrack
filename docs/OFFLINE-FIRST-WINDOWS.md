@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Independent web-shell signature checkpoint
+
+Offline detached Ed25519 release tooling can reconstruct and verify a candidate's web-shell identity with externally authenticated key and bundle pins. This is a prerequisite for native cold-start trust, not a change to the installed service worker. Production root distribution, verification before execution, compatibility-aware authorized rollback and native implementation remain required. See WEB-SHELL-SIGNING.md.
+
 ### Packing draft library and iOS architecture checkpoint
 
 Packing template administration is online-only and independent of existing event material/checks; explicit copy into the event editor uses the current authenticated write path. No new replay capability or admin snapshot. The existing child packing protocol is unchanged, with integrated regression pending. WKWebView's app-bound-domain service-worker restriction prevents declaring arbitrary private-origin cold start validated. A fixed-domain private build is not a universal solution. See https://webkit.org/blog/10882/app-bound-domains/ and https://bugs.webkit.org/show_bug.cgi?id=206741 . Review a separate local verified shell/native transport and origin/account-bound storage migration before considering it. Never bypass TLS or use private entitlements.
