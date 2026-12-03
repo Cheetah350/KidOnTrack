@@ -88,8 +88,10 @@ async function verifiedCache(name){
         if(!response)return false;
         const manifest=await readManifest(response);
         await validateManifest(manifest,name.slice(PREFIX.length));
-        for(let i=0;i<manifest.assets.length;i+=4)
-            await Promise.all(manifest.assets.slice(i,i+4).map(async entry=>checkResponse(await cache.match(entry.url),entry)));
+        for(let i=0;i<manifest.assets.length;i+=4){
+            const results=await Promise.allSettled(manifest.assets.slice(i,i+4).map(async entry=>checkResponse(await cache.match(entry.url),entry)));
+            if(results.some(result=>result.status==='rejected'))return false;
+        }
         return true;
     }catch{return false;}
 }
@@ -155,12 +157,24 @@ async function selected(){
     try{return name=await pending;}
     finally{if(!name&&selectedShell===pending)selectedShell=null;}
 }
-async function recoverSelection(event,known){
-    // Only a new root navigation with no older document may choose a shell
-    // after losing the selection. Never switch versions underneath a live page.
-    if(event.request.mode!=='navigate'||event.clientId||new URL(event.request.url).pathname+new URL(event.request.url).search!=='/')return null;
+async function freshRoot(event){
+    // Only a new root navigation with no older document may choose a shell.
+    if(event.request.mode!=='navigate'||event.clientId)return false;
+    const url=new URL(event.request.url);
+    if(url.pathname+url.search!=='/')return false;
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-    if(windows.some(client=>client.id!==event.resultingClientId))return null;
+    return !windows.some(client=>client.id!==event.resultingClientId);
+}
+async function readyShell(event,name){
+    // A surviving HTML document is not a complete cold-start shell.
+    // Audit all exact-generation bytes before exposing the new root.
+    if(!name||!(await caches.keys()).includes(name))return recoverSelection(event,name);
+    if(await freshRoot(event)&&!await verifiedCache(name))return recoverSelection(event,name);
+    return name;
+}
+async function recoverSelection(event,known){
+    // Never switch versions underneath a live page.
+    if(!await freshRoot(event))return null;
     if(!recoveringShell){
         recoveringShell=(async()=>{
             // Respect a surviving rollback pointer even if its cache is gone.
@@ -185,8 +199,7 @@ self.addEventListener('fetch',event=>{
     if(u.pathname===MANIFEST)return;
     event.respondWith((async()=>{
         try{
-            let name=await selected();
-            if(!name||!(await caches.keys()).includes(name))name=await recoverSelection(event,name);
+            const name=await readyShell(event,await selected());
             if(!name)return unavailable();
             const cache=await caches.open(name);
             const expected=name.slice(PREFIX.length);

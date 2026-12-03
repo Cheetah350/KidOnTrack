@@ -113,6 +113,15 @@ function runtime(b,corrupt=false,offline=false,windows=[]){
   assert.equal((await runtime(e,false,true,[{id:'old'}]).request('/',cold)).status,503);
   assert.equal(await (await withoutMarker.request('/',cold)).text(),'e home');
   assert.equal(await (await runtime(e,false,true).request('/static/app.js?v=e')).text(),'e script');
+  // A valid selection and intact HTML do not make a partial generation bootable.
+  const partialCold=await caches.open(name(e));
+  await partialCold.delete('/static/app.js?v=e');
+  assert.equal((await runtime(e,false,true).request('/',cold)).status,503);
+  assert.equal(await (await runtime(e,false,true).request('/',{navigate:true,clientId:'old'})).text(),'e home');
+  assert.equal((await runtime(e,true).request('/',cold)).status,503);
+  assert.equal(await (await partialCold.match('/__kot-shell-selection')).text(),name(e));
+  assert.equal(await (await runtime(e).request('/',cold)).text(),'e home');
+  assert.equal(await (await runtime(e,false,true).request('/static/app.js?v=e')).text(),'e script');
   // Total shell-cache eviction cannot be repaired without network bytes.
   // The same worker can retry after a transient failure; no queue is cleared.
   cacheMap.clear();

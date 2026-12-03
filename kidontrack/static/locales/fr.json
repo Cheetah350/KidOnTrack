@@ -634,7 +634,7 @@
   "transfer_stale": "Le planning a changé. Cette checklist reste en lecture seule jusqu’à la revue par un parent.",
   "event_checklists": "Checklists d’activités",
   "event_checklists_upcoming": "Activités à venir",
-  "event_checklist_review": "Sélectionne jusqu’à 20 occurrences d’activités futures visibles dans les 31 prochains jours du calendrier familial, y compris les activités récurrentes. Les occurrences modifiées individuellement ou annulées sont exclues. Les checklists existantes ne sont pas remplacées.",
+  "event_checklist_review": "Sélectionne jusqu’à 20 occurrences d’activités futures visibles dans les 31 prochains jours du calendrier familial, y compris les activités récurrentes et les occurrences modifiées individuellement. Les occurrences annulées sont exclues. Les checklists existantes ne sont pas remplacées.",
   "checklist_first_page": "Première page",
   "checklist_next_page": "Page suivante"
 }

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
 
 from . import material_catalog as catalog, packing_batch
-from .checklist_occurrences import candidate_days, occurrence_start
+from .checklist_occurrences import scheduled_days, occurrence_start
 from .checklist_history import ListCursor, PageSize, list_page, exact_retry
 from .transfer_checklists import Check, Cancel, Token, stamp, digest, scope, model_snapshot, conflict, forbidden
 
@@ -91,39 +91,53 @@ class Review(Selection):
         return self
 
 
-def event_revision(c,row):
+def event_revision(c,row,day=None,override=None):
     last = c.execute("SELECT COALESCE(MAX(id),0) FROM history_log WHERE entity IN ('event','event_options') AND entity_id=?",(row['id'],)).fetchone()[0]
-    return digest([row['id'],row['child_id'],row['data'],last])
+    payload=[row['id'],row['child_id'],row['data'],last]
+    # Preserve the exact old digest for original occurrences. Override bytes
+    # also bind the reviewed date and effective time/title independently.
+    if override is not None:
+        payload.extend(['override',day.isoformat(),override['data']])
+    return digest(payload)
 
 
-def has_override(c,id,day):
-    return c.execute('SELECT 1 FROM event_overrides WHERE event_id=? AND day=?',(id,day.isoformat())).fetchone() is not None
+def override_for(c,id,day):
+    return c.execute('SELECT data FROM event_overrides WHERE event_id=? AND day=?',(id,day.isoformat())).fetchone()
 
 
 def describe(c,row,planner,visible,now,zone,day=None,event=None):
     end = planner.day_boundary(now.astimezone(zone).date()+timedelta(days=31),zone)
+    override=None
     if day is None:
         current = packing_batch.eligible(row,planner.Event,now,days=32)
         if not current:
             return None
         event,start = current
         day = event.repeat.start
-        if start>=end:
+        if start>=end or override_for(c,row['id'],day) is not None:
             return None
     else:
-        event = event or planner.Event.model_validate_json(row['data'])
-        if event.child_id!=row['child_id']:
+        series=event or planner.Event.model_validate_json(row['data'])
+        if series.child_id!=row['child_id'] or not series.repeat.matches(day):
             return None
-        start = occurrence_start(event,day,now,end)
+        override=override_for(c,row['id'],day)
+        event=series
+        if override is not None:
+            if override['data'] is None:
+                return None
+            event=planner.Event.model_validate_json(override['data'])
+            if (event.child_id,event.home_id,event.kind,event.timezone)!=(series.child_id,series.home_id,series.kind,series.timezone):
+                return None
+            if event.repeat.start!=day or event.repeat.frequency!='once':
+                return None
+        start=occurrence_start(event,day,now,end)
         if start is None:
             return None
-    # An edited/cancelled day needs its own future override policy.
-    # Other original days of the same recurring series remain eligible.
-    if has_override(c,row['id'],day) or not visible(c,row['child_id'],row['id'],day):
+    if not visible(c,row['child_id'],row['id'],day):
         return None
     return {'event_id':row['id'],'child_id':row['child_id'],'child_name':row['child_name'],
             'title':event.title,'day':day.isoformat(),'at':stamp(start),
-            'event_revision':event_revision(c,row)}
+            'event_revision':event_revision(c,row,day,override)}
 
 
 def recurring_candidates(c,body,planner,visible,now,zone):
@@ -142,7 +156,7 @@ def recurring_candidates(c,body,planner,visible,now,zone):
     examined=0
     for row in rows:
         event=planner.Event.model_validate_json(row['data'])
-        for day,_ in candidate_days(event,now,end):
+        for day in scheduled_days(event,now,end):
             examined+=1
             if examined>MAX_CANDIDATES:
                 raise HTTPException(413,'family_overlay_limit')
@@ -220,8 +234,12 @@ def row_for(c,id,uid=None):
 def effective(c,row,visible):
     event = c.execute(SELECT_SERIES+' AND e.id=? AND e.child_id=?',(row['event_id'],row['child_id'])).fetchone()
     day=date.fromisoformat(row['day'])
-    return bool(event and event_revision(c,event)==row['event_revision'] and
-                not has_override(c,row['event_id'],day) and visible(c,row['child_id'],row['event_id'],day))
+    if not event:
+        return False
+    override=override_for(c,row['event_id'],day)
+    return bool((override is None or override['data'] is not None) and
+                event_revision(c,event,day,override)==row['event_revision'] and
+                visible(c,row['child_id'],row['event_id'],day))
 
 
 def can_cancel(c,row,planner,visible,now,zone):

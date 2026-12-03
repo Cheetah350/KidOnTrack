@@ -80,7 +80,9 @@ def review_rules(c, rule_id, source, proposals, *, copy, confirm, review, planne
         reports = []
         for rule in proposals:
             first = max(today, rule.repeat.start)
-            last = min(first + timedelta(days=92), date(2200, 12, 31))
+            # A quarter misses seasonal or annual collisions. Keep the
+            # review within the planner's existing maximum civil-day horizon.
+            last = min(first + timedelta(days=365), date(2200, 12, 31))
             if first > last:
                 fail('Date hors limites', 422)
             reports.append({'child_id': rule.child_id, 'home_id': rule.home_id,

@@ -634,7 +634,7 @@
   "transfer_stale": "The schedule changed. This checklist is read-only until the parent reviews it.",
   "event_checklists": "Liste de verificare pentru activități",
   "event_checklists_upcoming": "Activități viitoare",
-  "event_checklist_review": "Select up to 20 upcoming visible activity occurrences within the next 31 family calendar days, including recurring activities. Individually edited or cancelled occurrences are excluded. Existing checklists are not replaced.",
+  "event_checklist_review": "Select up to 20 upcoming visible activity occurrences within the next 31 family calendar days, including recurring and individually edited activities. Cancelled occurrences are excluded. Existing checklists are not replaced.",
   "checklist_first_page": "Prima pagină",
   "checklist_next_page": "Pagina următoare"
 }

@@ -127,7 +127,7 @@ def test_structured_catalogue_real_permissions_and_legacy_independence(clients):
     assert s.get(base+'/models/'+str(model['id'])).status_code==403
     assert p.get('/api/family/packing-templates').json()==[old]
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==18
+        assert c.execute('PRAGMA user_version').fetchone()[0]==19
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
 
 
@@ -210,3 +210,30 @@ def test_structured_event_checklist_integrated_visibility_and_permissions(client
     assert t.get(base+'/'+str(id)+'/history').status_code==404
     history=s.get(base+'/'+str(id)+'/history');assert history.status_code==200,history.text
     assert history.json()['entries'][0]['action']=='check' and history.json()['entries'][0]['quantity']==2
+
+def test_edited_recurring_checklist_real_planner(clients):
+    p=clients;uid=create_child(p,'Alex');s=child('Alex')
+    day=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    raw={'child_id':uid,'title':'Training','repeat':{'start':day,'frequency':'weekly'},'start_time':'18:00','end_time':'19:00','end_day_offset':0}
+    response=p.post('/api/planner/series',json=raw);assert response.status_code==200,response.text
+    eid=response.json()['id'];occ=f'/api/planner/series/{eid}/occurrence/{day}'
+    old=p.get(occ).json()
+    response=p.put(occ,json={'revision':old['revision'],'event':{**old['event'],'title':'Moved','start_time':'20:00','end_time':'21:00'}})
+    assert response.status_code==200,response.text
+    material=p.post('/api/family/structured-packing/materials',json={'name':'Bottle'}).json()
+    model=p.post('/api/family/structured-packing/models',json={'name':'Trip','lines':[
+        {'material_id':material['id'],'material_revision':material['revision'],'quantity':2}]}).json()
+    base='/api/family/event-checklists'
+    body={'model_id':model['id'],'child_ids':[uid],'include_recurring':True}
+    result=p.post(base+'/candidates',json=body);assert result.status_code==200,result.text
+    assert any(r['event_id']==eid and r['day']==day and r['title']=='Moved' for r in result.json()['events'])
+    body['occurrences']=[{'event_id':eid,'day':day}]
+    result=p.post(base+'/review',json=body);assert result.status_code==200,result.text
+    response=p.post(base+'/review',json={**body,'confirm':True,'revision':result.json()['revision']})
+    assert response.status_code==200,response.text
+    id=response.json()['ids'][0]
+    check={'material_id':material['id'],'revision':1,'checked':True}
+    assert s.put(base+f'/{id}/check',json=check).status_code==200
+    current=p.get(occ).json()
+    assert p.delete(occ,params={'revision':current['revision']}).status_code==200
+    assert s.put(base+f'/{id}/check',json={**check,'revision':2,'checked':False}).status_code==409

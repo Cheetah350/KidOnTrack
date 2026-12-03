@@ -498,7 +498,8 @@ def router(actor,parent):
     r.include_router(material_catalog.router(parent,lambda write=False:db.tx(write,snapshot=not write)))
     r.include_router(transfer_checklists.router(actor,parent,lambda write=False:db.tx(write,snapshot=not write),planner,db.TZ))
     from .event_occurrences import visible
-    r.include_router(event_checklists.router(actor,parent,lambda write=False:db.tx(write,snapshot=not write),planner,visible,db.TZ))
+    r.include_router(event_checklists.router(actor,parent,lambda write=False:db.tx(write,snapshot=not write),planner,
+        lambda c,uid,id,day:visible(c,uid,id,day,compact=True),db.TZ))
     @r.get('/options')
     def get_options(u=Depends(actor)):
         with db.tx() as c:return Options(**opts(c,'user_options','user_id',u['id'])).model_dump()

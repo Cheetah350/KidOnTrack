@@ -1,5 +1,5 @@
 """Real SQLite savepoint/revision contracts with a synthetic planning model."""
-from datetime import date
+from datetime import date, timedelta
 import json
 import sqlite3
 from types import SimpleNamespace
@@ -125,3 +125,24 @@ def test_copy_conflicting_home_and_changed_scope(connection):
 def test_invalid_copy_target(connection,target):
     with pytest.raises(HTTPException):copy_rules(connection,1,CopyBatch(revision=revision(connection),targets=[target]),Planner,TODAY,lambda _:None)
     assert connection.execute('SELECT COUNT(*) FROM custody').fetchone()[0]==1
+
+def test_review_covers_a_full_year_and_binds_late_conflicts(connection):
+    c=connection;old=revision(c)
+    class AnnualPlanner(Planner):
+        @staticmethod
+        def preview_custody(c,child,first,last):
+            result=Planner.preview_custody(c,child,first,last)
+            # A fixture conflict occurs after the former 93-day review.
+            collision=first+timedelta(days=180)
+            if first<=collision<=last:
+                result.append({'start':collision.isoformat(),'end':last.isoformat(),'status':'conflict','homes':[20,21]})
+            return result
+    body=CopyBatch(revision=old,targets=[{'child_id':2,'home_id':20,'start':TODAY}])
+    result=copy_rules(c,1,body,AnnualPlanner,TODAY,lambda _:None)
+    report=result['reports'][0]
+    assert (date.fromisoformat(report['last'])-date.fromisoformat(report['first'])).days==365
+    assert any(s['status']=='conflict' for s in report['segments'])
+    with pytest.raises(HTTPException) as error:
+        copy_rules(c,1,body.model_copy(update={'confirm':True,'review':result['review']}),AnnualPlanner,TODAY,lambda _:None)
+    assert error.value.status_code==409
+    assert c.execute('SELECT COUNT(*) FROM custody').fetchone()[0]==1

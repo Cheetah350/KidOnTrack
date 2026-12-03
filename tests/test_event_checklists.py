@@ -33,6 +33,8 @@ class Event(BaseModel):
     child_id:int
     title:str
     repeat:Repeat
+    kind:str='activity'
+    home_id:int|None=None
     start_time:time=time(18)
     timezone:str='Europe/Brussels'
     def bounds(self,day):
@@ -324,3 +326,41 @@ def test_recurring_review_atomic_and_bounded(api):
     with tx(True) as c:
         c.executemany('INSERT INTO events VALUES(?,1,?,0)',[(i,raw(repeat={'start':'2026-12-04','frequency':'daily'})) for i in range(10,30)])
     assert client.post(BASE+'/candidates',json={**selection(model,(1,)),'include_recurring':True}).status_code==413
+
+def test_edited_occurrence_can_be_selected_after_original_start_and_revision_binds_override(api):
+    client,tx,state,materials,model=api
+    original=raw(day='2026-12-03',start_time='07:00',repeat={'start':'2026-12-03','frequency':'weekly'})
+    edited=raw(day='2026-12-03',start_time='20:00',title='Moved')
+    with tx(True) as c:
+        c.execute('INSERT INTO events VALUES(3,1,?,0)',(original,))
+        c.execute("INSERT INTO event_overrides VALUES(3,'2026-12-03',?)",(edited,))
+    base={**selection(model,(1,)),'include_recurring':True}
+    rows=client.post(BASE+'/candidates',json=base).json()['events']
+    selected=next(r for r in rows if r['event_id']==3 and r['day']=='2026-12-03')
+    assert selected['title']=='Moved' and selected['at'].startswith('2026-12-03T19:00:00')
+    body={**base,'occurrences':[{'event_id':3,'day':'2026-12-03'}]}
+    preview=client.post(BASE+'/review',json=body)
+    assert preview.status_code==200,preview.text
+    with tx(True) as c:
+        c.execute("UPDATE event_overrides SET data=? WHERE event_id=3",(raw(day='2026-12-03',start_time='21:00',title='Moved again'),))
+    assert confirm(client,body,preview.json()).status_code==409
+    preview=client.post(BASE+'/review',json=body)
+    response=confirm(client,body,preview.json())
+    assert response.status_code==200,response.text
+    id=response.json()['ids'][0]
+    path=BASE+f'/{id}/check'
+    check={'material_id':1,'revision':1,'checked':True}
+    assert client.put(path,json=check,headers={'X-Role':'1'}).status_code==200
+    with tx(True) as c:
+        c.execute("UPDATE event_overrides SET data=NULL WHERE event_id=3")
+    assert client.put(path,json={**check,'revision':2,'checked':False},headers={'X-Role':'1'}).status_code==409
+    assert listing(client,1).json()[0]['status']=='conflict'
+
+
+def test_override_cannot_change_snapshot_child_or_home(api):
+    client,tx,state,materials,model=api
+    with tx(True) as c:
+        c.execute("INSERT INTO event_overrides VALUES(1,'2026-12-04',?)",(raw(2),))
+    body={**selection(model,(1,)),'include_recurring':True,'occurrences':[{'event_id':1,'day':'2026-12-04'}]}
+    assert client.post(BASE+'/review',json=body).status_code==409
+    assert not client.post(BASE+'/candidates',json={**selection(model,(1,)),'include_recurring':True}).json()['events']

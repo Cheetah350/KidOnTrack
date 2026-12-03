@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
-from kidontrack.checklist_occurrences import candidate_days, occurrence_start
+from kidontrack.checklist_occurrences import candidate_days, occurrence_start, scheduled_days
 
 UTC = timezone.utc
 
@@ -52,3 +52,15 @@ def test_dst_nonexistent_time():
     now=datetime(2027,3,27,0,tzinfo=UTC)
     end=datetime(2027,3,30,0,tzinfo=UTC)
     assert list(candidate_days(s,now,end))==[(date(2027,3,27),datetime(2027,3,27,1,tzinfo=UTC)),(date(2027,3,29),datetime(2027,3,29,0,tzinfo=UTC))]
+
+def test_scheduled_day_survives_original_past_start_and_dst_gap():
+    now=datetime(2026,12,3,18,tzinfo=UTC)
+    end=datetime(2026,12,4,0,tzinfo=UTC)
+    s=series(date(2026,12,3),'daily',zone='UTC',hour=7)
+    assert list(candidate_days(s,now,end))==[]
+    assert list(scheduled_days(s,now,end))==[date(2026,12,3),date(2026,12,4)]
+    s=series(date(2027,3,28),'daily',hour=2)
+    now=datetime(2027,3,28,0,tzinfo=UTC)
+    end=datetime(2027,3,28,22,tzinfo=UTC)
+    assert date(2027,3,28) in list(scheduled_days(s,now,end))
+    assert list(candidate_days(s,now,end))==[]

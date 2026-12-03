@@ -363,7 +363,9 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
                 if context['status']=='assigned':start_home['name']=context['name']
                 out.append({'id':row['id'],'day':d.isoformat(),'title':e.title,'kind':e.kind,
                             'start':start.isoformat(),'end':end.isoformat(),'driver':extra.get('driver',''),
-                            'preparation':prep.isoformat(),'start_home':start_home})
+                            'preparation':prep.isoformat(),'departure':departure.isoformat(),
+                            'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),
+                            'start_home':start_home})
                 continue
             material=e.material+subject_items
             checked=checked_items(d) if material else set()

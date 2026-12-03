@@ -74,7 +74,7 @@ def change(c,event_id,day,revision,action,replacement=None):
     db.sync_pending(c)
     return new
 
-def visible(c,child_id,event_id,day):
+def visible(c,child_id,event_id,day,*,compact=False):
     """Look up by series-local day, including different application timezones."""
     row=c.execute('SELECT data FROM events WHERE id=? AND child_id=? AND archived=0',(event_id,child_id)).fetchone()
     if not row:return None
@@ -86,7 +86,7 @@ def visible(c,child_id,event_id,day):
     bounds=event.bounds(day)
     if not bounds:return None
     first=bounds[0].astimezone(db.TZ).date()
-    return next((e for e in planner.agenda(c,child_id,first,first,event_id=event_id)['events'] if e['day']==str(day)),None)
+    return next((e for e in planner.agenda(c,child_id,first,first,event_id=event_id,compact=compact)['events'] if e['day']==str(day)),None)
 
 def register(router,parent):
     from fastapi import Depends

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: broad P1 continuation — complete cold-start cache audit, edited recurring checklists, compact visibility, full-year custody review, family transport details and guarded day grid, updated localized help. Targeted Node/Python/V8 tests pass; integrated and physical acceptance pending.
+
 - RC1: explicit multi-day checklist selection for original recurring activities, per-occurrence snapshots and existing one-off API compatibility; bounded discovery and updated help in 34 languages. Isolated date/JS tests; integrated acceptance pending.
 
 - RC1: bind Tomorrow checklist responses/actions to account, child and view epoch; serialize section mutations and reject stale controls. Isolated deferred-response contracts; browser acceptance pending.

@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const text=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/static/extended.js'),'utf8');
 const first=text.indexOf('function familyCalendarRows('),last=text.indexOf('function packingProgressMarkup(',first);
 assert.ok(first>=0&&last>first);
-const {familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress})');
+const {familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,familyCalendarTransport,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,familyCalendarTransport,packingProgress})');
 let count=0;
 for(let seed=0;seed<100;seed++){
     const families=Array.from({length:5},(_,i)=>({child_id:i+1,name:'Fixture',conflicts:[],
@@ -76,3 +76,11 @@ assert.equal(familyCalendarFilter(homeRows,new Set(),'').length,0);
 assert.equal(familyCalendarHome(homeRows.find(x=>x.event.id===4)),null);
 assert.equal(familyCalendarFilter(homeRows,kinds,'not-a-home').length,0);
 console.log('Family calendar, household filter and packing progress contracts: '+count+' overlap comparisons PASS');
+
+const transport=familyCalendarTransport({start:'2026-12-03T08:00:00Z',departure:'2026-12-03T07:40:00Z',preparation:'2026-12-03T07:30:00Z',driver:'Driver',pickup:'Pickup',pickup_minutes:25});
+assert.equal(JSON.stringify(transport.map(x=>x.label)),JSON.stringify(['prep_label','departure','driver','pickup','pickup_minutes']));
+assert.equal(transport[0].at,'2026-12-03T07:30:00Z');assert.equal(transport[4].minutes,25);
+assert.equal(familyCalendarTransport({start:'2026-12-03T08:00:00Z',departure:'invalid',driver:' ',pickup_minutes:1441}).length,0);
+assert.equal(familyCalendarTransport({start:'2026-12-03T08:00:00Z',departure:'2026-12-03T08:00:00Z',preparation:'2026-12-03T08:00:00Z'}).length,0);
+assert.equal(familyCalendarTransport({start:'2026-12-03T08:00:00Z',departure:'2026-12-03T07:30:00Z',preparation:'2026-12-03T08:00:00Z'})[0].label,'departure');
+console.log('Family calendar transport display contracts: PASS');

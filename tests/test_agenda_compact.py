@@ -28,7 +28,7 @@ def fixture(monkeypatch):
     monkeypatch.setattr(planner,'context_rules',lambda *_:[])
     monkeypatch.setattr(planner,'context_at',lambda *_,**kw:{'home_id':7,'status':'assigned','name':'Fixture home'})
     monkeypatch.setattr(planner,'school_closures',lambda *_:[])
-    monkeypatch.setattr(family,'opts',lambda *_:{'subject':'Math','driver':'Fixture','travel_by_home':{'7':20}})
+    monkeypatch.setattr(family,'opts',lambda *_:{'subject':'Math','driver':'Fixture','pickup':'Pickup fixture','pickup_minutes':25,'travel_by_home':{'7':20}})
     def overlaps(c,event_id,series,*_):
         start=datetime(2026,12,3,8,tzinfo=timezone.utc)+timedelta(minutes=30*(event_id-1))
         yield series,DAY,start,start+timedelta(hours=1)
@@ -41,7 +41,7 @@ def test_compact_agenda_keeps_conflicts_and_skips_equipment_reads(fixture):
     full=planner.agenda(fixture,1,DAY,DAY)
     queries=[];fixture.set_trace_callback(queries.append)
     compact=planner.agenda(fixture,1,DAY,DAY,compact=True,max_events=3)
-    fields=('id','day','title','kind','start','end','driver','preparation')
+    fields=('id','day','title','kind','start','end','driver','preparation','departure','pickup','pickup_minutes')
     assert [{k:e[k] for k in fields} for e in compact['events']]==[{k:e[k] for k in fields} for e in full['events']]
     assert all(e['start_home']=={'status':'assigned','home_id':7,'name':'Fixture home'} for e in compact['events'])
     assert compact['conflicts']==full['conflicts'] and len(compact['conflicts'])==1

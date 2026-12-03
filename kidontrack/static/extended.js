@@ -772,9 +772,26 @@ function familyCalendarDays(rows,first,last,timeZone){
     for(const row of rows){
         // End is exclusive. A midnight finish does not belong to the next day.
         const from=civil(row.start),through=civil(row.end-1);
-        for(const day of days)if(day.day>=from&&day.day<=through)day.rows.push(row);
+        // Clamp the civil-day indices before iterating; one-day events no
+        // longer scan every cell of a 31-day month.
+        const lower=Math.max(0,Math.round((Date.parse(from+'T00:00:00Z')-start)/86400000));
+        const upper=Math.min(days.length-1,Math.round((Date.parse(through+'T00:00:00Z')-start)/86400000));
+        for(let i=lower;i<=upper;i++)days[i].rows.push(row);
     }
     return days;
+}
+function familyCalendarTransport(event){
+    const out=[];
+    const start=Date.parse(event.start),departure=Date.parse(event.departure),prep=Date.parse(event.preparation);
+    if(Number.isFinite(departure)&&departure<=start){
+        if(Number.isFinite(prep)&&prep<=departure&&prep<start)out.push({label:'prep_label',at:event.preparation});
+        if(departure<start)out.push({label:'departure',at:event.departure});
+    }
+    if(typeof event.driver==='string'&&event.driver.trim())out.push({label:'driver',value:event.driver});
+    if(typeof event.pickup==='string'&&event.pickup.trim())out.push({label:'pickup',value:event.pickup});
+    if(Number.isSafeInteger(event.pickup_minutes)&&event.pickup_minutes>0&&event.pickup_minutes<=1440)
+        out.push({label:'pickup_minutes',minutes:event.pickup_minutes});
+    return out;
 }
 function familyCalendarMonthOffset(first,locale){
     let weekStart=1;
@@ -798,7 +815,9 @@ function packingProgressMarkup(items){
         '<span>'+esc(F('Progression'))+' 0 / 0</span>')+'</p>';
 }
 async function renderFamilyCalendar(element){
-    const owner=me?.id,kids=users.filter(x=>x.active&&x.role==='child');
+    const owner=me,epoch=extViewEpoch,kids=users.filter(x=>x.active&&x.role==='child');
+    const live=()=>element.isConnected&&me===owner&&owner?.role==='parent'&&!owner.scoped&&extViewEpoch===epoch&&extSection==='family_calendar';
+    if(!live())return;
     element.innerHTML='<h2>'+esc(F('family_calendar'))+'</h2>'+
         '<fieldset class="checks"><legend>'+esc(F('Filtrer par enfant'))+'</legend>'+
         '<label><input type="checkbox" id="family-calendar-all" checked> '+esc(F('Tous les enfants'))+'</label>'+
@@ -813,18 +832,20 @@ async function renderFamilyCalendar(element){
     const load=element.querySelector('#family-calendar-load');
     all.onchange=()=>{all.indeterminate=false;boxes.forEach(b=>b.checked=all.checked)};
     boxes.forEach(b=>b.onchange=()=>{all.checked=boxes.every(x=>x.checked);all.indeterminate=!all.checked&&boxes.some(x=>x.checked)});
+    let loading=false;
     const draw=async()=>{
+        if(!live()||loading)return;
         const selected=boxes.filter(b=>b.checked).map(b=>Number(b.dataset.familyChild));
         if(!selected.length){target.innerHTML='';error.textContent=F('Sélectionne un enfant.');return;}
         if(selected.length>20){target.innerHTML='';error.textContent=F('family_overlay_limit');return;}
         if(!first.value||!first.checkValidity())return;
-        error.textContent='';target.innerHTML='';load.disabled=true;
+        loading=true;error.textContent='';target.innerHTML='';load.disabled=true;
         const controls=[all,...boxes,first,length];controls.forEach(x=>x.disabled=true);
         try{
             const view=Number(length.value),range=familyCalendarRange(first.value,view);
             const query=new URLSearchParams({...range,child_ids:selected.join(',')});
             const families=await fam('/agenda-overlay?'+query);
-            if(!element.isConnected||me?.id!==owner||me.role!=='parent'||me.scoped)return;
+            if(!live())return;
             const rows=familyCalendarRows(families,selected);
             const timeZone=families[0]?.family_timezone;
             const dayFormat=new Intl.DateTimeFormat(language,{timeZone:'UTC',weekday:'long',year:'numeric',month:'long',day:'numeric'});
@@ -846,7 +867,7 @@ async function renderFamilyCalendar(element){
             const dateOf=day=>new Date(day+'T00:00:00Z');
             let days=[];
             const showDay=()=>{
-                if(!element.isConnected||me?.id!==owner||me.role!=='parent'||me.scoped)return;
+                if(!live())return;
                 const current=days.find(day=>day.day===chosen)||days[0];
                 if(!current)return;
                 chosen=current.day;
@@ -857,12 +878,13 @@ async function renderFamilyCalendar(element){
                         return '<article class="note"><b>'+esc(row.childName)+' · '+esc(e.title)+'</b>'+
                             '<p>'+esc(clock.format(new Date(e.start)))+' – '+esc(clock.format(new Date(e.end)))+' · '+esc(F(e.kind))+'</p>'+
                             (home?'<p>'+esc(F('home_id')+' · '+F('start_time')+': '+(home.status==='assigned'?home.name:F(home.status)))+'</p>':'')+
-                            (e.driver?'<p>'+esc(e.driver)+'</p>':'')+
+                            familyCalendarTransport(e).map(info=>'<p>'+esc(F(info.label)+': '+(info.at?clock.format(new Date(info.at)):info.minutes?number.format(info.minutes)+' min':info.value))+'</p>').join('')+
                             (row.conflict?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+
                             (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+'</article>';
                     }).join(''):'<p>'+esc(F('no_events'))+'</p>');
             };
             const showGrid=()=>{
+                if(!live())return;
                 // Only the chosen day receives full event cards. Keep the grid
                 // bounded even for 2,000 events spanning all 31 civil days.
                 days=familyCalendarDays(familyCalendarFilter(rows,active,activeHome),range.first,range.last,timeZone);
@@ -887,8 +909,8 @@ async function renderFamilyCalendar(element){
             const homeSelect=target.querySelector('#family-calendar-home');
             if(homeSelect)homeSelect.onchange=()=>{activeHome=homeSelect.value;showGrid()};
             showGrid();
-        }catch(e){if(element.isConnected)error.textContent=e.message;}
-        finally{controls.forEach(x=>x.disabled=false);load.disabled=false;}
+        }catch(e){if(live())error.textContent=e.message;}
+        finally{loading=false;if(live()){controls.forEach(x=>x.disabled=false);load.disabled=false;}}
     };
     load.onclick=draw;
     await draw();
