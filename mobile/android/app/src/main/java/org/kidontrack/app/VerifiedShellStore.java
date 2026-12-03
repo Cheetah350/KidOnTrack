@@ -164,6 +164,27 @@ public final class VerifiedShellStore {
         String marker=new String(raw,StandardCharsets.US_ASCII);
         return loadGeneration(marker.substring(0,101),rawKey,expectedKey,expectedBundle);
     }
+    /** Inspect at most 64 entries and four exact-identity candidates.
+     * Return a verified name, never activate it or infer a rollback identity. */
+    public synchronized String findVerifiedGeneration(byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+        if(!hex64(expectedBundle)||!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw invalid();
+        List<String> names=new ArrayList<>();int seen=0;
+        try(DirectoryStream<Path> entries=Files.newDirectoryStream(root)){
+            for(Path entry:entries){
+                if(++seen>64)throw invalid();
+                String name=entry.getFileName().toString();
+                if(!name.startsWith(expectedBundle+"-"))continue;
+                try{generation(name,expectedBundle);}catch(IOException rejected){continue;}
+                names.add(name);if(names.size()>4)throw invalid();
+            }
+        }
+        Collections.sort(names);
+        for(String name:names){
+            try{loadGeneration(name,rawKey,expectedKey,expectedBundle);return name;}
+            catch(IOException rejected){/* try only the same authorized identity */}
+        }
+        throw invalid();
+    }
     /** Verify an explicitly named generation without trusting or changing the active marker. */
     public synchronized LoadedShell loadGeneration(String name,byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
         Package pack=new Package(generation(name,expectedBundle));

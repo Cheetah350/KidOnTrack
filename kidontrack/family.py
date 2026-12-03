@@ -49,6 +49,10 @@ def migrate(c):
     material_catalog.migrate(c)
     transfer_checklists.migrate(c)
     event_checklists.migrate(c)
+    from . import transfer_rules
+    transfer_rules.migrate(c)
+    from . import annual_policies
+    annual_policies.migrate(c)
 def sqlite3_complete(s):
     import sqlite3
     return sqlite3.complete_statement(s)
@@ -502,6 +506,8 @@ def router(actor,parent):
     from .event_occurrences import visible
     r.include_router(event_checklists.router(actor,parent,lambda write=False:db.tx(write,snapshot=not write),planner,
         lambda c,uid,id,day:visible(c,uid,id,day,compact=True),db.TZ))
+    from . import transfer_rules
+    transfer_rules.register(r,parent,lambda write=False:db.tx(write,snapshot=not write),planner,db.TZ,lambda:datetime.now(timezone.utc))
     @r.get('/structured-packing-summary')
     def packing_summary(child_id:int,day:date,u=Depends(actor)):
         transfer_checklists.scope(u,child_id)
@@ -715,6 +721,8 @@ def router(actor,parent):
         with db.tx(True) as c:result=split(c,b)
         request.state.family_read_only=not result['changed']
         return result
+    from . import annual_policies
+    annual_policies.register(r,parent,lambda write=False:db.tx(write,snapshot=not write),planner)
     from .annual_vacations import Annual
     @r.post('/vacation-annual-review')
     def annual_vacation(b:Annual,request:Request,u=Depends(parent)):

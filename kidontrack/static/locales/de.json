@@ -629,7 +629,7 @@
   "material_catalog_limit": "Kataloglimit erreicht: 500 aktive Artikel und 100 aktive Vorlagen. Archivierte Einträge bleiben erhalten.",
   "transfer_checklists": "Checklisten für Haushaltswechsel",
   "transfer_upcoming": "Bevorstehende Haushaltswechsel",
-  "transfer_online_only": "Das Abhaken dieser Listen erfordert eine Serververbindung. Änderungen werden noch nicht offline gespeichert.",
+  "transfer_online_only": "Gekoppelte Kindergeräte können Checklisten für heute und morgen offline vorbereiten. Synchronisiere vor Beginn der Aktivität oder des Wechsels. Geänderte oder abgelaufene Checklisten werden als Konflikte angezeigt.",
   "transfer_review_help": "Wähle bis zu 20 tatsächliche bevorstehende Haushaltswechsel innerhalb der nächsten 31 Tage des Familienkalenders. Ein Wechsel mit aktiver Checkliste wird nicht erneut angeboten.",
   "transfer_stale": "Der Zeitplan wurde geändert. Diese Checkliste ist schreibgeschützt, bis ein Elternteil sie überprüft.",
   "event_checklists": "Checklisten für Aktivitäten",
@@ -648,5 +648,12 @@
   "packing_summary_help": "Die Mengen summieren Anforderungen aus einzelnen Aktivitäten und Haushaltswechseln, nicht die Anzahl tatsächlich benötigter Gegenstände. Abhaken bleibt je Checkliste getrennt.",
   "vacation_annual": "Benannte Ferien über mehrere Jahre",
   "vacation_annual_help": "Wähle bis zu fünf tatsächliche Ferien mit demselben Namen und derselben Kalenderquelle in unterschiedlichen Jahren. Lege den Tagesabstand und die lokale Übergabezeit fest. Jede Jahresaufteilung wird vor der Bestätigung angezeigt.",
-  "vacation_transfer_day": "Tage nach Ferienbeginn (0 = erster Tag)"
+  "vacation_transfer_day": "Tage nach Ferienbeginn (0 = erster Tag)",
+  "transfer_rule": "Automatische Checklisten für Haushaltswechsel",
+  "transfer_rule_help": "Wähle die Richtung und eine Vorlage für tatsächliche bevorstehende Haushaltswechsel. Die nächsten sieben Kalendertage werden beim Start und täglich erstellt. Bei geänderter Betreuung oder Vorlage ist eine erneute Freigabe erforderlich. Abgesagte Checklisten werden nicht automatisch neu erstellt.",
+  "transfer_rule_reminder": "Erinnerung vor dem Wechsel (Minuten, optional)",
+  "vacation_save_policy": "Diese jährliche Ferienregel speichern",
+  "vacation_policy_help": "Gespeicherte Regeln schlagen spätere Ferien mit demselben Namen und derselben Kalenderquelle vor. Keine Änderung der Betreuung ohne neue Vorschau und Bestätigung. Beim Archivieren bleiben bestätigte Regelungen erhalten.",
+  "vacation_policies": "Gespeicherte jährliche Ferienregeln",
+  "structured_offline_limit": "Die strukturierten Checklisten konnten wegen der Speichergrenzen nicht in dieses Offline-Fenster aufgenommen werden. Normale Aufgaben und der Kalender bleiben erhalten."
 }

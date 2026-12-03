@@ -46,6 +46,8 @@ def migrate(c):
         CHECK((material_id IS NULL AND checked IS NULL) OR
             (material_id IS NOT NULL AND checked IS NOT NULL AND checked IN (0,1))))''')
 
+    c.execute('CREATE INDEX IF NOT EXISTS idx_event_checklist_line_history ON event_checklist_history(checklist_id,material_id,revision)')
+
 
 class Selection(catalog.Strict):
     model_id: catalog.Id

@@ -255,6 +255,36 @@ public sealed class VerifiedShellStore
         }
     }
 
+    // Bounded exact-identity recovery; selection and rollback authorization
+    // are still explicit caller decisions.
+    public string FindVerifiedGeneration(byte[] key, string pin, string bundle)
+    {
+        lock (gate)
+        {
+            CheckDirectory(root);
+            if (!Hex64(bundle)) throw Invalid();
+            var names = new List<string>();
+            int seen = 0;
+            foreach (string entry in Directory.EnumerateFileSystemEntries(root))
+            {
+                if (++seen > 64) throw Invalid();
+                string name = Path.GetFileName(entry);
+                if (!name.StartsWith(bundle + "-", StringComparison.Ordinal)) continue;
+                try { Generation(name, bundle); }
+                catch (IOException) { continue; }
+                names.Add(name);
+                if (names.Count > 4) throw Invalid();
+            }
+            foreach (string name in names.OrderBy(n => n, StringComparer.Ordinal))
+            {
+                try { LoadGeneration(name, key, pin, bundle); return name; }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            throw Invalid();
+        }
+    }
+
     // Explicit authorized inspection/recovery; does not select or execute.
     public LoadedShell LoadGeneration(string name, byte[] key, string pin, string bundle)
     {

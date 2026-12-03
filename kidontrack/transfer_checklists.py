@@ -49,6 +49,8 @@ def migrate(c):
         REFERENCES transfer_checklist_lines(checklist_id,material_id),
         CHECK((material_id IS NULL AND checked IS NULL) OR (material_id IS NOT NULL AND checked IS NOT NULL AND checked IN (0,1))))''')
 
+    c.execute('CREATE INDEX IF NOT EXISTS idx_transfer_checklist_line_history ON transfer_checklist_history(checklist_id,material_id,revision)')
+
 
 def stamp(value):
     if value.tzinfo is None or value.utcoffset() is None:
@@ -164,15 +166,19 @@ def review(c,body,planner,now,zone):
     if body.revision != revision:
         conflict()
     for item in selected:
-        id = c.execute('''INSERT INTO transfer_checklists(child_id,at,from_home_id,to_home_id,from_name,to_name,
-                model_id,model_revision,model_name,created,context_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
-                (item['child_id'],item['at'],item['from_home_id'],item['to_home_id'],item['from_name'],item['to_name'],
-                 model['id'],model['revision'],model['name'],stamp(now),dict(histories)[item['child_id']])).lastrowid
-        c.executemany('''INSERT INTO transfer_checklist_lines(checklist_id,material_id,position,name,category,quantity)
-            VALUES(?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'])
-                                    for pos,line in enumerate(model['lines'])])
-        result['ids'].append(id)
+        result['ids'].append(insert_snapshot(c,item,model,now,dict(histories)[item['child_id']]))
     return result
+
+
+def insert_snapshot(c,item,model,now,context):
+    id = c.execute('''INSERT INTO transfer_checklists(child_id,at,from_home_id,to_home_id,from_name,to_name,
+            model_id,model_revision,model_name,created,context_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+            (item['child_id'],item['at'],item['from_home_id'],item['to_home_id'],item['from_name'],item['to_name'],
+             model['id'],model['revision'],model['name'],stamp(now),context)).lastrowid
+    c.executemany('''INSERT INTO transfer_checklist_lines(checklist_id,material_id,position,name,category,quantity)
+        VALUES(?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'])
+                                for pos,line in enumerate(model['lines'])])
+    return id
 
 
 def row_for(c,id):

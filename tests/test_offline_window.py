@@ -525,3 +525,43 @@ def test_offline_snapshot_contains_only_child_presentation_options(clients,monke
     assert device.put('/api/family/options',json=options).status_code==200
     look=window(device)['appearance']
     assert look=={k:options[k] for k in ('palette','sound','animations','large_text','encouragements')}
+
+def test_structured_checklist_grants_scoped_retry_and_independent_lines(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    day=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    raw={'child_id':uid,'title':'Trip','repeat':{'start':day},'start_time':'18:00','end_time':'19:00','end_day_offset':0}
+    response=p.post('/api/planner/series',json=raw);assert response.status_code==200,response.text
+    eid=response.json()['id']
+    base='/api/family/structured-packing'
+    materials=[p.post(base+'/materials',json={'name':name}).json() for name in ('Bottle','Boots')]
+    model=p.post(base+'/models',json={'name':'Trip','lines':[{'material_id':m['id'],'material_revision':m['revision'],'quantity':2} for m in materials]}).json()
+    path='/api/family/event-checklists'
+    body={'model_id':model['id'],'child_ids':[uid],'include_recurring':True,'occurrences':[{'event_id':eid,'day':day}]}
+    preview=p.post(path+'/review',json=body);assert preview.status_code==200,preview.text
+    confirmed=p.post(path+'/review',json={**body,'confirm':True,'revision':preview.json()['revision']})
+    assert confirmed.status_code==200,confirmed.text
+    sid=confirmed.json()['ids'][0]
+    device=pair(p,uid,monkeypatch);second=pair(p,uid,monkeypatch);foreign=pair(p,other,monkeypatch)
+    row=next(row for row in window(device)['structured_checklists'] if row['kind']=='event' and row['id']==sid)
+    assert len(row['lines'])==2 and all(line['grant'] for line in row['lines'])
+    assert not window(foreign)['structured_checklists']
+    readonly=p.post(BASE+'/parent-window');assert readonly.status_code==200,readonly.text
+    assert all('grant' not in line for row in readonly.json()['structured_checklists'] for line in row['lines'])
+    def send(client,grant,id,checked=True):
+        response=client.post(BASE+'/replay-safe-v1',json={'ops':[{'id':id,'grant':grant,'checked':checked}]})
+        assert response.status_code==200,response.text
+        return response.json()[0]['status']
+    first,second_line=[line['grant'] for line in row['lines']]
+    assert send(second,first,'structured-foreign-001')=='conflict'
+    response=device.post(BASE+'/replay-safe-v1',json={'ops':[{'id':'structured-check-001','grant':first}]})
+    assert response.json()[0]['status']=='upgrade_required'
+    assert send(device,first,'structured-check-001')=='applied'
+    assert send(device,first,'structured-check-001')=='applied'
+    assert send(device,first,'structured-check-002',False)=='conflict'
+    assert send(device,second_line,'structured-check-003')=='applied'
+    with db.tx() as c:
+        assert c.execute('SELECT COUNT(*) FROM event_checklist_lines WHERE checklist_id=? AND checked=1',(sid,)).fetchone()[0]==2
+        assert c.execute('SELECT COUNT(*) FROM event_checklist_history WHERE checklist_id=?',(sid,)).fetchone()[0]==2
+    new=next(row for row in window(device)['structured_checklists'] if row['kind']=='event' and row['id']==sid)
+    assert p.post(path+'/'+str(sid)+'/cancel',json={'revision':3}).status_code==200
+    assert send(device,new['lines'][0]['grant'],'structured-check-004',False)=='conflict'

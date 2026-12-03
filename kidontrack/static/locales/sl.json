@@ -629,7 +629,7 @@
   "material_catalog_limit": "Catalogue limit reached: 500 active items and 100 active models. Archived entries are retained.",
   "transfer_checklists": "Kontrolni seznami ob menjavi doma",
   "transfer_upcoming": "Prihodnje menjave doma",
-  "transfer_online_only": "Checking these lists requires a server connection. Changes are not queued offline yet.",
+  "transfer_online_only": "Paired child devices can prepare today's and tomorrow's checklists offline. Synchronize before the activity or transfer starts. Changed or expired checklists are reported as conflicts.",
   "transfer_review_help": "Select up to 20 actual upcoming transfers within the next 31 family calendar days. A transfer with an active checklist is not offered again.",
   "transfer_stale": "The schedule changed. This checklist is read-only until the parent reviews it.",
   "event_checklists": "Kontrolni seznami dejavnosti",
@@ -648,5 +648,12 @@
   "packing_summary_help": "Quantities are the sum of requirements across separate activities and transfers, not the number of physical items needed. Checking remains separate for each checklist.",
   "vacation_annual": "Named holidays across years",
   "vacation_annual_help": "Choose up to five actual holidays with the same name and calendar source, in distinct years. Specify the transfer day offset and local time. Each year's allocation is previewed before confirmation.",
-  "vacation_transfer_day": "Days after holiday start (0 = first day)"
+  "vacation_transfer_day": "Days after holiday start (0 = first day)",
+  "transfer_rule": "Automatic transfer checklists",
+  "transfer_rule_help": "Choose a direction and model for actual upcoming household transfers. Generate the next seven calendar days at startup and daily. A changed custody context or model needs renewed authorization. Cancelled checklists are never regenerated automatically.",
+  "transfer_rule_reminder": "Reminder before transfer (minutes, optional)",
+  "vacation_save_policy": "Save this annual holiday policy",
+  "vacation_policy_help": "Saved policies propose later holidays with the same title and calendar source. No custody change without a new preview and confirmation. Archiving retains confirmed arrangements.",
+  "vacation_policies": "Saved annual holiday policies",
+  "structured_offline_limit": "Structured checklists could not be included in this offline window because it exceeds storage limits. Regular tasks and the agenda are retained."
 }

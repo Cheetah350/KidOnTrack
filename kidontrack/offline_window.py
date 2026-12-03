@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool, field_validator
 
-from . import db, planner, offline_readiness
+from . import db, planner, offline_readiness, offline_structured
 from .device_sync import deliver, REPLAY_CONTRACT
 from .custody_tasks import enabled as custody_enabled
 
@@ -488,7 +488,7 @@ def _missing_replay_payload(key,session,op):
         if not isinstance(data,list) or not data:
             return False
         version=data[0]
-        if version==2 and len(data)==7:
+        if (version==2 and len(data)==7) or (version in offline_structured.VERSIONS and len(data)==5):
             missing=op.checked is None
         elif len(data)==5 and version in (3,7):
             missing=op.steps is None or op.finish is None
@@ -612,6 +612,23 @@ def router(actor, cookie):
             }
             if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_BYTES:
                 raise HTTPException(413, 'Offline window exceeds device storage limit')
+            from .event_occurrences import visible
+            try:
+                result['structured_checklists']=offline_structured.snapshot(c,u['id'],first,last,now,db.TZ,planner,
+                    lambda c,uid,id,day:visible(c,uid,id,day,compact=True),
+                    lambda version,row,revision:_grant(key,session,row,revision,expires,version))
+            except HTTPException as error:
+                if error.status_code!=413:
+                    raise
+                result['structured_checklists']=[]
+                result['structured_checklists_limited']=True
+            # Preserve the essential task/agenda window if the optional
+            # structured projection would exceed its existing byte budget.
+            if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
+                result.pop('structured_checklists',None)
+                result['structured_checklists_limited']=True
+            if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
+                raise HTTPException(413,'Offline window exceeds device storage limit')
             return result
 
 
@@ -681,6 +698,25 @@ def router(actor, cookie):
                     **deliver(c,s['token_hash'])}
             if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
                 raise HTTPException(413,'Offline window exceeds device storage limit')
+            from .event_occurrences import visible
+            structured=[]
+            try:
+                for child in children:
+                    rows=offline_structured.snapshot(c,child['id'],first,last,now,db.TZ,planner,
+                        lambda c,uid,id,day:visible(c,uid,id,day,compact=True))
+                    structured.extend({**row,'child_id':child['id']} for row in rows)
+                    if len(structured)>offline_structured.MAX_ROWS or sum(len(row['lines']) for row in structured)>offline_structured.MAX_LINES:
+                        raise HTTPException(413,'family_overlay_limit')
+                result['structured_checklists']=structured
+            except HTTPException as error:
+                if error.status_code!=413:
+                    raise
+                result['structured_checklists_limited']=True
+            if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
+                result.pop('structured_checklists',None)
+                result['structured_checklists_limited']=True
+            if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
+                raise HTTPException(413,'Offline window exceeds device storage limit')
             return result
 
     # Keep the legacy route for older shells; newer clients never fall back
@@ -724,6 +760,21 @@ def router(actor, cookie):
                 # A rolled-back client may omit newer payload fields. Never
                 # turn an incomplete but authenticated request into a terminal
                 # conflict: the newer client can still send the original payload.
+                structured=None
+                for version in offline_structured.VERSIONS:
+                    structured=_verify(key,session,op.grant,now,expected_version=version)
+                    if structured:
+                        break
+                if structured:
+                    from .event_occurrences import visible
+                    status=offline_structured.apply(c,version,structured,op,u,now,current,db.TZ,planner,
+                        lambda c,uid,id,day:visible(c,uid,id,day,compact=True))
+                    if status!='not_due':
+                        c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
+                                  (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
+                    changed |= status=='applied'
+                    results.append({'id':op.id,'status':status})
+                    continue
                 undo_grant=_verify(key,session,op.grant,now,expected_version=10)
                 if undo_grant:
                     status=_undo_apply(c,u,undo_grant,op,current)

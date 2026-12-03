@@ -38,9 +38,20 @@ def tick():
         from . import series_packing, planner
         from .event_occurrences import visible
         with db.tx(True) as c:
-            series_packing.refill_all(c,planner,lambda c,uid,id,day:visible(c,uid,id,day,compact=True),datetime.now(timezone.utc),db.TZ)
+            count=series_packing.refill_all(c,planner,lambda c,uid,id,day:visible(c,uid,id,day,compact=True),datetime.now(timezone.utc),db.TZ)
+            if count:
+                from .device_sync import invalidate
+                invalidate(c)
     except HTTPException:
         log.warning('Recurring checklist materialization postponed')
+    try:
+        from . import transfer_rules, planner
+        with db.tx(True) as c:
+            if transfer_rules.refill_all(c,planner,datetime.now(timezone.utc),db.TZ):
+                from .device_sync import invalidate
+                invalidate(c)
+    except HTTPException:
+        log.warning('Recurring transfer materialization postponed')
 
 @asynccontextmanager
 async def lifespan(app):

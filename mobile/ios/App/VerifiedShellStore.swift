@@ -135,6 +135,31 @@ final class VerifiedShellStore {
         guard raw.count == 102 else { throw Self.invalid }
         return try verifiedGeneration(String(marker.dropLast()),rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
     }
+    /// Inspect a bounded directory for the exact independently authorized
+    /// identity. No marker write, automatic execution or implicit rollback.
+    func findVerifiedGeneration(rawKey: Data, expectedKey: String, expectedBundle: String) throws -> String {
+        lock.lock(); defer { lock.unlock() }
+        guard ShellPackageMetadata.hex64(expectedBundle) else { throw Self.invalid }
+        try Self.directory(root)
+        var failed = false
+        guard let entries = Self.fm.enumerator(at:root,includingPropertiesForKeys:[],
+            options:[.skipsSubdirectoryDescendants],errorHandler:{ _,_ in failed = true; return false }) else { throw Self.invalid }
+        var names: [String] = []; var seen = 0
+        for case let entry as URL in entries {
+            seen += 1
+            guard seen <= 64 else { throw Self.invalid }
+            let name = entry.lastPathComponent
+            if ShellPackageMetadata.generation(name,bundle:expectedBundle) {
+                names.append(name)
+                guard names.count <= 4 else { throw Self.invalid }
+            }
+        }
+        guard !failed else { throw Self.invalid }
+        for name in names.sorted() {
+            if (try? verifiedGeneration(name,rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)) != nil { return name }
+        }
+        throw Self.invalid
+    }
     /// Read an explicitly authorized generation without modifying the marker.
     func loadGeneration(_ name: String, rawKey: Data, expectedKey: String, expectedBundle: String) throws -> LoadedShell {
         lock.lock(); defer { lock.unlock() }

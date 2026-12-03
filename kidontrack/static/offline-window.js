@@ -357,6 +357,34 @@ const OfflineWindow=(()=>{
                 checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name,sent:false}]};
         },expected);
     }
+    function structuredConflict(op,row,line){
+        return !!line.grant&&op.grant===line.grant||
+            op.structured_kind===row.kind&&op.structured_id===row.id&&op.material_id===line.material_id;
+    }
+    function structuredEditable(row,line,queued,conflict,live,now=Date.now()){
+        return !!line.grant&&row.status==='active'&&!conflict&&
+            (!queued||queued.sent===false)&&row.day>=live&&row.day<=dayPlus(live,1)&&Date.parse(row.at)>now;
+    }
+    async function packStructured(row,line,checked){
+        const expected=generation;
+        await edit(old=>{
+            if(!old||old.user.role!=='child'||old.user.id!==me?.id||!fresh(old.window)||typeof checked!=='boolean')throw Error('Expired');
+            const current=(old.window.structured_checklists||[]).find(x=>x.kind===row.kind&&x.id===row.id);
+            const item=current?.lines.find(x=>x.material_id===line.material_id);
+            if(!item||item.grant!==line.grant)throw Error('Invalid item');
+            const queued=old.queue.find(x=>x.grant===item.grant);
+            const conflict=old.conflicts.some(x=>structuredConflict(x,current,item));
+            if(!structuredEditable(current,item,queued,conflict,civilDay(old.window.timezone)))throw Error('Invalid item');
+            if(queued){
+                if(checked===item.checked)return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
+                return old;
+            }
+            if(checked===item.checked)return old;
+            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:item.grant,checked,
+                structured_kind:current.kind,structured_id:current.id,material_id:item.material_id,
+                day:current.day,title:current.title+' · '+item.name,sent:false}]};
+        },expected);
+    }
     async function confirmReady(event,readiness){
         const expected=generation;
         await edit(old=>{
@@ -434,7 +462,8 @@ const OfflineWindow=(()=>{
             if(!fields.some(k=>tokens.has(row[k])))return row;
             return {...row,...Object.fromEntries(fields.map(k=>[k,null]))};
         };
-        return {...window,tasks:window.tasks.map(x=>strip(x,['grant','checklist_grant','undo_grant'])),
+        return {...window,structured_checklists:(window.structured_checklists||[]).map(row=>({...row,lines:row.lines.map(line=>strip(line,['grant']))})),
+            tasks:window.tasks.map(x=>strip(x,['grant','checklist_grant','undo_grant'])),
             rewards:(window.rewards||[]).map(x=>strip(x,['request_grant','projected_request_grant'])),
             events:window.events.map(e=>({...e,
                 material:e.material.map(m=>strip(m,['grant'])),
@@ -508,7 +537,10 @@ const OfflineWindow=(()=>{
                             replies.has(x.id)?{...x,waiting:replies.get(x.id)}:x),
                         needsRefresh:old.needsRefresh||finished.size>0,
                         conflicts:[...old.conflicts,...conflict],
-                        window:quarantine({...old.window,rewards:(old.window.rewards||[]).map(g=>{
+                        window:quarantine({...old.window,structured_checklists:(old.window.structured_checklists||[]).map(row=>({...row,lines:row.lines.map(line=>{
+                            const op=confirmed.find(x=>x.structured_kind===row.kind&&x.structured_id===row.id&&x.material_id===line.material_id&&x.grant===line.grant);
+                            return op?{...line,checked:op.checked,grant:null}:line;
+                        })})),rewards:(old.window.rewards||[]).map(g=>{
                             const personal=old.window.reward_projection===1?confirmed.filter(x=>x.personal&&x.finish===true&&x.day>=g.start_day).length:0;
                             const next=personal?{...g,local_personal_progress:(g.local_personal_progress||0)+personal}:g;
                             return confirmed.some(x=>x.reward_id===g.id)?
@@ -558,7 +590,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,localPresentation,setPresentation,focusItems,nativeExpiry,nativePayload};
+    return {load,clear,ensureAccount,get,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,structuredConflict,structuredEditable,packStructured,localPresentation,setPresentation,focusItems,nativeExpiry,nativePayload};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -671,6 +703,22 @@ function offlineWindowView(){
     const agendaDay=dates.includes(offlineSelectedDay)?offlineSelectedDay:(dates.includes(dayPlus(live,1))?dayPlus(live,1):live);
     const agenda=w.events.filter(e=>e.day===agendaDay);
     const packing=agenda.flatMap(e=>e.material.map(m=>({event:e,material:m,queued:saved.queue.find(x=>x.grant===m.grant),conflict:saved.conflicts.some(x=>OfflineWindow.packingConflict(x,e,m))})));
+    const structured=(w.structured_checklists||[]).filter(row=>row.day===agendaDay);
+    const structuredLines=[];
+    const structuredMarkup=(w.structured_checklists_limited?'<p class="error">'+esc(F('structured_offline_limit'))+'</p>':'')+structured.map(row=>{
+        return '<article class="note"><h3>'+esc(row.title)+' · '+esc(row.model_name)+'</h3>'+
+            '<p>'+esc(planClock(row.at))+' · '+esc(F(row.kind==='event'?'event_checklists':'transfer_checklists'))+'</p>'+
+            (row.status==='conflict'?'<p class="error">'+esc(F('transfer_stale'))+'</p>':'')+
+            row.lines.map(line=>{
+                const queued=saved.queue.find(x=>x.grant===line.grant);
+                const conflict=saved.conflicts.some(x=>OfflineWindow.structuredConflict(x,row,line));
+                const index=structuredLines.push({row,line})-1;
+                return '<label class="plan-pack"><input type="checkbox" data-off-structured="'+index+'" '+
+                    ((queued?.checked??line.checked)?'checked ':'')+
+                    (!OfflineWindow.structuredEditable(row,line,queued,conflict,live)?'disabled ':'')+'> '+
+                    esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:''))+'</label>';
+            }).join('')+'</article>';
+    }).join('');
     const queue=new Map(saved.queue.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));
     const conflicts=new Set(saved.conflicts.map(x=>x.occurrence));
     const projection=OfflineWindow.project(saved,live);
@@ -748,6 +796,7 @@ function offlineWindowView(){
             '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2>'+
             packingProgressMarkup(packing.map(({material,queued})=>({checked:queued?.checked??material.checked})))+'<ul>'+
             packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||(queued&&queued.sent!==false)||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+
+            (structuredMarkup?'<section class="card"><h2>'+esc(F('structured_packing_models'))+'</h2>'+structuredMarkup+'</section>':'')+
             '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+ rewardMarkup+'</section>'+personalForm+toolsMarkup:'')+
         conflictMarkup(saved.conflicts,label,fresh)+
         (legacyPending?.queue.length?'<section class="card"><p>'+legacyPending.queue.length+' '+esc(F('pending_sync'))+'</p></section>':'')+
@@ -812,6 +861,12 @@ function offlineWindowView(){
         input.disabled=true;
         const {event,state}=readiness[Number(input.dataset.offReady)];
         try{await OfflineWindow.confirmReady(event,state);offlineWindowView()}
+        catch{offlineWindowView();toast(F('offline_storage_error'))}
+    });
+    main.querySelectorAll('[data-off-structured]').forEach(input=>input.onchange=async()=>{
+        input.disabled=true;
+        const {row,line}=structuredLines[Number(input.dataset.offStructured)];
+        try{await OfflineWindow.packStructured(row,line,input.checked);offlineWindowView()}
         catch{offlineWindowView();toast(F('offline_storage_error'))}
     });
     main.querySelectorAll('[data-off-pack]').forEach(input=>input.onchange=async()=>{

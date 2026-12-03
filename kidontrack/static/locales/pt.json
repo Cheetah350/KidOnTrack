@@ -629,7 +629,7 @@
   "material_catalog_limit": "Limite do catálogo atingido: 500 artigos ativos e 100 modelos ativos. Os elementos arquivados são conservados.",
   "transfer_checklists": "Listas de verificação para mudanças de casa",
   "transfer_upcoming": "Próximas mudanças de casa",
-  "transfer_online_only": "É necessária uma ligação ao servidor para marcar estas listas. As alterações ainda não são colocadas em fila offline.",
+  "transfer_online_only": "Os dispositivos associados das crianças podem preparar offline as listas de hoje e amanhã. Sincroniza antes do início da atividade ou da transferência. As listas alteradas ou expiradas são assinaladas como conflitos.",
   "transfer_review_help": "Seleciona até 20 mudanças de casa efetivas nos próximos 31 dias do calendário familiar. Uma mudança que já tenha uma lista ativa não volta a ser apresentada.",
   "transfer_stale": "O horário mudou. Esta lista fica em modo de leitura até ser revista por um progenitor.",
   "event_checklists": "Listas de verificação de atividades",
@@ -648,5 +648,12 @@
   "packing_summary_help": "As quantidades somam as necessidades de atividades e transferências distintas, não o número de objetos físicos necessários. Cada lista mantém as suas próprias marcações.",
   "vacation_annual": "Férias com o mesmo nome em vários anos",
   "vacation_annual_help": "Seleciona até cinco períodos reais de férias com o mesmo nome e fonte de calendário, em anos distintos. Indica o dia relativo e a hora local da transferência. A divisão de cada ano é apresentada antes da confirmação.",
-  "vacation_transfer_day": "Dias após o início das férias (0 = primeiro dia)"
+  "vacation_transfer_day": "Dias após o início das férias (0 = primeiro dia)",
+  "transfer_rule": "Listas automáticas para mudanças de casa",
+  "transfer_rule_help": "Escolhe a direção e o modelo para as próximas mudanças de casa efetivas. Os próximos sete dias de calendário são gerados no arranque e diariamente. Uma alteração da guarda ou do modelo exige nova autorização. As listas canceladas nunca são recriadas automaticamente.",
+  "transfer_rule_reminder": "Lembrete antes da transferência (minutos, opcional)",
+  "vacation_save_policy": "Guardar esta regra anual de férias",
+  "vacation_policy_help": "As regras guardadas propõem férias posteriores com o mesmo nome e fonte de calendário. A guarda não muda sem nova pré-visualização e confirmação. O arquivo mantém os acordos confirmados.",
+  "vacation_policies": "Regras anuais de férias guardadas",
+  "structured_offline_limit": "Não foi possível incluir as listas estruturadas nesta janela offline devido aos limites de armazenamento. As tarefas habituais e a agenda são mantidas."
 }

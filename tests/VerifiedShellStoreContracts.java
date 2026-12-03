@@ -50,6 +50,12 @@ public class VerifiedShellStoreContracts {
         Path marker=root.resolve("active");
         Files.delete(marker);
         require(store.loadGeneration(first,key,pin,aid).bundleId().equals(aid),"inspection after marker loss");
+        require(store.findVerifiedGeneration(key,pin,aid).equals(first),"exact generation discovery");
+        reject(()->store.findVerifiedGeneration(key,"0".repeat(64),aid),"discovery wrong pin");
+        reject(()->store.findVerifiedGeneration(key,pin,"0".repeat(64)),"discovery no authorized bundle");
+        for(int i=0;i<65;i++)Files.writeString(root.resolve("extra-"+i),"");
+        reject(()->store.findVerifiedGeneration(key,pin,aid),"bounded recovery scan");
+        for(int i=0;i<65;i++)Files.delete(root.resolve("extra-"+i));
         reject(()->store.load(key,pin,aid),"no implicit recovery");
         Path external=root.resolve("external-marker");Files.writeString(external,first+"\n");
         Files.createSymbolicLink(marker,external);

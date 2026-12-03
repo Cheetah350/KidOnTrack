@@ -60,7 +60,7 @@ def init(path=None):
         c.execute('PRAGMA journal_mode=WAL')
         c.execute('BEGIN IMMEDIATE')
         version=c.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19): raise RuntimeError(f'Unsupported schema {version}')
+        if version not in (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20): raise RuntimeError(f'Unsupported schema {version}')
         if version==6 and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='event_overrides'").fetchone():
             raise RuntimeError('Unfinished occurrence-edit database; restore the pre-WIP backup')
         for statement in SCHEMA.split(';'):
@@ -144,7 +144,7 @@ def init(path=None):
         migrate_device_sync(c)
         # Retire only the eight quarantined locale preferences; keep all user content and history.
         c.execute("UPDATE users SET language='en' WHERE language IN ('ga','is','hy','ka','cy','gd','az','be')")
-        c.execute('PRAGMA user_version=19')
+        c.execute('PRAGMA user_version=20')
     os.chmod(path,0o600)
 
 

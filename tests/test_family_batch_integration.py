@@ -127,7 +127,7 @@ def test_structured_catalogue_real_permissions_and_legacy_independence(clients):
     assert s.get(base+'/models/'+str(model['id'])).status_code==403
     assert p.get('/api/family/packing-templates').json()==[old]
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==19
+        assert c.execute('PRAGMA user_version').fetchone()[0]==20
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
 
 

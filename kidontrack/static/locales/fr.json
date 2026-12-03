@@ -629,7 +629,7 @@
   "material_catalog_limit": "Limite du catalogue atteinte : 500 articles actifs et 100 modèles actifs. Les éléments archivés sont conservés.",
   "transfer_checklists": "Checklists de transfert",
   "transfer_upcoming": "Transferts à venir",
-  "transfer_online_only": "La validation de ces listes nécessite une connexion au serveur. Les modifications ne sont pas encore mises en file hors connexion.",
+  "transfer_online_only": "Les appareils associés des enfants peuvent préparer les checklists d’aujourd’hui et de demain hors ligne. Synchronise avant le début de l’activité ou du transfert. Les checklists modifiées ou expirées sont signalées comme conflits.",
   "transfer_review_help": "Sélectionne jusqu’à 20 transferts effectifs dans les 31 prochains jours du calendrier familial. Un transfert disposant déjà d’une checklist active n’est pas proposé à nouveau.",
   "transfer_stale": "Le planning a changé. Cette checklist reste en lecture seule jusqu’à la revue par un parent.",
   "event_checklists": "Checklists d’activités",
@@ -648,5 +648,12 @@
   "packing_summary_help": "Les quantités additionnent les besoins des activités et des transferts distincts, pas le nombre d’objets physiques nécessaires. Chaque checklist conserve ses propres validations.",
   "vacation_annual": "Vacances nommées sur plusieurs années",
   "vacation_annual_help": "Sélectionne jusqu’à cinq périodes de vacances réelles de même nom et de même source, dans des années différentes. Précise le jour relatif et l’heure locale du transfert. Chaque répartition annuelle est prévisualisée avant confirmation.",
-  "vacation_transfer_day": "Jours après le début des vacances (0 = premier jour)"
+  "vacation_transfer_day": "Jours après le début des vacances (0 = premier jour)",
+  "transfer_rule": "Checklists automatiques de transfert",
+  "transfer_rule_help": "Choisis un sens de transfert et un modèle pour les prochains changements de foyer effectifs. Les sept prochains jours civils sont générés au démarrage puis chaque jour. Une modification de la garde ou du modèle nécessite une nouvelle autorisation. Les checklists annulées ne sont jamais recréées automatiquement.",
+  "transfer_rule_reminder": "Rappel avant le transfert (minutes, facultatif)",
+  "vacation_save_policy": "Enregistrer cette règle annuelle de vacances",
+  "vacation_policy_help": "Les règles enregistrées proposent les futures vacances de même nom et de même source. Aucun changement de garde sans nouvelle prévisualisation et confirmation. L’archivage conserve les répartitions confirmées.",
+  "vacation_policies": "Règles annuelles de vacances enregistrées",
+  "structured_offline_limit": "Les checklists structurées n’ont pas pu être incluses dans cette fenêtre hors ligne en raison des limites de stockage. Les tâches habituelles et l’agenda sont conservés."
 }

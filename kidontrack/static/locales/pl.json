@@ -629,7 +629,7 @@
   "material_catalog_limit": "Osiągnięto limit katalogu: 500 aktywnych artykułów i 100 aktywnych szablonów. Zarchiwizowane pozycje są zachowywane.",
   "transfer_checklists": "Listy kontrolne przy zmianie domu",
   "transfer_upcoming": "Nadchodzące zmiany domu",
-  "transfer_online_only": "Zaznaczanie tych list wymaga połączenia z serwerem. Zmiany nie są jeszcze kolejkowane offline.",
+  "transfer_online_only": "Sparowane urządzenia dzieci mogą przygotować dzisiejsze i jutrzejsze listy offline. Zsynchronizuj przed rozpoczęciem aktywności lub przekazania. Zmienione lub wygasłe listy są zgłaszane jako konflikty.",
   "transfer_review_help": "Wybierz do 20 rzeczywistych nadchodzących zmian domu w najbliższych 31 dniach kalendarza rodzinnego. Zmiana z aktywną listą nie jest proponowana ponownie.",
   "transfer_stale": "Harmonogram się zmienił. Ta lista jest tylko do odczytu, dopóki rodzic jej nie sprawdzi.",
   "event_checklists": "Listy kontrolne aktywności",
@@ -648,5 +648,12 @@
   "packing_summary_help": "Ilości są sumą potrzeb odrębnych aktywności i przekazań, a nie liczbą potrzebnych fizycznych przedmiotów. Każda lista ma własne zaznaczenia.",
   "vacation_annual": "Wakacje o tej samej nazwie w różnych latach",
   "vacation_annual_help": "Wybierz do pięciu rzeczywistych okresów wakacji o tej samej nazwie i źródle kalendarza w różnych latach. Określ dzień względny i lokalną godzinę przekazania. Podział dla każdego roku zostanie pokazany przed zatwierdzeniem.",
-  "vacation_transfer_day": "Dni od początku wakacji (0 = pierwszy dzień)"
+  "vacation_transfer_day": "Dni od początku wakacji (0 = pierwszy dzień)",
+  "transfer_rule": "Automatyczne listy kontrolne przekazań",
+  "transfer_rule_help": "Wybierz kierunek i szablon dla rzeczywistych nadchodzących zmian domu. Listy na najbliższe siedem dni kalendarzowych są tworzone przy uruchomieniu i codziennie. Zmiana zasad opieki lub szablonu wymaga ponownej zgody. Anulowane listy nigdy nie są automatycznie odtwarzane.",
+  "transfer_rule_reminder": "Przypomnienie przed przekazaniem (minuty, opcjonalne)",
+  "vacation_save_policy": "Zapisz tę coroczną regułę wakacji",
+  "vacation_policy_help": "Zapisane reguły proponują przyszłe wakacje o tej samej nazwie i źródle kalendarza. Opieka nie zmieni się bez nowego podglądu i potwierdzenia. Archiwizacja zachowuje potwierdzone ustalenia.",
+  "vacation_policies": "Zapisane coroczne reguły wakacji",
+  "structured_offline_limit": "Nie można uwzględnić list strukturalnych w tym oknie offline z powodu limitu pamięci. Zwykłe zadania i kalendarz zostają zachowane."
 }

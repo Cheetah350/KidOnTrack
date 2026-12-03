@@ -3,7 +3,7 @@
 Never infer a future holiday from a translated title or provider date. Parents
 select actual calendar event IDs and an explicit series-local transfer offset.
 """
-from datetime import time,timedelta
+from datetime import datetime,time,timedelta,timezone
 from pydantic import Field,model_validator
 from . import db,planner,material_catalog as catalog,vacation_plans
 from .holiday_review import stable
@@ -20,6 +20,9 @@ class Annual(catalog.Strict):
     reference_year: int = Field(strict=True,ge=1900,le=2200)
     first_home_a: bool = Field(True,strict=True)
     alternate_year: bool = Field(True,strict=True)
+    save_policy: bool = Field(False,strict=True)
+    policy_id: catalog.Id | None = None
+    policy_revision: catalog.Revision | None = None
     confirm: bool = Field(False,strict=True)
     revision: Token | None = None
 
@@ -27,6 +30,8 @@ class Annual(catalog.Strict):
     def valid(self):
         if len(set(self.event_ids))!=len(self.event_ids) or self.home_a==self.home_b or self.transfer_time.tzinfo is not None:
             raise ValueError('Distinct holidays, homes and local transfer time required')
+        if (self.policy_id is None)!=(self.policy_revision is None):
+            raise ValueError('Policy ID and revision required together')
         if self.confirm and self.revision is None:
             raise ValueError('Preview required')
         return self
@@ -64,6 +69,8 @@ def choices(c,body,split_type):
 
 def review(c,body,split_type):
     items=choices(c,body,split_type)
+    from . import annual_policies
+    policy=annual_policies.context(c,body,items) if body.save_policy or body.policy_id is not None else None
     reports=[]
     for title,_,year,_,single in items:
         result=vacation_plans.split(c,single,sync=False)
@@ -71,7 +78,7 @@ def review(c,body,split_type):
     payload=body.model_dump(mode='json',exclude={'confirm','revision'})
     payload['event_ids']=sorted(body.event_ids)
     provenance=[(item[4].event_id,item[1]) for item in items]
-    revision=db.digest(stable([payload,reports,provenance]))
+    revision=db.digest(stable([payload,reports,provenance,policy]))
     issues=any(report['issues'] for report in reports)
     changed=False
     if body.confirm:
@@ -83,6 +90,8 @@ def review(c,body,split_type):
             current=vacation_plans.split(c,single,sync=False)
             result=vacation_plans.split(c,single.model_copy(update={'confirm':True,'revision':current['revision']}),sync=False)
             changed=changed or result['changed']
+        policy_changed=annual_policies.save(c,body,policy,datetime.now(timezone.utc)) if body.save_policy else False
         if changed:
             db.sync_pending(c)
+        changed=changed or policy_changed
     return {'reports':reports,'issues':issues,'revision':revision,'confirmed':body.confirm,'changed':changed}

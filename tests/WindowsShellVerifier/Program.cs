@@ -106,6 +106,11 @@ try
     File.Delete(marker);
     Reject(() => store.Load(nextKey,nextPin,nextBundle),"missing marker");
     Require(store.LoadGeneration(second,nextKey,nextPin,nextBundle).BundleId==nextBundle,"explicit inspection after marker loss");
+    Require(store.FindVerifiedGeneration(nextKey,nextPin,nextBundle)==second,"exact generation recovery");
+    Reject(() => store.FindVerifiedGeneration(nextKey,new string('0',64),nextBundle),"recovery wrong pin");
+    for(int i=0;i<65;i++) File.WriteAllText(Path.Combine(root,"extra-"+i),"");
+    Reject(() => store.FindVerifiedGeneration(nextKey,nextPin,nextBundle),"bounded recovery scan");
+    for(int i=0;i<65;i++) File.Delete(Path.Combine(root,"extra-"+i));
     Reject(() => store.Load(nextKey,nextPin,nextBundle),"no implicit recovery");
     store.Select(second,nextKey,nextPin,nextBundle);
     Require(store.Load(nextKey,nextPin,nextBundle).BundleId == nextBundle,"explicit marker recovery");

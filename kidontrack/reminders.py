@@ -105,7 +105,7 @@ def schedule(c,at):
         if not c.execute('SELECT 1 FROM materialized_days WHERE day=?',(day.isoformat(),)).fetchone():
             db.sync_day(c,day.isoformat())
     agendas={}
-    from . import checklist_reminders
+    from . import checklist_reminders, transfer_rules
     from .event_occurrences import visible
     compact_visible=lambda c,uid,id,day:visible(c,uid,id,day,compact=True)
 
@@ -113,6 +113,7 @@ def schedule(c,at):
         uid=sub['user_id']
         if sub['role']=='child':
             checklist_reminders.schedule(c,uid,sub['id'],at,planner,compact_visible,db.TZ,add_job,stamp)
+            transfer_rules.schedule(c,uid,sub['id'],at,planner,add_job)
         rules=c.execute('SELECT * FROM reminder_rules WHERE child_id=? OR (?=\'parent\' AND notify_parent=1)',(uid,sub['role'])).fetchall()
         children={r['child_id'] for r in rules}|({uid} if sub['role']=='child' else set())
         for child in children:
@@ -144,6 +145,9 @@ def still_valid(c,j,at=None):
     if not c.execute('SELECT 1 FROM users WHERE id=? AND active=1',(s['child'],)).fetchone():return False
     recipient=c.execute('SELECT user_id FROM push_subscriptions WHERE id=?',(j['subscription_id'],)).fetchone()
     if not recipient or c.execute('SELECT 1 FROM scoped_parents WHERE parent_id=?',(recipient[0],)).fetchone():return False
+    if s['kind']=='transfer_checklist':
+        from . import transfer_rules
+        return transfer_rules.still_valid(c,s,recipient[0],j,planner,at or datetime.now(timezone.utc),stamp)
     if s['kind']=='checklist':
         from . import checklist_reminders
         from .event_occurrences import visible

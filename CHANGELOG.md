@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 V20: signed structured offline lines and read-only parent projection; recurring directional transfer checklists/reminders and persistent annual holiday proposals; bounded native exact-generation discovery; 34 dictionary updates. Additive migration, isolated tests passed (3 Python, 12 V8 assertions); integrated/physical acceptance pending.
+
 - RC1: explicit native pinned-generation loading and CA record candidate; recurring checklist policy, incomplete activity reminders and stable-ID summary; named annual holiday batch, transport account responsibilities/overlap and four additional draft language translations. Targeted isolated Python/V8 evidence; integration and native acceptance pending.
 
 - RC1: broad P1 continuation — complete cold-start cache audit, edited recurring checklists, compact visibility, full-year custody review, family transport details and guarded day grid, updated localized help. Targeted Node/Python/V8 tests pass; integrated and physical acceptance pending.

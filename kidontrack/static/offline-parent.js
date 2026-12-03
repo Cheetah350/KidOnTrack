@@ -59,6 +59,7 @@ const OfflineParent=(()=>{
         const items=w.tasks.filter(x=>x.day===day&&(!childId||x.members.some(m=>String(m.id)===childId)));
         const agenda=w.events.filter(x=>x.day===day&&(!childId||String(x.child_id)===childId));
         const rewards=w.rewards.filter(x=>!childId||String(x.child_id)===childId);
+        const structured=(w.structured_checklists||[]).filter(row=>row.day===day&&(!childId||String(row.child_id)===childId));
         const name=id=>kids.find(x=>x.id===id)?.name||'';
         main.innerHTML=hero('KidOnTrack',F('offline'),t('cached')+' · '+fmt(w.last),controls())+
             '<section class="card"><label for="parent-off-child">'+esc(tr('Filtrer par enfant'))+'</label><select id="parent-off-child"><option value="">'+esc(tr('Tous les enfants'))+'</option>'+
@@ -68,6 +69,11 @@ const OfflineParent=(()=>{
             items.map(x=>itemRow(x,true)).join('')+'</section>'+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2>'+agenda.map(e=>'<article class="task"><strong>'+esc(e.title)+'</strong><p>'+esc(name(e.child_id))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</p>'+
                 (e.material||[]).map(m=>'<p>'+esc(m.name)+'</p>').join('')+'</article>').join('')+'</section>'+
+            (structured.length||w.structured_checklists_limited?'<section class="card"><h2>'+esc(F('structured_packing_models'))+'</h2>'+
+                (w.structured_checklists_limited?'<p class="error">'+esc(F('structured_offline_limit'))+'</p>':'')+
+                structured.map(row=>'<article class="note"><b>'+esc(name(row.child_id)+' · '+row.title)+'</b><p>'+esc(planClock(row.at)+' · '+row.model_name)+'</p>'+
+                    (row.status==='conflict'?'<p class="error">'+esc(F('transfer_stale'))+'</p>':'')+
+                    row.lines.map(line=>'<p>'+esc((line.checked?'✓ ':'')+line.quantity+' × '+line.name)+'</p>').join('')+'</article>').join('')+'</section>':'')+
             '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+rewards.map(g=>'<p>'+esc(name(g.child_id))+' · '+esc(g.title)+'</p>'+progress(g.progress,g.target)).join('')+'</section>';
         bind();
         $('#parent-off-child').onchange=e=>{childId=e.target.value;void view()};

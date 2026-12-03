@@ -38,8 +38,11 @@ def conn(monkeypatch):
     CREATE TRIGGER event_history_update BEFORE UPDATE ON events WHEN OLD.data<>NEW.data OR OLD.archived<>NEW.archived BEGIN INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('event',OLD.id,OLD.child_id,strftime('%Y-%m-%dT%H:%M:%SZ','now'),OLD.data,'update'); END;
     CREATE TABLE sync_calls(marker INT);
     CREATE TABLE holiday_links(event_id INT,profile_id INT,source_missing INT DEFAULT 0);
+    CREATE TABLE school_profiles(id INTEGER PRIMARY KEY,data TEXT,enabled INT);
     ''')
     vacation_plans.migrate(c)
+    from kidontrack import annual_policies
+    annual_policies.migrate(c)
     monkeypatch.setattr(db,'sync_pending',lambda c:c.execute('INSERT INTO sync_calls VALUES(1)'))
     monkeypatch.setattr(db,'TZ',planner.zone('Europe/Brussels'))
     try:yield c
@@ -180,3 +183,29 @@ def test_named_annual_batch_refuses_mixed_source_and_stale_review(conn):
     before=state(conn)
     rejected(lambda:review(conn,body.model_copy(update={'confirm':True,'revision':preview['revision']}),Body))
     assert state(conn)==before
+
+def test_persistent_annual_policy_only_proposes_matching_future_holidays(conn):
+    from kidontrack import annual_policies
+    from kidontrack.annual_vacations import Annual,review
+    e,b=setup(conn)
+    conn.execute("INSERT INTO school_profiles VALUES(1,'profile-a',1),(2,'profile-b',1)")
+    conn.execute('INSERT INTO holiday_links VALUES(1,1,0)')
+    body=Annual(child_id=1,event_ids=[1],home_a=1,home_b=2,transfer_day=2,transfer_time=time(12),reference_year=2090,save_policy=True)
+    p=review(conn,body,Body)
+    assert conn.execute('SELECT COUNT(*) FROM annual_policies').fetchone()[0]==0
+    assert review(conn,body.model_copy(update={'confirm':True,'revision':p['revision']}),Body)['changed']
+    before=state(conn)
+    for id,year,profile in ((2,2091,1),(3,2092,2),(4,2093,1)):
+        event=e.model_copy(update={'repeat':e.repeat.model_copy(update={'start':date(year,5,11)})})
+        conn.execute('INSERT INTO events(id,child_id,data) VALUES(?,1,?)',(id,event.model_dump_json()))
+        conn.execute('INSERT INTO holiday_links VALUES(?,?,?)',(id,profile,int(id==4)))
+    now=planner.local(date(2090,1,1),time(12),db.TZ)
+    policy=annual_policies.list_policies(conn,1,planner,now)[0]
+    assert [event['id'] for event in policy['candidates']]==[2]
+    assert state(conn)==before
+    following=body.model_copy(update={'event_ids':[2],'policy_id':policy['id'],'policy_revision':policy['revision']})
+    proposed=review(conn,following,Body)
+    assert not proposed['issues']
+    assert annual_policies.archive(conn,policy['id'],annual_policies.Archive(revision=policy['revision']),planner,now)
+    rejected(lambda:review(conn,following.model_copy(update={'confirm':True,'revision':proposed['revision']}),Body))
+    assert len(state(conn)[0])==2

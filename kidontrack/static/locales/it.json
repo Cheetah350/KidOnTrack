@@ -629,7 +629,7 @@
   "material_catalog_limit": "Limite del catalogo raggiunto: 500 articoli attivi e 100 modelli attivi. Gli elementi archiviati vengono conservati.",
   "transfer_checklists": "Liste di controllo per il cambio di casa",
   "transfer_upcoming": "Prossimi cambi di casa",
-  "transfer_online_only": "Per spuntare queste liste è necessaria una connessione al server. Le modifiche non vengono ancora accodate offline.",
+  "transfer_online_only": "I dispositivi associati dei bambini possono preparare le checklist di oggi e domani offline. Sincronizza prima dell’inizio dell’attività o del trasferimento. Le checklist modificate o scadute sono segnalate come conflitti.",
   "transfer_review_help": "Seleziona fino a 20 cambi di abitazione effettivi nei prossimi 31 giorni del calendario familiare. Un cambio con una checklist attiva non viene riproposto.",
   "transfer_stale": "La pianificazione è cambiata. Questa checklist è di sola lettura finché un genitore non la rivede.",
   "event_checklists": "Liste di controllo per le attività",
@@ -648,5 +648,12 @@
   "packing_summary_help": "Le quantità sommano i fabbisogni di attività e trasferimenti distinti, non il numero di oggetti fisici necessari. Ogni checklist mantiene le proprie spunte.",
   "vacation_annual": "Vacanze con lo stesso nome in più anni",
   "vacation_annual_help": "Scegli fino a cinque periodi di vacanza reali con lo stesso nome e la stessa fonte di calendario, in anni diversi. Indica il giorno relativo e l’ora locale del trasferimento. Ogni ripartizione annuale viene mostrata prima della conferma.",
-  "vacation_transfer_day": "Giorni dall’inizio delle vacanze (0 = primo giorno)"
+  "vacation_transfer_day": "Giorni dall’inizio delle vacanze (0 = primo giorno)",
+  "transfer_rule": "Checklist automatiche dei trasferimenti",
+  "transfer_rule_help": "Scegli una direzione e un modello per i prossimi trasferimenti effettivi tra abitazioni. I prossimi sette giorni di calendario vengono generati all’avvio e ogni giorno. Le modifiche all’affidamento o al modello richiedono una nuova autorizzazione. Le checklist annullate non vengono ricreate automaticamente.",
+  "transfer_rule_reminder": "Promemoria prima del trasferimento (minuti, facoltativo)",
+  "vacation_save_policy": "Salva questa regola annuale delle vacanze",
+  "vacation_policy_help": "Le regole salvate propongono vacanze future con lo stesso nome e la stessa fonte di calendario. L’affidamento non cambia senza una nuova anteprima e conferma. L’archiviazione conserva gli accordi confermati.",
+  "vacation_policies": "Regole annuali delle vacanze salvate",
+  "structured_offline_limit": "Le checklist strutturate non sono state incluse in questa finestra offline a causa dei limiti di archiviazione. Le attività ordinarie e il calendario sono conservati."
 }

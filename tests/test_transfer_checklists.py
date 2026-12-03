@@ -48,10 +48,12 @@ def api(tmp_path):
     with tx(True) as c:
         c.execute('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,role TEXT,active INT)')
         c.execute('CREATE TABLE homes(id INTEGER PRIMARY KEY,child_id INT REFERENCES users(id),name TEXT,archived INT)')
-        c.execute('CREATE TABLE history_log(id INTEGER PRIMARY KEY,child_id INT,entity TEXT)')
+        c.execute('CREATE TABLE history_log(id INTEGER PRIMARY KEY,child_id INT,entity TEXT,entity_id INT,changed TEXT,data TEXT,action TEXT)')
         c.executemany('INSERT INTO users VALUES(?,?,?,1)',[(1,'Alex','child'),(2,'Casey','child'),(3,'Parent','parent')])
         c.executemany('INSERT INTO homes VALUES(?,?,?,0)',[(h,uid,f'Home {h}') for uid in (1,2) for h in (uid*10+1,uid*10+2)])
         catalog.migrate(c);transfer.migrate(c);transfer.migrate(c)
+        from kidontrack import transfer_rules
+        transfer_rules.migrate(c)
 
     def actor(x_role:str=Header('parent')):
         return {'role':'parent' if x_role in ('parent','scoped') else 'child',
@@ -78,7 +80,11 @@ def api(tmp_path):
                     {'status':'unassigned','home_id':None})
 
     planner=SimpleNamespace(require_child=child,require_home=home,day_boundary=boundary,preview_custody=preview,context_at=context)
+    state['planner']=planner
     app=FastAPI();app.include_router(catalog.router(parent,tx));app.include_router(transfer.router(actor,parent,tx,planner,ZONE,lambda:state['now']))
+    from fastapi import APIRouter
+    from kidontrack import transfer_rules
+    rules=APIRouter();transfer_rules.register(rules,parent,tx,planner,ZONE,lambda:state['now']);app.include_router(rules)
     client=TestClient(app)
     item=client.post('/structured-packing/materials',json={'name':'Bottle','category':'Sport'}).json()
     model=client.post('/structured-packing/models',json={'name':'Transfer','lines':[{'material_id':item['id'],'material_revision':item['revision'],'quantity':2}]}).json()
@@ -284,3 +290,39 @@ def test_transfer_page_and_exact_retry(api):
     assert len(seen)==102 and len(set(seen))==102 and seen==sorted(seen)
     assert client.get(page,params={**params,'after_id':ids[1]},headers={'X-Role':'1'}).status_code==422
     assert client.get(page,params={**params,'child_id':2},headers={'X-Role':'1'}).status_code==403
+
+def test_directional_transfer_rule_reminder_and_cancelled_snapshot(api):
+    from kidontrack import transfer_rules
+    client,tx,state,item,model=api
+    pair={'child_id':1,'from_home_id':11,'to_home_id':12}
+    path='/transfer-rule'
+    assert client.get(path,params=pair,headers={'X-Role':'1'}).status_code==403
+    assert client.get(path,params={**pair,'to_home_id':22}).status_code==404
+    current=client.get(path,params=pair).json()
+    body={**pair,'revision':current['revision'],'model_id':model['id'],'model_revision':model['revision'],'reminder_minutes':60}
+    response=client.put(path,json=body);assert response.status_code==200,response.text
+    rule=response.json();assert rule['active'] and len(rule['ids'])==1
+    assert client.put(path,json=body).status_code==409
+    assert not client.get(path,params={**pair,'from_home_id':12,'to_home_id':11}).json()['active']
+    with tx(True) as c:
+        assert transfer_rules.refill_all(c,state['planner'],state['now'],ZONE)==0
+        jobs=[]
+        due=AT-timedelta(minutes=60)
+        transfer_rules.schedule(c,1,1,due,state['planner'],lambda c,sub,source,due,expiry:jobs.append((source,due,expiry)))
+        assert len(jobs)==1
+        source,when,_=jobs[0]
+        stamp=lambda value:value.isoformat()
+        assert transfer_rules.still_valid(c,source,1,{'due':stamp(when)},state['planner'],due,stamp)
+        assert not transfer_rules.still_valid(c,source,2,{'due':stamp(when)},state['planner'],due,stamp)
+    sid=rule['ids'][0]
+    assert client.put(BASE+f'/{sid}/check',json={'material_id':item['id'],'revision':1,'checked':True},headers={'X-Role':'1'}).status_code==200
+    with tx(True) as c:
+        assert not transfer_rules.still_valid(c,source,1,{'due':stamp(when)},state['planner'],due,stamp)
+    assert client.post(BASE+f'/{sid}/cancel',json={'revision':2}).status_code==200
+    with tx(True) as c:
+        assert transfer_rules.refill_all(c,state['planner'],state['now'],ZONE)==0
+        c.execute("INSERT INTO history_log(child_id,entity) VALUES(1,'custody')")
+    current=client.get(path,params=pair).json()
+    assert not current['active']
+    assert client.put(path,json={**pair,'revision':current['revision']}).status_code==200
+    assert client.get('/transfer-rules',params={'child_id':1}).json()==[]

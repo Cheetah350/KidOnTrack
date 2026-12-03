@@ -629,7 +629,7 @@
   "material_catalog_limit": "Límite del catálogo alcanzado: 500 artículos activos y 100 modelos activos. Se conservan los elementos archivados.",
   "transfer_checklists": "Listas de verificación para cambios de hogar",
   "transfer_upcoming": "Próximos cambios de hogar",
-  "transfer_online_only": "Para marcar estas listas se necesita conexión al servidor. Los cambios aún no se ponen en cola sin conexión.",
+  "transfer_online_only": "Los dispositivos infantiles vinculados pueden preparar las listas de hoy y mañana sin conexión. Sincroniza antes de que comience la actividad o el cambio de hogar. Las listas modificadas o caducadas se señalan como conflictos.",
   "transfer_review_help": "Selecciona hasta 20 cambios de hogar efectivos en los próximos 31 días del calendario familiar. No se vuelve a ofrecer un cambio que ya tenga una lista activa.",
   "transfer_stale": "El horario ha cambiado. Esta lista es de solo lectura hasta que un progenitor la revise.",
   "event_checklists": "Listas de verificación de actividades",
@@ -648,5 +648,12 @@
   "packing_summary_help": "Las cantidades suman las necesidades de actividades y traslados distintos, no el número de objetos físicos necesarios. Cada lista se marca por separado.",
   "vacation_annual": "Vacaciones del mismo nombre en varios años",
   "vacation_annual_help": "Elige hasta cinco periodos reales de vacaciones con el mismo nombre y fuente de calendario, en años distintos. Indica el día relativo y la hora local del traslado. Revisa cada reparto anual antes de confirmarlo.",
-  "vacation_transfer_day": "Días desde el inicio de las vacaciones (0 = primer día)"
+  "vacation_transfer_day": "Días desde el inicio de las vacaciones (0 = primer día)",
+  "transfer_rule": "Listas automáticas para cambios de hogar",
+  "transfer_rule_help": "Elige la dirección y el modelo para los próximos cambios de hogar efectivos. Se generan los próximos siete días naturales al iniciar y cada día. Un cambio de custodia o del modelo requiere una nueva autorización. Las listas canceladas no se recrean automáticamente.",
+  "transfer_rule_reminder": "Recordatorio antes del cambio (minutos, opcional)",
+  "vacation_save_policy": "Guardar esta regla anual de vacaciones",
+  "vacation_policy_help": "Las reglas guardadas proponen vacaciones posteriores con el mismo nombre y fuente de calendario. No se modifica la custodia sin una nueva vista previa y confirmación. Al archivar se conservan los acuerdos confirmados.",
+  "vacation_policies": "Reglas anuales de vacaciones guardadas",
+  "structured_offline_limit": "Las listas estructuradas no caben en esta ventana sin conexión por los límites de almacenamiento. Se conservan las tareas habituales y el calendario."
 }

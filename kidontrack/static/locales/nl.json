@@ -629,7 +629,7 @@
   "material_catalog_limit": "Cataloguslimiet bereikt: 500 actieve artikelen en 100 actieve modellen. Gearchiveerde artikelen blijven behouden.",
   "transfer_checklists": "Checklists voor wisselmomenten",
   "transfer_upcoming": "Komende wisselmomenten",
-  "transfer_online_only": "Voor het afvinken van deze lijsten is een serververbinding nodig. Wijzigingen worden nog niet offline in de wachtrij gezet.",
+  "transfer_online_only": "Gekoppelde kinderapparaten kunnen de checklists van vandaag en morgen offline voorbereiden. Synchroniseer vóór het begin van de activiteit of het wisselmoment. Gewijzigde of verlopen checklists worden als conflicten gemeld.",
   "transfer_review_help": "Selecteer maximaal 20 daadwerkelijke wisselmomenten in de komende 31 dagen van de gezinskalender. Een wisselmoment met een actieve checklist wordt niet opnieuw aangeboden.",
   "transfer_stale": "De planning is gewijzigd. Deze checklist is alleen-lezen totdat een ouder ze heeft nagekeken.",
   "event_checklists": "Checklists voor activiteiten",
@@ -648,5 +648,12 @@
   "packing_summary_help": "De hoeveelheden tellen de behoeften van afzonderlijke activiteiten en overdrachten op, niet het aantal benodigde fysieke voorwerpen. Elke checklist behoudt haar eigen vinkjes.",
   "vacation_annual": "Vakanties met dezelfde naam over meerdere jaren",
   "vacation_annual_help": "Selecteer maximaal vijf echte vakanties met dezelfde naam en kalenderbron, in verschillende jaren. Geef de relatieve dag en lokale overdrachtstijd op. De verdeling per jaar wordt vóór bevestiging getoond.",
-  "vacation_transfer_day": "Dagen na het begin van de vakantie (0 = eerste dag)"
+  "vacation_transfer_day": "Dagen na het begin van de vakantie (0 = eerste dag)",
+  "transfer_rule": "Automatische checklists voor wisselmomenten",
+  "transfer_rule_help": "Kies een richting en model voor de komende daadwerkelijke wisselmomenten. Bij het opstarten en dagelijks worden de komende zeven kalenderdagen aangemaakt. Bij gewijzigde verblijfsregeling of model is nieuwe toestemming nodig. Geannuleerde checklists worden nooit automatisch opnieuw aangemaakt.",
+  "transfer_rule_reminder": "Herinnering vóór wisselmoment (minuten, optioneel)",
+  "vacation_save_policy": "Deze jaarlijkse vakantieregel opslaan",
+  "vacation_policy_help": "Opgeslagen regels stellen latere vakanties met dezelfde naam en kalenderbron voor. Geen wijziging van de verblijfsregeling zonder nieuw overzicht en bevestiging. Archiveren behoudt bevestigde afspraken.",
+  "vacation_policies": "Opgeslagen jaarlijkse vakantieregels",
+  "structured_offline_limit": "De gestructureerde checklists konden wegens de opslaglimiet niet in dit offlinevenster worden opgenomen. De gewone taken en agenda blijven behouden."
 }
