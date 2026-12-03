@@ -1,6 +1,7 @@
 'use strict';
 // Extended tools; all mutations go through authenticated same-origin API.
 const F=k=>tr(k), fam=(p,m='GET',b)=>api('/family'+p,m,b), rem=(p,m='GET',b)=>api('/reminders'+p,m,b);
+let extViewEpoch=0;
 let extChild=null,extSection='tomorrow',extOptions={},extEvents=[],extTasks=[],extHomes=[],offlineMode=false;
 const OFF='kot-offline-v2';
 const OFFLINE_TTL=24*60*60*1000;
@@ -360,15 +361,16 @@ function checklistListPage(page,after=null){
     }
     return page;
 }
-async function renderTransferLists(element,childId,isParent,eventMode=false){
-    if(!element||!me||me.scoped)return;
-    const owner=me,live=()=>element.isConnected&&me===owner&&Number(extChild)===Number(childId);
+async function renderTransferLists(element,childId,isParent,eventMode,viewLive){
+    if(!element||!me||me.scoped||!viewLive())return;
+    const owner=me,live=()=>viewLive()&&element.isConnected&&me===owner&&Number(extChild)===Number(childId);
     const path=eventMode?'/event-checklists':'/transfer-checklists';
     const heading=eventMode?'event_checklists':'transfer_checklists';
     const title=eventMode?eventChecklistTitle:transferTitle;
-    let history=false,loading=false,after=null,rangeDay=today;
+    let history=false,loading=false,mutating=false,after=null,rangeDay=today;
+    const usable=node=>live()&&!loading&&!mutating&&element.contains(node);
     const draw=async()=>{
-        if(loading||!live())return;
+        if(loading||mutating||!live())return;
         loading=true;
         const old=element.querySelectorAll('button,input');old.forEach(x=>x.disabled=true);
         try{
@@ -393,10 +395,11 @@ async function renderTransferLists(element,childId,isParent,eventMode=false){
                 }).join(''):'<p>'+esc(F('no_events'))+'</p>')+
                 (after!==null?'<button type="button" class="secondary" data-checklist-first aria-label="'+esc(F('checklist_first_page'))+'">'+esc(F('checklist_first_page'))+'</button> ':'')+
                 (page.after_id!==null?'<button type="button" class="secondary" data-checklist-next aria-label="'+esc(F('checklist_next_page'))+'">'+esc(F('checklist_next_page'))+'</button>':'');
-            element.querySelector('[data-checklist-history]').onclick=()=>{history=!history;after=null;rangeDay=today;void draw()};
+            const toggle=element.querySelector('[data-checklist-history]');
+            toggle.onclick=()=>{if(!usable(toggle))return;history=!history;after=null;rangeDay=today;void draw()};
             const first=element.querySelector('[data-checklist-first]'),next=element.querySelector('[data-checklist-next]');
-            if(first)first.onclick=()=>{after=null;void draw()};
-            if(next)next.onclick=()=>{after=page.after_id;void draw()};
+            if(first)first.onclick=()=>{if(!usable(first))return;after=null;void draw()};
+            if(next)next.onclick=()=>{if(!usable(next))return;after=page.after_id;void draw()};
             element.querySelectorAll('[data-checklist-log-id]').forEach(details=>{
                 const row=rows.find(x=>x.id===Number(details.dataset.checklistLogId));
                 if(row)attachChecklistHistory(details,path,row,live);
@@ -404,19 +407,21 @@ async function renderTransferLists(element,childId,isParent,eventMode=false){
             element.querySelectorAll('[data-transfer-check]').forEach(box=>box.onchange=async()=>{
                 const [id,material_id]=box.dataset.transferCheck.split(':').map(Number),row=rows.find(x=>x.id===id);
                 const line=row?.lines.find(x=>x.material_id===material_id);
-                if(!live()||!row?.editable||isParent||!line){if(line)box.checked=line.checked;return;}
+                if(!usable(box)||!row?.editable||isParent||!line){if(line&&!mutating)box.checked=line.checked;return;}
+                mutating=true;
                 element.querySelectorAll('button,input').forEach(x=>x.disabled=true);
                 try{await fam(path+'/'+id+'/check','PUT',{material_id,revision:row.revision,checked:box.checked});}
                 catch(error){if(live())toast(error.message);}
-                finally{if(live())await draw();}
+                finally{mutating=false;if(live())await draw();}
             });
             element.querySelectorAll('[data-transfer-cancel]').forEach(button=>button.onclick=async()=>{
                 const row=rows.find(x=>x.id===Number(button.dataset.transferCancel));
-                if(!live()||!isParent||!row||!confirm(F('Archiver cet élément ? L’historique est conservé.')))return;
+                if(!usable(button)||!isParent||!row||!confirm(F('Archiver cet élément ? L’historique est conservé.'))||!usable(button))return;
+                mutating=true;
                 element.querySelectorAll('button,input').forEach(x=>x.disabled=true);
                 try{await fam(path+'/'+row.id+'/cancel','POST',{revision:row.revision});}
                 catch(error){if(live())toast(error.message);}
-                finally{if(live())await draw();}
+                finally{mutating=false;if(live())await draw();}
             });
         }catch(error){if(live()){if(error.status===404)element.hidden=true;else element.textContent=error.message;}}
         finally{loading=false;AdminConnection.apply();}
@@ -956,38 +961,49 @@ async function copyCustodyRule(id,element){
     $('#editor button[type="submit"]').textContent=F('preview');
 }
 
+function tomorrowViewCurrent(element,owner,childId,epoch){
+    return !!(element?.isConnected&&owner&&!owner.scoped&&me===owner&&extViewEpoch===epoch&&extSection==='tomorrow'&&extChild===childId);
+}
+async function renderTomorrow(element,childId,isParent,owner,epoch){
+    const live=()=>tomorrowViewCurrent(element,owner,childId,epoch);
+    if(!live())return;
+    const d=await fam('/tomorrow?child_id='+childId);
+    if(!live())return;
+    today=dayPlus(d.day,-1);
+    element.innerHTML='<h2>'+esc(F('tomorrow'))+' · '+esc(d.day)+'</h2><div id="tomorrow-progress">'+packingProgressMarkup(d.items)+'</div>'+
+        (d.items.map((x,i)=>'<label class="plan-pack"><input type="checkbox" data-tom="'+i+'" '+(x.checked?'checked':'')+'> '+esc(x.name)+' <small>'+esc(x.events.map(e=>e.title).join(' · '))+'</small></label>').join('')||esc(F('no_events')))+
+        '<section id="event-checklists-view"></section><section id="transfer-checklists-view"></section>';
+    const boxes=Array.from(element.querySelectorAll('[data-tom]'));
+    let mutating=false;
+    boxes.forEach(b=>b.onchange=async()=>{
+        const x=d.items[Number(b.dataset.tom)];
+        if(!live()||!element.contains(b)||!x||mutating)return;
+        const checked=b.checked;
+        mutating=true;
+        boxes.forEach(box=>box.disabled=true);
+        try{
+            for(const e of x.events){
+                if(me!==owner)return;
+                await planApi('/packing/'+e.event,'PUT',{day:e.day,item:x.name,checked});
+            }
+            x.checked=checked;
+            if(live()){element.querySelector('#tomorrow-progress').innerHTML=packingProgressMarkup(d.items);toast(F('saved'));}
+        }catch(e){if(live()){toast(e.message);await render();}}
+        finally{mutating=false;boxes.forEach(box=>box.disabled=false);}
+    });
+    await renderTransferLists(element.querySelector('#event-checklists-view'),childId,isParent,true,live);
+    if(live())await renderTransferLists(element.querySelector('#transfer-checklists-view'),childId,isParent,false,live);
+}
 async function extendedView(){
+ const viewEpoch=++extViewEpoch,viewOwner=me;
  if(me.scoped){await sharedHomeView();return}
- const parent=me.role==='parent';if(parent){users=await api('/users');const kids=users.filter(x=>x.role==='child'&&x.active);if(!kids.length){main.innerHTML=hero('KidOnTrack',F('family_tools'),F('create_child_first'));return}if(!kids.some(x=>x.id===extChild))extChild=kids[0].id}else extChild=me.id;
+ const parent=me.role==='parent';if(parent){const loadedUsers=await api('/users');if(me!==viewOwner||viewEpoch!==extViewEpoch)return;users=loadedUsers;const kids=users.filter(x=>x.role==='child'&&x.active);if(!kids.length){main.innerHTML=hero('KidOnTrack',F('family_tools'),F('create_child_first'));return}if(!kids.some(x=>x.id===extChild))extChild=kids[0].id}else extChild=me.id;
  const sections=parent?['tomorrow','notes','appearance','push','family_calendar','school_sync','documents','advanced_tasks','event_settings','custody_tools','catalog_edit','templates','coparents','integrations','calendar_sync','rewards']:['tomorrow','notes','appearance','push','timer','rewards'];if(parent&&sessionStorage.getItem('kot-open-calendar')==='1'){sessionStorage.removeItem('kot-open-calendar');extSection='calendar_sync'}if(!sections.includes(extSection))extSection='tomorrow';
  main.innerHTML=hero('KidOnTrack',F('family_tools'),me.name)+`<section class="card tool-navigation">${toolGroups(sections)}${parent?`<select id="ext-child" aria-label="${F('Enfant')}">${users.filter(x=>x.role==='child'&&x.active).map(x=>`<option value="${x.id}" ${x.id===extChild?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}</section><section id="ext-content" class="card"><p>…</p></section>`;
  main.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{extSection=b.dataset.section;render()});if($('#ext-child'))$('#ext-child').onchange=e=>{extChild=Number(e.target.value);render()};const el=$('#ext-content'),q='?child_id='+extChild;
  if(extSection==='calendar_sync'){await showCalendarSync(el,extChild);return}
  if(extSection==='rewards'){await showRewards(el,extChild,parent);return}
- if(extSection==='tomorrow'){
-    const d=await fam('/tomorrow'+q);
-    if(!el.isConnected)return;
-    // Tomorrow's default range is calculated by the server in the family zone.
-    today=dayPlus(d.day,-1);
-    el.innerHTML='<h2>'+esc(F('tomorrow'))+' · '+esc(d.day)+'</h2><div id="tomorrow-progress">'+packingProgressMarkup(d.items)+'</div>'+
-        (d.items.map((x,i)=>'<label class="plan-pack"><input type="checkbox" data-tom="'+i+'" '+(x.checked?'checked':'')+'> '+esc(x.name)+' <small>'+esc(x.events.map(e=>e.title).join(' · '))+'</small></label>').join('')||esc(F('no_events')))+
-        '<section id="event-checklists-view"></section><section id="transfer-checklists-view"></section>';
-    const boxes=Array.from(el.querySelectorAll('[data-tom]'));
-    boxes.forEach(b=>b.onchange=async()=>{
-        const x=d.items[Number(b.dataset.tom)],checked=b.checked;
-        boxes.forEach(box=>box.disabled=true);
-        try{
-            for(const e of x.events)await planApi('/packing/'+e.event,'PUT',{day:e.day,item:x.name,checked});
-            x.checked=checked;
-            if(el.isConnected){el.querySelector('#tomorrow-progress').innerHTML=packingProgressMarkup(d.items);toast(F('saved'));}
-        }catch(e){if(el.isConnected){toast(e.message);await render();}}
-        finally{boxes.forEach(box=>box.disabled=false);}
-    });
-    const selectedChild=extChild;
-    await renderTransferLists(el.querySelector('#event-checklists-view'),selectedChild,parent,true);
-    if(el.isConnected&&extChild===selectedChild)await renderTransferLists(el.querySelector('#transfer-checklists-view'),selectedChild,parent);
-    return;
- }
+ if(extSection==='tomorrow'){await renderTomorrow(el,extChild,parent,viewOwner,viewEpoch);return}
  if(extSection==='notes'){const n=await fam('/notes'+q);el.innerHTML=`<h2>${F('notes')}</h2>${extButton('new-note','new_note')}${n.map(x=>`<article class="note"><b>${esc(x.author_name)} · ${F(x.kind)}</b><p>${esc(x.body)}</p>${parent&&!x.resolved?`<button data-resolve="${x.id}">${F('resolve')}</button>`:x.resolved?F('resolved'):''}</article>`).join('')}`;$('#new-note').onclick=()=>showForm(F('new_note'),extLines('body')+extSelect('kind',[['note',F('note')],['help',F('help')]],'note'),f=>fam('/notes','POST',{child_id:extChild,body:s(f,'body'),kind:s(f,'kind')}));el.querySelectorAll('[data-resolve]').forEach(x=>x.onclick=async()=>{await fam('/notes/'+x.dataset.resolve+'/resolve','PUT');render()});return}
  if(extSection==='appearance'){const v=await fam('/options');el.innerHTML=`<h2>${F('appearance')}</h2><form id="look">${extSelect('palette',['mint','ocean','sunset','lavender','berry','forest'].map(x=>[x,F(x)]),v.palette)}${extSelect('avatar',['person','cat','dog','futbol','music','book','bicycle','brain','seedling','palette'].map(x=>[x,x]),v.avatar)}${['sound','animations','large_text','encouragements'].map(k=>`<label class="plan-pack"><input type="checkbox" name="${k}" ${v[k]?'checked':''} ${k==='offline'&&(parent||!paired)?'disabled':''}>${F(k)}</label>`).join('')}<button>${F('save')}</button></form>`;$('#look').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b={palette:f.get('palette'),avatar:f.get('avatar'),offline_days:v.offline_days||1,offline:!!v.offline};for(const k of ['sound','animations','large_text','encouragements'])b[k]=f.has(k);await fam('/options','PUT',b);applyOptions(b);toast(F('saved'));render()};return}
  if(extSection==='push'){el.innerHTML=`<h2>${F('push')}</h2><p>${F('push_explain')}</p><label>${F('quiet_start')} <input type="time" id="quiet-start"></label><label>${F('quiet_end')} <input type="time" id="quiet-end"></label><div class="actions">${extButton('push-on','enable_push')}${extButton('push-off','disable_push')}${extButton('push-test','test_push')}</div><div id="recent-reminders"></div><div id="rules"></div>`;for(const [id,fn] of [['push-on',setupPush],['push-off',disablePush],['push-test',()=>rem('/test','POST').then(()=>toast(F('queued')))]])$('#'+id).onclick=()=>fn().catch(e=>toast(e.message));await recentReminders();if(parent){const [rules,events,tasks]=await Promise.all([rem('/rules'+q),planApi('/series'+q),api('/tasks')]);$('#rules').innerHTML=`<h3>${F('rules')}</h3>${extButton('new-rule','new_rule')}${rules.map(x=>`<p>${esc(x.event_id?events.find(e=>e.id===x.event_id)?.title:tasks.find(t=>t.id===x.task_id)?.title)} · ${F(x.anchor)} − ${x.minutes} min <button data-rule="${x.id}">${F('Supprimer')}</button></p>`).join('')}`;$('#new-rule').onclick=()=>showForm(F('new_rule'),extSelect('source',[...events.map(x=>['e'+x.id,x.title]),...tasks.filter(x=>x.user_ids?.includes(extChild)).map(x=>['t'+x.id,x.title])],'')+extSelect('anchor',['preparation','departure','start','due'].map(x=>[x,F(x)]),'preparation')+extText('minutes',10,'number','min="0" max="10080"')+field('notify_parent',F('notify_parent'),check('notify_parent',F('notify_parent'),false)),f=>{const x=s(f,'source');return rem('/rules','POST',{child_id:extChild,event_id:x.startsWith('e')?Number(x.slice(1)):null,task_id:x.startsWith('t')?Number(x.slice(1)):null,anchor:s(f,'anchor'),minutes:Number(s(f,'minutes')),notify_parent:on(f,'notify_parent')})});el.querySelectorAll('[data-rule]').forEach(x=>x.onclick=async()=>{await rem('/rules/'+x.dataset.rule,'DELETE');render()})}return}

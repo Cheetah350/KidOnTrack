@@ -33,3 +33,48 @@ for(const value of [
     {items:[{...item(21),revision:0}],after_id:null}
 ])assert.throws(()=>archive(value,20));
 console.log('Structured archive paging contracts: PASS');
+
+// Exercise actual Tomorrow request/action lifetime with deferred network and DOM adapters.
+async function testTomorrowLifetime(make,assert){
+    const owner={id:1,role:'parent'},other={id:99,role:'parent'};
+    function fixture(){
+        const box={dataset:{tom:'0'},checked:true,disabled:false},progress={},event={},transfer={};
+        const el={isConnected:true,innerHTML:'initial',contains:x=>x===box,
+            querySelectorAll:()=>[box],querySelector:s=>({'#tomorrow-progress':progress,'#event-checklists-view':event,'#transfer-checklists-view':transfer})[s]};
+        const lists=[],writes=[],toasts=[];
+        let resolve;
+        const ctx={me:owner,extChild:2,extViewEpoch:1,extSection:'tomorrow',today:'old',
+            fam:()=>new Promise(r=>resolve=r),dayPlus:()=> '2026-12-03',F:x=>x,esc:String,packingProgressMarkup:()=> 'progress',
+            renderTransferLists:async(node,child,parent,mode,live)=>lists.push([node,child,parent,mode,live()]),
+            planApi:async(...args)=>writes.push(args),toast:x=>toasts.push(x),render:async()=>{}};
+        const api=make(ctx);
+        const data={day:'2026-12-04',items:[{name:'Bottle',checked:false,events:[{event:12,day:'2026-12-04'},{event:13,day:'2026-12-04'}]}]};
+        return {ctx,api,el,box,lists,writes,toasts,data,finish:()=>resolve(data)};
+    }
+    for(const invalidate of [
+        f=>f.ctx.extChild=3,f=>f.ctx.extViewEpoch=2,f=>f.ctx.me=other,
+        f=>f.ctx.extSection='notes',f=>f.el.isConnected=false
+    ]){
+        const f=fixture(),pending=f.api.renderTomorrow(f.el,2,true,owner,1);
+        invalidate(f);f.finish();await pending;
+        assert.equal(f.el.innerHTML,'initial');assert.equal(f.ctx.today,'old');assert.equal(f.lists.length,0);
+    }
+    const f=fixture(),pending=f.api.renderTomorrow(f.el,2,true,owner,1);
+    f.finish();await pending;
+    assert.equal(f.ctx.today,'2026-12-03');assert.equal(f.lists.length,2);
+    assert.deepEqual(f.lists.map(x=>x.slice(1)),[[2,true,true,true],[2,true,false,true]]);
+    f.ctx.extViewEpoch=2;await f.box.onchange();assert.equal(f.writes.length,0);
+    f.ctx.extViewEpoch=1;
+    let release;f.ctx.planApi=(...args)=>{f.writes.push(args);return new Promise(r=>release=r)};
+    const action=f.box.onchange();assert.equal(f.writes.length,1);assert.equal(f.box.disabled,true);
+    await f.box.onchange();assert.equal(f.writes.length,1);
+    f.ctx.me=other;release();await action;
+    assert.equal(f.writes.length,1);assert.equal(f.toasts.length,0);assert.equal(f.box.disabled,false);
+    const g=fixture(),p=g.api.renderTomorrow(g.el,2,true,owner,1);g.finish();await p;
+    await g.box.onchange();assert.equal(g.writes.length,2);assert.equal(g.toasts.length,1);
+    const h=fixture();h.ctx.renderTransferLists=async()=>{h.ctx.extChild=3;h.lists.push('first')};
+    const q=h.api.renderTomorrow(h.el,2,true,owner,1);h.finish();await q;assert.equal(h.lists.length,1);
+}
+const tomorrowStart=text.indexOf('function tomorrowViewCurrent('),tomorrowEnd=text.indexOf('async function extendedView(){',tomorrowStart);
+assert.ok(tomorrowStart>=0&&tomorrowEnd>tomorrowStart);
+testTomorrowLifetime(ctx=>vm.runInNewContext(text.slice(tomorrowStart,tomorrowEnd)+'\n({renderTomorrow,tomorrowViewCurrent})',ctx),{equal:assert.equal,deepEqual:(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b))}).then(()=>console.log('Tomorrow view lifetime contracts: PASS')).catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: bind Tomorrow checklist responses/actions to account, child and view epoch; serialize section mutations and reject stale controls. Isolated deferred-response contracts; browser acceptance pending.
+
 - RC1: active-only equipment/model quotas, paginated archived identities, bounded queries and lazy archive UI. All history retained; 34 isolated Python tests, 28 V8 assertions. Integrated acceptance pending.
 
 - RC1: first-release CI fixes (no historic server rollback requirement), independent browser job and native contracts; V19 revision-bound transfer snapshots, bounded list pages, latest exact check retry, event-option history and form lifetime guards. 34 isolated Python tests, 23 V8 assertions; integrated and CI acceptance pending.
