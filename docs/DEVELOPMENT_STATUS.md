@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Structured checklist history (2026-12-03)
+
+Detailed event/transfer history now has bounded read-only APIs and lazy paginated UI, owner/parent access, cancellation history, immutable revision cursor, no actor account IDs in responses. 31 isolated FastAPI/SQLite tests passed (2 new), 14 V8 assertions, six existing locale labels present in all 34 dictionaries. No schema change; V18 remains current. Integrated API/browser and native acceptance remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
+
 ## Structured activity checklists — V18 (2026-12-03)
 
 Parents can explicitly assign structured equipment models to selected visible upcoming one-off activities for multiple children, with a revision-bound preview and atomic confirmation. Stable material IDs, quantities, independent snapshots, child-only online check/uncheck, cancellation and retained history. Edited events become read-only even after edit/revert; a rescheduled occurrence requires a fresh review. Existing name-based event material and offline operations are unchanged. Seven new isolated FastAPI/SQLite tests passed alongside the 22 catalogue/transfer tests; 23 V8 selection/timezone assertions passed (13 activity, 10 transfer). Three new and three revised localized fields across all 34 active dictionaries. Full app/migration/restore, browser and device acceptance remain pending; recurring assignment, cross-occurrence ID deduplication, relative reminders, detailed history UI and offline grants remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).

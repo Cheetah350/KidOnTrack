@@ -301,6 +301,52 @@ async function applyTransferModel(model,element,eventMode=false){
         });
     $('#editor button[type="submit"]').textContent=F('preview');
 }
+function checklistHistoryPage(data,before=null){
+    if(!data||!Number.isSafeInteger(data.revision)||data.revision<1||!Array.isArray(data.entries)||data.entries.length>20||
+        typeof data.created!=='string'||!Number.isFinite(Date.parse(data.created)))
+        throw Error(F('Erreur'));
+    let previous=before??data.revision+1;
+    for(const entry of data.entries){
+        if(!entry||!Number.isSafeInteger(entry.revision)||entry.revision<2||entry.revision>=previous||entry.revision>data.revision||
+            typeof entry.changed!=='string'||!Number.isFinite(Date.parse(entry.changed))||!['check','uncheck','cancel'].includes(entry.action))
+            throw Error(F('Erreur'));
+        if(entry.action!=='cancel'&&(!Number.isSafeInteger(entry.material_id)||entry.material_id<1||typeof entry.name!=='string'||
+            !Number.isSafeInteger(entry.quantity)||entry.quantity<1||entry.quantity>999))
+            throw Error(F('Erreur'));
+        previous=entry.revision;
+    }
+    if(data.before_revision!==null&&(data.entries.length!==20||data.before_revision!==previous))
+        throw Error(F('Erreur'));
+    return data;
+}
+function attachChecklistHistory(details,path,row,live){
+    const slot=details.querySelector('[data-checklist-log]');
+    let epoch=0;
+    async function load(before=null){
+        const generation=++epoch;
+        slot.textContent=F('calendar_loading');
+        try{
+            const query=new URLSearchParams({limit:'20'});
+            if(before!==null)query.set('before_revision',String(before));
+            const page=checklistHistoryPage(await fam(path+'/'+row.id+'/history?'+query),before);
+            if(!live()||!details.isConnected||!details.open||generation!==epoch)return;
+            const clock=value=>transferClock(value,row.family_timezone);
+            slot.innerHTML='<ul>'+page.entries.map(entry=>'<li><small>'+esc(clock(entry.changed)+' · #'+entry.revision)+'</small> '+
+                (entry.action==='cancel'?esc(F('occ_cancelled')):
+                    '<label><input type="checkbox" disabled '+(entry.action==='check'?'checked':'')+'> '+esc(entry.quantity+' × '+entry.name+' · #'+entry.material_id)+'</label>')+'</li>').join('')+
+                (page.before_revision===null?'<li>'+esc(clock(page.created)+' · #1 · '+F('history_create'))+'</li>':'')+'</ul>'+
+                (before!==null?'<button type="button" class="secondary" data-checklist-latest>'+esc(F('history_log')+' ↑')+'</button> ':'')+
+                (page.before_revision!==null?'<button type="button" class="secondary" data-checklist-older>'+esc(F('Historique')+' ‹ #'+page.before_revision)+'</button>':'');
+            const older=slot.querySelector('[data-checklist-older]'),latest=slot.querySelector('[data-checklist-latest]');
+            if(older)older.onclick=()=>load(page.before_revision);
+            if(latest)latest.onclick=()=>load();
+        }catch(error){if(live()&&details.isConnected&&details.open&&generation===epoch)slot.textContent=error.message;}
+    }
+    details.ontoggle=()=>{
+        if(details.open)void load();
+        else {epoch++;slot.textContent='';}
+    };
+}
 async function renderTransferLists(element,childId,isParent,eventMode=false){
     if(!element||!me||me.scoped)return;
     const owner=me,live=()=>element.isConnected&&me===owner&&Number(extChild)===Number(childId);
@@ -327,9 +373,14 @@ async function renderTransferLists(element,childId,isParent,eventMode=false){
                         '<progress aria-label="'+esc(F('Progression'))+'" value="'+count+'" max="'+row.lines.length+'"></progress>'+
                         row.lines.map(line=>'<label class="plan-pack"><input type="checkbox" data-transfer-check="'+row.id+':'+line.material_id+'" '+(line.checked?'checked':'')+' '+(editable?'':'disabled')+'> '+
                             esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:''))+'</label>').join('')+
-                        (isParent&&(eventMode?row.can_cancel:!row.cancelled&&row.status!=='past')?'<button type="button" class="secondary" data-requires-server data-transfer-cancel="'+row.id+'">'+esc(F('Archiver'))+'</button>':'')+'</article>';
+                        (isParent&&(eventMode?row.can_cancel:!row.cancelled&&row.status!=='past')?'<button type="button" class="secondary" data-requires-server data-transfer-cancel="'+row.id+'">'+esc(F('Archiver'))+'</button>':'')+
+                        '<details data-checklist-log-id="'+row.id+'"><summary>'+esc(F('history_log'))+'</summary><div data-checklist-log></div></details></article>';
                 }).join(''):'<p>'+esc(F('no_events'))+'</p>');
             element.querySelector('[data-checklist-history]').onclick=()=>{history=!history;void draw()};
+            element.querySelectorAll('[data-checklist-log-id]').forEach(details=>{
+                const row=rows.find(x=>x.id===Number(details.dataset.checklistLogId));
+                if(row)attachChecklistHistory(details,path,row,live);
+            });
             element.querySelectorAll('[data-transfer-check]').forEach(box=>box.onchange=async()=>{
                 const [id,material_id]=box.dataset.transferCheck.split(':').map(Number),row=rows.find(x=>x.id===id);
                 const line=row?.lines.find(x=>x.material_id===material_id);

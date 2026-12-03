@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: shared read-only paginated action history for structured activity/transfer checklists, lazy UI, ownership guards and stable revision cursor. 31 isolated Python tests (2 new), 14 V8 assertions, 204 existing locale checks. No schema or offline grant change; integrated acceptance pending.
+
 - RC1: additive V18 structured one-off activity checklists, revision-bound selection/confirmation, child-only online checking, stale-event guards, cancellation and retained history. 29 isolated FastAPI/SQLite tests (7 new, 22 regression), 23 V8 assertions; 34 locale dictionaries updated. Integrated acceptance, recurring assignment, reminders, cross-occurrence aggregation and offline grants pending.
 
 - RC1: additive V17 household transfer checklist snapshots, revision-bound selection/confirmation, child-only online checks, cancellation and retained history. 22 isolated FastAPI/SQLite tests (7 new, 15 catalogue), 10 V8 assertions; 34 locale dictionaries updated. Integrated acceptance, recurrence/reminders, event assignment and offline grants pending.

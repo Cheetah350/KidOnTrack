@@ -170,6 +170,9 @@ def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(cli
     response=s.put(base+'/'+str(id)+'/check',json=check)
     assert response.status_code==200,response.text
     assert response.json()['lines'][0]['checked'] and response.json()['lines'][0]['quantity']==2
+    assert t.get(base+'/'+str(id)+'/history').status_code==404
+    history=s.get(base+'/'+str(id)+'/history');assert history.status_code==200,history.text
+    assert history.json()['entries'][0]['action']=='check' and history.json()['entries'][0]['quantity']==2
 
 
 def test_structured_event_checklist_integrated_visibility_and_permissions(clients):
@@ -204,3 +207,6 @@ def test_structured_event_checklist_integrated_visibility_and_permissions(client
     assert p.put('/api/planner/series/'+str(eid),json={**raw,'title':'Changed'}).status_code==200
     assert s.get(base,params=params).json()[0]['status']=='conflict'
     assert s.put(base+'/'+str(id)+'/check',json={**check,'revision':2,'checked':False}).status_code==409
+    assert t.get(base+'/'+str(id)+'/history').status_code==404
+    history=s.get(base+'/'+str(id)+'/history');assert history.status_code==200,history.text
+    assert history.json()['entries'][0]['action']=='check' and history.json()['entries'][0]['quantity']==2

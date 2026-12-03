@@ -218,3 +218,32 @@ def test_move_to_another_day_preserves_snapshot(api):
     rows=listing(client,1).json()
     assert [x['id'] for x in rows]==[id,new]
     assert [x['status'] for x in rows]==['conflict','active']
+
+
+def test_history_pagination_read_only_and_owner_scope(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model);ids=confirm(client,body,result).json()['ids'];path=BASE+f'/{ids[0]}'
+    for revision,checked in [(1,True),(2,False),(3,True),(4,False),(5,True)]:
+        response=client.put(path+'/check',json={'material_id':1,'revision':revision,'checked':checked},headers={'X-Role':'1'})
+        assert response.status_code==200,response.text
+    first=client.get(path+'/history',params={'limit':2},headers={'X-Role':'1'}).json()
+    assert first['revision']==6 and first['before_revision']==5
+    assert [x['revision'] for x in first['entries']]==[6,5]
+    assert [x['action'] for x in first['entries']]==['check','uncheck']
+    assert all(x['name']=='Bottle' and x['quantity']==1 and x['material_id']==1 for x in first['entries'])
+    assert client.get(path+'/history',headers={'X-Role':'2'}).status_code==404
+    assert client.get(path+'/history',headers={'X-Role':'scoped'}).status_code==403
+    assert client.get(path+'/history',params={'limit':51}).status_code==422
+    assert client.get(path+'/history',params={'before_revision':0}).status_code==422
+    assert client.get(BASE+'/0/history').status_code==422
+    assert client.post(path+'/cancel',json={'revision':6}).status_code==200
+    second=client.get(path+'/history',params={'limit':2,'before_revision':first['before_revision']}).json()
+    assert [x['revision'] for x in second['entries']]==[4,3] and second['before_revision']==3
+    last=client.get(path+'/history',params={'limit':2,'before_revision':3}).json()
+    assert [x['revision'] for x in last['entries']]==[2] and last['before_revision'] is None
+    newest=client.get(path+'/history').json()
+    assert newest['entries'][0]['action']=='cancel' and 'material_id' not in newest['entries'][0]
+    assert all('actor_id' not in x for x in newest['entries'])
+    with tx() as c:
+        assert c.execute('SELECT COUNT(*) FROM event_checklist_history').fetchone()[0]==6
+        assert c.execute('SELECT revision FROM event_checklists WHERE id=?',(ids[0],)).fetchone()[0]==7

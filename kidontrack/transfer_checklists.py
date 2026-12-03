@@ -222,6 +222,8 @@ def check(c,id,body,actor,planner,now,zone):
 
 def router(actor,parent,transaction,planner,zone,clock=lambda:datetime.now(timezone.utc)):
     r = APIRouter(prefix='/transfer-checklists')
+    from .checklist_history import register as register_history
+    register_history(r,actor,transaction,'transfer')
 
     @r.post('/candidates')
     def list_candidates(body: Selection,request:Request,u=Depends(parent)):

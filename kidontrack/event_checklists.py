@@ -173,6 +173,8 @@ def view(c,row,planner,visible,now,zone):
 
 def router(actor,parent,transaction,planner,visible,zone,clock=lambda:datetime.now(timezone.utc)):
     r = APIRouter(prefix='/event-checklists')
+    from .checklist_history import register as register_history
+    register_history(r,actor,transaction,'event')
 
     @r.post('/candidates')
     def list_candidates(body: Selection,request:Request,u=Depends(parent)):

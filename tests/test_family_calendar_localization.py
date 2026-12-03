@@ -51,3 +51,12 @@ def test_activity_checklist_labels_and_beta_fallbacks():
         assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code
         if code not in {'en','fr','nl','de'}:
             assert all(labels[k]==english[k] for k in keys[2:]),code
+
+
+def test_checklist_history_reuses_active_locales():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    languages=[row['code'] for row in json.loads((root/'manifest.json').read_text())['languages']]
+    keys=['history_log','history_create','Historique','occ_cancelled','calendar_loading','Erreur']
+    for code in languages:
+        labels=json.loads((root/(code+'.json')).read_text())
+        assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code

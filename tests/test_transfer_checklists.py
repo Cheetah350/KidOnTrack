@@ -218,3 +218,24 @@ def test_catalogue_revision_and_inactive_child(api):
     body,result=preview(client,model,(1,));id=confirm(client,body,result).json()['ids'][0]
     with tx(True) as c:c.execute('UPDATE users SET active=0 WHERE id=1')
     assert client.put(BASE+f'/{id}/check',json={'material_id':item['id'],'revision':1,'checked':True},headers={'X-Role':'1'}).status_code==404
+
+
+def test_history_survives_cancellation_and_checks_scope(api):
+    client,tx,state,item,model=api
+    body,result=preview(client,model,(1,));id=confirm(client,body,result).json()['ids'][0]
+    path=BASE+f'/{id}'
+    empty=client.get(path+'/history',headers={'X-Role':'1'}).json()
+    assert empty['revision']==1 and empty['entries']==[] and empty['before_revision'] is None
+    data={'material_id':item['id'],'revision':1,'checked':True}
+    assert client.put(path+'/check',json=data,headers={'X-Role':'1'}).status_code==200
+    assert client.post(path+'/cancel',json={'revision':2}).status_code==200
+    page=client.get(path+'/history',params={'limit':1},headers={'X-Role':'1'}).json()
+    assert page['entries'][0]['action']=='cancel' and page['before_revision']==3
+    next_page=client.get(path+'/history',params={'before_revision':3},headers={'X-Role':'1'}).json()
+    assert next_page['entries'][0]['action']=='check' and next_page['entries'][0]['quantity']==2
+    assert next_page['before_revision'] is None
+    assert client.get(path+'/history',headers={'X-Role':'2'}).status_code==404
+    assert client.get(path+'/history',headers={'X-Role':'scoped'}).status_code==403
+    with tx(True) as c:c.execute('UPDATE users SET active=0 WHERE id=1')
+    assert client.get(path+'/history',headers={'X-Role':'1'}).status_code==404
+    assert len(client.get(path+'/history').json()['entries'])==2
