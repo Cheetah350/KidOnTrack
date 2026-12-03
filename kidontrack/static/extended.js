@@ -436,12 +436,69 @@ function structuredPackingLines(selected,form){
     }
     return lines;
 }
+function structuredArchivePage(data,after=0){
+    if(!data||!Array.isArray(data.items)||data.items.length>20)throw Error(F('Erreur'));
+    let prior=after;
+    for(const item of data.items){
+        if(!item||!Number.isSafeInteger(item.id)||item.id<=prior||item.archived!==true||
+            !Number.isSafeInteger(item.revision)||item.revision<1||typeof item.name!=='string')throw Error(F('Erreur'));
+        prior=item.id;
+    }
+    if(data.after_id!==null&&(data.items.length!==20||data.after_id!==prior))throw Error(F('Erreur'));
+    return data;
+}
+function attachStructuredArchive(details,kind,live,materialLabel,archiveButton){
+    const path='/structured-packing/'+kind,slot=details.querySelector('[data-archive-page]');
+    let epoch=0;
+    async function draw(after=0){
+        const generation=++epoch;
+        slot.textContent=F('calendar_loading');
+        try{
+            const page=structuredArchivePage(await fam(path+'/archived?'+new URLSearchParams({after_id:String(after),limit:'20'})),after);
+            if(!live()||!details.open||!details.isConnected||generation!==epoch)return;
+            slot.innerHTML=(page.items.length?page.items.map(item=>
+                '<div class="note"><b>'+esc(kind==='materials'?materialLabel(item):item.name+' · '+item.item_count)+'</b> '+
+                archiveButton(kind,item)+(kind==='models'?' <button type="button" class="secondary" data-archive-preview="'+item.id+'">'+esc(F('preview'))+'</button><div data-archive-detail="'+item.id+'"></div>':'')+'</div>').join(''):
+                '<p>'+esc(F('no_events'))+'</p>')+
+                (after?'<button type="button" class="secondary" data-archive-first>'+esc(F('checklist_first_page'))+'</button> ':'')+
+                (page.after_id!==null?'<button type="button" class="secondary" data-archive-next>'+esc(F('checklist_next_page'))+'</button>':'');
+            const first=slot.querySelector('[data-archive-first]'),next=slot.querySelector('[data-archive-next]');
+            if(first)first.onclick=()=>draw();
+            if(next)next.onclick=()=>draw(page.after_id);
+            slot.querySelectorAll('[data-structured-archive]').forEach(button=>button.onclick=async()=>{
+                const item=page.items.find(x=>x.id===Number(button.dataset.structuredArchive.split(':')[1]));
+                if(!live()||!details.open||generation!==epoch||!item||!confirm(F('material_restore')))return;
+                button.disabled=true;button.dataset.adminSaving='1';
+                try{await fam(path+'/'+item.id+'/archive','PATCH',{revision:item.revision,archived:false});if(live())await render();}
+                catch(error){if(live()&&generation===epoch)toast(error.message);}
+                finally{delete button.dataset.adminSaving;button.disabled=false;AdminConnection.apply();}
+            });
+            slot.querySelectorAll('[data-archive-preview]').forEach(button=>button.onclick=async()=>{
+                const id=Number(button.dataset.archivePreview),target=slot.querySelector('[data-archive-detail="'+id+'"]');
+                if(!live()||!details.open||generation!==epoch)return;
+                if(target.textContent){target.textContent='';return;}
+                button.disabled=true;
+                try{
+                    const model=await fam(path+'/'+id);
+                    if(live()&&details.open&&generation===epoch&&target.isConnected)
+                        target.innerHTML='<ul>'+model.lines.map(line=>'<li>'+esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:'')+' · #'+line.material_id)+'</li>').join('')+'</ul>';
+                }catch(error){if(live()&&generation===epoch)toast(error.message);}
+                finally{button.disabled=false;}
+            });
+            AdminConnection.apply();
+        }catch(error){if(live()&&details.open&&generation===epoch)slot.textContent=error.message;}
+    }
+    details.ontoggle=()=>{
+        if(details.open)void draw();
+        else{epoch++;slot.textContent='';}
+    };
+}
 async function renderStructuredPacking(element){
     if(!element||me?.role!=='parent'||me.scoped)return;
     const owner=me,live=()=>element.isConnected&&me===owner&&me.role==='parent'&&!me.scoped;
     const path='/structured-packing';let editEpoch=0;
     try{
-        const [materials,models]=await Promise.all([fam(path+'/materials'),fam(path+'/models')]);
+        const [materials,models]=await Promise.all([fam(path+'/materials?active_only=true'),fam(path+'/models?active_only=true')]);
         if(!live())return;
         const materialLabel=item=>item.name+(item.category?' · '+item.category:'')+' · #'+item.id;
         const archiveButton=(kind,item)=>'<button type="button" class="secondary" data-requires-server data-structured-archive="'+kind+':'+item.id+'">'+esc(F(item.archived?'material_restore':'Archiver'))+'</button>';
@@ -450,13 +507,16 @@ async function renderStructuredPacking(element){
             '<details><summary>'+esc(F('material_catalogue'))+' · '+materials.length+'</summary>'+
             materials.map(item=>'<div class="note"><b>'+esc(materialLabel(item))+'</b> '+(item.archived?esc(F('Archivé')):
                 '<button type="button" class="secondary" data-structured-edit="'+item.id+'">'+esc(F('Modifier'))+'</button> ')+archiveButton('materials',item)+'</div>').join('')+'</details>'+
+            '<details data-structured-archived="materials"><summary>'+esc(F('Archivé')+' · '+F('material_catalogue'))+'</summary><div data-archive-page></div></details>'+
             '<h3>'+esc(F('structured_packing_models'))+'</h3>'+extButton('structured-model-new','new_template')+
             models.map(model=>'<div class="note"><b>'+esc(model.name)+'</b> · '+model.item_count+' '+(model.archived?esc(F('Archivé')):'')+
                 ' <button type="button" class="secondary" data-structured-view="'+model.id+'">'+esc(F('preview'))+'</button> '+
                 (!model.archived?'<button type="button" class="secondary" data-structured-model="'+model.id+'">'+esc(F('Modifier'))+'</button> '+
                     '<button type="button" class="secondary" data-requires-server data-structured-transfer="'+model.id+'">'+esc(F('transfer_checklists'))+'</button> '+
                     '<button type="button" class="secondary" data-requires-server data-structured-event="'+model.id+'">'+esc(F('event_checklists'))+'</button> ':'')+
-                archiveButton('models',model)+'<div data-structured-detail="'+model.id+'"></div></div>').join('');
+                archiveButton('models',model)+'<div data-structured-detail="'+model.id+'"></div></div>').join('')+
+            '<details data-structured-archived="models"><summary>'+esc(F('Archivé')+' · '+F('structured_packing_models'))+'</summary><div data-archive-page></div></details>';
+        element.querySelectorAll('[data-structured-archived]').forEach(details=>attachStructuredArchive(details,details.dataset.structuredArchived,live,materialLabel,archiveButton));
         const editMaterial=item=>{
             if(!live())return;
             editEpoch++;
@@ -481,7 +541,7 @@ async function renderStructuredPacking(element){
         const editModel=async id=>{
             const epoch=++editEpoch;
             // Refresh the catalogue and model together, rejecting any later edits on save.
-            const [current,model]=await Promise.all([fam(path+'/materials'),id?fam(path+'/models/'+id):Promise.resolve(null)]);
+            const [current,model]=await Promise.all([fam(path+'/materials?active_only=true'),id?fam(path+'/models/'+id):Promise.resolve(null)]);
             if(!live()||epoch!==editEpoch||modal.open||model?.archived)return;
             const byId=new Map(current.map(item=>[item.id,item])),selected=new Map();
             const active=current.filter(item=>!item.archived);

@@ -17,3 +17,19 @@ assert.throws(()=>parse(new Map([[1,{...a,archived:true}]]),form({'structured-qt
 assert.throws(()=>parse(new Map(),form({})));
 assert.throws(()=>parse(new Map(Array.from({length:81},(_,i)=>[i+1,a])),form({})));
 console.log('Structured packing form contracts: PASS');
+
+const first=text.indexOf('function structuredArchivePage('),last=text.indexOf('function attachStructuredArchive(',first);
+assert.ok(first>=0&&last>first);
+const archive=vm.runInNewContext(text.slice(first,last)+'\nstructuredArchivePage',{F:k=>k});
+const item=id=>({id,revision:2,name:'Fixture',archived:true});
+const page={items:Array.from({length:20},(_,i)=>item(i+1)),after_id:20};
+assert.equal(archive(page),page);
+assert.equal(archive({items:[item(21)],after_id:null},20).items.length,1);
+assert.equal(archive({items:[],after_id:null},20).items.length,0);
+for(const value of [
+    {...page,after_id:19},{...page,after_id:'20'},{...page,items:[]},
+    {...page,items:[...page.items,item(21)]},{items:[item(21),item(21)],after_id:null},
+    {items:[item(20)],after_id:null},{items:[{...item(21),archived:false}],after_id:null},
+    {items:[{...item(21),revision:0}],after_id:null}
+])assert.throws(()=>archive(value,20));
+console.log('Structured archive paging contracts: PASS');

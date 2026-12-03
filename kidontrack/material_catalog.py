@@ -7,7 +7,7 @@ labels and quantities. A later explicit application must use these identities.
 import unicodedata
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MAX_MATERIALS = 500
@@ -16,6 +16,8 @@ MAX_LINES = 80
 Id = Annotated[int, Field(strict=True, ge=1, le=2**53-1)]
 Revision = Annotated[int, Field(strict=True, ge=1, le=2**53-1)]
 PathId = Annotated[int, Path(ge=1, le=2**53-1)]
+ArchiveCursor = Annotated[int, Query(ge=0, le=2**53-1)]
+ArchiveLimit = Annotated[int, Query(ge=1, le=50)]
 
 
 def migrate(c):
@@ -34,6 +36,8 @@ def migrate(c):
         position INTEGER NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
         material_revision INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 999),
         PRIMARY KEY(model_id,material_id), UNIQUE(model_id,position))''')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_material_catalog_archive ON material_catalog(archived,id)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_structured_models_archive ON structured_packing_models(archived,id)')
 
 
 def clean(value):
@@ -136,19 +140,50 @@ def replace_lines(c, id, rows):
         [(id,*row) for row in rows])
 
 
+def material_summary(row):
+    return dict(zip(('id','name','category','revision','archived'),(*row[:4],bool(row[4]))))
+
+
+def model_summary(row):
+    return dict(zip(('id','name','revision','archived','item_count'),(*row[:3],bool(row[3]),row[4])))
+
+
+def archive_page(rows, size, summarize):
+    more=len(rows)>size
+    rows=rows[:size]
+    return {'items':[summarize(row) for row in rows], 'after_id':rows[-1][0] if more else None}
+
+
 def router(parent, transaction):
     r = APIRouter(prefix='/structured-packing', dependencies=[Depends(parent)])
 
     @r.get('/materials')
-    def list_materials():
+    def list_materials(active_only:bool=False):
         with transaction() as c:
-            return [dict(zip(('id','name','category','revision','archived'),(*row[:4],bool(row[4]))))
-                    for row in c.execute('SELECT id,name,category,revision,archived FROM material_catalog ORDER BY archived,category,name,id')]
+            if active_only:
+                rows=c.execute('''SELECT id,name,category,revision,archived FROM material_catalog
+                    WHERE archived=0 ORDER BY category,name,id LIMIT ?''',(MAX_MATERIALS+1,)).fetchall()
+            else:
+                # Refuse the legacy combined view before sorting an arbitrarily large archive.
+                if c.execute('SELECT COUNT(*) FROM (SELECT id FROM material_catalog LIMIT ?)',(MAX_MATERIALS+1,)).fetchone()[0]>MAX_MATERIALS:
+                    raise HTTPException(413,'material_catalog_limit')
+                rows=c.execute('''SELECT id,name,category,revision,archived FROM material_catalog
+                    ORDER BY archived,category,name,id LIMIT ?''',(MAX_MATERIALS+1,)).fetchall()
+            if len(rows)>MAX_MATERIALS:
+                raise HTTPException(413,'material_catalog_limit')
+            return [material_summary(row) for row in rows]
+
+    @r.get('/materials/archived')
+    def archived_materials(after_id:ArchiveCursor=0,limit:ArchiveLimit=20):
+        with transaction() as c:
+            rows=c.execute('''SELECT id,name,category,revision,archived FROM material_catalog
+                WHERE archived=1 AND id>? ORDER BY id LIMIT ?''',(after_id,limit+1)).fetchall()
+            return archive_page(rows,limit,material_summary)
 
     @r.post('/materials')
     def create_material(body: Material):
         with transaction(True) as c:
-            if c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0] >= MAX_MATERIALS:
+            if c.execute('SELECT COUNT(*) FROM material_catalog WHERE archived=0').fetchone()[0] >= MAX_MATERIALS:
                 limit()
             id = c.execute('INSERT INTO material_catalog(name,category) VALUES(?,?)',(body.name,body.category)).lastrowid
             return material(c,id)
@@ -170,16 +205,37 @@ def router(parent, transaction):
             if current['revision'] != body.revision:
                 changed()
             if current['archived'] != body.archived:
+                if not body.archived and c.execute('SELECT COUNT(*) FROM material_catalog WHERE archived=0').fetchone()[0]>=MAX_MATERIALS:
+                    limit()
                 c.execute('UPDATE material_catalog SET archived=?,revision=revision+1 WHERE id=?',(body.archived,id))
             return material(c,id)
 
     @r.get('/models')
-    def list_models():
+    def list_models(active_only:bool=False):
         with transaction() as c:
-            return [dict(zip(('id','name','revision','archived','item_count'),(*row[:3],bool(row[3]),row[4])))
-                    for row in c.execute('''SELECT m.id,m.name,m.revision,m.archived,COUNT(l.material_id)
-                        FROM structured_packing_models m LEFT JOIN structured_packing_lines l ON l.model_id=m.id
-                        GROUP BY m.id ORDER BY m.archived,m.name,m.id''')]
+            if active_only:
+                rows=c.execute('''SELECT m.id,m.name,m.revision,m.archived,
+                    (SELECT COUNT(*) FROM structured_packing_lines WHERE model_id=m.id)
+                    FROM structured_packing_models m WHERE m.archived=0
+                    ORDER BY m.name,m.id LIMIT ?''',(MAX_MODELS+1,)).fetchall()
+            else:
+                if c.execute('SELECT COUNT(*) FROM (SELECT id FROM structured_packing_models LIMIT ?)',(MAX_MODELS+1,)).fetchone()[0]>MAX_MODELS:
+                    raise HTTPException(413,'material_catalog_limit')
+                rows=c.execute('''SELECT m.id,m.name,m.revision,m.archived,
+                    (SELECT COUNT(*) FROM structured_packing_lines WHERE model_id=m.id)
+                    FROM structured_packing_models m ORDER BY m.archived,m.name,m.id LIMIT ?''',(MAX_MODELS+1,)).fetchall()
+            if len(rows)>MAX_MODELS:
+                raise HTTPException(413,'material_catalog_limit')
+            return [model_summary(row) for row in rows]
+
+    @r.get('/models/archived')
+    def archived_models(after_id:ArchiveCursor=0,limit:ArchiveLimit=20):
+        with transaction() as c:
+            rows=c.execute('''SELECT m.id,m.name,m.revision,m.archived,
+                (SELECT COUNT(*) FROM structured_packing_lines WHERE model_id=m.id)
+                FROM structured_packing_models m WHERE m.archived=1 AND m.id>?
+                ORDER BY m.id LIMIT ?''',(after_id,limit+1)).fetchall()
+            return archive_page(rows,limit,model_summary)
 
     @r.get('/models/{id}')
     def get_model(id: PathId):
@@ -189,7 +245,7 @@ def router(parent, transaction):
     @r.post('/models')
     def create_model(body: Model):
         with transaction(True) as c:
-            if c.execute('SELECT COUNT(*) FROM structured_packing_models').fetchone()[0] >= MAX_MODELS:
+            if c.execute('SELECT COUNT(*) FROM structured_packing_models WHERE archived=0').fetchone()[0] >= MAX_MODELS:
                 limit()
             rows = snapshots(c,body.lines)
             id = c.execute('INSERT INTO structured_packing_models(name) VALUES(?)',(body.name,)).lastrowid
@@ -217,6 +273,8 @@ def router(parent, transaction):
             if current['revision'] != body.revision:
                 changed()
             if current['archived'] != body.archived:
+                if not body.archived and c.execute('SELECT COUNT(*) FROM structured_packing_models WHERE archived=0').fetchone()[0]>=MAX_MODELS:
+                    limit()
                 c.execute('UPDATE structured_packing_models SET archived=?,revision=revision+1 WHERE id=?',(body.archived,id))
             return model(c,id)
 

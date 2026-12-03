@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: active-only equipment/model quotas, paginated archived identities, bounded queries and lazy archive UI. All history retained; 34 isolated Python tests, 28 V8 assertions. Integrated acceptance pending.
+
 - RC1: first-release CI fixes (no historic server rollback requirement), independent browser job and native contracts; V19 revision-bound transfer snapshots, bounded list pages, latest exact check retry, event-option history and form lifetime guards. 34 isolated Python tests, 23 V8 assertions; integrated and CI acceptance pending.
 
 - RC1: shared read-only paginated action history for structured activity/transfer checklists, lazy UI, ownership guards and stable revision cursor. 31 isolated Python tests (2 new), 14 V8 assertions, 204 existing locale checks. No schema or offline grant change; integrated acceptance pending.

@@ -155,8 +155,38 @@ def test_caps_and_validation(api):
     with tx(True) as c:
         c.executemany('INSERT INTO material_catalog(name,category,archived) VALUES(?,?,1)',[('Fixture','')]*(MAX_MATERIALS-1))
         c.executemany('INSERT INTO structured_packing_models(name,archived) VALUES(?,1)',[('Fixture',)]*MAX_MODELS)
-    assert client.post(MATERIALS,json={'name':'Extra'}).status_code == 409
-    assert client.post(MODELS,json=draft(line(a))).status_code == 409
+    extra=add(client,'Extra')
+    saved=client.post(MODELS,json=draft(line(a)))
+    assert saved.status_code==200,saved.text
+    assert client.get(MATERIALS).status_code==413
+    assert client.get(MODELS).status_code==413
+    assert {x['id'] for x in client.get(MATERIALS,params={'active_only':True}).json()}=={a['id'],extra['id']}
+    assert [x['id'] for x in client.get(MODELS,params={'active_only':True}).json()]==[saved.json()['id']]
+    for path,expected in [(MATERIALS,MAX_MATERIALS-1),(MODELS,MAX_MODELS)]:
+        seen=[];after=0
+        while True:
+            response=client.get(path+'/archived',params={'after_id':after,'limit':50})
+            assert response.status_code==200,response.text
+            page=response.json();seen.extend(x['id'] for x in page['items'])
+            assert all(x['archived'] for x in page['items'])
+            if page['after_id'] is None:break
+            after=page['after_id']
+        assert len(seen)==expected and seen==sorted(set(seen))
+        assert client.get(path+'/archived',params={'limit':51}).status_code==422
+        assert client.get(path+'/archived',headers={'X-Role':'child'}).status_code==403
+    with tx(True) as c:
+        c.executemany('INSERT INTO material_catalog(name,category) VALUES(?,?)',[('Active','')]*(MAX_MATERIALS-2))
+        c.executemany('INSERT INTO structured_packing_models(name) VALUES(?)',[('Active',)]*(MAX_MODELS-1))
+    assert client.post(MATERIALS,json={'name':'At limit'}).status_code==409
+    assert client.post(MODELS,json=draft(line(a))).status_code==409
+    for path in (MATERIALS,MODELS):
+        archived=client.get(path+'/archived').json()['items'][0]
+        response=client.patch(path+'/'+str(archived['id'])+'/archive',json={'revision':archived['revision'],'archived':False})
+        assert response.status_code==409
+    assert client.patch(MATERIALS+'/'+str(extra['id'])+'/archive',json={'revision':1,'archived':True}).status_code==200
+    archived=client.get(MATERIALS+'/archived').json()['items'][0]
+    assert client.patch(MATERIALS+'/'+str(archived['id'])+'/archive',json={'revision':archived['revision'],'archived':False}).status_code==200
+    assert client.get(MATERIALS,params={'active_only':True}).json()[0]['archived'] is False
 
 
 def test_migration_transaction_rolls_back():
