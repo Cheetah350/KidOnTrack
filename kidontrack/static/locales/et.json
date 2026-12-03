@@ -609,5 +609,8 @@
   "push_reminder_text": "Sul on KidOnTracki meeldetuletus.",
   "push_snooze_10": "10 min pärast",
   "oauth_connecting": "ühendamine...",
-  "oauth_failed": "ühendus ebaõnnestus. tagasipöördumine KidOnTrack."
+  "oauth_failed": "ühendus ebaõnnestus. tagasipöördumine KidOnTrack.",
+  "packing_templates": "Pakkimisnimekirjade mallid",
+  "packing_template_changed": "Seda malli on muudetud. Ava nimekiri uuesti ja proovi uuesti.",
+  "packing_template_limit": "100 malli piirang on täis."
 }

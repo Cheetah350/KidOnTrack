@@ -609,5 +609,8 @@
   "push_reminder_text": "Sinulla on KidOnTrack-muistutus.",
   "push_snooze_10": "10 min kuluttua",
   "oauth_connecting": "Yhteys...",
-  "oauth_failed": "Yhteys epäonnistui. retry from KidOnTrack."
+  "oauth_failed": "Yhteys epäonnistui. retry from KidOnTrack.",
+  "packing_templates": "Pakkauslistapohjat",
+  "packing_template_changed": "Tämä pohja on muuttunut. Avaa lista uudelleen ja yritä uudestaan.",
+  "packing_template_limit": "100 pohjan enimmäismäärä on saavutettu."
 }

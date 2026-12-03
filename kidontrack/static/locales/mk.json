@@ -609,5 +609,8 @@
   "push_reminder_text": "Имаш потсетник од KidOnTrack.",
   "push_snooze_10": "За 10 мин",
   "oauth_connecting": "поврзување...",
-  "oauth_failed": "Недостапна поврзаност. се враќа од KidOnTrack."
+  "oauth_failed": "Недостапна поврзаност. се враќа од KidOnTrack.",
+  "packing_templates": "Шаблони за списоци за пакување",
+  "packing_template_changed": "Овој шаблон е изменет. Отвори го списокот повторно и обиди се пак.",
+  "packing_template_limit": "Достигнато е ограничувањето од 100 шаблони."
 }

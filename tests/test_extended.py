@@ -128,3 +128,36 @@ def test_calendar_feeds_and_scoped_integration(clients,monkeypatch):
     assert p.post(f'/api/integrations/feeds/{i}/sync').json()['error'] is None
     assert len(p.get('/api/planner/series',params={'child_id':a}).json())==1
     assert 'url' not in p.get('/api/integrations/feeds').json()[0]
+
+
+def test_packing_template_application_and_permissions(clients):
+    p=clients
+    a=create_child(p,'Alex')
+    b=create_child(p,'Casey')
+    s=child('Alex')
+    path='/api/family/packing-templates'
+    row=p.post(path,json={'name':'Camp','items':['Bottle','Shoes']})
+    assert row.status_code==200,row.text
+    template=row.json()
+    assert s.get(path).status_code==403
+    assert s.post(path,json={'name':'Private','items':['A']}).status_code==403
+    h=p.post('/api/planner/homes',json={'child_id':a,'name':'A'}).json()['id']
+    guest=p.post('/api/family/coparents',json={'username':'packingguest','name':'Guest','password':'guest-secret-123','grants':[{'child_id':a,'home_id':h,'can_edit':True}]})
+    assert guest.status_code==200,guest.text
+    other=TestClient(module.app,headers={'X-MyRoutine':'1'})
+    assert other.post('/api/login',json={'username':'packingguest','password':'guest-secret-123'}).status_code==200
+    assert other.get(path).status_code==403
+    day=db.today()
+    event={'child_id':a,'title':'Camp','kind':'camp','repeat':{'start':day},'start_time':'09:00','end_time':'16:00','material':template['items']}
+    created=p.post('/api/planner/series',json=event)
+    assert created.status_code==200,created.text
+    eid=created.json()['id']
+    assert s.put('/api/planner/packing/'+str(eid),json={'day':day,'item':'Bottle','checked':True}).status_code==200
+    edit=p.put(path+'/'+str(template['id']),json={'name':'Camp','items':['Coat'],'revision':1})
+    assert edit.status_code==200,edit.text
+    assert p.delete(path+'/'+str(template['id']),params={'revision':2}).status_code==200
+    db.init()
+    assert p.get(path).json()==[]
+    agenda=s.get('/api/planner/agenda',params={'child_id':a,'first':day,'last':day}).json()['events']
+    assert next(e for e in agenda if e['id']==eid)['material']==[{'name':'Bottle','checked':True},{'name':'Shoes','checked':False}]
+    assert s.get('/api/planner/agenda',params={'child_id':b,'first':day,'last':day}).status_code==403

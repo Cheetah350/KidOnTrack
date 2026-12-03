@@ -609,5 +609,8 @@
   "push_reminder_text": "У тебя напоминание KidOnTrack.",
   "push_snooze_10": "Через 10 мин",
   "oauth_connecting": "соединяет...",
-  "oauth_failed": "Отключение не удается. отключение от KidOnTrack."
+  "oauth_failed": "Отключение не удается. отключение от KidOnTrack.",
+  "packing_templates": "Шаблоны списков вещей",
+  "packing_template_changed": "Этот шаблон изменён. Открой список заново и попробуй ещё раз.",
+  "packing_template_limit": "Достигнут лимит в 100 шаблонов."
 }

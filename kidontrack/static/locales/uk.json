@@ -609,5 +609,8 @@
   "push_reminder_text": "У тебе нагадування KidOnTrack.",
   "push_snooze_10": "Через 10 хв",
   "oauth_connecting": "Зв’язок...",
-  "oauth_failed": "Зв'язок не вдався. відступ від KidOnTrack."
+  "oauth_failed": "Зв'язок не вдався. відступ від KidOnTrack.",
+  "packing_templates": "Шаблони списків речей",
+  "packing_template_changed": "Цей шаблон змінено. Відкрий список знову та спробуй ще раз.",
+  "packing_template_limit": "Досягнуто обмеження у 100 шаблонів."
 }

@@ -609,5 +609,8 @@
   "push_reminder_text": "Du har en påminnelse från KidOnTrack.",
   "push_snooze_10": "Om 10 min",
   "oauth_connecting": "Förbindelse...",
-  "oauth_failed": "Anslutningen misslyckas. återvända från KidOnTrack."
+  "oauth_failed": "Anslutningen misslyckas. återvända från KidOnTrack.",
+  "packing_templates": "Packlistemallar",
+  "packing_template_changed": "Den här mallen har ändrats. Öppna listan igen och försök på nytt.",
+  "packing_template_limit": "Gränsen på 100 mallar har nåtts."
 }

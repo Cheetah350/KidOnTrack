@@ -609,5 +609,8 @@
   "push_reminder_text": "Máš připomínku KidOnTrack.",
   "push_snooze_10": "Za 10 min",
   "oauth_connecting": "Připojení...",
-  "oauth_failed": "Připojení selhalo. návrat z KidOnTrack."
+  "oauth_failed": "Připojení selhalo. návrat z KidOnTrack.",
+  "packing_templates": "Šablony seznamů věcí",
+  "packing_template_changed": "Tato šablona se změnila. Otevři seznam znovu a opakuj akci.",
+  "packing_template_limit": "Byl dosažen limit 100 šablon."
 }

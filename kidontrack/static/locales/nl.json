@@ -609,5 +609,8 @@
   "push_reminder_text": "Er wacht een KidOnTrack-herinnering.",
   "push_snooze_10": "Over 10 min",
   "oauth_connecting": "Verbinding maken…",
-  "oauth_failed": "Verbinding mislukt. Probeer opnieuw in KidOnTrack."
+  "oauth_failed": "Verbinding mislukt. Probeer opnieuw in KidOnTrack.",
+  "packing_templates": "Sjablonen voor paklijsten",
+  "packing_template_changed": "Dit sjabloon is gewijzigd. Open de lijst opnieuw en probeer het nog eens.",
+  "packing_template_limit": "De limiet van 100 paklijstsjablonen is bereikt."
 }

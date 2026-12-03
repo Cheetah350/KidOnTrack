@@ -609,5 +609,8 @@
   "push_reminder_text": "Máš pripomienku KidOnTrack.",
   "push_snooze_10": "O 10 min",
   "oauth_connecting": "Spojenie...",
-  "oauth_failed": "Odstránenie sa zlyhalo. odstránenie KidOnTrack."
+  "oauth_failed": "Odstránenie sa zlyhalo. odstránenie KidOnTrack.",
+  "packing_templates": "Šablóny zoznamov vecí",
+  "packing_template_changed": "Táto šablóna sa zmenila. Otvor zoznam znova a skús to ešte raz.",
+  "packing_template_limit": "Bol dosiahnutý limit 100 šablón."
 }

@@ -1,0 +1,17 @@
+'use strict';
+const fs=require('node:fs');
+const vm=require('node:vm');
+const assert=require('node:assert/strict');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/static/planner.js'),'utf8');
+const start=source.indexOf('function mergePackingTemplate(');
+const end=source.indexOf('async function attachPackingTemplates(',start);
+assert.ok(start>=0&&end>start);
+const merge=vm.runInNewContext(source.slice(start,end)+'\nmergePackingTemplate');
+assert.equal(merge('Pencil, Bottle',['Bottle','Shoes']),'Pencil, Bottle, Shoes');
+assert.equal(merge('  ',['A','B']),'A, B');
+assert.equal(merge('A,A',['A']),'A');
+assert.equal(merge(Array.from({length:80},(_,i)=>'i'+i).join(','),['new']),null);
+assert.equal(merge('',Array.from({length:30},(_,i)=>String(i)+'😀'.repeat(40))),null);
+assert.equal(merge('', ['x'.repeat(101)]),null);
+assert.equal(merge('Bottle',['bottle']),'Bottle, bottle');
+console.log('Packing draft merge contracts: PASS');

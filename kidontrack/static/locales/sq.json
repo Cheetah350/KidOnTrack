@@ -609,5 +609,8 @@
   "push_reminder_text": "Ke një kujtesë nga KidOnTrack.",
   "push_snooze_10": "Pas 10 min",
   "oauth_connecting": "Lidhje...",
-  "oauth_failed": "Lidhja ka dështuar. tërheqje nga KidOnTrack."
+  "oauth_failed": "Lidhja ka dështuar. tërheqje nga KidOnTrack.",
+  "packing_templates": "Modele të listave të paketimit",
+  "packing_template_changed": "Ky model ka ndryshuar. Hape listën përsëri dhe provo sërish.",
+  "packing_template_limit": "Është arritur kufiri prej 100 modelesh."
 }

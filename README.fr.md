@@ -61,6 +61,7 @@ Les horaires scolaires, rendez-vous, activités et vacances sont regroupés dans
 
 - **Routines du quotidien :** listes de tâches, tâches personnelles et responsabilités partagées.
 - **École et loisirs :** horaires, devoirs, matériel, vacances et rappels de départ.
+- **Listes de matériel réutilisables :** préparez des modèles et copiez-les dans une activité avant de l’enregistrer ; les checklists existantes restent indépendantes (validation de la version candidate en attente).
 - **Garde alternée :** routines adaptées au foyer de l'enfant.
 - **Motivation :** concentration, objectifs et récompenses facultatifs.
 - **Sur vos appareils :** une interface web responsive commune aux parents et aux enfants, sur smartphone, tablette et ordinateur ; installation possible comme application web (PWA). Les clients natifs Android, iOS et Windows utilisent la même interface.

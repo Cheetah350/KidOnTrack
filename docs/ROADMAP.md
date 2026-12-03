@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche P1 matériel : modèles de listes modifiables, copie explicite dans le formulaire d'activité et fusion sans doublon exact, CRUD admin avec révisions. 13 tests API/SQLite isolés et 7 assertions Node réussis; 34 dictionnaires complétés. Tests intégrés, quantités, catégories, identifiants stables, transferts et rappels de modèle restent à traiter. Le cold-start iOS générique reste une porte d'architecture WebKit, non contournée.
+
 Tranche cold-start du 3 décembre : récupération limitée de la sélection du shell après perte du marqueur/cache, sans changement de version sous une page active, restauration des seuls octets vérifiés. Contrat Node réel avec doubles réussi. Éviction complète sans réseau, support WKWebView, cycle de vie navigateur/appareils et confiance Android dynamique restent des portes distinctes.
 
 Tranche localisation du 3 décembre : 300 libellés de jours, départ et report de rappel examinés dans les 30 langues bêta, 266 corrigés; contrôles structurels ciblés réussis, tests intégrés et validation sémantique humaine encore nécessaires. Aucun changement de la confiance Android ni du périmètre des langues.

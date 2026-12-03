@@ -609,5 +609,8 @@
   "push_reminder_text": "Tens um lembrete KidOnTrack.",
   "push_snooze_10": "Daqui a 10 min",
   "oauth_connecting": "Conectando...",
-  "oauth_failed": "A ligação falhou. retiro de KidOnTrack."
+  "oauth_failed": "A ligação falhou. retiro de KidOnTrack.",
+  "packing_templates": "Modelos de listas de material",
+  "packing_template_changed": "Este modelo foi alterado. Volta a abrir a lista e tenta novamente.",
+  "packing_template_limit": "Foi atingido o limite de 100 modelos."
 }

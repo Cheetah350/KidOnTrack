@@ -609,5 +609,8 @@
   "push_reminder_text": "Ai un memento KidOnTrack.",
   "push_snooze_10": "Peste 10 min",
   "oauth_connecting": "Conectarea...",
-  "oauth_failed": "conexiune eșuată. retragere de la KidOnTrack."
+  "oauth_failed": "conexiune eșuată. retragere de la KidOnTrack.",
+  "packing_templates": "Șabloane pentru liste de bagaje",
+  "packing_template_changed": "Acest șablon s-a schimbat. Deschide din nou lista și încearcă iar.",
+  "packing_template_limit": "A fost atinsă limita de 100 de șabloane."
 }

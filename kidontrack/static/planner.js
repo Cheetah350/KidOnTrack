@@ -10,6 +10,39 @@ function planInput(n,v,type='text',extra=''){return field(n,P(n),input(n,v,type,
 function planSelect(n,values,v){return field(n,P(n),select(n,values.map(x=>Array.isArray(x)?x:[x,P(x)]),v));}
 function planRepeat(b){const r=b.repeat||{start:planFirst||today,frequency:'once',interval:1,weekdays:[]};return planInput('start',r.start,'date','required')+planInput('until',r.until||'','date')+planSelect('frequency',planFreq,r.frequency)+planInput('interval',r.interval,'number','min="1" max="366" required')+planInput('repeat_count',r.count??'','number','min="1" max="1000"')+field('weekdays',P('weekdays'),`<div class="checks">${weekday.map((w,i)=>check('w'+i,w,r.weekdays.includes(i))).join('')}</div>`,true)+planSelect('ordinal',[['',P('none')],...[-1,1,2,3,4,5].map(x=>[x,x===-1?P('last'):String(x)])],r.ordinal??'')+planInput('excluded',(r.excluded||[]).join(', '),'text','placeholder="YYYY-MM-DD, …"')+planInput('start_time',(b.start_time||'08:00').slice(0,5),'time','required')+planInput('end_time',(b.end_time||'09:00').slice(0,5),'time','required')+planInput('end_day_offset',b.end_day_offset??0,'number','min="0" max="366" required')+planInput('timezone',b.timezone||'Europe/Brussels','text','required maxlength="64"');}
 function readSpan(f,childId=planChild){return {repeat:{start:s(f,'start'),until:nullable(f,'until'),frequency:s(f,'frequency'),interval:Number(f.get('interval')),count:nullable(f,'repeat_count')===null?null:Number(f.get('repeat_count')),weekdays:weekday.map((_,i)=>i).filter(i=>on(f,'w'+i)),ordinal:nullable(f,'ordinal')===null?null:Number(f.get('ordinal')),excluded:s(f,'excluded').split(',').map(x=>x.trim()).filter(Boolean)},start_time:s(f,'start_time'),end_time:s(f,'end_time'),end_day_offset:Number(f.get('end_day_offset')),timezone:s(f,'timezone'),child_id:childId};}
+function mergePackingTemplate(current,items){
+    const merged=[...new Set([...current.split(',').map(x=>x.trim()).filter(Boolean),...items])];
+    const text=merged.join(', ');
+    return merged.length<=80&&text.length<=2000&&merged.every(x=>Array.from(x).length<=100)?text:null;
+}
+async function attachPackingTemplates(form){
+    const slot=form?.querySelector('#packing-template-picker');
+    if(!slot||me?.role!=='parent'||me.scoped)return;
+    const owner=me.id;
+    try{
+        const templates=await api('/family/packing-templates');
+        if(!Array.isArray(templates)||!templates.length||!modal.open||!form.isConnected||
+            document.querySelector('#editor')!==form||me?.id!==owner||me.role!=='parent'||me.scoped)return;
+        slot.innerHTML=field('packing_template',P('packing_templates'),
+            select('packing_template',[['',P('none')],...templates.map(t=>[t.id,t.name])],''),true)+
+            '<button type="button" class="secondary" data-apply-packing disabled>'+esc(P('apply_template'))+'</button>';
+        slot.hidden=false;
+        const choice=slot.querySelector('select'),button=slot.querySelector('button');
+        choice.onchange=()=>{button.disabled=!choice.value};
+        button.onclick=()=>{
+            const template=templates.find(t=>String(t.id)===choice.value);
+            const material=form.querySelector('#f-material');
+            if(!template||!material)return;
+            const value=mergePackingTemplate(material.value,template.items);
+            if(value===null){toast(P('Vérifie les champs du formulaire.'));return;}
+            material.value=value;
+        };
+    }catch(error){
+        // An older server may not expose templates. The ordinary editor still works.
+        if(error.status!==404&&modal.open&&form.isConnected&&document.querySelector('#editor')===form)toast(error.message);
+    }
+}
+
 function eventForm(event,{childId,homeId,homes,save}){
     const fixedHome=homeId!=null;
     const homeField=fixedHome?'':planSelect('home_id',[['',P('all_homes')],...homes.map(home=>[home.id,home.name])],event.home_id??'');
@@ -21,6 +54,7 @@ function eventForm(event,{childId,homeId,homes,save}){
         planInput('preparation',event.preparation||0,'number','min="0" max="1440" required')+
         planInput('travel',event.travel||0,'number','min="0" max="1440" required')+
         planInput('material',(event.material||[]).join(', '),'text','maxlength="2000"')+
+        (me?.role==='parent'&&!me.scoped?'<div id="packing-template-picker" class="full" hidden></div>':'')+
         planInput('reminder_minutes',(event.reminder_minutes||[]).join(', '),'text','maxlength="100"'),
         form=>save({
             ...readSpan(form,childId),title:s(form,'title'),kind:s(form,'kind'),
@@ -30,6 +64,7 @@ function eventForm(event,{childId,homeId,homes,save}){
             reminder_minutes:s(form,'reminder_minutes').split(',').map(value=>value.trim()).filter(Boolean).map(Number)
         })
     );
+    void attachPackingTemplates(document.querySelector('#editor'));
 }
 
 function editPlanEvent(id){

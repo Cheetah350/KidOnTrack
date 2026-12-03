@@ -609,5 +609,8 @@
   "push_reminder_text": "Du har en påminnelse fra KidOnTrack.",
   "push_snooze_10": "Om 10 min",
   "oauth_connecting": "Koble til...",
-  "oauth_failed": "Forbindelse mislykkes. Retry from KidOnTrack."
+  "oauth_failed": "Forbindelse mislykkes. Retry from KidOnTrack.",
+  "packing_templates": "Pakkelistemaler",
+  "packing_template_changed": "Denne malen er endret. Åpne listen på nytt og prøv igjen.",
+  "packing_template_limit": "Grensen på 100 maler er nådd."
 }

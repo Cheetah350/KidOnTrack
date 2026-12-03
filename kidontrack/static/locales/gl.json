@@ -609,5 +609,8 @@
   "push_reminder_text": "Tes un recordatorio de KidOnTrack.",
   "push_snooze_10": "En 10 min",
   "oauth_connecting": "Conexión...",
-  "oauth_failed": "A conexión non funciona. retiro de KidOnTrack."
+  "oauth_failed": "A conexión non funciona. retiro de KidOnTrack.",
+  "packing_templates": "Modelos de listas de equipaxe",
+  "packing_template_changed": "Este modelo cambiou. Volve abrir a lista e téntao de novo.",
+  "packing_template_limit": "Acadouse o límite de 100 modelos."
 }

@@ -609,5 +609,8 @@
   "push_reminder_text": "Имаш напомняне от KidOnTrack.",
   "push_snooze_10": "След 10 мин",
   "oauth_connecting": "Свързване...",
-  "oauth_failed": "Изтегляне на връзката. оттегляне от KidOnTrack."
+  "oauth_failed": "Изтегляне на връзката. оттегляне от KidOnTrack.",
+  "packing_templates": "Шаблони за списъци с багаж",
+  "packing_template_changed": "Този шаблон е променен. Отвори списъка отново и опитай пак.",
+  "packing_template_limit": "Достигнат е лимитът от 100 шаблона."
 }

@@ -609,5 +609,8 @@
   "push_reminder_text": "Turi KidOnTrack priminimą.",
   "push_snooze_10": "Po 10 min.",
   "oauth_connecting": "Susisiekimas...",
-  "oauth_failed": "Susisiekimas nesugebėjo. grįžti iš KidOnTrack."
+  "oauth_failed": "Susisiekimas nesugebėjo. grįžti iš KidOnTrack.",
+  "packing_templates": "Daiktų sąrašų šablonai",
+  "packing_template_changed": "Šis šablonas pasikeitė. Atverk sąrašą iš naujo ir bandyk dar kartą.",
+  "packing_template_limit": "Pasiekta 100 šablonų riba."
 }

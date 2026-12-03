@@ -609,5 +609,8 @@
   "push_reminder_text": "Eine KidOnTrack-Erinnerung wartet.",
   "push_snooze_10": "In 10 Min.",
   "oauth_connecting": "Verbindung wird hergestellt…",
-  "oauth_failed": "Verbindung fehlgeschlagen."
+  "oauth_failed": "Verbindung fehlgeschlagen.",
+  "packing_templates": "Packlistenvorlagen",
+  "packing_template_changed": "Diese Vorlage wurde geändert. Öffne die Liste erneut und versuche es noch einmal.",
+  "packing_template_limit": "Das Limit von 100 Packlistenvorlagen ist erreicht."
 }

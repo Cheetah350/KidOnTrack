@@ -609,5 +609,8 @@
   "push_reminder_text": "Tev ir KidOnTrack atgādinājums.",
   "push_snooze_10": "Pēc 10 min",
   "oauth_connecting": "Saistīšanās...",
-  "oauth_failed": "Saistība neizdodas. atgriešanās no KidOnTrack."
+  "oauth_failed": "Saistība neizdodas. atgriešanās no KidOnTrack.",
+  "packing_templates": "Līdzi ņemamo lietu sarakstu veidnes",
+  "packing_template_changed": "Šī veidne ir mainīta. Atver sarakstu vēlreiz un mēģini vēlreiz.",
+  "packing_template_limit": "Sasniegts 100 veidņu limits."
 }

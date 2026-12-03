@@ -609,5 +609,8 @@
   "push_reminder_text": "Du hues eng KidOnTrack-Erënnerung.",
   "push_snooze_10": "An 10 Min.",
   "oauth_connecting": "Déi...",
-  "oauth_failed": "Et gëtt keng sou Adress.Retry from KidOnTrack."
+  "oauth_failed": "Et gëtt keng sou Adress.Retry from KidOnTrack.",
+  "packing_templates": "Virlage fir Packlëschten",
+  "packing_template_changed": "Dës Virlag gouf geännert. Maach d'Lëscht nach eng Kéier op a probéier et nach eng Kéier.",
+  "packing_template_limit": "D'Limitt vun 100 Virlagen ass erreecht."
 }

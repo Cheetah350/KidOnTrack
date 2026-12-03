@@ -609,5 +609,8 @@
   "push_reminder_text": "Masz przypomnienie KidOnTrack.",
   "push_snooze_10": "Za 10 min",
   "oauth_connecting": "Połączenie...",
-  "oauth_failed": "Związek nie powiązany. wycofać się z KidOnTrack."
+  "oauth_failed": "Związek nie powiązany. wycofać się z KidOnTrack.",
+  "packing_templates": "Szablony list pakowania",
+  "packing_template_changed": "Ten szablon został zmieniony. Otwórz listę ponownie i spróbuj jeszcze raz.",
+  "packing_template_limit": "Osiągnięto limit 100 szablonów."
 }

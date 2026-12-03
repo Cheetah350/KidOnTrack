@@ -609,5 +609,8 @@
   "push_reminder_text": "Tens un recordatori de KidOnTrack.",
   "push_snooze_10": "D'aquí a 10 min",
   "oauth_connecting": "Connectar...",
-  "oauth_failed": "La connexió ha fallat. retira de KidOnTrack."
+  "oauth_failed": "La connexió ha fallat. retira de KidOnTrack.",
+  "packing_templates": "Plantilles de llistes d’equipatge",
+  "packing_template_changed": "Aquesta plantilla ha canviat. Torna a obrir la llista i prova-ho de nou.",
+  "packing_template_limit": "S’ha arribat al límit de 100 plantilles."
 }

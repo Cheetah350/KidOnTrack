@@ -609,5 +609,8 @@
   "push_reminder_text": "Imaš opomnik KidOnTrack.",
   "push_snooze_10": "Čez 10 min",
   "oauth_connecting": "Povezava ...",
-  "oauth_failed": "Povezava ni uspela. povrnitev iz KidOnTrack."
+  "oauth_failed": "Povezava ni uspela. povrnitev iz KidOnTrack.",
+  "packing_templates": "Predloge seznamov za pakiranje",
+  "packing_template_changed": "Ta predloga je bila spremenjena. Znova odpri seznam in poskusi še enkrat.",
+  "packing_template_limit": "Dosežena je omejitev 100 predlog."
 }

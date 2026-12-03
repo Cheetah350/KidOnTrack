@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Packing draft library and iOS architecture checkpoint
+
+Packing template administration is online-only and independent of existing event material/checks; explicit copy into the event editor uses the current authenticated write path. No new replay capability or admin snapshot. The existing child packing protocol is unchanged, with integrated regression pending. WKWebView's app-bound-domain service-worker restriction prevents declaring arbitrary private-origin cold start validated. A fixed-domain private build is not a universal solution. See https://webkit.org/blog/10882/app-bound-domains/ and https://bugs.webkit.org/show_bug.cgi?id=206741 . Review a separate local verified shell/native transport and origin/account-bound storage migration before considering it. Never bypass TLS or use private entitlements.
+
 ### Cold-start selection recovery checkpoint
 
 When the activation marker or selected shell cache is lost, only a fresh root navigation without a previous document or another same-origin window may recover the exact pinned shell. A surviving rollback pointer takes precedence; otherwise the active worker's own identity is required. Complete cache verification precedes restoring the marker. Network recovery needs the exact trusted bundle; no cache means no offline start until repair, and loss of service-worker registration or other OS storage is a separate problem. No change to native trust, IndexedDB, localStorage or unsynchronized operations. Node contract with doubles passed; actual browser/Android/iOS/Windows lifecycle acceptance pending.

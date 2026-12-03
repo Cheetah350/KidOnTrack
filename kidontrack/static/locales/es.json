@@ -609,5 +609,8 @@
   "push_reminder_text": "Tienes un recordatorio de KidOnTrack.",
   "push_snooze_10": "En 10 min",
   "oauth_connecting": "La conexión...",
-  "oauth_failed": "La conexión se ha fallado. retiro de KidOnTrack."
+  "oauth_failed": "La conexión se ha fallado. retiro de KidOnTrack.",
+  "packing_templates": "Plantillas de listas de equipaje",
+  "packing_template_changed": "Esta plantilla ha cambiado. Vuelve a abrir la lista e inténtalo de nuevo.",
+  "packing_template_limit": "Se alcanzó el límite de 100 plantillas."
 }

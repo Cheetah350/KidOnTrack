@@ -609,5 +609,8 @@
   "push_reminder_text": "Imaš podsjetnik KidOnTrack.",
   "push_snooze_10": "Za 10 min",
   "oauth_connecting": "Povezivanje...",
-  "oauth_failed": "Poveznica je neuspjela. povlačenje iz KidOnTrack."
+  "oauth_failed": "Poveznica je neuspjela. povlačenje iz KidOnTrack.",
+  "packing_templates": "Predlošci popisa za pakiranje",
+  "packing_template_changed": "Ovaj je predložak promijenjen. Ponovno otvori popis i pokušaj opet.",
+  "packing_template_limit": "Dosegnuto je ograničenje od 100 predložaka."
 }

@@ -609,5 +609,8 @@
   "push_reminder_text": "Имаш подсетник KidOnTrack.",
   "push_snooze_10": "За 10 мин",
   "oauth_connecting": "повезивање...",
-  "oauth_failed": "Недостатак везе. повлачење из KidOnTrack."
+  "oauth_failed": "Недостатак везе. повлачење из KidOnTrack.",
+  "packing_templates": "Шаблони спискова за паковање",
+  "packing_template_changed": "Овај шаблон је измењен. Поново отвори списак и покушај опет.",
+  "packing_template_limit": "Достигнуто је ограничење од 100 шаблона."
 }

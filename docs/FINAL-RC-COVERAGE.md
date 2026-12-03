@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Current RC1 addendum (2026-12-03): P, not V.** Reusable packing draft library, explicit event editor merge, administrator access and revision guards implemented. 13 isolated API/SQLite and seven merge checks passed. Integrated browser/API/offline acceptance and structured quantities/categories/IDs, transfers and relative reminders remain pending.
+
 **Current RC1 addendum (2026-12-03): P, not V.** Lost shell-selection recovery implemented and Node 22 contract with doubles passed. Real browser/native cold start, complete OS storage eviction, exact update lifecycle and independent signature remain unvalidated.
 
 **Current RC1 addendum (2026-12-02): P, not V.** Locale fallback and read-only gateway recovery implemented; isolated JavaScript contract passed. 390 beta labels examined (360 corrected), 27,540 effective entries structurally inventoried including fallbacks. Integrated Python suite, full human linguistic validation, native layout and device cold-start acceptance remain pending.

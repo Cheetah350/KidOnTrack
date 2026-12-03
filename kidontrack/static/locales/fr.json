@@ -609,5 +609,8 @@
   "push_reminder_text": "Un rappel KidOnTrack t’attend.",
   "push_snooze_10": "Dans 10 min",
   "oauth_connecting": "Connexion en cours…",
-  "oauth_failed": "Connexion impossible. Réessaie depuis KidOnTrack."
+  "oauth_failed": "Connexion impossible. Réessaie depuis KidOnTrack.",
+  "packing_templates": "Modèles de listes de matériel",
+  "packing_template_changed": "Ce modèle a changé. Rouvre la liste et réessaie.",
+  "packing_template_limit": "Limite de 100 modèles de matériel atteinte."
 }

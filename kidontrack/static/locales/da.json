@@ -609,5 +609,8 @@
   "push_reminder_text": "Du har en påmindelse fra KidOnTrack.",
   "push_snooze_10": "Om 10 min",
   "oauth_connecting": "Forbindelse...",
-  "oauth_failed": "Forbindelse mislykkes. tilbagetrækning fra KidOnTrack."
+  "oauth_failed": "Forbindelse mislykkes. tilbagetrækning fra KidOnTrack.",
+  "packing_templates": "Pakkelisteskabeloner",
+  "packing_template_changed": "Denne skabelon er ændret. Åbn listen igen, og prøv igen.",
+  "packing_template_limit": "Grænsen på 100 skabeloner er nået."
 }

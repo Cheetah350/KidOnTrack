@@ -609,5 +609,8 @@
   "push_reminder_text": "Għandek tfakkira minn KidOnTrack.",
   "push_snooze_10": "Fi 10 min",
   "oauth_connecting": "Nikkollegaw...",
-  "oauth_failed": "Konnessjoni fallew. Retrija minn KidOnTrack."
+  "oauth_failed": "Konnessjoni fallew. Retrija minn KidOnTrack.",
+  "packing_templates": "Mudelli ta' listi għall-ippakkjar",
+  "packing_template_changed": "Dan il-mudell inbidel. Erġa' iftaħ il-lista u erġa' pprova.",
+  "packing_template_limit": "Intlaħaq il-limitu ta' 100 mudell."
 }

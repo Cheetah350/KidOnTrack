@@ -609,5 +609,8 @@
   "push_reminder_text": "Έχεις μια υπενθύμιση KidOnTrack.",
   "push_snooze_10": "Σε 10 λεπτά",
   "oauth_connecting": "Συνδέσεις...",
-  "oauth_failed": "Η σύνδεση αποτυγχάνει. αποχώρηση από KidOnTrack."
+  "oauth_failed": "Η σύνδεση αποτυγχάνει. αποχώρηση από KidOnTrack.",
+  "packing_templates": "Πρότυπα λιστών αποσκευών",
+  "packing_template_changed": "Αυτό το πρότυπο άλλαξε. Άνοιξε ξανά τη λίστα και δοκίμασε πάλι.",
+  "packing_template_limit": "Συμπληρώθηκε το όριο των 100 προτύπων."
 }

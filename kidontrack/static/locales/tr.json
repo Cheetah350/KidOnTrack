@@ -609,5 +609,8 @@
   "push_reminder_text": "Bir KidOnTrack hatırlatıcın var.",
   "push_snooze_10": "10 dk sonra",
   "oauth_connecting": "Bağlantı...",
-  "oauth_failed": "Bağlantı başarısız oldu. geri çekilme KidOnTrack."
+  "oauth_failed": "Bağlantı başarısız oldu. geri çekilme KidOnTrack.",
+  "packing_templates": "Eşya listesi şablonları",
+  "packing_template_changed": "Bu şablon değişti. Listeyi yeniden aç ve tekrar dene.",
+  "packing_template_limit": "100 şablon sınırına ulaşıldı."
 }

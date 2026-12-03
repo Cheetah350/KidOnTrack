@@ -609,5 +609,8 @@
   "push_reminder_text": "KidOnTrack-emlékeztetőd van.",
   "push_snooze_10": "10 perc múlva",
   "oauth_connecting": "Kapcsolat...",
-  "oauth_failed": "A kapcsolat meghibásodott. visszavonul KidOnTrack."
+  "oauth_failed": "A kapcsolat meghibásodott. visszavonul KidOnTrack.",
+  "packing_templates": "Csomagolási lista sablonok",
+  "packing_template_changed": "Ez a sablon megváltozott. Nyisd meg újra a listát, és próbálkozz ismét.",
+  "packing_template_limit": "Elérted a 100 sablonos korlátot."
 }
