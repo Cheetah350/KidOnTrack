@@ -617,5 +617,14 @@
   "family_simultaneous": "Samtidige aktiviteter for forskellige børn",
   "custody_copy": "Kopiér samværsregel",
   "custody_copy_help": "Vælg andre børn, deres hjem og en fremtidig startdato. Den nye startdato ændrer udgangspunktet for gentagelsen.",
-  "packing_batch_help": "Tilføj udstyr til valgte enkeltstående begivenheder i de næste 31 dage. Eksisterende udstyr bevares."
+  "packing_batch_help": "Tilføj udstyr til valgte enkeltstående begivenheder i de næste 31 dage. Eksisterende udstyr bevares.",
+  "material_catalogue": "Udstyrskatalog",
+  "structured_packing_models": "Strukturerede pakkelisteskabeloner",
+  "material_category": "Kategori",
+  "material_quantity": "Antal",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

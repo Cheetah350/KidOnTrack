@@ -617,5 +617,14 @@
   "family_simultaneous": "Eri laste samaaegsed tegevused",
   "custody_copy": "Kopeeri hooldusreegel",
   "custody_copy_help": "Vali teised lapsed, nende kodud ja tulevane alguskuupäev. Uus algus muudab kordumise lähtepunkti.",
-  "packing_batch_help": "Lisa varustus valitud ühekordsetele sündmustele järgmise 31 päeva jooksul. Olemasolev varustus säilib."
+  "packing_batch_help": "Lisa varustus valitud ühekordsetele sündmustele järgmise 31 päeva jooksul. Olemasolev varustus säilib.",
+  "material_catalogue": "Varustuse kataloog",
+  "structured_packing_models": "Struktureeritud pakkimisnimekirjade mallid",
+  "material_category": "Kategooria",
+  "material_quantity": "Kogus",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

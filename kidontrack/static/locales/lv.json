@@ -617,5 +617,14 @@
   "family_simultaneous": "Dažādu bērnu vienlaicīgas aktivitātes",
   "custody_copy": "Kopēt aprūpes noteikumu",
   "custody_copy_help": "Izvēlies citus bērnus, viņu mājokļus un turpmāku sākuma datumu. Jaunais sākums maina atkārtošanās atskaites punktu.",
-  "packing_batch_help": "Pievieno piederumus atlasītajiem vienreizējiem notikumiem nākamajās 31 dienās. Esošie piederumi paliek."
+  "packing_batch_help": "Pievieno piederumus atlasītajiem vienreizējiem notikumiem nākamajās 31 dienās. Esošie piederumi paliek.",
+  "material_catalogue": "Aprīkojuma katalogs",
+  "structured_packing_models": "Strukturētas mantu sarakstu veidnes",
+  "material_category": "Kategorija",
+  "material_quantity": "Daudzums",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

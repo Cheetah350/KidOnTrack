@@ -617,5 +617,14 @@
   "family_simultaneous": "Eri lasten samanaikaiset menot",
   "custody_copy": "Kopioi asumissääntö",
   "custody_copy_help": "Valitse muut lapset, heidän kotinsa ja tuleva aloituspäivä. Uusi aloituspäivä muuttaa toistumisen lähtökohtaa.",
-  "packing_batch_help": "Lisää varusteet valittuihin kertatapahtumiin seuraavien 31 päivän aikana. Nykyiset varusteet säilyvät."
+  "packing_batch_help": "Lisää varusteet valittuihin kertatapahtumiin seuraavien 31 päivän aikana. Nykyiset varusteet säilyvät.",
+  "material_catalogue": "Varusteluettelo",
+  "structured_packing_models": "Rakenteiset pakkauslistamallit",
+  "material_category": "Luokka",
+  "material_quantity": "Määrä",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

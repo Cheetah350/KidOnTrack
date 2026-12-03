@@ -617,5 +617,14 @@
   "family_simultaneous": "Attivitajiet simultanji ta' tfal differenti",
   "custody_copy": "Ikkopja r-regola tal-kustodja",
   "custody_copy_help": "Agħżel tfal oħra, id-djar tagħhom u data futura tal-bidu. Il-bidu l-ġdid ibiddel il-punt ta' riferiment tar-ripetizzjoni.",
-  "packing_batch_help": "Żid it-tagħmir mal-avvenimenti ta' darba magħżula fil-31 jum li ġejjin. It-tagħmir eżistenti jinżamm."
+  "packing_batch_help": "Żid it-tagħmir mal-avvenimenti ta' darba magħżula fil-31 jum li ġejjin. It-tagħmir eżistenti jinżamm.",
+  "material_catalogue": "Katalgu tat-tagħmir",
+  "structured_packing_models": "Mudelli strutturati ta’ listi ta’ tagħmir",
+  "material_category": "Kategorija",
+  "material_quantity": "Kwantità",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

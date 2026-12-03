@@ -14,3 +14,16 @@ def test_family_calendar_and_progress_labels():
         assert all(isinstance(labels.get(key),str) and labels[key].strip() for key in keys),code
         if code!='en':
             assert labels['conflicts']!='Overlapping events',code
+
+
+def test_structured_material_labels_and_beta_fallbacks():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    languages=[row['code'] for row in json.loads((root/'manifest.json').read_text())['languages']]
+    keys=['material_catalogue','structured_packing_models','material_category','material_quantity',
+          'structured_packing_help','structured_packing_refresh','material_unavailable','material_restore','material_catalog_limit']
+    english=json.loads((root/'en.json').read_text())
+    for code in languages:
+        labels=json.loads((root/(code+'.json')).read_text())
+        assert all(isinstance(labels.get(key),str) and labels[key].strip() for key in keys),code
+        if code not in {'en','fr','nl','de'}:
+            assert all(labels[k]==english[k] for k in keys[4:]),code

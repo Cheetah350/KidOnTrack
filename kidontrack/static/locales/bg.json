@@ -617,5 +617,14 @@
   "family_simultaneous": "Едновременни занимания на различни деца",
   "custody_copy": "Копирай правилото за грижи",
   "custody_copy_help": "Избери други деца, техните домове и бъдеща начална дата. Новата дата променя началната точка на повторението.",
-  "packing_batch_help": "Добави принадлежности към избраните еднократни събития през следващите 31 дни. Наличните принадлежности се запазват."
+  "packing_batch_help": "Добави принадлежности към избраните еднократни събития през следващите 31 дни. Наличните принадлежности се запазват.",
+  "material_catalogue": "Каталог на оборудването",
+  "structured_packing_models": "Структурирани шаблони за списъци с багаж",
+  "material_category": "Категория",
+  "material_quantity": "Количество",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

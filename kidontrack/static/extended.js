@@ -241,6 +241,115 @@ async function applyPackingBatch(template,element){
     $('#editor button[type="submit"]').textContent=F('preview');
 }
 
+// Structured drafts remain separate from the legacy name-keyed event picker.
+function structuredPackingLines(selected,form){
+    if(!selected.size||selected.size>80)throw Error(F('Vérifie les champs du formulaire.'));
+    const lines=[];
+    for(const [id,item] of selected){
+        const raw=form.get('structured-qty-'+id);
+        if(!item||item.archived||typeof raw!=='string'||!/^[1-9][0-9]{0,2}$/.test(raw))
+            throw Error(F('Vérifie les champs du formulaire.'));
+        lines.push({material_id:id,material_revision:item.revision,quantity:Number(raw)});
+    }
+    return lines;
+}
+async function renderStructuredPacking(element){
+    if(!element||me?.role!=='parent'||me.scoped)return;
+    const owner=me,live=()=>element.isConnected&&me===owner&&me.role==='parent'&&!me.scoped;
+    const path='/structured-packing';let editEpoch=0;
+    try{
+        const [materials,models]=await Promise.all([fam(path+'/materials'),fam(path+'/models')]);
+        if(!live())return;
+        const materialLabel=item=>item.name+(item.category?' · '+item.category:'')+' · #'+item.id;
+        const archiveButton=(kind,item)=>'<button type="button" class="secondary" data-requires-server data-structured-archive="'+kind+':'+item.id+'">'+esc(F(item.archived?'material_restore':'Archiver'))+'</button>';
+        element.innerHTML='<h3>'+esc(F('material_catalogue'))+'</h3><p class="muted">'+esc(F('structured_packing_help'))+'</p>'+
+            extButton('structured-material-new','new_item')+
+            '<details><summary>'+esc(F('material_catalogue'))+' · '+materials.length+'</summary>'+
+            materials.map(item=>'<div class="note"><b>'+esc(materialLabel(item))+'</b> '+(item.archived?esc(F('Archivé')):
+                '<button type="button" class="secondary" data-structured-edit="'+item.id+'">'+esc(F('Modifier'))+'</button> ')+archiveButton('materials',item)+'</div>').join('')+'</details>'+
+            '<h3>'+esc(F('structured_packing_models'))+'</h3>'+extButton('structured-model-new','new_template')+
+            models.map(model=>'<div class="note"><b>'+esc(model.name)+'</b> · '+model.item_count+' '+(model.archived?esc(F('Archivé')):'')+
+                ' <button type="button" class="secondary" data-structured-view="'+model.id+'">'+esc(F('preview'))+'</button> '+
+                (!model.archived?'<button type="button" class="secondary" data-structured-model="'+model.id+'">'+esc(F('Modifier'))+'</button> ':'')+
+                archiveButton('models',model)+'<div data-structured-detail="'+model.id+'"></div></div>').join('');
+        const editMaterial=item=>{
+            if(!live())return;
+            editEpoch++;
+            showForm(F('material_catalogue'),extText('name',item?.name||'','text','required maxlength="100"')+
+                extText('material_category',item?.category||'','text','maxlength="80"'),
+                f=>fam(path+'/materials'+(item?'/'+item.id:''),item?'PUT':'POST',{
+                    name:s(f,'name'),category:s(f,'material_category'),...(item?{revision:item.revision}:{})}));
+        };
+        element.querySelector('#structured-material-new').onclick=()=>editMaterial(null);
+        element.querySelectorAll('[data-structured-edit]').forEach(button=>button.onclick=()=>{
+            const item=materials.find(x=>x.id===Number(button.dataset.structuredEdit));if(item&&!item.archived)editMaterial(item);
+        });
+        element.querySelectorAll('[data-structured-archive]').forEach(button=>button.onclick=async()=>{
+            const [kind,raw]=button.dataset.structuredArchive.split(':');
+            const item=(kind==='materials'?materials:models).find(x=>x.id===Number(raw));
+            if(!live()||!item||!confirm(F(item.archived?'material_restore':'Archiver cet élément ? L’historique est conservé.')))return;
+            button.disabled=true;button.dataset.adminSaving='1';
+            try{await fam(path+'/'+kind+'/'+item.id+'/archive','PATCH',{revision:item.revision,archived:!item.archived});if(live())await render();}
+            catch(error){if(live())toast(error.message);}
+            finally{delete button.dataset.adminSaving;button.disabled=false;AdminConnection.apply();}
+        });
+        const editModel=async id=>{
+            const epoch=++editEpoch;
+            // Refresh the catalogue and model together, rejecting any later edits on save.
+            const [current,model]=await Promise.all([fam(path+'/materials'),id?fam(path+'/models/'+id):Promise.resolve(null)]);
+            if(!live()||epoch!==editEpoch||modal.open||model?.archived)return;
+            const byId=new Map(current.map(item=>[item.id,item])),selected=new Map();
+            const active=current.filter(item=>!item.archived);
+            if(!active.length&&!model){toast(F('material_catalogue'));return;}
+            showForm(F('structured_packing_models'),extText('name',model?.name||'','text','required maxlength="80"')+
+                '<p class="full muted">'+esc(F('structured_packing_refresh'))+'</p>'+
+                field('structured-material',F('item'),select('structured-material',[['',F('none')],...active.map(item=>[item.id,materialLabel(item)])],''),true)+
+                '<button type="button" class="secondary" id="structured-add">'+esc(F('new_item'))+'</button><div id="structured-selected" class="full"></div>',
+                f=>fam(path+'/models'+(model?'/'+model.id:''),model?'PUT':'POST',{
+                    name:s(f,'name'),lines:structuredPackingLines(selected,f),...(model?{revision:model.revision}:{})}));
+            const form=$('#editor'),slot=form.querySelector('#structured-selected'),picker=form.querySelector('#f-structured-material');
+            function append(id,qty,old){
+                if(selected.has(id)||selected.size>=80)return;
+                const current=byId.get(id);
+                const item=current&&!current.archived?current:null;
+                if(!item&&!old)return;
+                selected.set(id,item);
+                const label=item?materialLabel(item):materialLabel({...old,id});
+                const earlier=old&&item&&(old.name!==item.name||old.category!==item.category)?
+                    '<p class="muted">'+esc(old.name+(old.category?' · '+old.category:'')+' → '+label)+'</p>':'';
+                slot.insertAdjacentHTML('beforeend','<div class="note" data-structured-line="'+id+'"><b>'+esc(label)+'</b>'+
+                    (!item?'<p class="error">'+esc(F('material_unavailable'))+'</p>':'')+earlier+
+                    '<label for="structured-qty-'+id+'">'+esc(F('material_quantity'))+'</label>'+
+                    '<input id="structured-qty-'+id+'" name="structured-qty-'+id+'" type="number" min="1" max="999" step="1" required value="'+qty+'">'+
+                    '<button type="button" class="secondary" data-structured-remove="'+id+'">'+esc(F('Supprimer'))+'</button></div>');
+                slot.querySelector('[data-structured-remove="'+id+'"]').onclick=()=>{
+                    selected.delete(id);slot.querySelector('[data-structured-line="'+id+'"]').remove();
+                };
+            }
+            for(const line of model?.lines||[])append(line.material_id,line.quantity,line);
+            form.querySelector('#structured-add').onclick=()=>{
+                const id=Number(picker.value);
+                if(!byId.has(id)||byId.get(id).archived)return;
+                if(selected.has(id)||selected.size>=80){toast(F('Vérifie les champs du formulaire.'));return;}
+                append(id,1,null);picker.value='';
+            };
+        };
+        const open=id=>editModel(id).catch(error=>{if(live())toast(error.message)});
+        element.querySelector('#structured-model-new').onclick=()=>open(null);
+        element.querySelectorAll('[data-structured-model]').forEach(button=>button.onclick=()=>open(Number(button.dataset.structuredModel)));
+        element.querySelectorAll('[data-structured-view]').forEach(button=>button.onclick=async()=>{
+            const id=Number(button.dataset.structuredView),slot=element.querySelector('[data-structured-detail="'+id+'"]');
+            if(slot.textContent){slot.textContent='';return;}
+            button.disabled=true;
+            try{
+                const model=await fam(path+'/models/'+id);
+                if(live())slot.innerHTML='<ul>'+model.lines.map(line=>'<li>'+esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:'')+' · #'+line.material_id)+'</li>').join('')+'</ul>';
+            }catch(error){if(live())toast(error.message);}
+            finally{button.disabled=false;}
+        });
+    }catch(error){if(live()){if(error.status===404)element.hidden=true;else element.textContent=error.message;}}
+}
+
 async function renderPackingTemplateLibrary(element){
     if(!element||me?.role!=='parent'||me.scoped)return;
     const owner=me.id;
@@ -631,7 +740,7 @@ async function extendedView(){
  if(extSection==='event_settings'){extEvents=await planApi('/series'+q);el.innerHTML=`<h2>${F('event_settings')}</h2>${extButton('subject-material','subject_material')}${extEvents.map(x=>`<div class="task row"><span class="grow">${esc(x.title)}</span><button data-event-settings="${x.id}">${F('Modifier')}</button></div>`).join('')}`;$('#subject-material').onclick=()=>showForm(F('subject_material'),extText('subject')+extLines('material'),f=>fam('/subject-material','PUT',{child_id:extChild,subject:s(f,'subject'),items:lines(s(f,'material'))}));el.querySelectorAll('[data-event-settings]').forEach(x=>x.onclick=async()=>{const id=Number(x.dataset.eventSettings),o=await fam('/event-options/'+id);showForm(F('event_settings'),extText('subject',o.subject)+field('school_during_holidays',F('school_during_holidays'),check('school_during_holidays',F('school_during_holidays'),!!o.school_during_holidays))+extText('presence',o.presence)+extSelect('routine',[['normal',F('normal')],['suspend',F('suspend')],['replace',F('replace_routine')]],o.routine)+extText('driver',o.driver)+extText('pickup',o.pickup)+extText('pickup_minutes',o.pickup_minutes,'number')+extLines('travel_by_home',JSON.stringify(o.travel_by_home))+extLines('preparation_by_home',JSON.stringify(o.preparation_by_home)),f=>fam('/event-options/'+id,'PUT',{subject:s(f,'subject'),school_during_holidays:on(f,'school_during_holidays'),presence:s(f,'presence'),routine:s(f,'routine'),driver:s(f,'driver'),pickup:s(f,'pickup'),pickup_minutes:Number(s(f,'pickup_minutes')),travel_by_home:jsonField(f,'travel_by_home'),preparation_by_home:jsonField(f,'preparation_by_home')}))});return}
  if(extSection==='custody_tools'){const rules=await planApi('/custody'+q);const holidays=(await planApi('/series'+q)).filter(e=>e.kind==='holiday'&&e.repeat.frequency==='once');const linked=await fam('/vacation-plans'+q);extHomes=await planApi('/homes'+q);el.innerHTML=`<h2>${F('custody_tools')}</h2>${extButton('preview-custody','preview_year')}${extButton('audit-custody','history_log')}${extButton('split-vacation','vacation_split')}${linked.map(v=>`<div class="note"><p>${esc(holidays.find(e=>e.id===v.event_id)?.title||String(v.event_id))} · ${F(v.needs_review?'vacation_review_needed':'vacation_linked')}</p>${holidays.some(e=>e.id===v.event_id)?`<button class="secondary" data-vacation-revise="${v.event_id}">${F('vacation_revise')}</button>`:`<p class="muted">${F('vacation_archived_review')}</p>`}</div>`).join('')}${rules.map(x=>`<p>${esc(extHomes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} <button data-custody-edit="${x.id}">${F('Modifier')}</button> <button class="secondary" data-custody-copy="${x.id}">${esc(F('custody_copy'))}</button></p>`).join('')}<div id="custody-report"></div>`;$('#split-vacation').onclick=()=>vacationEditor(holidays,extHomes,extChild);el.querySelectorAll('[data-vacation-revise]').forEach(button=>button.onclick=()=>vacationEditor(holidays,extHomes,extChild,linked.find(v=>v.event_id===Number(button.dataset.vacationRevise))));$('#preview-custody').onclick=async()=>{const r=await fam('/custody-preview'+q+'&first='+today+'&last='+dayPlus(today,364));$('#custody-report').innerHTML=r.map(x=>`<p>${esc(planClock(x.start))} – ${esc(planClock(x.end))} · ${esc(x.name||F(x.status))}</p>`).join('')};$('#audit-custody').onclick=async()=>{$('#custody-report').textContent=JSON.stringify(await fam('/history'+q),null,2)};el.querySelectorAll('[data-custody-edit]').forEach(x=>x.onclick=()=>editCustodyRule(Number(x.dataset.custodyEdit),el).catch(e=>toast(e.message)));el.querySelectorAll('[data-custody-copy]').forEach(x=>x.onclick=()=>copyCustodyRule(Number(x.dataset.custodyCopy),el).catch(e=>toast(e.message)));return}
  if(extSection==='catalog_edit'){const overrides=await fam('/catalog-overrides');const entries=[...catalog.tasks,...catalog.courses];el.innerHTML=`<h2>${F('catalog_edit')}</h2><input id="catalog-search" placeholder="${F('search')}"><div id="catalog-items">${entries.map((x,i)=>`<div class="task row" data-catalog-row="${i}">${iconArt(x)}<span class="grow">${esc(itemLabel(x))}</span><button data-catalog-edit="${i}">${F('Modifier')}</button></div>`).join('')}</div>`;$('#catalog-search').oninput=e=>el.querySelectorAll('[data-catalog-row]').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(e.target.value.toLowerCase()));el.querySelectorAll('[data-catalog-edit]').forEach(x=>x.onclick=()=>{const t=entries[Number(x.dataset.catalogEdit)],o=overrides[t.key]||t;showForm(F('catalog_edit'),Object.entries(LANGS).map(([k])=>extText(k,o.labels[k]||'')).join('')+extText('color',o.color||'#229d78','color')+extText('svg',o.svg||'circle-check')+field('archived',F('Archiver'),check('archived',F('Archiver'),!!o.archived)),async f=>{await fam('/catalog-overrides/'+t.key,'PUT',{labels:Object.fromEntries(Object.keys(LANGS).map(k=>[k,s(f,k)]).filter(x=>x[1])),color:s(f,'color'),svg:s(f,'svg'),archived:on(f,'archived')});await loadCatalog();await applyCatalogOverrides()})});return}
- if(extSection==='templates'){const [templates,ts]=await Promise.all([fam('/templates'),api('/tasks')]);el.innerHTML=`<h2>${F('templates')}</h2>${extButton('new-template','new_template')}${templates.map(x=>`<p>${esc(x.name)} <button data-template="${x.id}">${F('apply_template')}</button></p>`).join('')}<section id="packing-template-library"></section>`;$('#new-template').onclick=()=>showForm(F('new_template'),extText('name')+field('tasks',F('Tâches'),ts.filter(t=>t.active&&!t.personal_owner).map(t=>check('t'+t.id,t.title,false)).join(''),true),f=>fam('/templates','POST',{name:s(f,'name'),task_ids:ts.filter(t=>on(f,'t'+t.id)).map(t=>t.id)}));el.querySelectorAll('[data-template]').forEach(x=>x.onclick=()=>showForm(F('apply_template'),extText('start',today,'date'),f=>fam('/templates/'+x.dataset.template+'/apply','POST',{child_ids:[extChild],start:s(f,'start')})));await renderPackingTemplateLibrary(el.querySelector('#packing-template-library'));return}
+ if(extSection==='templates'){const [templates,ts]=await Promise.all([fam('/templates'),api('/tasks')]);el.innerHTML=`<h2>${F('templates')}</h2>${extButton('new-template','new_template')}${templates.map(x=>`<p>${esc(x.name)} <button data-template="${x.id}">${F('apply_template')}</button></p>`).join('')}<section id="packing-template-library"></section><section id="structured-packing-library"></section>`;$('#new-template').onclick=()=>showForm(F('new_template'),extText('name')+field('tasks',F('Tâches'),ts.filter(t=>t.active&&!t.personal_owner).map(t=>check('t'+t.id,t.title,false)).join(''),true),f=>fam('/templates','POST',{name:s(f,'name'),task_ids:ts.filter(t=>on(f,'t'+t.id)).map(t=>t.id)}));el.querySelectorAll('[data-template]').forEach(x=>x.onclick=()=>showForm(F('apply_template'),extText('start',today,'date'),f=>fam('/templates/'+x.dataset.template+'/apply','POST',{child_ids:[extChild],start:s(f,'start')})));await renderPackingTemplateLibrary(el.querySelector('#packing-template-library'));await renderStructuredPacking(el.querySelector('#structured-packing-library'));return}
  if(extSection==='integrations'){const [feeds,tokens]=await Promise.all([api('/integrations/feeds'),api('/integrations/tokens')]);el.innerHTML=`<h2>${F('integrations')}</h2><p>${F('integration_privacy')}</p>${extButton('new-feed','new_feed')}${feeds.map(x=>`<div class="note"><b>${esc(x.name)}</b><p>${esc(x.last_success||'')} ${esc(x.error||'')}</p><button data-feed-sync="${x.id}" ${x.enabled?'':'disabled'}>${F('sync_now')}</button><button data-feed-delete="${x.id}">${F('Supprimer')}</button></div>`).join('')}<h3>Home Assistant / REST API</h3>${extButton('new-token','new_token')}${tokens.map(x=>`<p>${esc(x.name)} <button data-token-delete="${esc(x.id)}">${F('Supprimer')}</button></p>`).join('')}`;$('#new-feed').onclick=()=>showForm(F('new_feed'),extText('name')+extText('feed_url','','password','required'),f=>api('/integrations/feeds','POST',{child_id:extChild,name:s(f,'name'),url:s(f,'feed_url')}));$('#new-token').onclick=()=>showForm(F('new_token'),extText('name'),async f=>{const r=await api('/integrations/tokens','POST',{child_id:extChild,name:s(f,'name')});setTimeout(()=>{showForm(F('new_token'),extLines('token',r.token)+`<p>${F('token_once')}</p>`,()=>Promise.resolve())},0)});for(const [attr,path,method] of [['feed-sync','feeds','POST'],['feed-delete','feeds','DELETE'],['token-delete','tokens','DELETE']])el.querySelectorAll('[data-'+attr+']').forEach(x=>x.onclick=async()=>{await api('/integrations/'+path+'/'+x.getAttribute('data-'+attr)+(attr==='feed-sync'?'/sync':''),method);render()});return}
  if(extSection==='coparents'){await showCoparents(el,q);return}
 }

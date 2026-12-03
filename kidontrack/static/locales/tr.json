@@ -617,5 +617,14 @@
   "family_simultaneous": "Farklı çocukların eş zamanlı etkinlikleri",
   "custody_copy": "Velayet kuralını kopyala",
   "custody_copy_help": "Başka çocukları, evlerini ve gelecekteki bir başlangıç tarihini seç. Yeni tarih tekrarın referans noktasını değiştirir.",
-  "packing_batch_help": "Önümüzdeki 31 gün içindeki seçili tek seferlik etkinliklere eşya ekle. Mevcut eşyalar korunur."
+  "packing_batch_help": "Önümüzdeki 31 gün içindeki seçili tek seferlik etkinliklere eşya ekle. Mevcut eşyalar korunur.",
+  "material_catalogue": "Malzeme kataloğu",
+  "structured_packing_models": "Yapılandırılmış hazırlık listesi şablonları",
+  "material_category": "Kategori",
+  "material_quantity": "Miktar",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

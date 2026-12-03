@@ -617,5 +617,14 @@
   "family_simultaneous": "Jednoczesne zajęcia różnych dzieci",
   "custody_copy": "Kopiuj regułę opieki",
   "custody_copy_help": "Wybierz inne dzieci, ich domy i przyszłą datę rozpoczęcia. Nowa data zmienia punkt odniesienia powtarzania.",
-  "packing_batch_help": "Dodaj wyposażenie do wybranych jednorazowych wydarzeń w ciągu następnych 31 dni. Dotychczasowe wyposażenie pozostaje."
+  "packing_batch_help": "Dodaj wyposażenie do wybranych jednorazowych wydarzeń w ciągu następnych 31 dni. Dotychczasowe wyposażenie pozostaje.",
+  "material_catalogue": "Katalog wyposażenia",
+  "structured_packing_models": "Ustrukturyzowane szablony list pakowania",
+  "material_category": "Kategoria",
+  "material_quantity": "Ilość",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

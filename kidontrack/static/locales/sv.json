@@ -617,5 +617,14 @@
   "family_simultaneous": "Samtidiga aktiviteter för olika barn",
   "custody_copy": "Kopiera boenderegel",
   "custody_copy_help": "Välj andra barn, deras hem och ett framtida startdatum. Det nya startdatumet ändrar utgångspunkten för upprepningen.",
-  "packing_batch_help": "Lägg till utrustning för valda engångshändelser under de närmaste 31 dagarna. Befintlig utrustning behålls."
+  "packing_batch_help": "Lägg till utrustning för valda engångshändelser under de närmaste 31 dagarna. Befintlig utrustning behålls.",
+  "material_catalogue": "Utrustningskatalog",
+  "structured_packing_models": "Strukturerade packlistemallar",
+  "material_category": "Kategori",
+  "material_quantity": "Antal",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

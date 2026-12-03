@@ -8,7 +8,7 @@ from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
 from pydantic import BaseModel,Field,model_validator
 from fastapi import APIRouter,Depends,HTTPException,Request
-from . import db,planner,packing_templates,packing_batch,custody_review
+from . import db,planner,packing_templates,packing_batch,custody_review,material_catalog
 from .localization import Language
 log=logging.getLogger(__name__)
 PDF_LOCK = Lock()
@@ -46,6 +46,7 @@ def migrate(c):
         if sqlite3_complete(acc):
             c.execute(acc);acc=''
     packing_templates.migrate(c)
+    material_catalog.migrate(c)
 def sqlite3_complete(s):
     import sqlite3
     return sqlite3.complete_statement(s)
@@ -491,6 +492,8 @@ def task_permitted(c,t,uid,d):
 def router(actor,parent):
     r=APIRouter(prefix='/api/family')
     r.include_router(packing_templates.router(parent,db.tx))
+    # Snapshot reads keep model headers and line snapshots consistent.
+    r.include_router(material_catalog.router(parent,lambda write=False:db.tx(write,snapshot=not write)))
     @r.get('/options')
     def get_options(u=Depends(actor)):
         with db.tx() as c:return Options(**opts(c,'user_options','user_id',u['id'])).model_dump()

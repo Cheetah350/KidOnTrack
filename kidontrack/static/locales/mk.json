@@ -617,5 +617,14 @@
   "family_simultaneous": "Истовремени активности на различни деца",
   "custody_copy": "Копирај правило за старателство",
   "custody_copy_help": "Избери други деца, нивните домови и иден датум на почеток. Новиот датум ја менува почетната точка на повторувањето.",
-  "packing_batch_help": "Додај опрема на избраните еднократни настани во следните 31 ден. Постојната опрема се задржува."
+  "packing_batch_help": "Додај опрема на избраните еднократни настани во следните 31 ден. Постојната опрема се задржува.",
+  "material_catalogue": "Каталог на опрема",
+  "structured_packing_models": "Структурирани шаблони за списоци со опрема",
+  "material_category": "Категорија",
+  "material_quantity": "Количина",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

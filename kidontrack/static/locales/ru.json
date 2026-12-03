@@ -617,5 +617,14 @@
   "family_simultaneous": "Одновременные занятия разных детей",
   "custody_copy": "Копировать правило опеки",
   "custody_copy_help": "Выбери других детей, их дома и будущую дату начала. Новая дата изменяет точку отсчёта повторения.",
-  "packing_batch_help": "Добавь вещи к выбранным разовым событиям в ближайший 31 день. Имеющиеся вещи сохраняются."
+  "packing_batch_help": "Добавь вещи к выбранным разовым событиям в ближайший 31 день. Имеющиеся вещи сохраняются.",
+  "material_catalogue": "Каталог снаряжения",
+  "structured_packing_models": "Структурированные шаблоны списков вещей",
+  "material_category": "Категория",
+  "material_quantity": "Количество",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

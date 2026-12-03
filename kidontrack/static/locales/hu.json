@@ -617,5 +617,14 @@
   "family_simultaneous": "Különböző gyermekek egyidejű programjai",
   "custody_copy": "Gondozási szabály másolása",
   "custody_copy_help": "Válassz más gyermekeket, otthonukat és jövőbeli kezdőnapot. Az új kezdőnap megváltoztatja az ismétlődés kiindulópontját.",
-  "packing_batch_help": "Adj felszerelést a következő 31 nap kiválasztott egyszeri eseményeihez. A meglévő felszerelés megmarad."
+  "packing_batch_help": "Adj felszerelést a következő 31 nap kiválasztott egyszeri eseményeihez. A meglévő felszerelés megmarad.",
+  "material_catalogue": "Felszereléskatalógus",
+  "structured_packing_models": "Strukturált csomaglista-sablonok",
+  "material_category": "Kategória",
+  "material_quantity": "Mennyiség",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

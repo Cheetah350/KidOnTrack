@@ -617,5 +617,14 @@
   "family_simultaneous": "Activités simultanées d’enfants différents",
   "custody_copy": "Copier la règle de garde",
   "custody_copy_help": "Choisis d’autres enfants, leurs foyers et une date de début future. Cette nouvelle date change la référence de la récurrence.",
-  "packing_batch_help": "Ajoute du matériel aux événements ponctuels sélectionnés des 31 prochains jours. Le matériel existant est conservé."
+  "packing_batch_help": "Ajoute du matériel aux événements ponctuels sélectionnés des 31 prochains jours. Le matériel existant est conservé.",
+  "material_catalogue": "Catalogue de matériel",
+  "structured_packing_models": "Modèles de matériel structurés",
+  "material_category": "Catégorie",
+  "material_quantity": "Quantité",
+  "structured_packing_help": "Les modèles structurés sont des brouillons indépendants. Ils ne sont pas encore appliqués aux événements ni aux transferts. Les listes existantes restent inchangées.",
+  "structured_packing_refresh": "L’enregistrement utilise les libellés actuels du catalogue. Retire explicitement les articles indisponibles avant d’enregistrer.",
+  "material_unavailable": "Article archivé ou indisponible",
+  "material_restore": "Restaurer",
+  "material_catalog_limit": "Limite du catalogue atteinte : 500 articles et 100 modèles, éléments archivés compris."
 }

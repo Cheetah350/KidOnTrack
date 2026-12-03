@@ -617,5 +617,14 @@
   "family_simultaneous": "Simultaneous activities of different children",
   "custody_copy": "Copy custody rule",
   "custody_copy_help": "Choose other children, their homes and a future start date. The new start date changes the recurrence reference.",
-  "packing_batch_help": "Add equipment to selected one-off events in the next 31 days. Existing equipment is kept."
+  "packing_batch_help": "Add equipment to selected one-off events in the next 31 days. Existing equipment is kept.",
+  "material_catalogue": "Equipment catalogue",
+  "structured_packing_models": "Structured packing models",
+  "material_category": "Category",
+  "material_quantity": "Quantity",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

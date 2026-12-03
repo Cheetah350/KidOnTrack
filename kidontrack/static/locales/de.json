@@ -617,5 +617,14 @@
   "family_simultaneous": "Gleichzeitige Aktivitäten verschiedener Kinder",
   "custody_copy": "Betreuungsregel kopieren",
   "custody_copy_help": "Wähle andere Kinder, ihre Haushalte und ein zukünftiges Startdatum. Das neue Datum ändert den Bezugspunkt der Wiederholung.",
-  "packing_batch_help": "Füge Material zu ausgewählten einmaligen Terminen in den nächsten 31 Tagen hinzu. Vorhandenes Material bleibt erhalten."
+  "packing_batch_help": "Füge Material zu ausgewählten einmaligen Terminen in den nächsten 31 Tagen hinzu. Vorhandenes Material bleibt erhalten.",
+  "material_catalogue": "Materialkatalog",
+  "structured_packing_models": "Strukturierte Packlisten-Vorlagen",
+  "material_category": "Kategorie",
+  "material_quantity": "Menge",
+  "structured_packing_help": "Strukturierte Vorlagen sind unabhängige Entwürfe. Sie werden noch nicht auf Termine oder Haushaltswechsel angewendet. Bestehende Checklisten bleiben unverändert.",
+  "structured_packing_refresh": "Beim Speichern werden die aktuellen Katalogbezeichnungen verwendet. Entferne nicht verfügbare Artikel ausdrücklich vor dem Speichern.",
+  "material_unavailable": "Archivierter oder nicht verfügbarer Artikel",
+  "material_restore": "Wiederherstellen",
+  "material_catalog_limit": "Kataloglimit erreicht: 500 Artikel und 100 Vorlagen, einschließlich archivierter Einträge."
 }

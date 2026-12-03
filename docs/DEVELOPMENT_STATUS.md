@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Structured equipment catalogue — V16 (2026-12-03)
+
+Stable material IDs independent of names, categories and quantities in reusable structured draft models, optimistic revisions and reversible archive/restore. Existing legacy templates, material labels, event checks and queued child operations remain untouched. Separate admin UI and API, no assignment to events/transfers yet. 15 actual isolated FastAPI/SQLite tests passed; 16 V8 helper assertions; nine new keys in all 34 active dictionaries, English fallback for unreviewed beta notices. Migration/restore source updated to V16; integrated app/migration/browser and physical acceptance pending. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
+
 ## Windows store and family household filter — 2026-12-03
 
 Standalone Windows signed generation store and tests added; no .NET SDK, so compilation and execution remain pending. The production client is unchanged. Family agenda now filters effective start-of-event custody by child/home ID and preserves overlap flags, with separate conflict/unassigned statuses. 11,131 V8 assertions and three isolated SQLite fixture tests passed; all six reused labels exist in all 34 active dictionaries. Full API/browser/native acceptance, transport responsibility, historical custody reconstruction and authorized shell activation remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).

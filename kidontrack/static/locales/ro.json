@@ -617,5 +617,14 @@
   "family_simultaneous": "Activități simultane ale unor copii diferiți",
   "custody_copy": "Copiază regula de custodie",
   "custody_copy_help": "Alege alți copii, locuința fiecăruia și o dată viitoare de început. Noua dată schimbă referința recurenței.",
-  "packing_batch_help": "Adaugă materialul la evenimentele individuale selectate din următoarele 31 de zile. Materialul existent se păstrează."
+  "packing_batch_help": "Adaugă materialul la evenimentele individuale selectate din următoarele 31 de zile. Materialul existent se păstrează.",
+  "material_catalogue": "Catalog de echipamente",
+  "structured_packing_models": "Modele structurate de liste de bagaje",
+  "material_category": "Categorie",
+  "material_quantity": "Cantitate",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

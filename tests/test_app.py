@@ -151,7 +151,10 @@ def test_migrate_real_v1(tmp_path,monkeypatch):
         c.execute('PRAGMA user_version=1')
     db.init();db.init()
     with db.tx() as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0] == 15
+        assert c.execute('PRAGMA user_version').fetchone()[0] == 16
+        assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0] == 0
+        assert c.execute('SELECT COUNT(*) FROM structured_packing_models').fetchone()[0] == 0
+        assert c.execute('SELECT COUNT(*) FROM structured_packing_lines').fetchone()[0] == 0
         assert c.execute('SELECT count(*) FROM weather_homes').fetchone()[0] == 0
         assert c.execute('SELECT count(*) FROM weather_cache').fetchone()[0] == 0
         assert c.execute('SELECT language FROM users WHERE id=8').fetchone()[0]=='fr'
@@ -255,3 +258,25 @@ def test_rotation_member_skips_unavailable_without_changing_phase():
     assert db.rotation_member(task,date(2026,12,1),None,[1,2,3],[1,3])==3
     assert db.rotation_member(task,date(2026,12,2),None,[1,2,3],[1,2])==1
     assert db.rotation_member(task,date(2026,12,3),None,[1,2,3],[]) is None
+
+
+def test_v15_structured_material_migration_preserves_legacy(clients):
+    p=clients
+    uid=create_child(p,'Alex')
+    template=p.post('/api/family/packing-templates',json={'name':'Legacy','items':['Bottle']}).json()
+    with db.tx(True) as c:
+        # Reconstruct the pre-V16 schema on this isolated synthetic database.
+        c.execute('DROP TABLE structured_packing_lines')
+        c.execute('DROP TABLE structured_packing_models')
+        c.execute('DROP TABLE material_catalog')
+        c.execute('PRAGMA user_version=15')
+        before=[tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]
+    db.init();db.init()
+    with db.tx(snapshot=True) as c:
+        assert c.execute('PRAGMA user_version').fetchone()[0]==16
+        assert [tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]==before
+        assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0]==0
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
+    assert p.get('/api/family/packing-templates').json()==[template]
+    assert p.get('/api/family/structured-packing/materials').json()==[]
+    assert p.get('/api/family/structured-packing/models').json()==[]

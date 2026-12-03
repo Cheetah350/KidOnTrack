@@ -617,5 +617,14 @@
   "family_simultaneous": "Одночасні заняття різних дітей",
   "custody_copy": "Копіювати правило опіки",
   "custody_copy_help": "Вибери інших дітей, їхні домівки та майбутню дату початку. Нова дата змінює точку відліку повторення.",
-  "packing_batch_help": "Додай речі до вибраних одноразових подій на наступні 31 день. Наявні речі зберігаються."
+  "packing_batch_help": "Додай речі до вибраних одноразових подій на наступні 31 день. Наявні речі зберігаються.",
+  "material_catalogue": "Каталог спорядження",
+  "structured_packing_models": "Структуровані шаблони списків спорядження",
+  "material_category": "Категорія",
+  "material_quantity": "Кількість",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

@@ -617,5 +617,14 @@
   "family_simultaneous": "Gelijktijdige activiteiten van verschillende kinderen",
   "custody_copy": "Verblijfsregel kopiëren",
   "custody_copy_help": "Kies andere kinderen, hun woningen en een toekomstige begindatum. De nieuwe datum wijzigt het referentiepunt van de herhaling.",
-  "packing_batch_help": "Voeg materiaal toe aan geselecteerde eenmalige gebeurtenissen in de komende 31 dagen. Bestaand materiaal blijft behouden."
+  "packing_batch_help": "Voeg materiaal toe aan geselecteerde eenmalige gebeurtenissen in de komende 31 dagen. Bestaand materiaal blijft behouden.",
+  "material_catalogue": "Materiaalcatalogus",
+  "structured_packing_models": "Gestructureerde materiaalsjablonen",
+  "material_category": "Categorie",
+  "material_quantity": "Aantal",
+  "structured_packing_help": "Gestructureerde sjablonen zijn onafhankelijke ontwerpen. Ze worden nog niet toegepast op afspraken of wisselmomenten. Bestaande checklists blijven ongewijzigd.",
+  "structured_packing_refresh": "Bij het opslaan worden de huidige catalogusnamen gebruikt. Verwijder onbeschikbare artikelen uitdrukkelijk voordat je opslaat.",
+  "material_unavailable": "Gearchiveerd of onbeschikbaar artikel",
+  "material_restore": "Herstellen",
+  "material_catalog_limit": "Cataloguslimiet bereikt: 500 artikelen en 100 sjablonen, inclusief gearchiveerde elementen."
 }

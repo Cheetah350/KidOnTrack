@@ -617,5 +617,14 @@
   "family_simultaneous": "Activitats simultànies de diferents infants",
   "custody_copy": "Copia la regla de custòdia",
   "custody_copy_help": "Tria altres infants, les seves llars i una data d'inici futura. La nova data canvia la referència de la recurrència.",
-  "packing_batch_help": "Afegeix material als esdeveniments puntuals seleccionats dels pròxims 31 dies. Es conserva el material existent."
+  "packing_batch_help": "Afegeix material als esdeveniments puntuals seleccionats dels pròxims 31 dies. Es conserva el material existent.",
+  "material_catalogue": "Catàleg de material",
+  "structured_packing_models": "Plantilles estructurades de llistes de material",
+  "material_category": "Categoria",
+  "material_quantity": "Quantitat",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

@@ -617,5 +617,14 @@
   "family_simultaneous": "Actividades simultáneas de distintos nenos",
   "custody_copy": "Copiar regra de custodia",
   "custody_copy_help": "Escolle outros nenos, os seus fogares e unha data futura de inicio. A nova data cambia a referencia da recorrencia.",
-  "packing_batch_help": "Engade material aos eventos puntuais seleccionados dos próximos 31 días. Consérvase o material existente."
+  "packing_batch_help": "Engade material aos eventos puntuais seleccionados dos próximos 31 días. Consérvase o material existente.",
+  "material_catalogue": "Catálogo de material",
+  "structured_packing_models": "Modelos estruturados de listas de material",
+  "material_category": "Categoría",
+  "material_quantity": "Cantidade",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

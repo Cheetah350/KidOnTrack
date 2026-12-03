@@ -617,5 +617,14 @@
   "family_simultaneous": "Ταυτόχρονες δραστηριότητες διαφορετικών παιδιών",
   "custody_copy": "Αντιγραφή κανόνα επιμέλειας",
   "custody_copy_help": "Επίλεξε άλλα παιδιά, τα σπίτια τους και μια μελλοντική ημερομηνία έναρξης. Η νέα ημερομηνία αλλάζει το σημείο αναφοράς της επανάληψης.",
-  "packing_batch_help": "Πρόσθεσε εξοπλισμό στα επιλεγμένα μεμονωμένα γεγονότα των επόμενων 31 ημερών. Ο υπάρχων εξοπλισμός διατηρείται."
+  "packing_batch_help": "Πρόσθεσε εξοπλισμό στα επιλεγμένα μεμονωμένα γεγονότα των επόμενων 31 ημερών. Ο υπάρχων εξοπλισμός διατηρείται.",
+  "material_catalogue": "Κατάλογος εξοπλισμού",
+  "structured_packing_models": "Δομημένα πρότυπα λιστών αποσκευών",
+  "material_category": "Κατηγορία",
+  "material_quantity": "Ποσότητα",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

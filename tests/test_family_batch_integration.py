@@ -107,3 +107,25 @@ def test_family_overlay_effective_home_is_child_specific(clients):
     assert result.status_code==200,result.text
     assert [row['events'][0]['start_home'] for row in result.json()]==[
         {'status':'assigned','home_id':home,'name':'Same name'} for home in homes]
+
+
+def test_structured_catalogue_real_permissions_and_legacy_independence(clients):
+    p=clients
+    create_child(p,'Alex');s=child('Alex')
+    base='/api/family/structured-packing'
+    old=p.post('/api/family/packing-templates',json={'name':'Legacy','items':['Bottle']}).json()
+    assert s.get(base+'/materials').status_code==403
+    assert s.post(base+'/materials',json={'name':'Bottle'}).status_code==403
+    response=p.post(base+'/materials',json={'name':'Bottle','category':'Sport'})
+    assert response.status_code==200,response.text
+    item=response.json()
+    body={'name':'Trip','lines':[{'material_id':item['id'],'material_revision':item['revision'],'quantity':2}]}
+    assert s.post(base+'/models',json=body).status_code==403
+    response=p.post(base+'/models',json=body)
+    assert response.status_code==200,response.text
+    model=response.json()
+    assert s.get(base+'/models/'+str(model['id'])).status_code==403
+    assert p.get('/api/family/packing-templates').json()==[old]
+    with db.tx(snapshot=True) as c:
+        assert c.execute('PRAGMA user_version').fetchone()[0]==16
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()

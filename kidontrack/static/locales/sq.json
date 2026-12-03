@@ -617,5 +617,14 @@
   "family_simultaneous": "Aktivitete të njëkohshme të fëmijëve të ndryshëm",
   "custody_copy": "Kopjo rregullin e kujdestarisë",
   "custody_copy_help": "Zgjidh fëmijë të tjerë, shtëpitë e tyre dhe një datë të ardhshme fillimi. Data e re ndryshon pikën e referimit të përsëritjes.",
-  "packing_batch_help": "Shto pajisje në ngjarjet e përzgjedhura njëherëshe gjatë 31 ditëve të ardhshme. Pajisjet ekzistuese ruhen."
+  "packing_batch_help": "Shto pajisje në ngjarjet e përzgjedhura njëherëshe gjatë 31 ditëve të ardhshme. Pajisjet ekzistuese ruhen.",
+  "material_catalogue": "Katalogu i pajisjeve",
+  "structured_packing_models": "Modele të strukturuara të listave të pajisjeve",
+  "material_category": "Kategoria",
+  "material_quantity": "Sasia",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

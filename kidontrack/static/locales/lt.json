@@ -617,5 +617,14 @@
   "family_simultaneous": "Skirtingų vaikų veiklos tuo pačiu metu",
   "custody_copy": "Kopijuoti globos taisyklę",
   "custody_copy_help": "Pasirink kitus vaikus, jų namus ir būsimą pradžios datą. Nauja pradžia pakeičia pasikartojimo atskaitos tašką.",
-  "packing_batch_help": "Pridėk reikmenis prie pasirinktų vienkartinių įvykių per kitas 31 dieną. Esami reikmenys išsaugomi."
+  "packing_batch_help": "Pridėk reikmenis prie pasirinktų vienkartinių įvykių per kitas 31 dieną. Esami reikmenys išsaugomi.",
+  "material_catalogue": "Reikmenų katalogas",
+  "structured_packing_models": "Struktūruoti daiktų sąrašų šablonai",
+  "material_category": "Kategorija",
+  "material_quantity": "Kiekis",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

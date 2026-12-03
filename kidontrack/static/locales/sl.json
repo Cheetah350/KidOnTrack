@@ -617,5 +617,14 @@
   "family_simultaneous": "Sočasne dejavnosti različnih otrok",
   "custody_copy": "Kopiraj pravilo varstva",
   "custody_copy_help": "Izberi druge otroke, njihove domove in prihodnji datum začetka. Novi začetek spremeni izhodišče ponavljanja.",
-  "packing_batch_help": "Dodaj opremo izbranim enkratnim dogodkom v naslednjih 31 dneh. Obstoječa oprema ostane."
+  "packing_batch_help": "Dodaj opremo izbranim enkratnim dogodkom v naslednjih 31 dneh. Obstoječa oprema ostane.",
+  "material_catalogue": "Katalog opreme",
+  "structured_packing_models": "Strukturirane predloge seznamov opreme",
+  "material_category": "Kategorija",
+  "material_quantity": "Količina",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }

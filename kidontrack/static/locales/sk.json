@@ -617,5 +617,14 @@
   "family_simultaneous": "Súbežné aktivity rôznych detí",
   "custody_copy": "Kopírovať pravidlo starostlivosti",
   "custody_copy_help": "Vyber iné deti, ich domácnosti a budúci dátum začiatku. Nový začiatok mení východisko opakovania.",
-  "packing_batch_help": "Pridaj pomôcky k vybraným jednorazovým udalostiam v nasledujúcich 31 dňoch. Existujúce pomôcky zostanú."
+  "packing_batch_help": "Pridaj pomôcky k vybraným jednorazovým udalostiam v nasledujúcich 31 dňoch. Existujúce pomôcky zostanú.",
+  "material_catalogue": "Katalóg vybavenia",
+  "structured_packing_models": "Štruktúrované šablóny zoznamov výbavy",
+  "material_category": "Kategória",
+  "material_quantity": "Množstvo",
+  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
+  "material_unavailable": "Archived or unavailable item",
+  "material_restore": "Restore",
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
 }
