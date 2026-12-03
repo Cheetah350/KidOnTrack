@@ -8,7 +8,7 @@ from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
 from pydantic import BaseModel,Field,model_validator
 from fastapi import APIRouter,Depends,HTTPException,Request
-from . import db,planner,packing_templates,packing_batch,custody_review,material_catalog,transfer_checklists
+from . import db,planner,packing_templates,packing_batch,custody_review,material_catalog,transfer_checklists,event_checklists
 from .localization import Language
 log=logging.getLogger(__name__)
 PDF_LOCK = Lock()
@@ -48,6 +48,7 @@ def migrate(c):
     packing_templates.migrate(c)
     material_catalog.migrate(c)
     transfer_checklists.migrate(c)
+    event_checklists.migrate(c)
 def sqlite3_complete(s):
     import sqlite3
     return sqlite3.complete_statement(s)
@@ -496,6 +497,8 @@ def router(actor,parent):
     # Snapshot reads keep model headers and line snapshots consistent.
     r.include_router(material_catalog.router(parent,lambda write=False:db.tx(write,snapshot=not write)))
     r.include_router(transfer_checklists.router(actor,parent,lambda write=False:db.tx(write,snapshot=not write),planner,db.TZ))
+    from .event_occurrences import visible
+    r.include_router(event_checklists.router(actor,parent,lambda write=False:db.tx(write,snapshot=not write),planner,visible,db.TZ))
     @r.get('/options')
     def get_options(u=Depends(actor)):
         with db.tx() as c:return Options(**opts(c,'user_options','user_id',u['id'])).model_dump()

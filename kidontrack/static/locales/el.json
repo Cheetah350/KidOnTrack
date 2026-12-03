@@ -622,14 +622,17 @@
   "structured_packing_models": "Δομημένα πρότυπα λιστών αποσκευών",
   "material_category": "Κατηγορία",
   "material_quantity": "Ποσότητα",
-  "structured_packing_help": "Structured models may be explicitly assigned to future household transfers. Event packing lists and existing checks remain unchanged.",
+  "structured_packing_help": "Structured models may be explicitly assigned to future activities or household transfers. Existing name-based equipment lists and checks remain separate and unchanged.",
   "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
   "material_unavailable": "Archived or unavailable item",
   "material_restore": "Restore",
   "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries.",
   "transfer_checklists": "Λίστες ελέγχου για αλλαγή κατοικίας",
   "transfer_upcoming": "Επόμενες αλλαγές κατοικίας",
-  "transfer_online_only": "Transfer checks require a server connection. They are not queued offline yet.",
+  "transfer_online_only": "Checking these lists requires a server connection. Changes are not queued offline yet.",
   "transfer_review_help": "Select up to 20 actual upcoming transfers within the next 31 family calendar days. A transfer with an active checklist is not offered again.",
-  "transfer_stale": "The custody schedule changed. This checklist is read-only until the parent reviews it."
+  "transfer_stale": "The schedule changed. This checklist is read-only until the parent reviews it.",
+  "event_checklists": "Λίστες ελέγχου δραστηριοτήτων",
+  "event_checklists_upcoming": "Επόμενες δραστηριότητες",
+  "event_checklist_review": "Select up to 20 visible one-off activities in the next 31 family calendar days. Existing checklists for the same occurrence are not replaced."
 }

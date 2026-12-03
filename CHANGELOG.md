@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: additive V18 structured one-off activity checklists, revision-bound selection/confirmation, child-only online checking, stale-event guards, cancellation and retained history. 29 isolated FastAPI/SQLite tests (7 new, 22 regression), 23 V8 assertions; 34 locale dictionaries updated. Integrated acceptance, recurring assignment, reminders, cross-occurrence aggregation and offline grants pending.
+
 - RC1: additive V17 household transfer checklist snapshots, revision-bound selection/confirmation, child-only online checks, cancellation and retained history. 22 isolated FastAPI/SQLite tests (7 new, 15 catalogue), 10 V8 assertions; 34 locale dictionaries updated. Integrated acceptance, recurrence/reminders, event assignment and offline grants pending.
 
 - RC1: additive V16 material catalogue and structured reusable packing drafts with stable IDs, categories, integer quantities, revisions and archive/restore. 15 isolated FastAPI/SQLite tests, 16 V8 assertions; all 34 locale dictionaries updated. Legacy event material and offline checks unchanged; assignment/integrated acceptance pending.

@@ -151,7 +151,7 @@ def test_migrate_real_v1(tmp_path,monkeypatch):
         c.execute('PRAGMA user_version=1')
     db.init();db.init()
     with db.tx() as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0] == 17
+        assert c.execute('PRAGMA user_version').fetchone()[0] == 18
         assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0] == 0
         assert c.execute('SELECT COUNT(*) FROM structured_packing_models').fetchone()[0] == 0
         assert c.execute('SELECT COUNT(*) FROM structured_packing_lines').fetchone()[0] == 0
@@ -266,6 +266,9 @@ def test_v15_structured_material_migration_preserves_legacy(clients):
     template=p.post('/api/family/packing-templates',json={'name':'Legacy','items':['Bottle']}).json()
     with db.tx(True) as c:
         # Reconstruct the pre-V16 schema on this isolated synthetic database.
+        c.execute('DROP TABLE event_checklist_history')
+        c.execute('DROP TABLE event_checklist_lines')
+        c.execute('DROP TABLE event_checklists')
         c.execute('DROP TABLE transfer_checklist_history')
         c.execute('DROP TABLE transfer_checklist_lines')
         c.execute('DROP TABLE transfer_checklists')
@@ -276,7 +279,7 @@ def test_v15_structured_material_migration_preserves_legacy(clients):
         before=[tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==17
+        assert c.execute('PRAGMA user_version').fetchone()[0]==18
         assert [tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]==before
         assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
@@ -292,13 +295,37 @@ def test_v16_to_v17_keeps_structured_models(clients):
     model=p.post(base+'/models',json={'name':'Camp','lines':[
         {'material_id':item['id'],'material_revision':item['revision'],'quantity':2}]}).json()
     with db.tx(True) as c:
+        c.execute('DROP TABLE event_checklist_history')
+        c.execute('DROP TABLE event_checklist_lines')
+        c.execute('DROP TABLE event_checklists')
         c.execute('DROP TABLE transfer_checklist_history')
         c.execute('DROP TABLE transfer_checklist_lines')
         c.execute('DROP TABLE transfer_checklists')
         c.execute('PRAGMA user_version=16')
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==17
+        assert c.execute('PRAGMA user_version').fetchone()[0]==18
         assert c.execute('SELECT COUNT(*) FROM transfer_checklists').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
     assert p.get(base+'/models/'+str(model['id'])).json()==model
+
+
+def test_v17_to_v18_keeps_structured_models_and_legacy_templates(clients):
+    p=clients
+    base='/api/family/structured-packing'
+    item=p.post(base+'/materials',json={'name':'Bottle','category':'Sport'}).json()
+    model=p.post(base+'/models',json={'name':'Camp','lines':[
+        {'material_id':item['id'],'material_revision':item['revision'],'quantity':2}]}).json()
+    legacy=p.post('/api/family/packing-templates',json={'name':'Legacy','items':['Bottle']}).json()
+    with db.tx(True) as c:
+        c.execute('DROP TABLE event_checklist_history')
+        c.execute('DROP TABLE event_checklist_lines')
+        c.execute('DROP TABLE event_checklists')
+        c.execute('PRAGMA user_version=17')
+    db.init();db.init()
+    with db.tx(snapshot=True) as c:
+        assert c.execute('PRAGMA user_version').fetchone()[0]==18
+        assert c.execute('SELECT COUNT(*) FROM event_checklists').fetchone()[0]==0
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
+    assert p.get(base+'/models/'+str(model['id'])).json()==model
+    assert p.get('/api/family/packing-templates').json()==[legacy]

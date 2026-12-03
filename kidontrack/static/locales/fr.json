@@ -622,14 +622,17 @@
   "structured_packing_models": "Modèles de matériel structurés",
   "material_category": "Catégorie",
   "material_quantity": "Quantité",
-  "structured_packing_help": "Les modèles structurés peuvent être attribués explicitement aux futurs changements de foyer. Les listes de matériel des événements et les validations existantes restent inchangées.",
+  "structured_packing_help": "Les modèles structurés peuvent être attribués explicitement aux futures activités ou aux changements de foyer. Les anciennes listes par nom et leurs validations restent séparées et inchangées.",
   "structured_packing_refresh": "L’enregistrement utilise les libellés actuels du catalogue. Retire explicitement les articles indisponibles avant d’enregistrer.",
   "material_unavailable": "Article archivé ou indisponible",
   "material_restore": "Restaurer",
   "material_catalog_limit": "Limite du catalogue atteinte : 500 articles et 100 modèles, éléments archivés compris.",
   "transfer_checklists": "Checklists de transfert",
   "transfer_upcoming": "Transferts à venir",
-  "transfer_online_only": "La validation du matériel de transfert nécessite une connexion au serveur. Elle n’est pas encore mise en file hors connexion.",
+  "transfer_online_only": "La validation de ces listes nécessite une connexion au serveur. Les modifications ne sont pas encore mises en file hors connexion.",
   "transfer_review_help": "Sélectionne jusqu’à 20 transferts effectifs dans les 31 prochains jours du calendrier familial. Un transfert disposant déjà d’une checklist active n’est pas proposé à nouveau.",
-  "transfer_stale": "Le planning de garde a changé. Cette checklist reste en lecture seule jusqu’à la revue par un parent."
+  "transfer_stale": "Le planning a changé. Cette checklist reste en lecture seule jusqu’à la revue par un parent.",
+  "event_checklists": "Checklists d’activités",
+  "event_checklists_upcoming": "Activités à venir",
+  "event_checklist_review": "Sélectionne jusqu’à 20 activités ponctuelles visibles dans les 31 prochains jours du calendrier familial. Une checklist existante pour la même occurrence n’est pas remplacée."
 }

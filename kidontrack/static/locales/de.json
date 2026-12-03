@@ -622,14 +622,17 @@
   "structured_packing_models": "Strukturierte Packlisten-Vorlagen",
   "material_category": "Kategorie",
   "material_quantity": "Menge",
-  "structured_packing_help": "Strukturierte Vorlagen können ausdrücklich künftigen Haushaltswechseln zugewiesen werden. Packlisten von Terminen und bestehende Markierungen bleiben unverändert.",
+  "structured_packing_help": "Strukturierte Vorlagen können ausdrücklich künftigen Aktivitäten oder Haushaltswechseln zugewiesen werden. Bestehende namensbasierte Materiallisten und Markierungen bleiben getrennt und unverändert.",
   "structured_packing_refresh": "Beim Speichern werden die aktuellen Katalogbezeichnungen verwendet. Entferne nicht verfügbare Artikel ausdrücklich vor dem Speichern.",
   "material_unavailable": "Archivierter oder nicht verfügbarer Artikel",
   "material_restore": "Wiederherstellen",
   "material_catalog_limit": "Kataloglimit erreicht: 500 Artikel und 100 Vorlagen, einschließlich archivierter Einträge.",
   "transfer_checklists": "Checklisten für Haushaltswechsel",
   "transfer_upcoming": "Bevorstehende Haushaltswechsel",
-  "transfer_online_only": "Das Abhaken von Material für einen Haushaltswechsel erfordert eine Serververbindung. Diese Änderungen werden noch nicht offline gespeichert.",
+  "transfer_online_only": "Das Abhaken dieser Listen erfordert eine Serververbindung. Änderungen werden noch nicht offline gespeichert.",
   "transfer_review_help": "Wähle bis zu 20 tatsächliche bevorstehende Haushaltswechsel innerhalb der nächsten 31 Tage des Familienkalenders. Ein Wechsel mit aktiver Checkliste wird nicht erneut angeboten.",
-  "transfer_stale": "Der Betreuungsplan wurde geändert. Diese Checkliste ist schreibgeschützt, bis ein Elternteil sie überprüft."
+  "transfer_stale": "Der Zeitplan wurde geändert. Diese Checkliste ist schreibgeschützt, bis ein Elternteil sie überprüft.",
+  "event_checklists": "Checklisten für Aktivitäten",
+  "event_checklists_upcoming": "Bevorstehende Aktivitäten",
+  "event_checklist_review": "Wähle bis zu 20 sichtbare einmalige Aktivitäten innerhalb der nächsten 31 Tage des Familienkalenders. Eine bestehende Checkliste für denselben Termin wird nicht ersetzt."
 }

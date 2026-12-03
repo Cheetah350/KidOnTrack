@@ -139,7 +139,7 @@ def test_migrate_v14_preserves_rows_and_disables_weather(tmp_path):
         c.execute("INSERT INTO routines(name,position) VALUES('Fixture',99)")
     db.init(path)
     with db.tx(path=path) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==17
+        assert c.execute('PRAGMA user_version').fetchone()[0]==18
         assert c.execute("SELECT name FROM routines WHERE position=99").fetchone()[0]=='Fixture'
         assert c.execute('SELECT count(*) FROM weather_homes').fetchone()[0]==0
 

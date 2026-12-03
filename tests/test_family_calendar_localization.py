@@ -39,3 +39,15 @@ def test_transfer_labels_and_beta_fallbacks():
         assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code
         if code not in {'en','fr','nl','de'}:
             assert all(labels[k]==english[k] for k in keys[2:]),code
+
+
+def test_activity_checklist_labels_and_beta_fallbacks():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    languages=[row['code'] for row in json.loads((root/'manifest.json').read_text())['languages']]
+    keys=['event_checklists','event_checklists_upcoming','event_checklist_review','structured_packing_help','transfer_online_only','transfer_stale']
+    english=json.loads((root/'en.json').read_text())
+    for code in languages:
+        labels=json.loads((root/(code+'.json')).read_text())
+        assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code
+        if code not in {'en','fr','nl','de'}:
+            assert all(labels[k]==english[k] for k in keys[2:]),code

@@ -8,7 +8,7 @@
 
 > Release candidate in preparation. Final installation packages and platform acceptance are pending. Use synthetic data for testing until the release is validated.
 
-Development status: bounded family calendar in the family timezone with effective start-of-event household filtering, reusable packing templates, a structured equipment catalogue and quantity-based models and explicit future household transfer checklists (online checks only; event assignment pending), and structured custody rules with preview/confirmation workflows. Signed shell export and staging are preparatory only. See [RC1 priorities and acceptance](docs/RC1-PRIORITY-TRACKER.md).
+Development status: bounded family calendar in the family timezone with effective start-of-event household filtering, reusable packing templates, a structured equipment catalogue and quantity-based models and explicit future one-off activity and household transfer checklists (online checks only), and structured custody rules with preview/confirmation workflows. Signed shell export and staging are preparatory only. See [RC1 priorities and acceptance](docs/RC1-PRIORITY-TRACKER.md).
 
 Language support: 34 selectable languages (4 baseline, 30 beta). Everyday beta labels have received an additional editorial pass; sensitive unreviewed text falls back to English. Full linguistic and device validation is pending.
 

@@ -127,7 +127,7 @@ def test_structured_catalogue_real_permissions_and_legacy_independence(clients):
     assert s.get(base+'/models/'+str(model['id'])).status_code==403
     assert p.get('/api/family/packing-templates').json()==[old]
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==17
+        assert c.execute('PRAGMA user_version').fetchone()[0]==18
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
 
 
@@ -170,3 +170,37 @@ def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(cli
     response=s.put(base+'/'+str(id)+'/check',json=check)
     assert response.status_code==200,response.text
     assert response.json()['lines'][0]['checked'] and response.json()['lines'][0]['quantity']==2
+
+
+def test_structured_event_checklist_integrated_visibility_and_permissions(clients):
+    p=clients;uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    s=child('Alex');t=child('Casey')
+    day=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    raw={'child_id':uid,'title':'Trip','repeat':{'start':day},'start_time':'18:00','end_time':'19:00','end_day_offset':0,'material':['Bottle']}
+    response=p.post('/api/planner/series',json=raw);assert response.status_code==200,response.text
+    eid=response.json()['id']
+    material=p.post('/api/family/structured-packing/materials',json={'name':'Bottle'}).json()
+    model=p.post('/api/family/structured-packing/models',json={'name':'Trip','lines':[
+        {'material_id':material['id'],'material_revision':material['revision'],'quantity':2}]}).json()
+    base='/api/family/event-checklists';body={'model_id':model['id'],'child_ids':[uid]}
+    assert s.post(base+'/candidates',json=body).status_code==403
+    result=p.post(base+'/candidates',json=body);assert result.status_code==200,result.text
+    assert [row['event_id'] for row in result.json()['events']]==[eid]
+    body['event_ids']=[eid]
+    preview=p.post(base+'/review',json=body);assert preview.status_code==200,preview.text
+    response=p.post(base+'/review',json={**body,'confirm':True,'revision':preview.json()['revision']})
+    assert response.status_code==200,response.text
+    id=response.json()['ids'][0]
+    params={'child_id':uid,'first':day,'last':day}
+    assert t.get(base,params=params).status_code==403
+    response=s.get(base,params=params);assert response.status_code==200,response.text
+    row=response.json()[0];assert row['editable'] and row['lines'][0]['quantity']==2
+    check={'material_id':material['id'],'revision':row['revision'],'checked':True}
+    assert t.put(base+'/'+str(id)+'/check',json=check).status_code==404
+    response=s.put(base+'/'+str(id)+'/check',json=check);assert response.status_code==200,response.text
+    assert response.json()['lines'][0]['checked']
+    agenda=s.get('/api/planner/agenda',params=params);assert agenda.status_code==200,agenda.text
+    assert agenda.json()['events'][0]['material']==[{'name':'Bottle','checked':False}]
+    assert p.put('/api/planner/series/'+str(eid),json={**raw,'title':'Changed'}).status_code==200
+    assert s.get(base,params=params).json()[0]['status']=='conflict'
+    assert s.put(base+'/'+str(id)+'/check',json={**check,'revision':2,'checked':False}).status_code==409

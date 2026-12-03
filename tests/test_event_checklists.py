@@ -1,0 +1,220 @@
+"""Real FastAPI and SQLite, synthetic auth and event visibility/model fixtures."""
+from contextlib import contextmanager
+from datetime import date, datetime, time, timedelta, timezone
+import json
+import sqlite3
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+from fastapi import FastAPI, Header, HTTPException, Depends
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+import pytest
+
+from kidontrack import material_catalog as catalog, event_checklists as events
+
+ZONE=ZoneInfo('Europe/Brussels')
+NOW=datetime(2026,12,3,8,tzinfo=timezone.utc)
+BASE='/event-checklists'
+
+
+class Repeat(BaseModel):
+    start:date
+    frequency:str='once'
+    excluded:list[date]=[]
+    def matches(self,day):
+        return day==self.start and day not in self.excluded
+
+
+class Event(BaseModel):
+    child_id:int
+    title:str
+    repeat:Repeat
+    start_time:time=time(18)
+    timezone:str='Europe/Brussels'
+    def bounds(self,day):
+        start=datetime.combine(day,self.start_time,tzinfo=ZoneInfo(self.timezone)).astimezone(timezone.utc)
+        return start,start+timedelta(hours=1)
+
+
+def boundary(day,zone):
+    return datetime.combine(day,time.min,tzinfo=zone).astimezone(timezone.utc)
+
+
+def raw(uid=1,day='2026-12-04',**changes):
+    return json.dumps({'child_id':uid,'title':'Trip','kind':'activity','repeat':{'start':day,'frequency':'once'},
+                       'material':['Bottle'],**changes})
+
+
+@pytest.fixture
+def api(tmp_path):
+    path=tmp_path/'fixture.sqlite'
+    state={'now':NOW,'hidden':set()}
+    @contextmanager
+    def tx(write=False):
+        c=sqlite3.connect(path);c.row_factory=sqlite3.Row
+        try:
+            c.execute('PRAGMA foreign_keys=ON');c.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
+            yield c;c.commit()
+        except BaseException:
+            c.rollback();raise
+        finally:c.close()
+    with tx(True) as c:
+        c.execute('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,role TEXT,active INT)')
+        c.execute('CREATE TABLE homes(id INTEGER PRIMARY KEY,child_id INT,archived INT)')
+        c.execute('CREATE TABLE events(id INTEGER PRIMARY KEY,child_id INT REFERENCES users(id),data TEXT,archived INT)')
+        c.execute('CREATE TABLE event_overrides(event_id INT,day TEXT,data TEXT)')
+        c.execute('CREATE TABLE history_log(id INTEGER PRIMARY KEY,entity TEXT,entity_id INT)')
+        c.execute("CREATE TRIGGER event_history BEFORE UPDATE ON events BEGIN INSERT INTO history_log(entity,entity_id) VALUES('event',OLD.id); END")
+        c.execute('CREATE TABLE packing_checks(event_id INT,day TEXT,item TEXT,checked INT)')
+        c.executemany('INSERT INTO users VALUES(?,?,?,1)',[(1,'Alex','child'),(2,'Casey','child'),(3,'Parent','parent')])
+        c.executemany('INSERT INTO events VALUES(?,?,?,0)',[(1,1,raw()),(2,2,raw(2))])
+        c.execute("INSERT INTO packing_checks VALUES(1,'2026-12-04','Bottle',1)")
+        catalog.migrate(c);events.migrate(c);events.migrate(c)
+    def actor(x_role:str=Header('parent')):
+        return {'role':'parent' if x_role in ('parent','scoped') else 'child','id':3 if x_role in ('parent','scoped') else int(x_role),'scoped':x_role=='scoped'}
+    def parent(u=Depends(actor)):
+        if u['role']!='parent' or u['scoped']:raise HTTPException(403)
+        return u
+    def child(c,uid):
+        if not c.execute("SELECT 1 FROM users WHERE id=? AND role='child' AND active=1",(uid,)).fetchone():raise HTTPException(404)
+    def visible(c,uid,id,day):
+        return id not in state['hidden']
+    planner=SimpleNamespace(require_child=child,Event=Event,day_boundary=boundary)
+    app=FastAPI();app.include_router(catalog.router(parent,tx));app.include_router(events.router(actor,parent,tx,planner,visible,ZONE,lambda:state['now']))
+    client=TestClient(app)
+    materials=[client.post('/structured-packing/materials',json={'name':'Bottle','category':category}).json() for category in ('Sport','School')]
+    model=client.post('/structured-packing/models',json={'name':'Trip','lines':[
+        {'material_id':item['id'],'material_revision':item['revision'],'quantity':i+1} for i,item in enumerate(materials)]}).json()
+    return client,tx,state,materials,model
+
+
+def selection(model,children=(1,2)):
+    return {'model_id':model['id'],'child_ids':list(children)}
+
+
+def preview(client,model,ids=(1,2),children=(1,2)):
+    body={**selection(model,children),'event_ids':list(ids)}
+    response=client.post(BASE+'/review',json=body)
+    assert response.status_code==200,response.text
+    return body,response.json()
+
+
+def confirm(client,body,result):
+    return client.post(BASE+'/review',json={**body,'confirm':True,'revision':result['revision']})
+
+
+def listing(client,uid,role='parent'):
+    return client.get(BASE,params={'child_id':uid,'first':'2026-12-03','last':'2026-12-10'},headers={'X-Role':role})
+
+
+def test_distinct_snapshots_and_legacy_checks(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model)
+    assert listing(client,1).json()==[]
+    assert client.post(BASE+'/review',json={**body,'confirm':True}).status_code==422
+    response=confirm(client,body,result);assert response.status_code==200,response.text
+    assert len(response.json()['ids'])==2
+    assert confirm(client,body,result).status_code==409
+    first=listing(client,1,'1').json()[0];second=listing(client,2,'2').json()[0]
+    assert first['id']!=second['id'] and first['family_timezone']==ZONE.key
+    assert [x['material_id'] for x in first['lines']]==[1,2]
+    assert [x['quantity'] for x in first['lines']]==[1,2]
+    assert all(x['name']=='Bottle' and not x['checked'] for x in first['lines'])
+    client.put('/structured-packing/materials/1',json={'name':'Changed','revision':1})
+    assert listing(client,1,'1').json()[0]['lines']==first['lines']
+    with tx() as c:
+        assert c.execute('SELECT checked FROM packing_checks').fetchone()[0]==1
+        assert c.execute('SELECT data FROM events WHERE id=1').fetchone()[0]==raw()
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
+
+
+def test_permissions_and_history(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model);ids=confirm(client,body,result).json()['ids'];path=BASE+f'/{ids[0]}/check'
+    data={'material_id':1,'revision':1,'checked':True}
+    assert listing(client,2,'1').status_code==403
+    assert listing(client,1,'scoped').status_code==403
+    assert client.post(BASE+'/candidates',json=selection(model),headers={'X-Role':'1'}).status_code==403
+    assert client.put(path,json=data,headers={'X-Role':'2'}).status_code==404
+    assert client.put(path,json=data).status_code==403
+    assert client.put(path,json={**data,'material_id':999},headers={'X-Role':'1'}).status_code==422
+    checked=client.put(path,json=data,headers={'X-Role':'1'}).json()
+    assert checked['revision']==2 and checked['lines'][0]['checked'] and not checked['lines'][1]['checked']
+    assert client.put(path,json={**data,'checked':False},headers={'X-Role':'1'}).status_code==409
+    assert client.put(path,json={**data,'revision':2},headers={'X-Role':'1'}).json()==checked
+    assert client.post(BASE+f'/{ids[0]}/cancel',json={'revision':2},headers={'X-Role':'1'}).status_code==403
+    cancelled=client.post(BASE+f'/{ids[0]}/cancel',json={'revision':2}).json()
+    assert cancelled['cancelled'] and cancelled['lines'][0]['checked']
+    with tx() as c:
+        assert [tuple(x) for x in c.execute('SELECT material_id,checked,actor_id,revision FROM event_checklist_history ORDER BY id')]==[(1,1,1,2),(None,None,3,3)]
+    body,new=preview(client,model,(1,),(1,));assert new['revision']!=result['revision']
+    assert confirm(client,body,new).json()['ids'][0]!=ids[0]
+
+
+def test_preview_aba_and_hidden_event_reject_entire_batch(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model)
+    with tx(True) as c:
+        c.execute('UPDATE events SET data=? WHERE id=2',(raw(2,title='Edit'),))
+        c.execute('UPDATE events SET data=? WHERE id=2',(raw(2),))
+    assert confirm(client,body,result).status_code==409
+    assert listing(client,1).json()==[]
+    body,result=preview(client,model);state['hidden'].add(2)
+    assert confirm(client,body,result).status_code==409
+    assert listing(client,1).json()==[]
+
+
+def test_eligibility_and_family_day(api):
+    client,tx,state,materials,model=api
+    with tx(True) as c:
+        c.executemany('INSERT INTO events VALUES(?,?,?,0)',[(3,1,raw(day='2026-12-03',start_time='07:00')),
+            (4,1,raw(kind='holiday')),(5,1,raw(repeat={'start':'2026-12-04','frequency':'weekly'})),
+            (6,1,raw()),(7,1,raw(day='2027-01-03')),(8,1,raw(day='2026-12-03',start_time='23:30',timezone='America/New_York')),
+            (9,1,raw(repeat={'start':'2026-12-04','frequency':'once','excluded':['2026-12-04']}))])
+        c.execute("INSERT INTO event_overrides VALUES(6,'2026-12-04',NULL)")
+    result=client.post(BASE+'/candidates',json=selection(model,(1,))).json()
+    assert {x['event_id'] for x in result['events']}=={1,8}
+    item=next(x for x in result['events'] if x['event_id']==8)
+    assert item['day']=='2026-12-03' and item['at'].startswith('2026-12-04T04:30:00')
+    assert client.post(BASE+'/review',json={**selection(model,(1,)),'event_ids':[2]}).status_code==409
+
+
+def test_stale_and_rescheduled_same_day_can_be_replaced(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model,(1,),(1,));id=confirm(client,body,result).json()['ids'][0]
+    path=BASE+f'/{id}/check';data={'material_id':1,'revision':1,'checked':True}
+    with tx(True) as c:c.execute('UPDATE events SET data=? WHERE id=1',(raw(start_time='20:00'),))
+    assert listing(client,1,'1').json()[0]['status']=='conflict'
+    assert client.put(path,json=data,headers={'X-Role':'1'}).status_code==409
+    state['now']=datetime(2026,12,4,18,tzinfo=timezone.utc)
+    stale=listing(client,1,'1').json()[0]
+    assert stale['status']=='conflict' and stale['can_cancel'] and not stale['editable']
+    assert client.post(BASE+f'/{id}/cancel',json={'revision':1}).status_code==200
+    body,result=preview(client,model,(1,),(1,));new=confirm(client,body,result).json()['ids'][0]
+    assert new!=id
+    state['now']=datetime(2026,12,4,19,tzinfo=timezone.utc)
+    assert client.put(BASE+f'/{new}/check',json=data,headers={'X-Role':'1'}).status_code==409
+    assert client.post(BASE+f'/{new}/cancel',json={'revision':1}).status_code==409
+
+
+def test_model_revision_and_visibility_change(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model,(1,),(1,))
+    assert client.put('/structured-packing/models/1',json={'name':'Changed','revision':1,'lines':[
+        {'material_id':1,'material_revision':1,'quantity':3}]}).status_code==200
+    assert confirm(client,body,result).status_code==409
+    body,result=preview(client,model,(1,),(1,));id=confirm(client,body,result).json()['ids'][0]
+    state['hidden'].add(1)
+    assert listing(client,1).json()[0]['status']=='conflict'
+    assert client.put(BASE+f'/{id}/check',json={'material_id':1,'revision':1,'checked':True},headers={'X-Role':'1'}).status_code==409
+
+
+def test_move_to_another_day_preserves_snapshot(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model,(1,),(1,));id=confirm(client,body,result).json()['ids'][0]
+    with tx(True) as c:c.execute('UPDATE events SET data=? WHERE id=1',(raw(day='2026-12-05'),))
+    body,result=preview(client,model,(1,),(1,));new=confirm(client,body,result).json()['ids'][0]
+    rows=listing(client,1).json()
+    assert [x['id'] for x in rows]==[id,new]
+    assert [x['status'] for x in rows]==['conflict','active']
