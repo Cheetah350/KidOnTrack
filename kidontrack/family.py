@@ -8,7 +8,7 @@ from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
 from pydantic import BaseModel,Field,model_validator
 from fastapi import APIRouter,Depends,HTTPException
-from . import db,planner,packing_templates
+from . import db,planner,packing_templates,packing_batch,custody_review
 from .localization import Language
 log=logging.getLogger(__name__)
 PDF_LOCK = Lock()
@@ -131,6 +131,9 @@ class CustodyEdit(planner.Custody):pass
 class CustodyRevision(BaseModel):
     revision:str=Field(pattern='^[a-f0-9]{64}$')
     rule:planner.Custody
+class CustodyReview(CustodyRevision):
+    confirm:bool=False
+    review:str|None=Field(None,pattern='^[a-f0-9]{64}$')
 class VacationSplit(BaseModel):
     child_id:int;event_id:int;home_a:int;home_b:int;transfer:datetime;alternate_year:bool=False;reference_year:int=Field(2026,ge=1900,le=2200);first_home_a:bool=True;confirm:bool=False;revision:str|None=Field(None,pattern='^[a-f0-9]{64}$')
 
@@ -585,9 +588,37 @@ def router(actor,parent):
                 err('Unknown event',404)
             db.sync_pending(c)
         return {'ok':True}
+    @r.get('/packing-targets')
+    def packing_targets(days:int=7,u=Depends(parent)):
+        with db.tx() as c:return packing_batch.targets(c,planner.Event,datetime.now(timezone.utc),days)
+    @r.post('/packing-templates/{id}/batch')
+    def packing_apply(id:int,b:packing_batch.Batch,u=Depends(parent)):
+        with db.tx(b.confirm) as c:
+            return packing_batch.apply_batch(c,id,b,planner.Event,datetime.now(timezone.utc),db.sync_pending)
     @r.get('/agenda')
     def all_agenda(first:date,last:date,u=Depends(parent)):
         with db.tx() as c:return [{'child_id':x['id'],'name':x['name'],**planner.agenda(c,x['id'],first,last)} for x in c.execute("SELECT id,name FROM users WHERE role='child' AND active=1")]
+    @r.get('/agenda-overlay')
+    def agenda_overlay(first:date,last:date,child_ids:str,u=Depends(parent)):
+        # Family calendar projection, independent of the legacy full agenda API.
+        if not date(1900,1,1)<=first<=last<=date(2200,12,31) or (last-first).days>30:
+            err('family_overlay_limit',422)
+        if len(child_ids)>380 or not re.fullmatch(r'[1-9][0-9]{0,17}(?:,[1-9][0-9]{0,17}){0,19}',child_ids):
+            err('Vérifie les champs du formulaire.',422)
+        ids=[int(x) for x in child_ids.split(',')]
+        if len(ids)!=len(set(ids)):err('Vérifie les champs du formulaire.',422)
+        result=[];total=0
+        with db.tx() as c:
+            for uid in ids:
+                planner.require_child(c,uid)
+                name=c.execute('SELECT name FROM users WHERE id=?',(uid,)).fetchone()[0]
+                agenda=planner.agenda(c,uid,first,last)
+                total+=len(agenda['events'])
+                if total>2000:err('family_overlay_limit',413)
+                fields=('id','day','title','kind','start','end','driver')
+                result.append({'child_id':uid,'name':name,'conflicts':agenda['conflicts'],
+                               'events':[{key:event[key] for key in fields} for event in agenda['events']]})
+        return result
     @r.put('/custody/{id}')
     def custody_edit(id:int,b:CustodyEdit,u=Depends(parent)):
         with db.tx(True) as c:
@@ -615,6 +646,14 @@ def router(actor,parent):
                       (b.rule.home_id,b.rule.model_dump_json(),id,b.rule.child_id))
             db.sync_pending(c)
         return {'ok':True}
+    @r.post('/custody/{id}/review')
+    def custody_review_edit(id:int,b:CustodyReview,u=Depends(parent)):
+        with db.tx(True) as c:
+            return custody_review.edit(c,id,b,planner,date.fromisoformat(db.today()),db.sync_pending)
+    @r.post('/custody/{id}/copy')
+    def custody_review_copy(id:int,b:custody_review.CopyBatch,u=Depends(parent)):
+        with db.tx(True) as c:
+            return custody_review.copy_rules(c,id,b,planner,date.fromisoformat(db.today()),db.sync_pending)
     @r.get('/custody-preview')
     def custody_preview(child_id:int,first:date,last:date,u=Depends(parent)):
         with db.tx() as c:

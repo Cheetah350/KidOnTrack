@@ -8,6 +8,8 @@
 
 > Release candidate in preparation. Final installation packages and platform acceptance are pending. Use synthetic data for testing until the release is validated.
 
+Development status: the family calendar includes bounded multi-child selection; reusable packing templates and custody rules have preview/confirmation workflows in development. Signed shell export and staging are preparatory only. See [RC1 priorities and acceptance](docs/RC1-PRIORITY-TRACKER.md).
+
 Language support: 34 selectable languages (4 baseline, 30 beta). Everyday beta labels have received an additional editorial pass; sensitive unreviewed text falls back to English. Full linguistic and device validation is pending.
 
 ## A little help for everyday family life

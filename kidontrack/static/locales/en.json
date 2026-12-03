@@ -612,5 +612,10 @@
   "oauth_failed": "Connection failed. Retry from KidOnTrack.",
   "packing_templates": "Packing templates",
   "packing_template_changed": "This template changed. Reopen the list and try again.",
-  "packing_template_limit": "Limit of 100 packing templates reached."
+  "packing_template_limit": "Limit of 100 packing templates reached.",
+  "family_overlay_limit": "Too many events or children. Shorten the period or reduce the selection.",
+  "family_simultaneous": "Simultaneous activities of different children",
+  "custody_copy": "Copy custody rule",
+  "custody_copy_help": "Choose other children, their homes and a future start date. The new start date changes the recurrence reference.",
+  "packing_batch_help": "Add equipment to selected one-off events in the next 31 days. Existing equipment is kept."
 }

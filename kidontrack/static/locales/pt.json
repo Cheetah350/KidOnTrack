@@ -336,7 +336,7 @@
   "changes": "Mudanças de fonte",
   "enabled": "Atividade",
   "ocr_language": "Língua do Documento",
-  "preview": "Previsão",
+  "preview": "Pré-visualização",
   "parse_text": "Parceira CSV Texto",
   "confirm_import": "Confirm import",
   "file_limit": "Escolha um arquivo até 5 MB",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Permitir edição de eventos em casa",
   "Home event editing is not allowed": "Edição de eventos em casa não é permitida.",
-  "custody_preview_heading": "Previsão de 3 meses",
+  "custody_preview_heading": "Pré-visualização de três meses",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Apenas durante esse período de trabalho",
@@ -612,5 +612,10 @@
   "oauth_failed": "A ligação falhou. retiro de KidOnTrack.",
   "packing_templates": "Modelos de listas de material",
   "packing_template_changed": "Este modelo foi alterado. Volta a abrir a lista e tenta novamente.",
-  "packing_template_limit": "Foi atingido o limite de 100 modelos."
+  "packing_template_limit": "Foi atingido o limite de 100 modelos.",
+  "family_overlay_limit": "Demasiados eventos ou crianças. Reduz o período ou a seleção.",
+  "family_simultaneous": "Atividades simultâneas de crianças diferentes",
+  "custody_copy": "Copiar regra de guarda",
+  "custody_copy_help": "Escolhe outras crianças, as respetivas casas e uma data futura de início. A nova data altera a referência da recorrência.",
+  "packing_batch_help": "Adiciona material aos eventos pontuais selecionados nos próximos 31 dias. O material existente é mantido."
 }

@@ -612,5 +612,10 @@
   "oauth_failed": "Verbindung fehlgeschlagen.",
   "packing_templates": "Packlistenvorlagen",
   "packing_template_changed": "Diese Vorlage wurde geändert. Öffne die Liste erneut und versuche es noch einmal.",
-  "packing_template_limit": "Das Limit von 100 Packlistenvorlagen ist erreicht."
+  "packing_template_limit": "Das Limit von 100 Packlistenvorlagen ist erreicht.",
+  "family_overlay_limit": "Zu viele Termine oder Kinder. Verkürze den Zeitraum oder die Auswahl.",
+  "family_simultaneous": "Gleichzeitige Aktivitäten verschiedener Kinder",
+  "custody_copy": "Betreuungsregel kopieren",
+  "custody_copy_help": "Wähle andere Kinder, ihre Haushalte und ein zukünftiges Startdatum. Das neue Datum ändert den Bezugspunkt der Wiederholung.",
+  "packing_batch_help": "Füge Material zu ausgewählten einmaligen Terminen in den nächsten 31 Tagen hinzu. Vorhandenes Material bleibt erhalten."
 }

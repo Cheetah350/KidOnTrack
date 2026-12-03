@@ -336,7 +336,7 @@
   "changes": "Canvis de fonts",
   "enabled": "habilitat",
   "ocr_language": "Llenguatge del document",
-  "preview": "Previsió",
+  "preview": "Previsualització",
   "parse_text": "Parcel·la CSV El text",
   "confirm_import": "Confirm import",
   "file_limit": "Seleccionar un arxiu de fins a 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Setmana",
   "calendar_month": "El mes",
   "calendar_year": "Any",
-  "calendar_overview": "Visita general del calendari",
+  "calendar_overview": "Vista general del calendari",
   "find_school_groups": "Troba les autoritats escolars",
   "school_groups_loaded": "Seleccionar una autoritat disponible.",
   "school_groups_empty": "No hi ha autoritats disponibles.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Permet l'edició d'esdeveniments de casa",
   "Home event editing is not allowed": "L’edició d’esdeveniments no és permesa.",
-  "custody_preview_heading": "3 mesos de previsió",
+  "custody_preview_heading": "Previsualització de tres mesos",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Només durant aquesta estada",
@@ -612,5 +612,10 @@
   "oauth_failed": "La connexió ha fallat. retira de KidOnTrack.",
   "packing_templates": "Plantilles de llistes d’equipatge",
   "packing_template_changed": "Aquesta plantilla ha canviat. Torna a obrir la llista i prova-ho de nou.",
-  "packing_template_limit": "S’ha arribat al límit de 100 plantilles."
+  "packing_template_limit": "S’ha arribat al límit de 100 plantilles.",
+  "family_overlay_limit": "Massa esdeveniments o infants. Redueix el període o la selecció.",
+  "family_simultaneous": "Activitats simultànies de diferents infants",
+  "custody_copy": "Copia la regla de custòdia",
+  "custody_copy_help": "Tria altres infants, les seves llars i una data d'inici futura. La nova data canvia la referència de la recurrència.",
+  "packing_batch_help": "Afegeix material als esdeveniments puntuals seleccionats dels pròxims 31 dies. Es conserva el material existent."
 }

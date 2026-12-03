@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Continuation des onze priorités : [suivi détaillé](RC1-PRIORITY-TRACKER.md). Export et stockage Java vérifié du paquet signé, application groupée de matériel, prévisualisation/copie de garde, agenda multi-enfants et nouvelle passe linguistique. Contrats isolés réussis; Chromium bloqué par la politique de l'environnement. Enrôlement dynamique, activation native, tests intégrés et validation humaine restent ouverts.
+
 Campagne onze priorités : [suivi principal inchangé](RC1-PRIORITY-TRACKER.md). Bornage du cache, sécurité CA native Android, candidats Swift/.NET, navigation Windows, test de réouverture hors ligne, agenda superposé, progression matériel, garde avec révision et 109 libellés bêta corrigés. Contrats isolés réussis; tests intégrés et validation native en attente.
 
 Tranche vérification native : primitive Java indépendante Ed25519/SHA-256, 15 contrats JVM réussis avec signature synthétique interopérable Python. Intégration dans le cycle d'activation, compatibilité Android 8–12, vérificateurs iOS/Windows et validation appareils restent ouverts.

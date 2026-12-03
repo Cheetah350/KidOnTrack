@@ -336,7 +336,7 @@
   "changes": "Cambios de fonte",
   "enabled": "Permite",
   "ocr_language": "Linguaxe do documento",
-  "preview": "Previsións",
+  "preview": "Vista previa",
   "parse_text": "Parcelas CSV Texto",
   "confirm_import": "Confirm import",
   "file_limit": "Escolla un ficheiro ata 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Semana",
   "calendar_month": "Lúa",
   "calendar_year": "ano",
-  "calendar_overview": "Calendario xeral",
+  "calendar_overview": "Vista xeral do calendario",
   "find_school_groups": "Busca das autoridades escolares",
   "school_groups_loaded": "Escolla unha autoridade dispoñible.",
   "school_groups_empty": "Ningunha autoridade dispoñible.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Permite editar eventos domésticos",
   "Home event editing is not allowed": "A edición de eventos domésticos non está permitida.",
-  "custody_preview_heading": "3 meses de previsión",
+  "custody_preview_heading": "Vista previa de tres meses",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Tarefas só durante esta estadía",
@@ -612,5 +612,10 @@
   "oauth_failed": "A conexión non funciona. retiro de KidOnTrack.",
   "packing_templates": "Modelos de listas de equipaxe",
   "packing_template_changed": "Este modelo cambiou. Volve abrir a lista e téntao de novo.",
-  "packing_template_limit": "Acadouse o límite de 100 modelos."
+  "packing_template_limit": "Acadouse o límite de 100 modelos.",
+  "family_overlay_limit": "Demasiados eventos ou nenos. Reduce o período ou a selección.",
+  "family_simultaneous": "Actividades simultáneas de distintos nenos",
+  "custody_copy": "Copiar regra de custodia",
+  "custody_copy_help": "Escolle outros nenos, os seus fogares e unha data futura de inicio. A nova data cambia a referencia da recorrencia.",
+  "packing_batch_help": "Engade material aos eventos puntuais seleccionados dos próximos 31 días. Consérvase o material existente."
 }

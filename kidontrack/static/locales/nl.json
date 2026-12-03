@@ -612,5 +612,10 @@
   "oauth_failed": "Verbinding mislukt. Probeer opnieuw in KidOnTrack.",
   "packing_templates": "Sjablonen voor paklijsten",
   "packing_template_changed": "Dit sjabloon is gewijzigd. Open de lijst opnieuw en probeer het nog eens.",
-  "packing_template_limit": "De limiet van 100 paklijstsjablonen is bereikt."
+  "packing_template_limit": "De limiet van 100 paklijstsjablonen is bereikt.",
+  "family_overlay_limit": "Te veel gebeurtenissen of kinderen. Verkort de periode of beperk de selectie.",
+  "family_simultaneous": "Gelijktijdige activiteiten van verschillende kinderen",
+  "custody_copy": "Verblijfsregel kopiëren",
+  "custody_copy_help": "Kies andere kinderen, hun woningen en een toekomstige begindatum. De nieuwe datum wijzigt het referentiepunt van de herhaling.",
+  "packing_batch_help": "Voeg materiaal toe aan geselecteerde eenmalige gebeurtenissen in de komende 31 dagen. Bestaand materiaal blijft behouden."
 }

@@ -336,7 +336,7 @@
   "changes": "Změny zdroje",
   "enabled": "Povolení",
   "ocr_language": "Jazyk dokumentů",
-  "preview": "Předpověď",
+  "preview": "Náhled",
   "parse_text": "Parce CSV Texty",
   "confirm_import": "Confirm import",
   "file_limit": "Vyberte si soubor až 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Týden",
   "calendar_month": "Měsíc",
   "calendar_year": "Rok",
-  "calendar_overview": "Kalendář přehled",
+  "calendar_overview": "Přehled kalendáře",
   "find_school_groups": "Najděte školní úřady",
   "school_groups_loaded": "Vyberte si dostupný orgán.",
   "school_groups_empty": "Žádné orgány k dispozici.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Umožňuje editaci domácích událostí",
   "Home event editing is not allowed": "Domácí editaci není povoleno.",
-  "custody_preview_heading": "Tři měsíce předpovědi",
+  "custody_preview_heading": "Tříměsíční náhled",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Úkoly pouze během tohoto pobytu",
@@ -612,5 +612,10 @@
   "oauth_failed": "Připojení selhalo. návrat z KidOnTrack.",
   "packing_templates": "Šablony seznamů věcí",
   "packing_template_changed": "Tato šablona se změnila. Otevři seznam znovu a opakuj akci.",
-  "packing_template_limit": "Byl dosažen limit 100 šablon."
+  "packing_template_limit": "Byl dosažen limit 100 šablon.",
+  "family_overlay_limit": "Příliš mnoho událostí nebo dětí. Zkrať období nebo výběr.",
+  "family_simultaneous": "Souběžné aktivity různých dětí",
+  "custody_copy": "Kopírovat pravidlo péče",
+  "custody_copy_help": "Vyber jiné děti, jejich domácnosti a budoucí datum začátku. Nový začátek mění výchozí bod opakování.",
+  "packing_batch_help": "Přidej vybavení k vybraným jednorázovým událostem v následujících 31 dnech. Stávající vybavení zůstane."
 }

@@ -612,5 +612,10 @@
   "oauth_failed": "Connexion impossible. Réessaie depuis KidOnTrack.",
   "packing_templates": "Modèles de listes de matériel",
   "packing_template_changed": "Ce modèle a changé. Rouvre la liste et réessaie.",
-  "packing_template_limit": "Limite de 100 modèles de matériel atteinte."
+  "packing_template_limit": "Limite de 100 modèles de matériel atteinte.",
+  "family_overlay_limit": "Trop d’événements ou d’enfants. Réduis la période ou la sélection.",
+  "family_simultaneous": "Activités simultanées d’enfants différents",
+  "custody_copy": "Copier la règle de garde",
+  "custody_copy_help": "Choisis d’autres enfants, leurs foyers et une date de début future. Cette nouvelle date change la référence de la récurrence.",
+  "packing_batch_help": "Ajoute du matériel aux événements ponctuels sélectionnés des 31 prochains jours. Le matériel existant est conservé."
 }

@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Дозволите уређивање домаћих догађаја",
   "Home event editing is not allowed": "Домаћи догађај уређивања није дозвољено.",
-  "custody_preview_heading": "3 месеца преглед",
+  "custody_preview_heading": "Тромесечни преглед",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Задаци само током овог боравка",
@@ -612,5 +612,10 @@
   "oauth_failed": "Недостатак везе. повлачење из KidOnTrack.",
   "packing_templates": "Шаблони спискова за паковање",
   "packing_template_changed": "Овај шаблон је измењен. Поново отвори списак и покушај опет.",
-  "packing_template_limit": "Достигнуто је ограничење од 100 шаблона."
+  "packing_template_limit": "Достигнуто је ограничење од 100 шаблона.",
+  "family_overlay_limit": "Превише догађаја или деце. Скрати период или избор.",
+  "family_simultaneous": "Истовремене активности различите деце",
+  "custody_copy": "Копирај правило старатељства",
+  "custody_copy_help": "Изабери другу децу, њихове домове и будући датум почетка. Нови почетак мења референтну тачку понављања.",
+  "packing_batch_help": "Додај опрему изабраним једнократним догађајима у наредних 31 дан. Постојећа опрема остаје."
 }

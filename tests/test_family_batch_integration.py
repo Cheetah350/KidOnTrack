@@ -1,0 +1,86 @@
+"""Integration acceptance for multi-child packing, overlay and guarded custody."""
+from datetime import date,timedelta
+
+from kidontrack import db
+from test_app import clients, create_child, child
+
+
+def test_packing_batch_and_overlay_real_permissions(clients):
+    p=clients
+    a=create_child(p,'Alex');b=create_child(p,'Casey');s=child('Alex')
+    tomorrow=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    ids=[]
+    for uid in (a,b):
+        event={'child_id':uid,'title':'Camp','kind':'camp','repeat':{'start':tomorrow},
+               'start_time':'18:00','end_time':'19:00','end_day_offset':0,'material':['Bottle']}
+        result=p.post('/api/planner/series',json=event)
+        assert result.status_code==200,result.text
+        ids.append(result.json()['id'])
+    assert s.put('/api/planner/packing/'+str(ids[0]),json={'day':tomorrow,'item':'Bottle','checked':True}).status_code==200
+    template=p.post('/api/family/packing-templates',json={'name':'Camp','items':['Bottle','Shoes']})
+    assert template.status_code==200,template.text
+    target='/api/family/packing-targets'
+    assert s.get(target).status_code==403
+    response=p.get(target)
+    assert response.status_code==200,response.text
+    assert {x['event_id'] for x in response.json()}==set(ids)
+    path='/api/family/packing-templates/'+str(template.json()['id'])+'/batch'
+    assert s.post(path,json={'event_ids':ids}).status_code==403
+    preview=p.post(path,json={'event_ids':ids})
+    assert preview.status_code==200,preview.text
+    assert not preview.json()['confirmed']
+    assert all(x['added']==['Shoes'] for x in preview.json()['targets'])
+    body={'event_ids':ids,'confirm':True,'revision':preview.json()['revision']}
+    response=p.post(path,json=body)
+    assert response.status_code==200,response.text
+    assert p.post(path,json=body).status_code==409
+    params={'child_id':a,'first':tomorrow,'last':tomorrow}
+    agenda=s.get('/api/planner/agenda',params=params).json()
+    material=next(x['material'] for x in agenda['events'] if x['id']==ids[0])
+    assert material==[{'name':'Bottle','checked':True},{'name':'Shoes','checked':False}]
+    overlay='/api/family/agenda-overlay'
+    query={'first':tomorrow,'last':tomorrow,'child_ids':f'{a},{b}'}
+    assert s.get(overlay,params=query).status_code==403
+    result=p.get(overlay,params=query)
+    assert result.status_code==200,result.text
+    assert {x['child_id'] for x in result.json()}=={a,b}
+    assert all('material' not in e for row in result.json() for e in row['events'])
+    assert p.get(overlay,params={**query,'child_ids':f'{a},{a}'}).status_code==422
+    assert p.get(overlay,params={**query,'child_ids':a}).json()[0]['child_id']==a
+
+
+def test_custody_review_and_copy_real_engine(clients):
+    p=clients
+    a=create_child(p,'Alex');b=create_child(p,'Casey');d=create_child(p,'Taylor')
+    tomorrow=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    homes=[]
+    for uid in (a,a,b,d):
+        result=p.post('/api/planner/homes',json={'child_id':uid,'name':'Home'})
+        assert result.status_code==200,result.text
+        homes.append(result.json()['id'])
+    source=p.post('/api/planner/custody',json={'child_id':a,'home_id':homes[0],'repeat':{'start':tomorrow}})
+    assert source.status_code==200,source.text
+    path='/api/family/custody/'+str(source.json()['id'])
+    current=p.get(path+'/revision').json()
+    body={'revision':current['revision'],'rule':{**current['rule'],'home_id':homes[1]}}
+    assert child('Alex').post(path+'/review',json=body).status_code==403
+    preview=p.post(path+'/review',json=body)
+    assert preview.status_code==200,preview.text
+    assert p.get(path+'/revision').json()==current
+    assert any(x['home_id']==homes[1] for x in preview.json()['reports'][0]['segments'] if x['status']=='assigned')
+    applied=p.post(path+'/review',json={**body,'confirm':True,'review':preview.json()['review']})
+    assert applied.status_code==200,applied.text
+    assert p.post(path+'/review',json={**body,'confirm':True,'review':preview.json()['review']}).status_code==409
+    current=p.get(path+'/revision').json()
+    targets=[{'child_id':uid,'home_id':home,'start':tomorrow} for uid,home in [(b,homes[2]),(d,homes[3])]]
+    copy={'revision':current['revision'],'targets':targets}
+    preview=p.post(path+'/copy',json=copy)
+    assert preview.status_code==200,preview.text
+    assert p.get('/api/planner/custody',params={'child_id':b}).json()==[]
+    assert p.post(path+'/copy',json={**copy,'confirm':True,'review':'0'*64}).status_code==409
+    result=p.post(path+'/copy',json={**copy,'confirm':True,'review':preview.json()['review']})
+    assert result.status_code==200,result.text
+    assert len(result.json()['ids'])==2
+    assert p.get(path+'/revision').json()==current
+    for uid,home in [(b,homes[2]),(d,homes[3])]:
+        assert p.get('/api/planner/custody',params={'child_id':uid}).json()[0]['home_id']==home

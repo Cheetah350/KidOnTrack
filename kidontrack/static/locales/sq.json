@@ -336,7 +336,7 @@
   "changes": "Ndryshimet burimore",
   "enabled": "të lejuara",
   "ocr_language": "Gjuha e dokumentit",
-  "preview": "Përparim",
+  "preview": "Parapamje",
   "parse_text": "Parë CSV tekstit",
   "confirm_import": "Confirm import",
   "file_limit": "Zgjidhni një dosje deri në 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "javë",
   "calendar_month": "muaj",
   "calendar_year": "Viti i",
-  "calendar_overview": "Përmbledhje Kalendare",
+  "calendar_overview": "Përmbledhje e kalendarit",
   "find_school_groups": "Gjeni autoritetet e shkollës",
   "school_groups_loaded": "Zgjidhni një autoritet të disponueshëm.",
   "school_groups_empty": "Nuk ka autoritet të disponueshëm.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "lejohet përditësimi i ngjarjeve në shtëpi",
   "Home event editing is not allowed": "Editimi i ngjarjeve në shtëpi nuk lejohet.",
-  "custody_preview_heading": "3 muaj Preview",
+  "custody_preview_heading": "Parapamje tremujore",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Vetëm gjatë kësaj qëndrimi",
@@ -612,5 +612,10 @@
   "oauth_failed": "Lidhja ka dështuar. tërheqje nga KidOnTrack.",
   "packing_templates": "Modele të listave të paketimit",
   "packing_template_changed": "Ky model ka ndryshuar. Hape listën përsëri dhe provo sërish.",
-  "packing_template_limit": "Është arritur kufiri prej 100 modelesh."
+  "packing_template_limit": "Është arritur kufiri prej 100 modelesh.",
+  "family_overlay_limit": "Shumë ngjarje ose fëmijë. Shkurto periudhën ose përzgjedhjen.",
+  "family_simultaneous": "Aktivitete të njëkohshme të fëmijëve të ndryshëm",
+  "custody_copy": "Kopjo rregullin e kujdestarisë",
+  "custody_copy_help": "Zgjidh fëmijë të tjerë, shtëpitë e tyre dhe një datë të ardhshme fillimi. Data e re ndryshon pikën e referimit të përsëritjes.",
+  "packing_batch_help": "Shto pajisje në ngjarjet e përzgjedhura njëherëshe gjatë 31 ditëve të ardhshme. Pajisjet ekzistuese ruhen."
 }

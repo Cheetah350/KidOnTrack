@@ -336,7 +336,7 @@
   "changes": "Zmiany źródłowe",
   "enabled": "Umożliwia",
   "ocr_language": "Język dokumentów",
-  "preview": "Preview",
+  "preview": "Podgląd",
   "parse_text": "Parsa CSV tekst",
   "confirm_import": "Confirm import",
   "file_limit": "Wybierz plik do 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Tydzień",
   "calendar_month": "Miesiąc",
   "calendar_year": "Rok",
-  "calendar_overview": "Kalendarz przegląd",
+  "calendar_overview": "Przegląd kalendarza",
   "find_school_groups": "Znajdź instytucje szkolne",
   "school_groups_loaded": "Wybierz dostępny organ.",
   "school_groups_empty": "Nie ma dostępnych władz.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Pozwolenie na edycję wydarzeń domowych",
   "Home event editing is not allowed": "Domowe edycje nie są dozwolone.",
-  "custody_preview_heading": "3-miesięczny przegląd",
+  "custody_preview_heading": "Podgląd trzech miesięcy",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Zadania wykonywane tylko w trakcie pobytu",
@@ -612,5 +612,10 @@
   "oauth_failed": "Związek nie powiązany. wycofać się z KidOnTrack.",
   "packing_templates": "Szablony list pakowania",
   "packing_template_changed": "Ten szablon został zmieniony. Otwórz listę ponownie i spróbuj jeszcze raz.",
-  "packing_template_limit": "Osiągnięto limit 100 szablonów."
+  "packing_template_limit": "Osiągnięto limit 100 szablonów.",
+  "family_overlay_limit": "Za dużo wydarzeń lub dzieci. Skróć okres lub ogranicz wybór.",
+  "family_simultaneous": "Jednoczesne zajęcia różnych dzieci",
+  "custody_copy": "Kopiuj regułę opieki",
+  "custody_copy_help": "Wybierz inne dzieci, ich domy i przyszłą datę rozpoczęcia. Nowa data zmienia punkt odniesienia powtarzania.",
+  "packing_batch_help": "Dodaj wyposażenie do wybranych jednorazowych wydarzeń w ciągu następnych 31 dni. Dotychczasowe wyposażenie pozostaje."
 }

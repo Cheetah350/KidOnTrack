@@ -336,7 +336,7 @@
   "changes": "Sursă schimbări",
   "enabled": "Permiteţi",
   "ocr_language": "Limba documentelor",
-  "preview": "Previziune",
+  "preview": "Previzualizare",
   "parse_text": "Parsa CSV Textul",
   "confirm_import": "Confirm import",
   "file_limit": "Selectați un fișier de până la 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Săptămâna",
   "calendar_month": "Lună",
   "calendar_year": "Anul",
-  "calendar_overview": "Calendarul de revizuire",
+  "calendar_overview": "Prezentarea calendarului",
   "find_school_groups": "Găsiți autoritățile școlare",
   "school_groups_loaded": "Alegeți o autoritate disponibilă.",
   "school_groups_empty": "Nu există autorităţi disponibile.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Permiteți editarea evenimentelor de acasă",
   "Home event editing is not allowed": "Editura evenimentului de acasă nu este permisă.",
-  "custody_preview_heading": "Previziune de 3 luni",
+  "custody_preview_heading": "Previzualizare pe trei luni",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Încercați doar în timpul acestei ședințe",
@@ -612,5 +612,10 @@
   "oauth_failed": "conexiune eșuată. retragere de la KidOnTrack.",
   "packing_templates": "Șabloane pentru liste de bagaje",
   "packing_template_changed": "Acest șablon s-a schimbat. Deschide din nou lista și încearcă iar.",
-  "packing_template_limit": "A fost atinsă limita de 100 de șabloane."
+  "packing_template_limit": "A fost atinsă limita de 100 de șabloane.",
+  "family_overlay_limit": "Prea multe evenimente sau copii. Redu perioada ori selecția.",
+  "family_simultaneous": "Activități simultane ale unor copii diferiți",
+  "custody_copy": "Copiază regula de custodie",
+  "custody_copy_help": "Alege alți copii, locuința fiecăruia și o dată viitoare de început. Noua dată schimbă referința recurenței.",
+  "packing_batch_help": "Adaugă materialul la evenimentele individuale selectate din următoarele 31 de zile. Materialul existent se păstrează."
 }

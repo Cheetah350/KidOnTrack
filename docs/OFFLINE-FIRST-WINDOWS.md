@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Verified package preparation
+
+Shared signed-shell export and Java verified generation store are now available, with strict bounded decoding, staging, explicit atomic selection and independent pin checks. They do not execute the shell or migrate sessions; Windows/iOS stores and native transport remain open. See [WEB-SHELL-SIGNING.md](WEB-SHELL-SIGNING.md). Full isolated shell suites passed; a real persistent-profile Chromium test could not navigate under the environment's administrator policy.
+
 ### Eleven-priority continuation
 
 See [NATIVE-COLD-START-ACCEPTANCE.md](NATIVE-COLD-START-ACCEPTANCE.md). Bound manifest and asset streams; do not erase the queue on malformed content. A fresh-document offline test was added, not run. Windows navigation-ID guards, explicit TLS retry, Swift and standalone .NET verifier candidates, Android isolated CA probe; none establishes a verified native shell bootloader or arbitrary private-origin iOS support. No change to native trust policy, production keys or offline permissions.

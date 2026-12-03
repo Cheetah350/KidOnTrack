@@ -225,7 +225,7 @@
   "export_ics": "Esportazzjoni ICS",
   "departure": "Tluq",
   "scheduled_only": "Tfakkiriet skedati",
-  "no_events": "L- ebda każ f' dan il- perijodu.",
+  "no_events": "M'hemmx avvenimenti f'dan il-perjodu.",
   "personal_progress": "Il-progress tiegħi fuq 30 jum",
   "series": "Serje ta' avvenimenti",
   "homes": "Djar",
@@ -336,7 +336,7 @@
   "changes": "Bidliet fis-sors",
   "enabled": "Permessi",
   "ocr_language": "Lingwa tad-dokument",
-  "preview": "Reviżjoni",
+  "preview": "Previżjoni tal-bidliet",
   "parse_text": "Parse CSV test",
   "confirm_import": "Confirm import",
   "file_limit": "Agħżel fajl sa 5 MB",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Tippermetti l-editjar ta' avvenimenti tad-dar",
   "Home event editing is not allowed": "L-editjar tal-avveniment tad-dar mhuwiex permess.",
-  "custody_preview_heading": "Preview ta' tliet xhur",
+  "custody_preview_heading": "Previżjoni ta' tliet xhur",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Kompitu biss matul din is-soġġorn",
@@ -612,5 +612,10 @@
   "oauth_failed": "Konnessjoni fallew. Retrija minn KidOnTrack.",
   "packing_templates": "Mudelli ta' listi għall-ippakkjar",
   "packing_template_changed": "Dan il-mudell inbidel. Erġa' iftaħ il-lista u erġa' pprova.",
-  "packing_template_limit": "Intlaħaq il-limitu ta' 100 mudell."
+  "packing_template_limit": "Intlaħaq il-limitu ta' 100 mudell.",
+  "family_overlay_limit": "Wisq avvenimenti jew tfal. Qassar il-perjodu jew naqqas l-għażla.",
+  "family_simultaneous": "Attivitajiet simultanji ta' tfal differenti",
+  "custody_copy": "Ikkopja r-regola tal-kustodja",
+  "custody_copy_help": "Agħżel tfal oħra, id-djar tagħhom u data futura tal-bidu. Il-bidu l-ġdid ibiddel il-punt ta' riferiment tar-ripetizzjoni.",
+  "packing_batch_help": "Żid it-tagħmir mal-avvenimenti ta' darba magħżula fil-31 jum li ġejjin. It-tagħmir eżistenti jinżamm."
 }

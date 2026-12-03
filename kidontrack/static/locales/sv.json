@@ -400,7 +400,7 @@
   "calendar_week": "Vecka",
   "calendar_month": "Månad",
   "calendar_year": "Året",
-  "calendar_overview": "Kalender överblick",
+  "calendar_overview": "Kalenderöversikt",
   "find_school_groups": "Hitta skolmyndigheter",
   "school_groups_loaded": "Välj en tillgänglig myndighet.",
   "school_groups_empty": "Inga myndigheter tillgängliga.",
@@ -612,5 +612,10 @@
   "oauth_failed": "Anslutningen misslyckas. återvända från KidOnTrack.",
   "packing_templates": "Packlistemallar",
   "packing_template_changed": "Den här mallen har ändrats. Öppna listan igen och försök på nytt.",
-  "packing_template_limit": "Gränsen på 100 mallar har nåtts."
+  "packing_template_limit": "Gränsen på 100 mallar har nåtts.",
+  "family_overlay_limit": "För många händelser eller barn. Förkorta perioden eller urvalet.",
+  "family_simultaneous": "Samtidiga aktiviteter för olika barn",
+  "custody_copy": "Kopiera boenderegel",
+  "custody_copy_help": "Välj andra barn, deras hem och ett framtida startdatum. Det nya startdatumet ändrar utgångspunkten för upprepningen.",
+  "packing_batch_help": "Lägg till utrustning för valda engångshändelser under de närmaste 31 dagarna. Befintlig utrustning behålls."
 }

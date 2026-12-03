@@ -1,5 +1,23 @@
 # Independent web-shell signature (RC1 development)
 
+## Strict native package and verified staging store — development checkpoint
+
+The Python exporter verifies independently authorized key fingerprint and exact bundle identity before copying only the signed inventory and raw worker. Run from a previously trusted checkout with the established cryptography dependency:
+
+```sh
+python -m scripts.export_web_shell \
+  --static-root /staging/candidate/static \
+  --signature /staging/release/web-shell.sig.json \
+  --public-key /trusted/release-public-key.pem \
+  --expected-key-sha256 EXPECTED_TRUSTED_FINGERPRINT \
+  --expected-bundle-id EXPECTED_TRUSTED_BUNDLE_ID \
+  --output /staging/release/verified-shell
+```
+
+The output must be new and outside the static tree. Strict ASCII LF manifest.kot contains KOT-SHELL-PACKAGE-1, bundle ID, key fingerprint, canonical base64 signature, raw-worker SHA-256, count, then one ordered bytes/hash/exact-URL record per asset. Asset filenames are SHA-256 of exact URL; worker.js is separate. The Java store rejects extra files, symlinks, malformed metadata, unknown identities and altered content, checks the staged copy independently, and installs into an app-private generation. Installation never selects it. Selection re-verifies against supplied authorization and atomically replaces a marker; load checks selection and package; reads recheck returned bytes. Prior generation is retained; rollback requires explicit separately authorized selection. Do not treat caller-supplied pins from an untrusted server as authorization. Store directory must be exclusively controlled by the app; concurrent malicious filesystem writers are outside this primitive's trust boundary.
+
+Reproduce synthetic Python-to-Java tests with `PYTHONPATH=. python tests/native_shell_package_contract.py` (JDK supporting Ed25519). 19 isolated contracts passed. No loader, production key, pin distribution, native WebView activation, secure API transport, account migration, old Android provider, iOS/Windows store port, power-loss durability, storage retention/GC, or queue-compatible rollback policy is delivered by this checkpoint. These are still acceptance gates.
+
 ## Additional native verifier candidates
 
 The iOS CryptoKit typed verifier and standalone Windows .NET/BouncyCastle 2.7.0 candidate use the same public-only vector as Java; Python validated the vector, Swift syntax parsed, CryptoKit/.NET execution pending. Windows candidate not linked into the native client or release package. See NATIVE-COLD-START-ACCEPTANCE.md for reproducible contracts and remaining trust/staging gates.

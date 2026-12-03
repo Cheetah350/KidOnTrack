@@ -336,7 +336,7 @@
   "changes": "Cambiamenti di fonte",
   "enabled": "abilitato",
   "ocr_language": "Il linguaggio del documento",
-  "preview": "Previsioni",
+  "preview": "Anteprima",
   "parse_text": "Parsi CSV Il testo",
   "confirm_import": "Confirm import",
   "file_limit": "Scegli un file fino a 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Settimana",
   "calendar_month": "Il mese",
   "calendar_year": "anno",
-  "calendar_overview": "Calendario di revisione",
+  "calendar_overview": "Panoramica del calendario",
   "find_school_groups": "Trova le autorità scolastiche",
   "school_groups_loaded": "Selezionare un’autorità disponibile.",
   "school_groups_empty": "Nessuna autorità disponibile.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Permettere l'editing di eventi a casa",
   "Home event editing is not allowed": "Home Eventi Editing non è consentito.",
-  "custody_preview_heading": "Previsioni di 3 mesi",
+  "custody_preview_heading": "Anteprima di tre mesi",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Fare un lavoro solo durante questo soggiorno",
@@ -612,5 +612,10 @@
   "oauth_failed": "La connessione è fallita. ritiro da KidOnTrack.",
   "packing_templates": "Modelli di liste del materiale",
   "packing_template_changed": "Questo modello è cambiato. Riapri la lista e riprova.",
-  "packing_template_limit": "Raggiunto il limite di 100 modelli."
+  "packing_template_limit": "Raggiunto il limite di 100 modelli.",
+  "family_overlay_limit": "Troppi eventi o bambini. Riduci il periodo o la selezione.",
+  "family_simultaneous": "Attività simultanee di bambini diversi",
+  "custody_copy": "Copia regola di affidamento",
+  "custody_copy_help": "Scegli altri bambini, le loro abitazioni e una data di inizio futura. La nuova data modifica il riferimento della ricorrenza.",
+  "packing_batch_help": "Aggiungi il materiale agli eventi singoli selezionati nei prossimi 31 giorni. Il materiale esistente viene conservato."
 }

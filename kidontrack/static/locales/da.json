@@ -336,7 +336,7 @@
   "changes": "Kildeændringer",
   "enabled": "Tilladte",
   "ocr_language": "Dokumentationsprog",
-  "preview": "forudsigelse",
+  "preview": "Forhåndsvisning",
   "parse_text": "Parse CSV Tekst",
   "confirm_import": "Confirm import",
   "file_limit": "Vælg en fil op til 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Ugen",
   "calendar_month": "Måned",
   "calendar_year": "Året",
-  "calendar_overview": "Kalender overblik",
+  "calendar_overview": "Kalenderoversigt",
   "find_school_groups": "Find skolebyråer",
   "school_groups_loaded": "Vælg en tilgængelig myndighed.",
   "school_groups_empty": "Ingen myndigheder til rådighed.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Tilladelse til at redigere hjemmebevægelser",
   "Home event editing is not allowed": "Hjemmesendelse er ikke tilladt.",
-  "custody_preview_heading": "3 måneders forudsigelse",
+  "custody_preview_heading": "Tre måneders forhåndsvisning",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Du skal kun arbejde under denne ophold",
@@ -612,5 +612,10 @@
   "oauth_failed": "Forbindelse mislykkes. tilbagetrækning fra KidOnTrack.",
   "packing_templates": "Pakkelisteskabeloner",
   "packing_template_changed": "Denne skabelon er ændret. Åbn listen igen, og prøv igen.",
-  "packing_template_limit": "Grænsen på 100 skabeloner er nået."
+  "packing_template_limit": "Grænsen på 100 skabeloner er nået.",
+  "family_overlay_limit": "For mange begivenheder eller børn. Forkort perioden eller udvalget.",
+  "family_simultaneous": "Samtidige aktiviteter for forskellige børn",
+  "custody_copy": "Kopiér samværsregel",
+  "custody_copy_help": "Vælg andre børn, deres hjem og en fremtidig startdato. Den nye startdato ændrer udgangspunktet for gentagelsen.",
+  "packing_batch_help": "Tilføj udstyr til valgte enkeltstående begivenheder i de næste 31 dage. Eksisterende udstyr bevares."
 }

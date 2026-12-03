@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 eleven-priority continuation: full isolated shell suites rerun; Chromium lifecycle test added but policy-blocked; independently verified shell export and Java generation store (19 contracts); atomic future-event packing-template application, revision-bound custody preview/copy (16 combined SQLite fixture tests); bounded family multi-select agenda (9600 oracle comparisons), 170 new localized values and 86 corrections. Native activation/HTTPS enrollment, integrated validation and full human language review remain open; see docs/RC1-PRIORITY-TRACKER.md.
+
 - RC1 broad eleven-priority tranche: bounded web-shell responses, isolated native Android CA verification, Swift and standalone Windows signature candidates, safer Windows navigation recovery, fresh-document offline browser regression, family agenda overlay, material progress, revision-guarded custody edit and 109 corrected beta labels. Isolated evidence and remaining gates in docs/RC1-PRIORITY-TRACKER.md.
 
 - RC1 offline-first: native Java shell verification primitive and public-only Python-to-Java signature contract. 15 JVM assertions passed; runtime activation and compatibility with Android API 26–32 remain open.

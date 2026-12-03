@@ -336,7 +336,7 @@
   "changes": "Kildeendringer",
   "enabled": "Tilgjengelig",
   "ocr_language": "Dokumentasjonsspråk",
-  "preview": "forhåndsvisning",
+  "preview": "Forhåndsvisning",
   "parse_text": "Parse CSV Tekst",
   "confirm_import": "Confirm import",
   "file_limit": "Velg en fil opptil 5 MB",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Tillatelse til redigering av hjemmebeværelser",
   "Home event editing is not allowed": "Hjemmebehandling er ikke tillatt.",
-  "custody_preview_heading": "3 måneders forhåndsvisning",
+  "custody_preview_heading": "Forhåndsvisning for tre måneder",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Oppdrag bare under denne oppholdet",
@@ -612,5 +612,10 @@
   "oauth_failed": "Forbindelse mislykkes. Retry from KidOnTrack.",
   "packing_templates": "Pakkelistemaler",
   "packing_template_changed": "Denne malen er endret. Åpne listen på nytt og prøv igjen.",
-  "packing_template_limit": "Grensen på 100 maler er nådd."
+  "packing_template_limit": "Grensen på 100 maler er nådd.",
+  "family_overlay_limit": "For mange hendelser eller barn. Forkort perioden eller utvalget.",
+  "family_simultaneous": "Samtidige aktiviteter for forskjellige barn",
+  "custody_copy": "Kopier bostedsregel",
+  "custody_copy_help": "Velg andre barn, hjemmene deres og en fremtidig startdato. Den nye startdatoen endrer utgangspunktet for gjentakelsen.",
+  "packing_batch_help": "Legg til utstyr for valgte enkelthendelser i de neste 31 dagene. Eksisterende utstyr beholdes."
 }

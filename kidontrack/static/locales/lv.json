@@ -336,7 +336,7 @@
   "changes": "Izmaiņas avots",
   "enabled": "Iespējams",
   "ocr_language": "Dokumenta valoda",
-  "preview": "PrevPārskats",
+  "preview": "Priekšskatījums",
   "parse_text": "Parsija CSV Teksts",
   "confirm_import": "Confirm import",
   "file_limit": "Izvēlieties failu līdz 5 MB",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Atļauj rediģēt mājas notikumus",
   "Home event editing is not allowed": "Mājas pasākumu rediģēšana nav atļauta.",
-  "custody_preview_heading": "Trīs mēnešu prognoze",
+  "custody_preview_heading": "Trīs mēnešu priekšskatījums",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Darbs tikai šajā uzturēšanās laikā",
@@ -612,5 +612,10 @@
   "oauth_failed": "Saistība neizdodas. atgriešanās no KidOnTrack.",
   "packing_templates": "Līdzi ņemamo lietu sarakstu veidnes",
   "packing_template_changed": "Šī veidne ir mainīta. Atver sarakstu vēlreiz un mēģini vēlreiz.",
-  "packing_template_limit": "Sasniegts 100 veidņu limits."
+  "packing_template_limit": "Sasniegts 100 veidņu limits.",
+  "family_overlay_limit": "Pārāk daudz notikumu vai bērnu. Saīsini periodu vai samazini atlasi.",
+  "family_simultaneous": "Dažādu bērnu vienlaicīgas aktivitātes",
+  "custody_copy": "Kopēt aprūpes noteikumu",
+  "custody_copy_help": "Izvēlies citus bērnus, viņu mājokļus un turpmāku sākuma datumu. Jaunais sākums maina atkārtošanās atskaites punktu.",
+  "packing_batch_help": "Pievieno piederumus atlasītajiem vienreizējiem notikumiem nākamajās 31 dienās. Esošie piederumi paliek."
 }

@@ -336,7 +336,7 @@
   "changes": "Forrás változások",
   "enabled": "Megengedett",
   "ocr_language": "Dokumentumnyelv",
-  "preview": "előzetes",
+  "preview": "Előnézet",
   "parse_text": "Parsó CSV szöveg",
   "confirm_import": "Confirm import",
   "file_limit": "Válasszon egy fájlt legfeljebb 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "hetek",
   "calendar_month": "hónap",
   "calendar_year": "Év",
-  "calendar_overview": "naptári áttekintés",
+  "calendar_overview": "Naptári áttekintés",
   "find_school_groups": "Iskolai hatóságok keresése",
   "school_groups_loaded": "Válasszon rendelkezésre álló hatóságot.",
   "school_groups_empty": "Nincs rendelkezésre álló hatóság.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Helyes események szerkesztése",
   "Home event editing is not allowed": "Az otthoni események szerkesztése nem megengedett.",
-  "custody_preview_heading": "Három hónapos előzetes",
+  "custody_preview_heading": "Háromhavi előnézet",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Csak ebben a tartózkodási időszakban végezzen feladatokat",
@@ -612,5 +612,10 @@
   "oauth_failed": "A kapcsolat meghibásodott. visszavonul KidOnTrack.",
   "packing_templates": "Csomagolási lista sablonok",
   "packing_template_changed": "Ez a sablon megváltozott. Nyisd meg újra a listát, és próbálkozz ismét.",
-  "packing_template_limit": "Elérted a 100 sablonos korlátot."
+  "packing_template_limit": "Elérted a 100 sablonos korlátot.",
+  "family_overlay_limit": "Túl sok esemény vagy gyermek. Szűkítsd az időszakot vagy a kiválasztást.",
+  "family_simultaneous": "Különböző gyermekek egyidejű programjai",
+  "custody_copy": "Gondozási szabály másolása",
+  "custody_copy_help": "Válassz más gyermekeket, otthonukat és jövőbeli kezdőnapot. Az új kezdőnap megváltoztatja az ismétlődés kiindulópontját.",
+  "packing_batch_help": "Adj felszerelést a következő 31 nap kiválasztott egyszeri eseményeihez. A meglévő felszerelés megmarad."
 }

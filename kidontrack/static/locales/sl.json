@@ -336,7 +336,7 @@
   "changes": "Izvirne spremembe",
   "enabled": "omogočajo",
   "ocr_language": "jezik dokumentacije",
-  "preview": "Pregled",
+  "preview": "Predogled",
   "parse_text": "Pars CSV besedilo",
   "confirm_import": "Confirm import",
   "file_limit": "Izberite datoteko do 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Tedenski",
   "calendar_month": "mesec",
   "calendar_year": "leto",
-  "calendar_overview": "Kalendarski pregled",
+  "calendar_overview": "Koledarski pregled",
   "find_school_groups": "Iskanje šolskih organov",
   "school_groups_loaded": "Izberite razpoložljiv organ.",
   "school_groups_empty": "Na voljo ni nobenih organov.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Dovolite urejanje domačih dogodkov",
   "Home event editing is not allowed": "Domače dogodke ni dovoljeno.",
-  "custody_preview_heading": "3 mesecev predogled",
+  "custody_preview_heading": "Trimesečni predogled",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Delo opravite samo med tem bivanjem",
@@ -612,5 +612,10 @@
   "oauth_failed": "Povezava ni uspela. povrnitev iz KidOnTrack.",
   "packing_templates": "Predloge seznamov za pakiranje",
   "packing_template_changed": "Ta predloga je bila spremenjena. Znova odpri seznam in poskusi še enkrat.",
-  "packing_template_limit": "Dosežena je omejitev 100 predlog."
+  "packing_template_limit": "Dosežena je omejitev 100 predlog.",
+  "family_overlay_limit": "Preveč dogodkov ali otrok. Skrajšaj obdobje ali izbor.",
+  "family_simultaneous": "Sočasne dejavnosti različnih otrok",
+  "custody_copy": "Kopiraj pravilo varstva",
+  "custody_copy_help": "Izberi druge otroke, njihove domove in prihodnji datum začetka. Novi začetek spremeni izhodišče ponavljanja.",
+  "packing_batch_help": "Dodaj opremo izbranim enkratnim dogodkom v naslednjih 31 dneh. Obstoječa oprema ostane."
 }

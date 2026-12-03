@@ -19,6 +19,13 @@ for(let seed=0;seed<100;seed++){
         assert.equal(row.simultaneous,expected);count++;
     }
     assert.ok(familyCalendarRows(families,'1').every(x=>x.childId===1&&!x.simultaneous));
+    const subset=familyCalendarRows(families,[1,3]);
+    assert.equal(subset.length,24);
+    for(const row of subset){
+        assert.ok([1,3].includes(row.childId));
+        assert.equal(row.simultaneous,row.event.kind!=='holiday'&&subset.some(x=>x.event.kind!=='holiday'&&x.childId!==row.childId&&x.start<row.end&&x.end>row.start));
+    }
+    assert.equal(familyCalendarRows(families,[]).length,0);
 }
 assert.equal(packingProgress([{checked:true},{checked:false},{checked:true}]).done,2);
 assert.equal(packingProgress([]).total,0);

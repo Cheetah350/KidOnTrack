@@ -1,0 +1,155 @@
+package org.kidontrack.app;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.stream.Stream;
+
+/** Staging primitive for an app-private directory; never a WebView origin or a source of trust pins. */
+public final class VerifiedShellStore {
+    private static final int LIMIT=8*1024*1024, META_LIMIT=512*1024;
+    private static final String HEADER="KOT-SHELL-PACKAGE-1", FORMAT="kidontrack-web-shell-ed25519-v1";
+    private final Path root;
+    public VerifiedShellStore(Path privateDirectory) throws IOException {
+        if (!Files.isDirectory(privateDirectory,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Private directory required");
+        root=privateDirectory.toRealPath();
+    }
+    private static IOException invalid(){return new IOException("Shell package rejected");}
+    private static String hash(byte[] bytes) throws IOException {
+        try {
+            byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder result=new StringBuilder(64);
+            for(byte b:digest)result.append(Character.forDigit((b&255)>>>4,16)).append(Character.forDigit(b&15,16));
+            return result.toString();
+        } catch(GeneralSecurityException e){throw invalid();}
+    }
+    private static boolean hex64(String s){return s!=null&&s.matches("[a-f0-9]{64}");}
+    private static String assetName(String url)throws IOException{return hash(url.getBytes(StandardCharsets.US_ASCII));}
+    private static InputStream open(Path path)throws IOException{
+        if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))throw invalid();
+        return Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS);
+    }
+    private static byte[] read(Path path,int max)throws IOException{
+        try(InputStream input=open(path);ByteArrayOutputStream output=new ByteArrayOutputStream()){
+            byte[] buffer=new byte[8192];int total=0;
+            for(int n;(n=input.read(buffer))!=-1;){
+                if(n<=0||n>max-total)throw invalid();
+                output.write(buffer,0,n);total+=n;
+            }
+            return output.toByteArray();
+        }
+    }
+    private static void writeNew(Path path,byte[] data)throws IOException{
+        try(FileChannel channel=FileChannel.open(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){
+            ByteBuffer buffer=ByteBuffer.wrap(data);while(buffer.hasRemaining())channel.write(buffer);channel.force(true);
+        }
+    }
+    private static void entries(Path path,Set<String> expected)throws IOException{
+        if(!Files.isDirectory(path,LinkOption.NOFOLLOW_LINKS))throw invalid();
+        Set<String> remaining=new HashSet<>(expected);
+        try(DirectoryStream<Path> stream=Files.newDirectoryStream(path)){
+            for(Path child:stream)if(!remaining.remove(child.getFileName().toString()))throw invalid();
+        }
+        if(!remaining.isEmpty())throw invalid();
+    }
+    private static Set<String> names(String... values){return new HashSet<>(Arrays.asList(values));}
+    private static final class Package {
+        final Path directory;final byte[] metadata;
+        final String bundle,key,signature,worker;
+        final List<ShellVerifier.Asset> assets;
+        Package(Path directory)throws IOException{
+            this.directory=directory;
+            entries(directory,names("manifest.kot","worker.js","assets"));
+            metadata=read(directory.resolve("manifest.kot"),META_LIMIT);
+            for(byte b:metadata)if(b!=10&&(b<32||b>126))throw invalid();
+            String[] lines=new String(metadata,StandardCharsets.US_ASCII).split("\n",-1);
+            if(lines.length<8||!HEADER.equals(lines[0])||!lines[lines.length-1].isEmpty()||
+                !hex64(lines[1])||!hex64(lines[2])||lines[3].length()!=88||!hex64(lines[4])||
+                !lines[5].matches("[1-9][0-9]{0,2}"))throw invalid();
+            int count=Integer.parseInt(lines[5]);
+            if(count>256||lines.length!=count+7)throw invalid();
+            bundle=lines[1];key=lines[2];signature=lines[3];worker=lines[4];
+            ArrayList<ShellVerifier.Asset> list=new ArrayList<>();Set<String> expected=new HashSet<>();long total=0;
+            for(int i=6;i<6+count;i++){
+                String[] fields=lines[i].split(" ",-1);
+                if(fields.length!=3||!fields[0].matches("0|[1-9][0-9]{0,7}")||!hex64(fields[1])||
+                    fields[2].length()>1024||!fields[2].matches("/[A-Za-z0-9_./?=&-]*"))throw invalid();
+                long size=Long.parseLong(fields[0]);if(size>LIMIT-total||!expected.add(assetName(fields[2])))throw invalid();
+                total+=size;list.add(new ShellVerifier.Asset(fields[2],size,fields[1]));
+            }
+            entries(directory.resolve("assets"),expected);
+            assets=Collections.unmodifiableList(list);
+        }
+        Path asset(String url)throws IOException{return directory.resolve("assets").resolve(assetName(url));}
+        void verify(byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+            if(!ShellVerifier.verify(assets,worker,FORMAT,bundle,key,signature,rawKey,expectedKey,expectedBundle,
+                url->open(url.equals("/sw.js")?directory.resolve("worker.js"):asset(url))))throw invalid();
+        }
+    }
+    public static final class LoadedShell {
+        private final Package pack;
+        private LoadedShell(Package pack){this.pack=pack;}
+        public String bundleId(){return pack.bundle;}
+        /** Return exactly the verified bytes, not a path that may subsequently change. */
+        public byte[] readAsset(String url)throws IOException{
+            for(ShellVerifier.Asset asset:pack.assets)if(asset.url.equals(url)){
+                byte[] data=read(pack.asset(url),(int)asset.bytes);
+                if(data.length!=asset.bytes||!hash(data).equals(asset.sha256))throw invalid();
+                return data;
+            }
+            throw invalid();
+        }
+        public byte[] readWorker()throws IOException{
+            byte[] data=read(pack.directory.resolve("worker.js"),LIMIT);
+            if(!hash(data).equals(pack.worker))throw invalid();return data;
+        }
+    }
+    private Path generation(String name,String expectedBundle)throws IOException{
+        if(!hex64(expectedBundle)||name==null||!name.matches("[a-f0-9]{64}-[a-f0-9-]{36}")||
+            !name.startsWith(expectedBundle+"-"))throw invalid();
+        return root.resolve(name);
+    }
+    private static void cleanup(Path owned)throws IOException{
+        if(owned==null||!Files.exists(owned,LinkOption.NOFOLLOW_LINKS))return;
+        try(Stream<Path> paths=Files.walk(owned)){
+            Iterator<Path> reversed=paths.sorted(Comparator.reverseOrder()).iterator();
+            while(reversed.hasNext())Files.deleteIfExists(reversed.next());
+        }
+    }
+    public synchronized String install(Path candidate,byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+        Package source=new Package(candidate);source.verify(rawKey,expectedKey,expectedBundle);
+        Path stage=Files.createTempDirectory(root,".stage-");
+        try{
+            Files.createDirectory(stage.resolve("assets"));writeNew(stage.resolve("manifest.kot"),source.metadata);
+            for(ShellVerifier.Asset a:source.assets)writeNew(stage.resolve("assets").resolve(assetName(a.url)),read(source.asset(a.url),(int)a.bytes));
+            writeNew(stage.resolve("worker.js"),read(source.directory.resolve("worker.js"),LIMIT));
+            new Package(stage).verify(rawKey,expectedKey,expectedBundle);
+            String name=expectedBundle+"-"+UUID.randomUUID();
+            Files.move(stage,generation(name,expectedBundle),StandardCopyOption.ATOMIC_MOVE);
+            return name;
+        }finally{cleanup(stage);}
+    }
+    /** Caller explicitly chooses the independently authorized generation (including rollback). */
+    public synchronized void select(String name,byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+        new Package(generation(name,expectedBundle)).verify(rawKey,expectedKey,expectedBundle);
+        Path marker=root.resolve(".active-"+UUID.randomUUID());
+        try{
+            writeNew(marker,(name+"\n").getBytes(StandardCharsets.US_ASCII));
+            Files.move(marker,root.resolve("active"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        }finally{Files.deleteIfExists(marker);}
+    }
+    public synchronized LoadedShell load(byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+        byte[] raw=read(root.resolve("active"),128);
+        String marker=new String(raw,StandardCharsets.US_ASCII);
+        if(!marker.endsWith("\n"))throw invalid();
+        Package pack=new Package(generation(marker.substring(0,marker.length()-1),expectedBundle));
+        pack.verify(rawKey,expectedKey,expectedBundle);return new LoadedShell(pack);
+    }
+}

@@ -336,7 +336,7 @@
   "changes": "Източник промени",
   "enabled": "улеснява",
   "ocr_language": "Език на документа",
-  "preview": "Преглед",
+  "preview": "Предварителен преглед",
   "parse_text": "Парцел CSV Текстът",
   "confirm_import": "Confirm import",
   "file_limit": "Изберете файл до 5 MB",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Разрешаване на домашни събития",
   "Home event editing is not allowed": "Не е позволено домашно редактиране на събития.",
-  "custody_preview_heading": "Тримесечен преглед",
+  "custody_preview_heading": "Тримесечен предварителен преглед",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Задаване само по време на този престой",
@@ -612,5 +612,10 @@
   "oauth_failed": "Изтегляне на връзката. оттегляне от KidOnTrack.",
   "packing_templates": "Шаблони за списъци с багаж",
   "packing_template_changed": "Този шаблон е променен. Отвори списъка отново и опитай пак.",
-  "packing_template_limit": "Достигнат е лимитът от 100 шаблона."
+  "packing_template_limit": "Достигнат е лимитът от 100 шаблона.",
+  "family_overlay_limit": "Твърде много събития или деца. Съкрати периода или избора.",
+  "family_simultaneous": "Едновременни занимания на различни деца",
+  "custody_copy": "Копирай правилото за грижи",
+  "custody_copy_help": "Избери други деца, техните домове и бъдеща начална дата. Новата дата променя началната точка на повторението.",
+  "packing_batch_help": "Добави принадлежности към избраните еднократни събития през следващите 31 дни. Наличните принадлежности се запазват."
 }

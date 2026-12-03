@@ -225,7 +225,7 @@
   "export_ics": "izvoz ICS",
   "departure": "Polazak",
   "scheduled_only": "Planirani uspomeni",
-  "no_events": "Nema događaja u ovom razdoblju.",
+  "no_events": "Nema događaja u ovom periodu.",
   "personal_progress": "Naš napredak preko 30 dana",
   "series": "Serija događaja",
   "homes": "kuća",
@@ -336,7 +336,7 @@
   "changes": "Izvorne promjene",
   "enabled": "omogućeno",
   "ocr_language": "jezik dokumentacije",
-  "preview": "Predviđanje",
+  "preview": "Pretpregled",
   "parse_text": "parse CSV tekst",
   "confirm_import": "Confirm import",
   "file_limit": "Izaberite datoteku do 5 MB",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Dozvolite uređivanje kućnih događaja",
   "Home event editing is not allowed": "Domaća publikacija nije dozvoljena.",
-  "custody_preview_heading": "Predviđanje za tri mjeseca",
+  "custody_preview_heading": "Tromjesečni pretpregled",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Zaposlenost samo tijekom tog boravka",
@@ -612,5 +612,10 @@
   "oauth_failed": "Poveznica je neuspjela. povlačenje iz KidOnTrack.",
   "packing_templates": "Predlošci popisa za pakovanje",
   "packing_template_changed": "Ovaj predložak je izmijenjen. Ponovo otvori popis i pokušaj opet.",
-  "packing_template_limit": "Dostignuto je ograničenje od 100 predložaka."
+  "packing_template_limit": "Dostignuto je ograničenje od 100 predložaka.",
+  "family_overlay_limit": "Previše događaja ili djece. Skrati period ili izbor.",
+  "family_simultaneous": "Istovremene aktivnosti različite djece",
+  "custody_copy": "Kopiraj pravilo starateljstva",
+  "custody_copy_help": "Odaberi drugu djecu, njihove domove i budući datum početka. Novi početak mijenja referentnu tačku ponavljanja.",
+  "packing_batch_help": "Dodaj opremu odabranim jednokratnim događajima u narednih 31 dan. Postojeća oprema ostaje."
 }

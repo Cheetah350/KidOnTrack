@@ -225,7 +225,7 @@
   "export_ics": "ihracat ICS",
   "departure": "Hareket",
   "scheduled_only": "Planlanan hatırlatmalar",
-  "no_events": "Bu dönemde hiçbir olay yok.",
+  "no_events": "Bu dönemde etkinlik yok.",
   "personal_progress": "30 gün içinde ilerlemem",
   "series": "Etkinlik Serisi",
   "homes": "Evler",
@@ -400,7 +400,7 @@
   "calendar_week": "Haftalık",
   "calendar_month": "Aylık",
   "calendar_year": "Yılın",
-  "calendar_overview": "Takvim Özetleri",
+  "calendar_overview": "Takvim özeti",
   "find_school_groups": "Okul yetkililerini bul",
   "school_groups_loaded": "Mevcut bir yetki seçin.",
   "school_groups_empty": "Yetkililer mevcut değil.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Ev etkinlikleri düzenleme izin verin",
   "Home event editing is not allowed": "Evde düzenleme yapılmamıştır.",
-  "custody_preview_heading": "3 aylık önizleme",
+  "custody_preview_heading": "Üç aylık önizleme",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Sadece bu konaklama süresince görev yapın",
@@ -612,5 +612,10 @@
   "oauth_failed": "Bağlantı başarısız oldu. geri çekilme KidOnTrack.",
   "packing_templates": "Eşya listesi şablonları",
   "packing_template_changed": "Bu şablon değişti. Listeyi yeniden aç ve tekrar dene.",
-  "packing_template_limit": "100 şablon sınırına ulaşıldı."
+  "packing_template_limit": "100 şablon sınırına ulaşıldı.",
+  "family_overlay_limit": "Çok fazla etkinlik veya çocuk var. Dönemi ya da seçimi daralt.",
+  "family_simultaneous": "Farklı çocukların eş zamanlı etkinlikleri",
+  "custody_copy": "Velayet kuralını kopyala",
+  "custody_copy_help": "Başka çocukları, evlerini ve gelecekteki bir başlangıç tarihini seç. Yeni tarih tekrarın referans noktasını değiştirir.",
+  "packing_batch_help": "Önümüzdeki 31 gün içindeki seçili tek seferlik etkinliklere eşya ekle. Mevcut eşyalar korunur."
 }

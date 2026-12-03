@@ -336,7 +336,7 @@
   "changes": "Zmeny zdrojov",
   "enabled": "Povolené",
   "ocr_language": "Jazyk dokumentov",
-  "preview": "Predpoveď",
+  "preview": "Náhľad",
   "parse_text": "Partie CSV Texty",
   "confirm_import": "Confirm import",
   "file_limit": "Vyberte si súbor až do 5 MB",
@@ -400,7 +400,7 @@
   "calendar_week": "Týždeň",
   "calendar_month": "mesiac",
   "calendar_year": "rok",
-  "calendar_overview": "Kalendár prehľad",
+  "calendar_overview": "Prehľad kalendára",
   "find_school_groups": "Vyhľadajte školské úrady",
   "school_groups_loaded": "Vyberte si dostupný orgán.",
   "school_groups_empty": "Žiadne úrady k dispozícii.",
@@ -423,7 +423,7 @@
   "remove_edit_grant": "Remove editing permission",
   "add_edit_grant": "Umožňovať úpravu domácich podujatí",
   "Home event editing is not allowed": "Domáce podujatia nie sú povolené.",
-  "custody_preview_heading": "Predbežné 3 mesiace",
+  "custody_preview_heading": "Trojmesačný náhľad",
   "custody_preview_clear": "No overlaps or unassigned periods.",
   "custody_confirm": "Review conflicts and unassigned periods before activating the rule. Save?",
   "stay_event_id": "Úlohy len počas tohto pobytu",
@@ -612,5 +612,10 @@
   "oauth_failed": "Odstránenie sa zlyhalo. odstránenie KidOnTrack.",
   "packing_templates": "Šablóny zoznamov vecí",
   "packing_template_changed": "Táto šablóna sa zmenila. Otvor zoznam znova a skús to ešte raz.",
-  "packing_template_limit": "Bol dosiahnutý limit 100 šablón."
+  "packing_template_limit": "Bol dosiahnutý limit 100 šablón.",
+  "family_overlay_limit": "Príliš veľa udalostí alebo detí. Skráť obdobie alebo výber.",
+  "family_simultaneous": "Súbežné aktivity rôznych detí",
+  "custody_copy": "Kopírovať pravidlo starostlivosti",
+  "custody_copy_help": "Vyber iné deti, ich domácnosti a budúci dátum začiatku. Nový začiatok mení východisko opakovania.",
+  "packing_batch_help": "Pridaj pomôcky k vybraným jednorazovým udalostiam v nasledujúcich 31 dňoch. Existujúce pomôcky zostanú."
 }

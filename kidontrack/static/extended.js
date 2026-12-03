@@ -215,6 +215,32 @@ const extSelect=(name,values,value)=>field(name,F(name),select(name,values,value
 const extLines=(name,val='')=>field(name,F(name),`<textarea id="f-${name}" name="${name}" rows="4">${esc(val)}</textarea>`,true);
 const lines=v=>v.split(/\n|,/).map(x=>x.trim()).filter(Boolean);
 const jsonField=(f,k)=>JSON.parse(s(f,k)||'{}');
+async function applyPackingBatch(template,element){
+    const owner=me?.id;
+    const targets=await fam('/packing-targets?days=31');
+    if(!element.isConnected||me?.id!==owner||me.role!=='parent'||me.scoped)return;
+    if(!targets.length){toast(F('no_events'));return;}
+    const path='/packing-templates/'+template.id+'/batch';
+    showForm(F('apply_template')+' · '+template.name,
+        '<p class="full">'+esc(F('packing_batch_help'))+'</p>'+
+        '<fieldset class="full checks"><legend>'+esc(F('event_id'))+'</legend>'+
+        targets.map(e=>check('pack-target-'+e.event_id,e.child_name+' · '+planClock(e.start)+' · '+e.title,false)).join('')+'</fieldset>',
+        async form=>{
+            const editor=$('#editor');
+            const event_ids=targets.filter(e=>on(form,'pack-target-'+e.event_id)).map(e=>e.event_id);
+            if(!event_ids.length||event_ids.length>20)throw Error(F('Vérifie les champs du formulaire.'));
+            const result=await fam(path,'POST',{event_ids});
+            if(!modal.open||$('#editor')!==editor||me?.id!==owner)return false;
+            showForm(F('preview')+' · '+template.name,
+                '<p class="full">'+esc(F('packing_batch_help'))+'</p>'+
+                result.targets.map(e=>'<article class="note full"><b>'+esc(e.child_name+' · '+e.title)+'</b><p>'+
+                    esc(planClock(e.start))+' · '+(e.added.length?'+ '+esc(e.added.join(', ')):esc(F('none')))+'</p></article>').join(''),
+                ()=>fam(path,'POST',{event_ids,confirm:true,revision:result.revision}));
+            return false;
+        });
+    $('#editor button[type="submit"]').textContent=F('preview');
+}
+
 async function renderPackingTemplateLibrary(element){
     if(!element||me?.role!=='parent'||me.scoped)return;
     const owner=me.id;
@@ -226,6 +252,7 @@ async function renderPackingTemplateLibrary(element){
             extButton('new-packing-template','new_template')+
             templates.map(t=>'<div class="note"><b>'+esc(t.name)+'</b><p>'+esc(t.items.join(', '))+'</p>'+
                 '<button type="button" class="secondary" data-edit-packing-template="'+t.id+'">'+esc(F('Modifier'))+'</button> '+
+                '<button type="button" class="secondary" data-apply-packing-template="'+t.id+'">'+esc(F('apply_template'))+'</button> '+
                 '<button type="button" class="danger" data-delete-packing-template="'+t.id+'">'+esc(F('Supprimer'))+'</button></div>').join('');
         const edit=t=>showForm(F('packing_templates'),
             extText('name',t?.name||'','text','required maxlength="80"')+
@@ -236,6 +263,12 @@ async function renderPackingTemplateLibrary(element){
         element.querySelector('#new-packing-template').onclick=()=>edit(null);
         element.querySelectorAll('[data-edit-packing-template]').forEach(button=>button.onclick=()=>{
             const t=templates.find(x=>x.id===Number(button.dataset.editPackingTemplate));if(t)edit(t);
+        });
+        element.querySelectorAll('[data-apply-packing-template]').forEach(button=>button.onclick=async()=>{
+            const template=templates.find(x=>x.id===Number(button.dataset.applyPackingTemplate));if(!template)return;
+            button.disabled=true;
+            try{await applyPackingBatch(template,element);}catch(error){toast(error.message);}
+            finally{button.disabled=false;}
         });
         element.querySelectorAll('[data-delete-packing-template]').forEach(button=>button.onclick=async()=>{
             const t=templates.find(x=>x.id===Number(button.dataset.deletePackingTemplate));
@@ -290,8 +323,9 @@ async function sharedHomeView(){
 
 function familyCalendarRows(families,selected=''){
     const rows=[];
+    const selectedIds=Array.isArray(selected)?new Set(selected.map(String)):selected?new Set([String(selected)]):null;
     for(const child of families){
-        if(selected&&String(child.child_id)!==String(selected))continue;
+        if(selectedIds&&!selectedIds.has(String(child.child_id)))continue;
         const conflicts=new Set((child.conflicts||[]).flat());
         for(const e of child.events||[]){
             const start=Date.parse(e.start),end=Date.parse(e.end);
@@ -332,24 +366,100 @@ function packingProgressMarkup(items){
         '<span>'+esc(F('Progression'))+' 0 / 0</span>')+'</p>';
 }
 async function renderFamilyCalendar(element){
-    const families=await fam('/agenda?first='+today+'&last='+dayPlus(today,30));
-    if(!element.isConnected)return;
+    const owner=me?.id,kids=users.filter(x=>x.active&&x.role==='child');
     element.innerHTML='<h2>'+esc(F('family_calendar'))+'</h2>'+
-        field('family-calendar-child',F('Filtrer par enfant'),select('family-calendar-child',
-            [['',F('Tous les enfants')],...families.map(x=>[x.child_id,x.name])],''),true)+
+        '<fieldset class="checks"><legend>'+esc(F('Filtrer par enfant'))+'</legend>'+
+        '<label><input type="checkbox" id="family-calendar-all" checked> '+esc(F('Tous les enfants'))+'</label>'+
+        kids.map(x=>'<label><input type="checkbox" data-family-child="'+x.id+'" checked> '+esc(x.name)+'</label>').join('')+'</fieldset>'+
+        '<div class="fields">'+extText('start',today,'date','required')+
+        extSelect('calendar_overview',[[1,F('calendar_day')],[7,F('calendar_week')],[31,F('calendar_month')]],7)+'</div>'+
+        extButton('family-calendar-load','preview')+'<p class="error" role="alert" id="family-calendar-error"></p>'+
         '<div id="family-calendar-overlay" aria-live="polite"></div>';
-    const filter=element.querySelector('#f-family-calendar-child'),target=element.querySelector('#family-calendar-overlay');
-    const draw=()=>{
-        const rows=familyCalendarRows(families,filter.value);
-        target.innerHTML=rows.length?rows.map(row=>{
-            const e=row.event;
-            return '<article class="note"><b>'+esc(row.childName)+' · '+esc(e.title)+'</b>'+
-                '<p>'+esc(planClock(e.start))+' – '+esc(planClock(e.end))+' · '+esc(F(e.kind))+'</p>'+
-                (e.driver?'<p>'+esc(e.driver)+'</p>':'')+
-                (row.conflict||row.simultaneous?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+'</article>';
-        }).join(''):'<p>'+esc(F('no_events'))+'</p>';
+    const boxes=Array.from(element.querySelectorAll('[data-family-child]')),all=element.querySelector('#family-calendar-all');
+    const target=element.querySelector('#family-calendar-overlay'),error=element.querySelector('#family-calendar-error');
+    const first=element.querySelector('#f-start'),length=element.querySelector('#f-calendar_overview');
+    const load=element.querySelector('#family-calendar-load');
+    all.onchange=()=>{boxes.forEach(b=>b.checked=all.checked)};
+    boxes.forEach(b=>b.onchange=()=>{all.checked=boxes.every(x=>x.checked);all.indeterminate=!all.checked&&boxes.some(x=>x.checked)});
+    const draw=async()=>{
+        const selected=boxes.filter(b=>b.checked).map(b=>Number(b.dataset.familyChild));
+        if(!selected.length){target.innerHTML='';error.textContent=F('Sélectionne un enfant.');return;}
+        if(selected.length>20){target.innerHTML='';error.textContent=F('family_overlay_limit');return;}
+        if(!first.value||!first.checkValidity())return;
+        error.textContent='';target.innerHTML='';load.disabled=true;
+        const controls=[all,...boxes,first,length];controls.forEach(x=>x.disabled=true);
+        try{
+            const query=new URLSearchParams({first:first.value,last:dayPlus(first.value,Number(length.value)-1),child_ids:selected.join(',')});
+            const families=await fam('/agenda-overlay?'+query);
+            if(!element.isConnected||me?.id!==owner||me.role!=='parent'||me.scoped)return;
+            const rows=familyCalendarRows(families,selected);
+            const dayFormat=new Intl.DateTimeFormat(language,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+            let day='';
+            target.innerHTML=rows.length?rows.map(row=>{
+                const e=row.event,label=dayFormat.format(new Date(row.start)),heading=day!==label?'<h3>'+esc(label)+'</h3>':'';
+                day=label;
+                return heading+'<article class="note"><b>'+esc(row.childName)+' · '+esc(e.title)+'</b>'+
+                    '<p>'+esc(planClock(e.start))+' – '+esc(planClock(e.end))+' · '+esc(F(e.kind))+'</p>'+
+                    (e.driver?'<p>'+esc(e.driver)+'</p>':'')+
+                    (row.conflict?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+
+                    (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+'</article>';
+            }).join(''):'<p>'+esc(F('no_events'))+'</p>';
+        }catch(e){if(element.isConnected)error.textContent=e.message;}
+        finally{controls.forEach(x=>x.disabled=false);load.disabled=false;}
     };
-    filter.onchange=draw;draw();
+    load.onclick=draw;
+    await draw();
+}
+
+function custodyReviewMarkup(result){
+    return '<p class="full">'+esc(F('custody_preview_heading'))+'</p>'+result.reports.map(report=>{
+        const kid=users.find(x=>x.id===report.child_id);
+        return '<article class="note full"><h3>'+esc(kid?.name||String(report.child_id))+'</h3><p>'+
+            esc(report.first+' – '+report.last)+'</p>'+
+            report.segments.map(x=>'<p>'+esc(planClock(x.start))+' – '+esc(planClock(x.end))+' · '+esc(x.name||F(x.status))+'</p>').join('')+'</article>';
+    }).join('');
+}
+async function reviewCustody(path,body,editor,owner){
+    const result=await fam(path,'POST',body);
+    if(!modal.open||$('#editor')!==editor||me?.id!==owner)return false;
+    showForm(F('preview'),custodyReviewMarkup(result),
+        async()=>{if(!confirm(F('custody_confirm')))return false;
+            return fam(path,'POST',{...body,confirm:true,review:result.review});});
+    return false;
+}
+async function editCustodyRule(id,element){
+    const owner=me?.id,childId=extChild;
+    const current=await fam('/custody/'+id+'/revision');
+    if(!element.isConnected||me?.id!==owner||Number(current.rule.child_id)!==Number(childId)||extChild!==childId)return;
+    showForm(F('custody_tools'),extLines('rule_json',JSON.stringify(current.rule,null,2)),
+        form=>reviewCustody('/custody/'+id+'/review',{revision:current.revision,rule:JSON.parse(s(form,'rule_json'))},$('#editor'),owner));
+    $('#editor button[type="submit"]').textContent=F('preview');
+}
+async function copyCustodyRule(id,element){
+    const owner=me?.id,childId=extChild;
+    const current=await fam('/custody/'+id+'/revision');
+    if(!element.isConnected||me?.id!==owner||current.rule.child_id!==childId)return;
+    const kids=users.filter(x=>x.role==='child'&&x.active&&x.id!==childId);
+    if(!kids.length){toast(F('create_child_first'));return;}
+    // Fetch household lists sequentially; no large concurrent planner workload.
+    const options=[];
+    for(const kid of kids){
+        const homes=await planApi('/homes?child_id='+kid.id);
+        if(!element.isConnected||me?.id!==owner||extChild!==childId)return;
+        if(homes.length)options.push({kid,homes});
+    }
+    if(!options.length){toast(F('create_home_first'));return;}
+    showForm(F('custody_copy'),'<p class="full">'+esc(F('custody_copy_help'))+'</p>'+
+        options.map(({kid,homes})=>'<section class="note full">'+check('copy-'+kid.id,kid.name,false)+
+            field('copy-home-'+kid.id,F('home_id'),select('copy-home-'+kid.id,homes.map(h=>[h.id,h.name]),homes[0].id))+
+            field('copy-start-'+kid.id,F('start'),input('copy-start-'+kid.id,current.rule.repeat.start>today?current.rule.repeat.start:today,'date','required min="'+esc(today)+'"'))+'</section>').join(''),
+        form=>{
+            const targets=options.filter(({kid})=>on(form,'copy-'+kid.id)).map(({kid})=>({child_id:kid.id,
+                home_id:Number(s(form,'copy-home-'+kid.id)),start:s(form,'copy-start-'+kid.id)}));
+            if(!targets.length||targets.length>20)throw Error(F('Vérifie les champs du formulaire.'));
+            return reviewCustody('/custody/'+id+'/copy',{revision:current.revision,targets},$('#editor'),owner);
+        });
+    $('#editor button[type="submit"]').textContent=F('preview');
 }
 
 async function extendedView(){
@@ -387,7 +497,7 @@ async function extendedView(){
  if(extSection==='documents'){showDocuments(el);return}
  if(extSection==='advanced_tasks'){extTasks=await api('/tasks');extEvents=await planApi('/series'+q);el.innerHTML=`<h2>${F('advanced_tasks')}</h2><p>${F('drag_hint')}</p><div id="task-sort">${extTasks.filter(x=>x.active).map(x=>`<div class="task row" draggable="true" data-sort="${x.id}"><span class="grow">↕ ${esc(x.title)}</span><button data-task-options="${x.id}">${F('Modifier')}</button><button data-up="${x.id}">↑</button><button data-down="${x.id}">↓</button></div>`).join('')}</div>${extButton('save-order','save')}`;const sort=$('#task-sort');let dragging=null;sort.querySelectorAll('[data-sort]').forEach(x=>{x.ondragstart=()=>dragging=x;x.ondragover=e=>e.preventDefault();x.ondrop=e=>{e.preventDefault();if(dragging&&dragging!==x)sort.insertBefore(dragging,x)};x.querySelector('[data-up]').onclick=()=>{if(x.previousElementSibling)sort.insertBefore(x,x.previousElementSibling)};x.querySelector('[data-down]').onclick=()=>{if(x.nextElementSibling)sort.insertBefore(x.nextElementSibling,x)}});$('#save-order').onclick=()=>fam('/reorder','PUT',{ids:[...sort.children].map(x=>Number(x.dataset.sort))}).then(()=>toast(F('saved'))).catch(e=>toast(e.message));el.querySelectorAll('[data-task-options]').forEach(x=>x.onclick=async()=>{const id=Number(x.dataset.taskOptions),o=await fam('/task-options/'+id);showForm(F('advanced_tasks'),extLines('steps',o.steps.join('\n'))+extSelect('event_id',[['',F('none')],...extEvents.map(e=>[e.id,e.title])],o.event_id??'')+extSelect('stay_event_id',[['',F('none')],...extEvents.filter(x=>['camp','trip','stage'].includes(x.kind)).map(x=>[x.id,x.title])],o.stay_event_id??'')+extSelect('anchor',['preparation','departure','start','end'].map(x=>[x,F(x)]),o.anchor)+extText('offset',o.offset,'number')+extLines('repeat_json',o.repeat?JSON.stringify(o.repeat):'')+field('once_per_custody',F('once_per_custody'),check('once_per_custody',F('once_per_custody'),o.once_per_custody))+ `<p class="full muted">${F('custody_task_help')}</p>`+field('during_stay',F('during_stay'),check('during_stay',F('during_stay'),o.during_stay)),f=>fam('/task-options/'+id,'PUT',{steps:lines(s(f,'steps')),event_id:s(f,'event_id')?Number(s(f,'event_id')):null,anchor:s(f,'anchor'),offset:Number(s(f,'offset')),repeat:s(f,'repeat_json')?JSON.parse(s(f,'repeat_json')):null,stay_event_id:s(f,'stay_event_id')?Number(s(f,'stay_event_id')):null,during_stay:on(f,'during_stay'),once_per_custody:on(f,'once_per_custody')}))});return}
  if(extSection==='event_settings'){extEvents=await planApi('/series'+q);el.innerHTML=`<h2>${F('event_settings')}</h2>${extButton('subject-material','subject_material')}${extEvents.map(x=>`<div class="task row"><span class="grow">${esc(x.title)}</span><button data-event-settings="${x.id}">${F('Modifier')}</button></div>`).join('')}`;$('#subject-material').onclick=()=>showForm(F('subject_material'),extText('subject')+extLines('material'),f=>fam('/subject-material','PUT',{child_id:extChild,subject:s(f,'subject'),items:lines(s(f,'material'))}));el.querySelectorAll('[data-event-settings]').forEach(x=>x.onclick=async()=>{const id=Number(x.dataset.eventSettings),o=await fam('/event-options/'+id);showForm(F('event_settings'),extText('subject',o.subject)+field('school_during_holidays',F('school_during_holidays'),check('school_during_holidays',F('school_during_holidays'),!!o.school_during_holidays))+extText('presence',o.presence)+extSelect('routine',[['normal',F('normal')],['suspend',F('suspend')],['replace',F('replace_routine')]],o.routine)+extText('driver',o.driver)+extText('pickup',o.pickup)+extText('pickup_minutes',o.pickup_minutes,'number')+extLines('travel_by_home',JSON.stringify(o.travel_by_home))+extLines('preparation_by_home',JSON.stringify(o.preparation_by_home)),f=>fam('/event-options/'+id,'PUT',{subject:s(f,'subject'),school_during_holidays:on(f,'school_during_holidays'),presence:s(f,'presence'),routine:s(f,'routine'),driver:s(f,'driver'),pickup:s(f,'pickup'),pickup_minutes:Number(s(f,'pickup_minutes')),travel_by_home:jsonField(f,'travel_by_home'),preparation_by_home:jsonField(f,'preparation_by_home')}))});return}
- if(extSection==='custody_tools'){const rules=await planApi('/custody'+q);const holidays=(await planApi('/series'+q)).filter(e=>e.kind==='holiday'&&e.repeat.frequency==='once');const linked=await fam('/vacation-plans'+q);extHomes=await planApi('/homes'+q);el.innerHTML=`<h2>${F('custody_tools')}</h2>${extButton('preview-custody','preview_year')}${extButton('audit-custody','history_log')}${extButton('split-vacation','vacation_split')}${linked.map(v=>`<div class="note"><p>${esc(holidays.find(e=>e.id===v.event_id)?.title||String(v.event_id))} · ${F(v.needs_review?'vacation_review_needed':'vacation_linked')}</p>${holidays.some(e=>e.id===v.event_id)?`<button class="secondary" data-vacation-revise="${v.event_id}">${F('vacation_revise')}</button>`:`<p class="muted">${F('vacation_archived_review')}</p>`}</div>`).join('')}${rules.map(x=>`<p>${esc(extHomes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} <button data-custody-edit="${x.id}">${F('Modifier')}</button></p>`).join('')}<div id="custody-report"></div>`;$('#split-vacation').onclick=()=>vacationEditor(holidays,extHomes,extChild);el.querySelectorAll('[data-vacation-revise]').forEach(button=>button.onclick=()=>vacationEditor(holidays,extHomes,extChild,linked.find(v=>v.event_id===Number(button.dataset.vacationRevise))));$('#preview-custody').onclick=async()=>{const r=await fam('/custody-preview'+q+'&first='+today+'&last='+dayPlus(today,364));$('#custody-report').innerHTML=r.map(x=>`<p>${esc(planClock(x.start))} – ${esc(planClock(x.end))} · ${esc(x.name||F(x.status))}</p>`).join('')};$('#audit-custody').onclick=async()=>{$('#custody-report').textContent=JSON.stringify(await fam('/history'+q),null,2)};el.querySelectorAll('[data-custody-edit]').forEach(x=>x.onclick=async()=>{const id=Number(x.dataset.custodyEdit);try{const current=await fam('/custody/'+id+'/revision');if(!el.isConnected||Number(current.rule.child_id)!==Number(extChild))return;showForm(F('custody_tools'),extLines('rule_json',JSON.stringify(current.rule,null,2)),f=>fam('/custody/'+id+'/revision','PUT',{revision:current.revision,rule:JSON.parse(s(f,'rule_json'))}));}catch(e){toast(e.message)}});return}
+ if(extSection==='custody_tools'){const rules=await planApi('/custody'+q);const holidays=(await planApi('/series'+q)).filter(e=>e.kind==='holiday'&&e.repeat.frequency==='once');const linked=await fam('/vacation-plans'+q);extHomes=await planApi('/homes'+q);el.innerHTML=`<h2>${F('custody_tools')}</h2>${extButton('preview-custody','preview_year')}${extButton('audit-custody','history_log')}${extButton('split-vacation','vacation_split')}${linked.map(v=>`<div class="note"><p>${esc(holidays.find(e=>e.id===v.event_id)?.title||String(v.event_id))} · ${F(v.needs_review?'vacation_review_needed':'vacation_linked')}</p>${holidays.some(e=>e.id===v.event_id)?`<button class="secondary" data-vacation-revise="${v.event_id}">${F('vacation_revise')}</button>`:`<p class="muted">${F('vacation_archived_review')}</p>`}</div>`).join('')}${rules.map(x=>`<p>${esc(extHomes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} <button data-custody-edit="${x.id}">${F('Modifier')}</button> <button class="secondary" data-custody-copy="${x.id}">${esc(F('custody_copy'))}</button></p>`).join('')}<div id="custody-report"></div>`;$('#split-vacation').onclick=()=>vacationEditor(holidays,extHomes,extChild);el.querySelectorAll('[data-vacation-revise]').forEach(button=>button.onclick=()=>vacationEditor(holidays,extHomes,extChild,linked.find(v=>v.event_id===Number(button.dataset.vacationRevise))));$('#preview-custody').onclick=async()=>{const r=await fam('/custody-preview'+q+'&first='+today+'&last='+dayPlus(today,364));$('#custody-report').innerHTML=r.map(x=>`<p>${esc(planClock(x.start))} – ${esc(planClock(x.end))} · ${esc(x.name||F(x.status))}</p>`).join('')};$('#audit-custody').onclick=async()=>{$('#custody-report').textContent=JSON.stringify(await fam('/history'+q),null,2)};el.querySelectorAll('[data-custody-edit]').forEach(x=>x.onclick=()=>editCustodyRule(Number(x.dataset.custodyEdit),el).catch(e=>toast(e.message)));el.querySelectorAll('[data-custody-copy]').forEach(x=>x.onclick=()=>copyCustodyRule(Number(x.dataset.custodyCopy),el).catch(e=>toast(e.message)));return}
  if(extSection==='catalog_edit'){const overrides=await fam('/catalog-overrides');const entries=[...catalog.tasks,...catalog.courses];el.innerHTML=`<h2>${F('catalog_edit')}</h2><input id="catalog-search" placeholder="${F('search')}"><div id="catalog-items">${entries.map((x,i)=>`<div class="task row" data-catalog-row="${i}">${iconArt(x)}<span class="grow">${esc(itemLabel(x))}</span><button data-catalog-edit="${i}">${F('Modifier')}</button></div>`).join('')}</div>`;$('#catalog-search').oninput=e=>el.querySelectorAll('[data-catalog-row]').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(e.target.value.toLowerCase()));el.querySelectorAll('[data-catalog-edit]').forEach(x=>x.onclick=()=>{const t=entries[Number(x.dataset.catalogEdit)],o=overrides[t.key]||t;showForm(F('catalog_edit'),Object.entries(LANGS).map(([k])=>extText(k,o.labels[k]||'')).join('')+extText('color',o.color||'#229d78','color')+extText('svg',o.svg||'circle-check')+field('archived',F('Archiver'),check('archived',F('Archiver'),!!o.archived)),async f=>{await fam('/catalog-overrides/'+t.key,'PUT',{labels:Object.fromEntries(Object.keys(LANGS).map(k=>[k,s(f,k)]).filter(x=>x[1])),color:s(f,'color'),svg:s(f,'svg'),archived:on(f,'archived')});await loadCatalog();await applyCatalogOverrides()})});return}
  if(extSection==='templates'){const [templates,ts]=await Promise.all([fam('/templates'),api('/tasks')]);el.innerHTML=`<h2>${F('templates')}</h2>${extButton('new-template','new_template')}${templates.map(x=>`<p>${esc(x.name)} <button data-template="${x.id}">${F('apply_template')}</button></p>`).join('')}<section id="packing-template-library"></section>`;$('#new-template').onclick=()=>showForm(F('new_template'),extText('name')+field('tasks',F('Tâches'),ts.filter(t=>t.active&&!t.personal_owner).map(t=>check('t'+t.id,t.title,false)).join(''),true),f=>fam('/templates','POST',{name:s(f,'name'),task_ids:ts.filter(t=>on(f,'t'+t.id)).map(t=>t.id)}));el.querySelectorAll('[data-template]').forEach(x=>x.onclick=()=>showForm(F('apply_template'),extText('start',today,'date'),f=>fam('/templates/'+x.dataset.template+'/apply','POST',{child_ids:[extChild],start:s(f,'start')})));await renderPackingTemplateLibrary(el.querySelector('#packing-template-library'));return}
  if(extSection==='integrations'){const [feeds,tokens]=await Promise.all([api('/integrations/feeds'),api('/integrations/tokens')]);el.innerHTML=`<h2>${F('integrations')}</h2><p>${F('integration_privacy')}</p>${extButton('new-feed','new_feed')}${feeds.map(x=>`<div class="note"><b>${esc(x.name)}</b><p>${esc(x.last_success||'')} ${esc(x.error||'')}</p><button data-feed-sync="${x.id}" ${x.enabled?'':'disabled'}>${F('sync_now')}</button><button data-feed-delete="${x.id}">${F('Supprimer')}</button></div>`).join('')}<h3>Home Assistant / REST API</h3>${extButton('new-token','new_token')}${tokens.map(x=>`<p>${esc(x.name)} <button data-token-delete="${esc(x.id)}">${F('Supprimer')}</button></p>`).join('')}`;$('#new-feed').onclick=()=>showForm(F('new_feed'),extText('name')+extText('feed_url','','password','required'),f=>api('/integrations/feeds','POST',{child_id:extChild,name:s(f,'name'),url:s(f,'feed_url')}));$('#new-token').onclick=()=>showForm(F('new_token'),extText('name'),async f=>{const r=await api('/integrations/tokens','POST',{child_id:extChild,name:s(f,'name')});setTimeout(()=>{showForm(F('new_token'),extLines('token',r.token)+`<p>${F('token_once')}</p>`,()=>Promise.resolve())},0)});for(const [attr,path,method] of [['feed-sync','feeds','POST'],['feed-delete','feeds','DELETE'],['token-delete','tokens','DELETE']])el.querySelectorAll('[data-'+attr+']').forEach(x=>x.onclick=async()=>{await api('/integrations/'+path+'/'+x.getAttribute('data-'+attr)+(attr==='feed-sync'?'/sync':''),method);render()});return}
