@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche localisation du 3 décembre : 300 libellés de jours, départ et report de rappel examinés dans les 30 langues bêta, 266 corrigés; contrôles structurels ciblés réussis, tests intégrés et validation sémantique humaine encore nécessaires. Aucun changement de la confiance Android ni du périmètre des langues.
+
 Tranche localisation/cold-start : 390 libellés quotidiens examinés dans les 30 langues bêta, 360 corrigés; contrôle structurel des 34 dictionnaires et des ressources natives/catalogue/tables intégrées. Repli de langue résilient et traitement des réponses passerelle 502/503/504 en lecture. Contrats JavaScript isolés réussis; validation humaine intégrale, mises en page et appareils réels en attente.
 
 Tranche confiance Android : contrôle en lecture seule du dossier privé, empreinte et domaine explicites au build; 27 tests réussis. Enrôlement arbitraire sans recompilation exige une architecture distincte; SDK et appareils restent à valider.

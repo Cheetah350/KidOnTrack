@@ -1,5 +1,9 @@
 # European localization expansion
 
+## RC1 weekday and reminder editorial review (2026-12-03)
+
+AI-assisted review of seven weekday abbreviations, departure, next departure and relative snooze in all 30 beta languages: 300 labels checked, 266 corrected. The four baseline dictionaries were untouched. Placeholder, unique weekdays, key parity and non-target preservation checks passed in connector V8. Added regression tests; full native-speaker review and device-layout validation remain outstanding. No locale promotion or scope change.
+
 ## RC1 editorial and structural review (2026-12-02)
 
 The 34-language scope remains unchanged. This AI-assisted editorial pass reviewed 13 everyday labels per beta locale (390 total; 360 corrected). Sensitive untranslated warning/confirmation text retains its English reference. All 30 beta locales remain beta. Connector checks covered 20,774 web entries, 782 native strings, 3,162 catalog labels, and 2,822 effective inline labels (including explicit fallbacks): 27,540 effective entries, with no failures in the structural checks executed. The extended inventory covers routine, locale recovery, offline child/parent and admin connection tables as well as weather. Counts do not measure independently translated texts or semantic accuracy. Full human/native-speaker review and physical UI fit are still acceptance gates.

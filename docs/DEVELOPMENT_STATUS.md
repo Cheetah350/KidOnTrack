@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Weekday and reminder editorial checkpoint (2026-12-03)
+
+Reviewed ten labels in each of the 30 beta dictionaries (300 total; 266 corrected): seven ordered weekday abbreviations, departure, next departure and relative snooze. Four baseline dictionaries, sensitive fallback policy and other labels unchanged. Connector V8 checks parsed before/after JSON, verified key sets, non-target values, seven distinct weekdays and `{minutes}` retention in each modified dictionary. Regression test added; full pytest, browser, native and human review remain pending. Web-shell identity is calculated from resource bytes on startup, so the existing asset inventory requires no change. No CI or deployment.
+
 ## Locale recovery and beta editorial checkpoint
 
 390 everyday translations examined, 360 corrected across 30 beta dictionaries; 34 active languages retained. Structural checks across 27,540 effective entries including English fallback values, connector-based; isolated production-fragment JavaScript runtime contract passed. Extended Python inventory and regression tests added; integrated suite and native-speaker review/device layout pending.

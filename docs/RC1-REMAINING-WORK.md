@@ -1,5 +1,10 @@
 # RC1 — remaining work and presentation acceptance
 
+### Weekday and relative reminder editorial review (2026-12-03)
+
+- Corrected misleading calendar abbreviations and relative snooze wording across 30 beta dictionaries (300 reviewed, 266 changed). Examples: Spanish `Ven` was rendered `libre`; Greek snooze used `Μίνι`, Portuguese `Minha`, Russian `Минус`, Ukrainian `мінус`; Finnish used a spatial rather than temporal preposition. Seven weekday labels and the two departure labels were reviewed alongside snooze.
+- V8 connector checks: JSON roundtrip, unchanged keys and all non-target values, seven unique weekday abbreviations per dictionary, intact `{minutes}` placeholder. Added source regression tests. No integrated Python/Chromium/native execution or human certification. The 34-language scope and sensitive fallbacks are unchanged. Remaining architecture gates: exact-origin dynamic Android trust, native offline cold start, independent shell signature, physical notification/install tests and full semantic/layout review. No CI or deployment.
+
 ### Locale recovery and editorial review — development tranche (2026-12-02)
 
 - Independent English and selected-language fetches, retained English fallback in memory, explicit recovery view without erasing saved data if no language pack is accessible. Preserve the requested language; stale load responses cannot override the latest selection. Active language can be used without the registry manifest; retired languages still fall back to English. Read-only API calls treat 502/503/504 as unavailable for offline recovery; authorization errors and rejected writes remain distinct. A first association interrupted before language loading may require reopening its invitation link.
