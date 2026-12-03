@@ -1,5 +1,9 @@
 # KidOnTrack — roadmap de campagne autonome
 
+## Follow-up audit — 2026-12-03
+
+Cache audits now consume a single response stream, cancel retained invalid bodies, enforce exact protocol-1 manifest fields/types and permit offline reinstall only after verifying the entire exact generation. Packing batch confirmation binds event history and displayed child name. Custody review binds target-rule history and treats exact no-op confirmation as read-only, without history or device refresh. All legacy protocols and the eleven-priority scope remain unchanged. See [the audit](AUDIT-RC1.md) and [the retained priority tracker](RC1-PRIORITY-TRACKER.md). Targeted isolated evidence only; full acceptance remains open.
+
 Audit ciblé RC1 : [rapport](AUDIT-RC1.md) et [onze priorités](RC1-PRIORITY-TRACKER.md). Corrections du cache, de la prévisualisation, du coût de l'agenda et du formulaire de garde ; stockage iOS candidat. Validation intégrée et native toujours ouverte.
 
 Continuation des onze priorités : [suivi détaillé](RC1-PRIORITY-TRACKER.md). Export et stockage Java vérifié du paquet signé, application groupée de matériel, prévisualisation/copie de garde, agenda multi-enfants et nouvelle passe linguistique. Contrats isolés réussis; Chromium bloqué par la politique de l'environnement. Enrôlement dynamique, activation native, tests intégrés et validation humaine restent ouverts.

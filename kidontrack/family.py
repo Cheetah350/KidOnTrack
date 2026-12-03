@@ -652,13 +652,13 @@ def router(actor,parent):
     def custody_review_edit(id:int,b:CustodyReview,request:Request,u=Depends(parent)):
         with db.tx(True) as c:
             result=custody_review.edit(c,id,b,planner,date.fromisoformat(db.today()),db.sync_pending)
-        request.state.family_read_only=not result['confirmed']
+        request.state.family_read_only=not result['changed']
         return result
     @r.post('/custody/{id}/copy')
     def custody_review_copy(id:int,b:custody_review.CopyBatch,request:Request,u=Depends(parent)):
         with db.tx(True) as c:
             result=custody_review.copy_rules(c,id,b,planner,date.fromisoformat(db.today()),db.sync_pending)
-        request.state.family_read_only=not result['confirmed']
+        request.state.family_read_only=not result['changed']
         return result
     @r.get('/custody-preview')
     def custody_preview(child_id:int,first:date,last:date,u=Depends(parent)):

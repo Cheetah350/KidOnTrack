@@ -72,6 +72,31 @@ def test_edit_preview_never_writes_and_stale_review_refused(connection):
     with pytest.raises(HTTPException):edit(c,1,body,Planner,TODAY,lambda _:None)
 
 
+def test_noop_edit_has_no_history_or_sync(connection):
+    c=connection;old=revision(c);calls=[]
+    body=SimpleNamespace(revision=old,rule=Custody.model_validate(snapshot(c,1)['rule']),confirm=False,review=None)
+    result=edit(c,1,body,Planner,TODAY,lambda _:calls.append(1))
+    body.confirm=True;body.review=result['review']
+    result=edit(c,1,body,Planner,TODAY,lambda _:calls.append(1))
+    assert result['confirmed'] and not result['changed'] and result['ids']==[1]
+    assert not calls and revision(c)==old
+    assert c.execute('SELECT COUNT(*) FROM history_log').fetchone()[0]==0
+
+
+def test_reverted_target_rule_invalidates_copy(connection):
+    c=connection
+    other=Custody(child_id=2,home_id=20,repeat={'start':date(2026,12,4)})
+    c.execute('INSERT INTO custody VALUES(2,2,20,?)',(other.model_dump_json(),))
+    body=CopyBatch(revision=revision(c),targets=[{'child_id':2,'home_id':20,'start':TODAY}])
+    first=copy_rules(c,1,body,Planner,TODAY,lambda _:None)
+    c.execute("UPDATE custody SET data=json_set(data,'$.repeat.start','2026-12-05') WHERE id=2")
+    c.execute('UPDATE custody SET data=? WHERE id=2',(other.model_dump_json(),))
+    with pytest.raises(HTTPException) as error:
+        copy_rules(c,1,body.model_copy(update={'confirm':True,'review':first['review']}),Planner,TODAY,lambda _:None)
+    assert error.value.status_code==409
+    assert c.execute('SELECT COUNT(*) FROM custody').fetchone()[0]==2
+
+
 def test_copy_multiple_children_is_atomic_and_does_not_change_source(connection):
     c=connection;old=revision(c);calls=[]
     body=CopyBatch(revision=old,targets=[{'child_id':2,'home_id':20,'start':TODAY}, {'child_id':3,'home_id':30,'start':TODAY}])

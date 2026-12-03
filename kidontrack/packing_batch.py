@@ -105,7 +105,13 @@ def apply_batch(c, template_id, body, model, now, sync):
             fail('calendar_conflict')
         event, start = current
         merged = merge_material(event.material, draft)
-        snapshots.append([event_id, row['child_id'], row['data']])
+        # Bind the preview to the actual edit history as well as current data.
+        # An intervening edit reverted to the original bytes still invalidates it.
+        last = c.execute(
+            "SELECT COALESCE(MAX(id),0) FROM history_log WHERE entity='event' AND entity_id=?",
+            (event_id,),
+        ).fetchone()[0]
+        snapshots.append([event_id, row['child_id'], row['child_name'], row['data'], last])
         added = merged[len(event.material):]
         result.append({**describe(row, event, start), 'added': added})
         if added:

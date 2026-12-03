@@ -1,5 +1,9 @@
 # Native cold-start acceptance — RC1 (not yet passed)
 
+## Cache reuse follow-up
+
+Shared worker rejects malformed protocol-1 fields and can reuse a fully verified exact generation offline. Isolated Node contracts passed; no physical cold-start row closed. Chromium policy still blocks the loopback preflight. Native trust and loader gates unchanged.
+
 ## Targeted continuation
 
 Swift package grammar passes 20 Foundation contracts; iOS verified store is a candidate with compile-only API stub typecheck on Linux, not Apple validation. Existing Android/Windows candidates remain unchanged. Shared service-worker selection marker/HTTP checks hardened; 21 exact-fragment Node assertions passed. No physical acceptance row is closed. See [AUDIT-RC1.md](AUDIT-RC1.md).

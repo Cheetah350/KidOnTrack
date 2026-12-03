@@ -13,14 +13,17 @@ function safeAsset(url){
     return u.origin===self.location.origin&&!u.hash&&u.pathname+u.search===url
         &&!/[\\%]/.test(u.pathname)&&(u.pathname==='/'||u.pathname==='/manifest.webmanifest'||u.pathname.startsWith('/static/'));
 }
+const isDigest=value=>typeof value==='string'&&value.length===64&&/^[a-f0-9]{64}$/.test(value);
 async function validateManifest(manifest,expected){
-    if(manifest?.protocol!==1||manifest.bundle_id!==expected||!/^[a-f0-9]{64}$/.test(expected)
+    if(!manifest||typeof manifest!=='object'||Array.isArray(manifest)||Object.keys(manifest).length!==4
+       ||manifest.protocol!==1||manifest.bundle_id!==expected||!isDigest(expected)
        ||!Array.isArray(manifest.assets)||manifest.assets.length>256||!manifest.assets.length
-       ||!/^[a-f0-9]{64}$/.test(manifest.worker_sha256))throw Error('Shell manifest mismatch');
+       ||!isDigest(manifest.worker_sha256))throw Error('Shell manifest mismatch');
     const seen=new Set();
     let total=0;
     for(const entry of manifest.assets){
-        if(!safeAsset(entry.url)||seen.has(entry.url)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>8*1024*1024||!/^[a-f0-9]{64}$/.test(entry.sha256))
+        if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).length!==3
+           ||!safeAsset(entry.url)||seen.has(entry.url)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>8*1024*1024||!isDigest(entry.sha256))
             throw Error('Invalid shell inventory');
         total+=entry.bytes;seen.add(entry.url);
     }
@@ -56,11 +59,19 @@ async function readManifest(response){
     if(response?.status!==200||response.redirected)throw Error('Shell manifest unavailable');
     return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedBody(response,MAX_MANIFEST_BYTES)));
 }
-async function checkResponse(response,entry){
-    if(response?.status!==200||response.redirected)throw Error('Shell resource unavailable');
-    const bytes=await boundedBody(response.clone(),entry.bytes);
-    if(bytes.byteLength!==entry.bytes||hex(await crypto.subtle.digest('SHA-256',bytes))!==entry.sha256)
-        throw Error('Shell integrity check failed');
+async function checkResponse(response,entry,retain=false){
+    try{
+        if(response?.status!==200||response.redirected)throw Error('Shell resource unavailable');
+        // A cache audit only needs the bytes once. Avoid an unread tee branch.
+        const bytes=await boundedBody(retain?response.clone():response,entry.bytes);
+        if(bytes.byteLength!==entry.bytes||hex(await crypto.subtle.digest('SHA-256',bytes))!==entry.sha256)
+            throw Error('Shell integrity check failed');
+    }catch(error){
+        // Cancel the other tee branch as well on invalid input. Do not await
+        // cancellation: CacheStorage/fetch implementations may defer it.
+        if(response?.body&&!response.body.locked)void response.body.cancel().catch(()=>{});
+        throw error;
+    }
 }
 async function readMarker(response){
     if(response?.status!==200||response.redirected)return null;
@@ -83,6 +94,10 @@ async function verifiedCache(name){
     }catch{return false;}
 }
 async function populateExactShell(name){
+    // Reinstallation can reuse a completely verified exact generation even
+    // without network access. No trust in the marker or a different bundle.
+    const exists=(await caches.keys()).includes(name);
+    if(exists&&await verifiedCache(name))return;
     const options={cache:'no-store',credentials:'omit',redirect:'error'};
     const response=await fetch(MANIFEST,options);
     if(!response.ok||response.redirected)throw Error('Shell manifest unavailable');
@@ -90,15 +105,13 @@ async function populateExactShell(name){
     await validateManifest(manifest,name.slice(PREFIX.length));
     // A reinstall of an exact known bundle must never erase the fallback
     // cache if its network fetch fails. Preserve existing caches even if damaged.
-    const exists=(await caches.keys()).includes(name);
-    if(exists&&await verifiedCache(name))return;
     const cache=await caches.open(name);
     try{
         for(let i=0;i<manifest.assets.length;i+=4){
             // Wait for every batch member before rollback, even when one fails.
             const results=await Promise.allSettled(manifest.assets.slice(i,i+4).map(async entry=>{
                 const item=await fetch(entry.url,options);
-                await checkResponse(item,entry);
+                await checkResponse(item,entry,true);
                 await cache.put(entry.url,item);
             }));
             if(results.some(x=>x.status==='rejected'))throw Error('Incomplete shell download');
@@ -193,13 +206,13 @@ self.addEventListener('fetch',event=>{
             if(entry){
                 try{
                     const response=await cache.match(event.request);
-                    await checkResponse(response,entry);
+                    await checkResponse(response,entry,true);
                     return response;
                 }catch{
                     // Repair only the exact pinned bytes. An updated server may
                     // serve different data under the same URL; reject it.
                     const response=await fetch(entry.url,options);
-                    await checkResponse(response,entry);
+                    await checkResponse(response,entry,true);
                     await cache.put(entry.url,response.clone());
                     return response;
                 }

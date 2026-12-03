@@ -52,6 +52,13 @@ function runtime(b,corrupt=false,offline=false,windows=[]){
   const name=x=>'kidontrack-shell-'+x.manifest.bundle_id;
   const first=runtime(a);await first.fire('install');await first.fire('activate');
   assert.equal(await (await first.request('/')).text(),'a home');
+  // Exact verified bytes are sufficient even if the server is unreachable.
+  await runtime(a,false,true).fire('install');
+  assert.equal(await (await runtime(a,false,true).request('/')).text(),'a home');
+  const malformed=runtime({...a,manifest:{...a.manifest,unexpected:true}});
+  await caches.delete(name(a));
+  await assert.rejects(malformed.fire('install'));
+  await first.fire('install');await first.fire('activate');
   const invalid=runtime(b,true);await assert.rejects(invalid.fire('install'));
   assert.ok(!cacheMap.has(name(b)));assert.ok(cacheMap.has(name(a)));
   const next=runtime(c);await next.fire('install');

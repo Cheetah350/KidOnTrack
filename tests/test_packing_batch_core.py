@@ -43,8 +43,9 @@ def db():
     CREATE TABLE event_overrides(event_id INT,day TEXT,data TEXT);
     CREATE TABLE packing_templates(id INTEGER PRIMARY KEY,name TEXT,items TEXT,revision INT);
     CREATE TABLE packing_checks(event_id INT,item TEXT,checked INT);
-    CREATE TABLE history_log(entity_id INT,data TEXT);
-    CREATE TRIGGER history BEFORE UPDATE ON events BEGIN INSERT INTO history_log VALUES(OLD.id,OLD.data);END;
+    CREATE TABLE history_log(id INTEGER PRIMARY KEY,entity TEXT,entity_id INT,data TEXT);
+    CREATE TRIGGER history BEFORE UPDATE ON events WHEN OLD.data<>NEW.data OR OLD.archived<>NEW.archived
+    BEGIN INSERT INTO history_log(entity,entity_id,data) VALUES('event',OLD.id,OLD.data);END;
     INSERT INTO users VALUES(1,'Alex',1,'child'),(2,'Casey',1,'child'),(3,'Archived',0,'child');
     INSERT INTO homes VALUES(1,1,1);
     INSERT INTO packing_templates VALUES(1,'Camp','["Bottle","Shoes"]',1);
@@ -104,6 +105,18 @@ def test_revision_detects_template_and_event_edits(db):
     db.execute("UPDATE events SET data=json_set(data,'$.title','Changed') WHERE id=2")
     with pytest.raises(HTTPException):
         apply_batch(db,1,Batch(event_ids=[1,2],confirm=True,revision=revision),Event,NOW,lambda c:None)
+    assert json.loads(db.execute('SELECT data FROM events WHERE id=1').fetchone()[0])['material']==['Bottle']
+
+
+def test_reverted_edit_invalidates_preview(db):
+    body = Batch(event_ids=[1,2])
+    revision = apply_batch(db,1,body,Event,NOW,lambda c:None)['revision']
+    original = db.execute('SELECT data FROM events WHERE id=2').fetchone()[0]
+    db.execute("UPDATE events SET data=json_set(data,'$.title','Changed') WHERE id=2")
+    db.execute('UPDATE events SET data=? WHERE id=2',(original,))
+    with pytest.raises(HTTPException) as error:
+        apply_batch(db,1,Batch(event_ids=[1,2],confirm=True,revision=revision),Event,NOW,lambda c:None)
+    assert error.value.status_code == 409
     assert json.loads(db.execute('SELECT data FROM events WHERE id=1').fetchone()[0])['material']==['Bottle']
 
 

@@ -1,5 +1,15 @@
 # RC1 — targeted technical audit and corrections (2026-12-03)
 
+## Follow-up audit — exact cache reuse and revision integrity (2026-12-03)
+
+- **P1 cache:** valid exact-generation reinstall previously required a network manifest before inspecting the verified local cache. Reordered checks; wrong/corrupt generations still fail closed.
+- **P1 cache:** audit-only reads needlessly cloned bodies, retaining an unused tee branch. Consume directly for verification-only calls; retain only when returning/storing a resource and cancel invalid retained response.
+- **P1 cache:** reject malformed protocol-1 manifest field counts, non-string digests and non-object entries before hashing.
+- **P1 packing/custody:** a change reverted to original bytes previously left a preview usable. Bind existing history identifiers and packing child name; no schema change. This does not establish immutable historical custody semantics or detect every transient insert/delete.
+- **P2 custody:** exact no-op confirmation previously wrote a history entry and signaled refresh. Suppress both at reviewed endpoints only; legacy API unchanged.
+
+**Evidence (2026-12-03, synthetic fixtures):** 25 Node 22.16.0 contracts passed on the exact contiguous 6408-character worker fragment `safeAsset` through `populateExactShell` (FNV64 `64363d921b53d7a2`, SHA-256 `4f775f2592c869b19b51e66e097c17569def269c1fed48c9206d5a85759bd0e8`), with real WebCrypto/Response and cache/network doubles. Six pytest 9.0.2 contracts passed on real in-memory SQLite, exact `apply_batch` (2040 chars/FNV64 `61128e83185c4ca2`) and `review_rules` (3148 chars/FNV64 `80bf685ab5e51247`) functions, synthetic eligibility/merge/planner dependencies. These were isolated extracted-function tests, not the persisted full suites. JS candidate worker and two test files syntax-compiled in V8. Full Git checkout unavailable: DNS resolution of github.com blocked in the test container; connector reads used. Chromium loopback preflight again failed with ERR_BLOCKED_BY_ADMINISTRATOR; no bypass. No full API/browser/native suite, .NET/Xcode/Android build, physical device, NAS, production signing or deployment validated. No new dependency, schema, locale, trust or offline mutation.
+
 Scope: the latest development commit `ffbb386e590e8592b83337412bae1440209dd9c2` and the retained eleven-priority tracker. This is a targeted review by the continuing development agent, **not** an Astra/Codex report or a complete independent security audit. No source from an inaccessible Codex session was used. All changes and tests use synthetic data.
 
 | ID | Priority | Confirmed finding and cause | Correction and remaining verification |

@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Exact-generation reuse and read-only confirmation
+
+Verified complete cache can be reused before network on reinstall; cache audit consumes a single stream. Exact no-op reviewed custody confirmations do not change history or request device sync. No administrative offline draft/replay, native activation or change to HTTPS. See [audit](AUDIT-RC1.md).
+
 ### Targeted cache and native-store continuation
 
 Bound cache selection marker to exact UTF-8 length/format and require HTTP 200 for complete shell resources. Updated Node fragment contracts pass; full lifecycle rerun and physical browser/device acceptance pending. Swift metadata decoder and candidate iOS store added; no native activation or change to HTTPS/authentication. See [AUDIT-RC1.md](AUDIT-RC1.md).

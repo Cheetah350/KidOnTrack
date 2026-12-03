@@ -50,13 +50,19 @@ def review_rules(c, rule_id, source, proposals, *, copy, confirm, review, planne
     for rule in proposals:
         planner.require_child(c, rule.child_id)
         planner.require_home(c, rule.child_id, rule.home_id)
-        rows = [list(row) for row in c.execute('SELECT id,home_id,data FROM custody WHERE child_id=? ORDER BY id', (rule.child_id,))]
+        rows = [list(row) for row in c.execute("""SELECT r.id,r.home_id,r.data,
+            (SELECT COALESCE(MAX(h.id),0) FROM history_log h
+             WHERE h.entity='custody' AND h.entity_id=r.id)
+            FROM custody r WHERE r.child_id=? ORDER BY r.id""", (rule.child_id,))]
         if copy and any(json.loads(row[2]) == rule.model_dump(mode='json') for row in rows):
             fail()
         scopes.append([rule.child_id, rows])
     proposal_json = [rule.model_dump(mode='json') for rule in proposals]
+    unchanged = not copy and len(proposal_json)==1 and proposal_json[0]==source['rule']
 
     def write():
+        if unchanged:
+            return [rule_id]
         ids = []
         for rule in proposals:
             if copy:
@@ -95,8 +101,10 @@ def review_rules(c, rule_id, source, proposals, *, copy, confirm, review, planne
         if copy and any(s['status'] == 'conflict' for report in reports for s in report['segments']):
             fail('Resolve custody conflicts before applying vacation plan')
         ids = write()
-        sync(c)
-    return {'review': token, 'confirmed': confirm, 'reports': reports, 'ids': ids}
+        if not unchanged:
+            sync(c)
+    return {'review': token, 'confirmed': confirm, 'changed': bool(confirm and not unchanged),
+            'reports': reports, 'ids': ids}
 
 
 def edit(c, rule_id, body, planner, today, sync):

@@ -9,7 +9,13 @@ const PREFIX='kidontrack-shell-';
 const {boundedBody,readManifest,checkResponse,readMarker}=vm.runInNewContext(source.slice(first,last)+'\n({boundedBody,readManifest,checkResponse,readMarker})',{Response,Uint8Array,TextDecoder,crypto:webcrypto,hex,PREFIX});
 const data=Buffer.from('abc'),entry={bytes:3,sha256:createHash('sha256').update(data).digest('hex')};
 (async()=>{
- await checkResponse(new Response(data),entry);
+ const consumed=new Response(data);
+ await checkResponse(consumed,entry);
+ assert.equal(consumed.bodyUsed,true);
+ const retained=new Response(data);
+ await checkResponse(retained,entry,true);
+ assert.equal(await retained.text(),'abc');
+ await assert.rejects(checkResponse(new Response('abcd'),entry,true));
  await assert.rejects(checkResponse(new Response('ab'),entry));
  await assert.rejects(checkResponse(new Response('abcd'),entry));
  await assert.rejects(checkResponse(new Response('xyz'),entry));
@@ -28,5 +34,5 @@ const data=Buffer.from('abc'),entry={bytes:3,sha256:createHash('sha256').update(
  assert.equal(await readMarker(new Response(marker)),marker);
  for(const invalid of [null,new Response(marker+'\n'),new Response('x'.repeat(200000)),new Response(marker.toUpperCase()),new Response(marker,{status:206}),new Response(Uint8Array.from([0xff]))])
     assert.equal(await readMarker(invalid),null);
- console.log('Bounded shell response and selection marker: 21 assertions PASS');
+ console.log('Bounded shell response and selection marker: assertions PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;});
