@@ -21,7 +21,7 @@ def test_read_snapshot_is_consistent_without_blocking_wal_writer(tmp_path):
 
 
 def test_successful_read_only_family_preview_does_not_flag_devices():
-    for path in ('/api/family/packing-templates/1/batch','/api/family/custody/1/review','/api/family/custody/1/copy'):
+    for path in ('/api/family/packing-templates/1/batch','/api/family/custody/1/review','/api/family/custody/1/copy','/api/family/vacation-split'):
         assert administrative_change('POST',path)
         assert not administrative_change('POST',path,read_only=True)
     assert administrative_change('PUT','/api/planner/series/1')

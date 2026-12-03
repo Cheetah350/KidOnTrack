@@ -111,7 +111,8 @@ def test_school_anchor_relative_task_and_vacation_split(clients):
     tomorrow=date.fromisoformat(d)+timedelta(days=1);holiday=p.post('/api/planner/series',json={'child_id':a,'title':'Break','kind':'holiday','repeat':{'start':str(tomorrow)},'end_day_offset':4}).json()['id'];transfer=planner.local(tomorrow+timedelta(days=2),datetime.strptime('12:00','%H:%M').time(),db.TZ)
     data={'child_id':a,'event_id':holiday,'home_a':h,'home_b':j,'transfer':transfer.isoformat()};r=p.post('/api/family/vacation-split',json=data);assert r.status_code==200,r.text;assert len(r.json()['rules'])==2
     assert len(p.get('/api/planner/custody',params={'child_id':a}).json())==1
-    assert p.post('/api/family/vacation-split',json={**data,'confirm':True}).status_code==200
+    assert p.post('/api/family/vacation-split',json={**data,'confirm':True}).status_code==409
+    assert p.post('/api/family/vacation-split',json={**data,'confirm':True,'revision':r.json()['revision']}).status_code==200
     assert p.get('/api/planner/context',params={'child_id':a,'at':transfer.isoformat()}).json()['home_id']==j
 
 def test_calendar_feeds_and_scoped_integration(clients,monkeypatch):

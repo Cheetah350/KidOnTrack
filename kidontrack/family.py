@@ -670,9 +670,11 @@ def router(actor,parent):
         from .vacation_plans import list_plans
         with db.tx() as c:return list_plans(c,child_id)
     @r.post('/vacation-split')
-    def vacation_split(b:VacationSplit,u=Depends(parent)):
+    def vacation_split(b:VacationSplit,request:Request,u=Depends(parent)):
         from .vacation_plans import split
-        with db.tx(True) as c:return split(c,b)
+        with db.tx(True) as c:result=split(c,b)
+        request.state.family_read_only=not result['changed']
+        return result
     @r.get('/series-history/{event_id}')
     def series_history(event_id:int,before:int|None=None,u=Depends(parent)):
         from .series_history import versions

@@ -1,5 +1,9 @@
 # KidOnTrack — roadmap de campagne autonome
 
+## Vacation split review checkpoint — 2026-12-03
+
+Mandatory preview revision, effective household and complete interval validation in family timezone, preserved linked rule IDs and read-only exact no-op confirmation. Eight SQLite fixture tests pass; integrated API/DOM acceptance remains pending. Named annual holidays and transfer checklists remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
+
 ## Android Ed25519 compatibility checkpoint
 
 Lightweight Ed25519 verification is wired into the existing Android shell verifier without changing TLS or activating a local WebView shell. 18 verifier + 19 store JVM contracts passed with BC 1.80 on OpenJDK; Gradle pins 1.87, which was not restored or built here. API 26–32 and 33+ acceptance, production pin distribution and activation remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
