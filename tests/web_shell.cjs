@@ -36,7 +36,7 @@ function runtime(b,corrupt=false,offline=false,windows=[]){
     const value=b.files[u.pathname+u.search];
     return value===undefined?new Response('missing',{status:404}):new Response(corrupt&&u.pathname!=='/'?'corrupted':value);
   };
-  vm.runInNewContext('const BUNDLE_ID='+JSON.stringify(b.manifest.bundle_id)+';\n'+worker,{self,caches,fetch,URL,Response,Request,TextEncoder,crypto:webcrypto,Uint8Array});
+  vm.runInNewContext('const BUNDLE_ID='+JSON.stringify(b.manifest.bundle_id)+';\n'+worker,{self,caches,fetch,URL,Response,Request,TextEncoder,TextDecoder,crypto:webcrypto,Uint8Array});
   return {
     fire(n){let p;events[n]({waitUntil(v){p=v}});return p},
     request(path,{navigate=false,clientId='',resultingClientId='new-window'}={}){

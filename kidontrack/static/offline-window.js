@@ -745,7 +745,8 @@ function offlineWindowView(){
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+
             (agenda.length?agenda.map(e=>'<p><strong>'+esc(e.title)+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
-            '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2><ul>'+
+            '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2>'+
+            packingProgressMarkup(packing.map(({material,queued})=>({checked:queued?.checked??material.checked})))+'<ul>'+
             packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||(queued&&queued.sent!==false)||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+
             '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+ rewardMarkup+'</section>'+personalForm+toolsMarkup:'')+
         conflictMarkup(saved.conflicts,label,fresh)+

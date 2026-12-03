@@ -24,7 +24,8 @@ sealed class ClientWindow : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly ToolStripStatusLabel status = new("Connect to your family server");
     Uri? origin;
-    bool erasing, failed, navigating, purging, connecting, restartRequired, rendererFailed;
+    bool erasing, failed, navigating, purging, connecting, restartRequired, rendererFailed, tlsFailed;
+    ulong? activeNavigationId;
     static readonly HttpClient health = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 4096 };
     string EraseMarker => Path.Combine(profile, "erase.pending");
@@ -42,7 +43,7 @@ sealed class ClientWindow : Form
         Controls.Add(view); Controls.Add(bar); Controls.Add(menu); MainMenuStrip = menu;
         connect.Click += async (_, _) => await Connect();
         refresh.Click += (_, _) => Retry(true);
-        Activated += (_, _) => { if (failed && !restartRequired && !rendererFailed) Retry(false); };
+        Activated += (_, _) => { if (failed && !restartRequired && !rendererFailed && !tlsFailed) Retry(false); };
         forget.Click += async (_, _) => await Forget();
         Shown += async (_, _) =>
         {
@@ -55,7 +56,12 @@ sealed class ClientWindow : Form
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.IsWebMessageEnabled = false;
-                core.NavigationStarting += (_, e) => { if (!Allowed(e.Uri)) e.Cancel = true; else navigating = true; };
+                core.NavigationStarting += (_, e) =>
+                {
+                    if (!Allowed(e.Uri)) { e.Cancel = true; return; }
+                    activeNavigationId = e.NavigationId;
+                    navigating = true;
+                };
                 core.FrameNavigationStarting += (_, e) => { if (!Allowed(e.Uri)) e.Cancel = true; };
                 core.NewWindowRequested += (_, e) => e.Handled = true;
                 core.ServerCertificateErrorDetected += (_, e) => e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
@@ -78,10 +84,13 @@ sealed class ClientWindow : Form
                 };
                 core.NavigationCompleted += (_, e) =>
                 {
+                    if (activeNavigationId != e.NavigationId) return;
                     navigating = false;
-                    if (erasing || restartRequired || rendererFailed) return;
-                    failed = !e.IsSuccess;
-                    status.Text = e.IsSuccess ? "KidOnTrack" : "Server unreachable or certificate invalid. Retry when connected.";
+                    if (erasing || restartRequired || rendererFailed ||
+                        e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+                    failed = !e.IsSuccess || e.HttpStatusCode >= 400;
+                    tlsFailed = failed && IsTlsFailure(e.WebErrorStatus);
+                    status.Text = !failed ? "KidOnTrack" : ConnectionNotice(tlsFailed);
                 };
                 if (File.Exists(EraseMarker)) { await EraseConfirmed(); return; }
                 if (File.Exists(AddressFile) && Parse(File.ReadAllText(AddressFile)) is Uri saved)
@@ -123,10 +132,28 @@ sealed class ClientWindow : Form
         };
     }
 
+    static bool IsTlsFailure(CoreWebView2WebErrorStatus error) => error is
+        CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect or
+        CoreWebView2WebErrorStatus.CertificateExpired or
+        CoreWebView2WebErrorStatus.ClientCertificateContainsErrors or
+        CoreWebView2WebErrorStatus.CertificateRevoked or
+        CoreWebView2WebErrorStatus.CertificateIsInvalid;
+
+    static string ConnectionNotice(bool tls)
+    {
+        return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
+        {
+            "fr" => tls ? "Certificat HTTPS non vérifié. Demandez à un parent de vérifier le serveur." : "Connexion ou interface indisponible. Réessayez sans effacer les données locales.",
+            "nl" => tls ? "HTTPS-certificaat niet geverifieerd. Vraag een ouder de server te controleren." : "Verbinding of interface niet beschikbaar. Probeer opnieuw zonder lokale gegevens te wissen.",
+            "de" => tls ? "HTTPS-Zertifikat nicht verifiziert. Bitte einen Elternteil, den Server zu prüfen." : "Verbindung oder Oberfläche nicht verfügbar. Versuche es erneut, ohne lokale Daten zu löschen.",
+            _ => tls ? "HTTPS certificate not verified. Ask a parent to check the server." : "Connection or interface unavailable. Retry without clearing local data."
+        };
+    }
+
     void Retry(bool explicitRequest)
     {
         if (restartRequired) { status.Text = RecoveryNotice(true); return; }
-        if (erasing || origin is null || view.CoreWebView2 is null || navigating) return;
+        if (erasing || origin is null || view.CoreWebView2 is null || navigating || (tlsFailed && !explicitRequest)) return;
         try
         {
             if (failed) { rendererFailed = false; view.CoreWebView2.Navigate(origin.AbsoluteUri); }

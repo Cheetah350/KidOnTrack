@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 broad eleven-priority tranche: bounded web-shell responses, isolated native Android CA verification, Swift and standalone Windows signature candidates, safer Windows navigation recovery, fresh-document offline browser regression, family agenda overlay, material progress, revision-guarded custody edit and 109 corrected beta labels. Isolated evidence and remaining gates in docs/RC1-PRIORITY-TRACKER.md.
+
 - RC1 offline-first: native Java shell verification primitive and public-only Python-to-Java signature contract. 15 JVM assertions passed; runtime activation and compatibility with Android API 26–32 remain open.
 
 - RC1 offline-first: independent detached Ed25519 web-shell signing and verification tool. Recompute the manifest from candidate bytes without executing candidate code; require independently known public-key fingerprint and exact expected bundle identity. 12 local Python cases passed. No production key, signed release or client enforcement yet.

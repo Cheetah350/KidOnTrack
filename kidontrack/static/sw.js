@@ -8,7 +8,7 @@ const PREFIX='kidontrack-shell-';
 let selectedShell=null, recoveringShell=null;
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 function safeAsset(url){
-    if(typeof url!=='string'||!/^\/[\x21-\x7e]*$/.test(url)||url.startsWith('//'))return false;
+    if(typeof url!=='string'||url.length>1024||!/^\/[\x21-\x7e]*$/.test(url)||url.startsWith('//'))return false;
     const u=new URL(url,self.location.origin);
     return u.origin===self.location.origin&&!u.hash&&u.pathname+u.search===url
         &&!/[\\%]/.test(u.pathname)&&(u.pathname==='/'||u.pathname==='/manifest.webmanifest'||u.pathname.startsWith('/static/'));
@@ -20,7 +20,7 @@ async function validateManifest(manifest,expected){
     const seen=new Set();
     let total=0;
     for(const entry of manifest.assets){
-        if(!safeAsset(entry.url)||seen.has(entry.url)||!Number.isInteger(entry.bytes)||entry.bytes<0||!/^[a-f0-9]{64}$/.test(entry.sha256))
+        if(!safeAsset(entry.url)||seen.has(entry.url)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>8*1024*1024||!/^[a-f0-9]{64}$/.test(entry.sha256))
             throw Error('Invalid shell inventory');
         total+=entry.bytes;seen.add(entry.url);
     }
@@ -31,9 +31,34 @@ async function validateManifest(manifest,expected){
     if(hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonical)))!==expected)
         throw Error('Shell manifest identity mismatch');
 }
+const MAX_SHELL_BYTES=8*1024*1024,MAX_MANIFEST_BYTES=512*1024;
+async function boundedBody(response,limit){
+    if(!Number.isSafeInteger(limit)||limit<0||limit>MAX_SHELL_BYTES)throw Error('Invalid shell size');
+    const bytes=new Uint8Array(limit);
+    if(!response.body)return bytes.subarray(0,0);
+    const reader=response.body.getReader();
+    let offset=0,finished=false;
+    try{
+        for(;;){
+            const {done,value}=await reader.read();
+            if(done){finished=true;return bytes.subarray(0,offset);}
+            if(!(value instanceof Uint8Array)||value.byteLength>limit-offset)throw Error('Shell response exceeds size');
+            bytes.set(value,offset);offset+=value.byteLength;
+        }
+    }finally{
+        // A cloned Response is a tee; awaiting cancellation could block until
+        // the original branch is consumed. Never wait for that branch here.
+        if(!finished)void reader.cancel().catch(()=>{});
+        reader.releaseLock();
+    }
+}
+async function readManifest(response){
+    if(!response?.ok||response.redirected)throw Error('Shell manifest unavailable');
+    return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedBody(response,MAX_MANIFEST_BYTES)));
+}
 async function checkResponse(response,entry){
     if(!response?.ok||response.redirected)throw Error('Shell resource unavailable');
-    const bytes=await response.clone().arrayBuffer();
+    const bytes=await boundedBody(response.clone(),entry.bytes);
     if(bytes.byteLength!==entry.bytes||hex(await crypto.subtle.digest('SHA-256',bytes))!==entry.sha256)
         throw Error('Shell integrity check failed');
 }
@@ -42,7 +67,7 @@ async function verifiedCache(name){
     try{
         const cache=await caches.open(name),response=await cache.match(MANIFEST);
         if(!response)return false;
-        const manifest=await response.json();
+        const manifest=await readManifest(response);
         await validateManifest(manifest,name.slice(PREFIX.length));
         for(let i=0;i<manifest.assets.length;i+=4)
             await Promise.all(manifest.assets.slice(i,i+4).map(async entry=>checkResponse(await cache.match(entry.url),entry)));
@@ -53,7 +78,7 @@ async function populateExactShell(name){
     const options={cache:'no-store',credentials:'omit',redirect:'error'};
     const response=await fetch(MANIFEST,options);
     if(!response.ok||response.redirected)throw Error('Shell manifest unavailable');
-    const manifest=await response.json();
+    const manifest=await readManifest(response);
     await validateManifest(manifest,name.slice(PREFIX.length));
     // A reinstall of an exact known bundle must never erase the fallback
     // cache if its network fetch fails. Preserve existing caches even if damaged.
@@ -150,12 +175,12 @@ self.addEventListener('fetch',event=>{
             const options={cache:'no-store',credentials:'omit',redirect:'error'};
             let manifest;
             try{
-                manifest=await (await cache.match(MANIFEST)).json();
+                manifest=await readManifest(await cache.match(MANIFEST));
                 await validateManifest(manifest,expected);
             }catch{
                 const response=await fetch(MANIFEST,options);
                 if(!response.ok||response.redirected)throw Error('Manifest unavailable');
-                manifest=await response.json();
+                manifest=await readManifest(response);
                 await validateManifest(manifest,expected);
                 await cache.put(MANIFEST,new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/json'}}));
             }

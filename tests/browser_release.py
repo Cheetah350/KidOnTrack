@@ -117,7 +117,8 @@ def scan_fixture(jpeg):
 
 def run(browser, url, uid, token):
     parent = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
-    alex = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
+    alex_context = browser.new_context(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
+    alex = alex_context.new_page()
     errors = []
     external = []
     for page in (parent, alex):
@@ -259,6 +260,20 @@ def run(browser, url, uid, token):
     checkbox.check()
     alex.wait_for_function('OfflineWindow.get()?.queue.length === 1')
     screenshot(alex, 'child-offline')
+    # Fresh renderer/document, not merely reload. The same browser profile is
+    # kept offline while the only child window closes; preserve the exact queue.
+    pending = alex.evaluate("OfflineWindow.get().queue.map(x=>x.id)")
+    assert len(pending)==1
+    alex.close()
+    alex = alex_context.new_page()
+    alex.on('pageerror', lambda error: errors.append(str(error)))
+    alex.on('request', lambda request: external.append(request.url)
+            if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
+    alex.goto('/')
+    expect(alex.get_by_role('heading', name=english['offline'], exact=True)).to_be_visible()
+    alex.wait_for_function("OfflineWindow.get()?.queue.length === 1")
+    assert alex.evaluate("OfflineWindow.get().queue.map(x=>x.id)") == pending
+    expect(alex.get_by_role('checkbox', name=labels['en'], exact=True)).to_be_checked()
     alex.context.set_offline(False)
     dashboard(alex, english, child=True)
     expect(alex.get_by_role('button', name=f'{english["Annuler"]} : {labels["en"]}')).to_be_visible()

@@ -1,0 +1,14 @@
+import json
+from pathlib import Path
+
+
+def test_family_calendar_and_progress_labels():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    languages=[row['code'] for row in json.loads((root/'manifest.json').read_text())['languages']]
+    assert len(languages)==34 and len(set(languages))==34
+    keys=['Progression','Filtrer par enfant','Tous les enfants','conflicts','calendar_conflict']
+    for code in languages:
+        labels=json.loads((root/(code+'.json')).read_text())
+        assert all(isinstance(labels.get(key),str) and labels[key].strip() for key in keys),code
+        if code!='en':
+            assert labels['conflicts']!='Overlapping events',code

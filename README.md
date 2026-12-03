@@ -63,6 +63,7 @@ Organize school timetables, holidays, appointments and activities in one calenda
 - **Daily routines:** repeatable checklists, personal tasks and shared chores.
 - **School and activities:** timetables, homework, equipment, holidays and departure reminders.
 - **Reusable packing lists:** prepare equipment templates and copy them into an activity before saving; existing checklists remain independent (release-candidate validation pending).
+- **Family calendar:** chronological overview across children, child filtering and overlapping event indicators; equipment progress (development source, integrated validation pending).
 - **Two households:** schedules and routines that can follow custody arrangements.
 - **Motivation:** optional focus tools, personal goals and rewards.
 - **Your devices:** one responsive web interface for parents and children, on phones, tablets and computers; install it as a home-screen web app (PWA). Native Android, iOS and Windows clients use the same interface.

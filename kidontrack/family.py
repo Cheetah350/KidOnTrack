@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS holiday_links(profile_id INTEGER NOT NULL REFERENCES 
 CREATE TABLE IF NOT EXISTS holiday_changes(id INTEGER PRIMARY KEY,profile_id INTEGER NOT NULL REFERENCES school_profiles(id),created TEXT NOT NULL,detail TEXT NOT NULL,ack INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS holiday_observations(profile_id INTEGER NOT NULL REFERENCES school_profiles(id),external_key TEXT NOT NULL,profile_hash TEXT NOT NULL,source_data TEXT NOT NULL,seen TEXT NOT NULL,PRIMARY KEY(profile_id,external_key));
 CREATE TABLE IF NOT EXISTS history_log(id INTEGER PRIMARY KEY,entity TEXT NOT NULL,entity_id INTEGER NOT NULL,child_id INTEGER,changed TEXT NOT NULL,data TEXT NOT NULL,action TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_history_entity ON history_log(entity,entity_id,id);
 CREATE TABLE IF NOT EXISTS subject_material(child_id INTEGER NOT NULL REFERENCES users(id),subject TEXT NOT NULL,items TEXT NOT NULL,PRIMARY KEY(child_id,subject));
 CREATE TABLE IF NOT EXISTS family_notes(id INTEGER PRIMARY KEY,child_id INTEGER NOT NULL REFERENCES users(id),author INTEGER NOT NULL REFERENCES users(id),body TEXT NOT NULL,kind TEXT NOT NULL,created TEXT NOT NULL,resolved INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS event_options(event_id INTEGER PRIMARY KEY REFERENCES events(id),data TEXT NOT NULL);
@@ -127,6 +128,9 @@ class GrantList(BaseModel):
 class CoParent(GrantList):
     username:str=Field(pattern=r'^[A-Za-z0-9_.-]{3,40}$');name:str=Field(min_length=1,max_length=60);password:str=Field(min_length=12,max_length=128)
 class CustodyEdit(planner.Custody):pass
+class CustodyRevision(BaseModel):
+    revision:str=Field(pattern='^[a-f0-9]{64}$')
+    rule:planner.Custody
 class VacationSplit(BaseModel):
     child_id:int;event_id:int;home_a:int;home_b:int;transfer:datetime;alternate_year:bool=False;reference_year:int=Field(2026,ge=1900,le=2200);first_home_a:bool=True;confirm:bool=False;revision:str|None=Field(None,pattern='^[a-f0-9]{64}$')
 
@@ -589,6 +593,26 @@ def router(actor,parent):
         with db.tx(True) as c:
             planner.require_home(c,b.child_id,b.home_id)
             if not c.execute('UPDATE custody SET home_id=?,data=? WHERE id=? AND child_id=?',(b.home_id,b.model_dump_json(),id,b.child_id)).rowcount:err('Unknown rule',404)
+            db.sync_pending(c)
+        return {'ok':True}
+    @r.get('/custody/{id}/revision')
+    def custody_revision(id:int,u=Depends(parent)):
+        from .custody_revision import snapshot
+        with db.tx() as c:
+            current=snapshot(c,id)
+            if current is None:err('Unknown rule',404)
+            return current
+    @r.put('/custody/{id}/revision')
+    def custody_revise(id:int,b:CustodyRevision,u=Depends(parent)):
+        from .custody_revision import snapshot
+        with db.tx(True) as c:
+            current=snapshot(c,id)
+            if current is None or current['revision']!=b.revision:err('calendar_conflict',409)
+            if current['rule']['child_id']!=b.rule.child_id:err('Unknown rule',404)
+            planner.require_child(c,b.rule.child_id)
+            planner.require_home(c,b.rule.child_id,b.rule.home_id)
+            c.execute('UPDATE custody SET home_id=?,data=? WHERE id=? AND child_id=?',
+                      (b.rule.home_id,b.rule.model_dump_json(),id,b.rule.child_id))
             db.sync_pending(c)
         return {'ok':True}
     @r.get('/custody-preview')

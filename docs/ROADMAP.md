@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Campagne onze priorités : [suivi principal inchangé](RC1-PRIORITY-TRACKER.md). Bornage du cache, sécurité CA native Android, candidats Swift/.NET, navigation Windows, test de réouverture hors ligne, agenda superposé, progression matériel, garde avec révision et 109 libellés bêta corrigés. Contrats isolés réussis; tests intégrés et validation native en attente.
+
 Tranche vérification native : primitive Java indépendante Ed25519/SHA-256, 15 contrats JVM réussis avec signature synthétique interopérable Python. Intégration dans le cycle d'activation, compatibilité Android 8–12, vérificateurs iOS/Windows et validation appareils restent ouverts.
 
 Tranche signature du paquet web : outil indépendant Ed25519 de signature/vérification hors ligne, recalcul des empreintes à partir du candidat et épinglage externe de la clé et de la version. 12 tests isolés réussis. Signature de publication, intégration native obligatoire, rotation des clés et validation de la chaîne de distribution restent ouvertes.

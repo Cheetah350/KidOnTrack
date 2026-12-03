@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const {webcrypto,createHash}=require('node:crypto');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/static/sw.js'),'utf8');
+const first=source.indexOf('const MAX_SHELL_BYTES='),last=source.indexOf('async function verifiedCache(',first);
+assert.ok(first>=0&&last>first);
+const hex=bytes=>Buffer.from(bytes).toString('hex');
+const {boundedBody,readManifest,checkResponse}=vm.runInNewContext(source.slice(first,last)+'\n({boundedBody,readManifest,checkResponse})',{Response,Uint8Array,TextDecoder,crypto:webcrypto,hex});
+const data=Buffer.from('abc'),entry={bytes:3,sha256:createHash('sha256').update(data).digest('hex')};
+(async()=>{
+ await checkResponse(new Response(data),entry);
+ await assert.rejects(checkResponse(new Response('ab'),entry));
+ await assert.rejects(checkResponse(new Response('abcd'),entry));
+ await assert.rejects(checkResponse(new Response('xyz'),entry));
+ await assert.rejects(checkResponse(new Response('abc',{status:404}),entry));
+ await checkResponse(new Response(null),{bytes:0,sha256:createHash('sha256').update('').digest('hex')});
+ await assert.rejects(boundedBody(new Response('x'),-1));
+ await assert.rejects(boundedBody(new Response('x'),9*1024*1024));
+ assert.equal((await readManifest(new Response('{"protocol":1}'))).protocol,1);
+ await assert.rejects(readManifest(new Response('x'.repeat(512*1024+1))));
+ await assert.rejects(readManifest(new Response(Uint8Array.from([0xff,0xff]))));
+ const stream=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(4));controller.enqueue(new Uint8Array(4));controller.close();}});
+ await assert.rejects(checkResponse(new Response(stream),entry));
+ console.log('Bounded shell response: 12 assertions PASS');
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,38 @@
+# Native cold-start acceptance — RC1 (not yet passed)
+
+The same-origin service worker provides integrity and recovery but is not an independently trusted native bootloader. Android/Windows WebViews may reuse persistent browser storage; WKWebView with arbitrary family domains has a separate service-worker restriction. Do not equate browser reload, fresh document, renderer recovery, process restart, and physical reboot.
+
+## Current development components
+
+- Android: `NativePrivateCa` verifies one independently pinned DER CA, validity, CA permissions and self-signature for an exact local DNS origin. It constructs a private SSLContext and fixed health-probe connection. Standard hostname checking, no redirects and no global trust changes. It is not called by MainActivity and does not alter WebView TLS. Isolated Java test uses only generated certificates and loopback TLS. Reproduce from a trusted checkout: `python tests/native_private_ca_contract.py` (JDK 17+ and cryptography installed).
+- iOS: `App/ShellVerifier.swift` uses CryptoKit Ed25519 and SHA-256. It accepts typed metadata and a bounded immutable staged source, not a network URL or arbitrary JSON. Linux Swift syntax parsed, CryptoKit execution and Xcode remain pending. On a trusted macOS host: `swiftc mobile/ios/App/ShellVerifier.swift tests/ios_shell_contracts.swift -o /tmp/kot-ios-shell-contracts && /tmp/kot-ios-shell-contracts`.
+- Windows: standalone `windows/Verification` candidate uses BouncyCastle.Cryptography 2.7.0 (official NuGet; not linked by the production client). Reproduce on a trusted .NET 10 SDK host: `dotnet run --project tests/WindowsShellVerifier/WindowsShellVerifier.csproj`. Dependency restore, audit, compilation, tests and packaging not executed. WebView2 client source now ignores stale/cancelled navigation completions, recognizes HTTP failures and TLS errors and requires an explicit retry after a TLS failure. Native build unrun.
+- Common: `tests/browser_release.py` now closes the offline child's only page and opens a fresh document in the same context, checking the same pending queue identifier and visible completion before reconnecting. This is an added regression, not an executed browser or OS cold-start test.
+
+## Physical acceptance matrix (each row must run separately on Android, iOS and Windows)
+
+Use disposable synthetic family server/children, valid HTTPS and a verified signed release. Record commit, OS/runtime, build/installer fingerprint and result. Do not capture credentials, private URLs or real family data.
+
+| Test | Required outcome |
+|---|---|
+| Associate on trusted LAN; seed 30 days | Authenticated account-specific snapshot and complete verified shell; no other household data |
+| Disable network *before* opening app; force-stop/terminate then reopen | Daily child UI works from persistent verified bytes, no initial Internet request needed; queue remains available |
+| Cold launch after OS/device reboot | Same authorized planning and queue; no dependence on volatile renderer memory |
+| Child action offline, force-stop/reopen, reconnect | Same operation ID; one idempotent application or explicit conflict, no silent loss |
+| Parent launch offline | Read-only consultation, no administrative draft, request or replay |
+| Expired window, revoked account, altered clock | No new unauthorized action, pending work remains visible; revocation reconciled online |
+| Remove activation marker, preserve cache | Restore only exact verified selected shell on safe fresh navigation |
+| Remove all shell bytes, no network | Explicit failure/recovery, no clearing account or queue; repair only after trusted exact bytes available |
+| Corrupt asset/manifest, wrong signature/key/identity | Reject before activation/execution; keep valid authorized previous bundle and queue |
+| Update with open form, old renderer or incompatible queue contract | No forced replacement; no automatic replay of incompatible payload, safe explicit recovery |
+| Wrong CA/name, expired leaf, redirected origin | TLS fails closed; no automatic acceptance, broad root installation, or certificate bypass |
+| Private CA replacement and account/server change | Independent authorized fingerprint; explicit revocation/change and isolated account storage |
+| Native reminder/widget after reboot/expiry | No stale sensitive payload or claim of guaranteed OS delivery |
+
+Android must cover API 26–32 and API 33+, Windows its supported WebView2/runtime and installers, iOS the minimum iOS 16.4 and supported current version. Include clean install and migration from earlier RC1 builds. All rows PENDING physical acceptance.
+
+## Architecture gates
+
+Do not move family cookies or signed child grants to a new origin without a reviewed migration. A verified native local shell requires independently distributed pins, strict bounded manifest/signature parsing, immutable staging, atomic selection, narrow authenticated same-origin-equivalent API transport, exact TLS/host verification, CSRF/session isolation, and compatible rollback/queue semantics. Never fetch the sole trust root from the candidate server. Never add native private entitlements or ignore WebView SSL failures.
+
+Sources: [Apple CryptoKit](https://developer.apple.com/documentation/cryptokit/curve25519/signing/publickey), [WebKit app-bound domains](https://webkit.org/blog/10882/app-bound-domains/), [Android Signature](https://developer.android.com/reference/java/security/Signature), [Microsoft WebView2 navigation completion](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2navigationcompletedeventargs), [Bouncy Castle NuGet](https://www.nuget.org/packages/BouncyCastle.Cryptography/2.7.0). No production trust or dependency update was activated.

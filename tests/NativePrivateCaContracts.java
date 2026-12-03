@@ -1,0 +1,71 @@
+package org.kidontrack.app;
+
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.HexFormat;
+import javax.net.ssl.*;
+
+public class NativePrivateCaContracts {
+    private interface Checked {void run() throws Exception;}
+    private static void require(boolean value,String label){if(!value)throw new AssertionError(label);}
+    private static void reject(Checked work,String label) throws Exception {
+        try{work.run();}catch(java.security.GeneralSecurityException|IllegalArgumentException expected){return;}
+        throw new AssertionError(label);
+    }
+    private static String pin(byte[] bytes) throws Exception {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}
+    private static SSLContext server(Path path) throws Exception {
+        KeyStore store=KeyStore.getInstance("PKCS12");
+        try(InputStream in=Files.newInputStream(path)){store.load(in,"fixture".toCharArray());}
+        KeyManagerFactory managers=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        managers.init(store,"fixture".toCharArray());
+        SSLContext context=SSLContext.getInstance("TLS");context.init(managers.getKeyManagers(),null,null);return context;
+    }
+    private static boolean handshake(SSLContext server,SSLSocketFactory client,String hostname) throws Exception {
+        try(SSLServerSocket listener=(SSLServerSocket)server.getServerSocketFactory().createServerSocket(0,1,InetAddress.getLoopbackAddress())){
+            listener.setSoTimeout(5000);
+            Thread peer=new Thread(()->{
+                try(SSLSocket socket=(SSLSocket)listener.accept()){socket.setSoTimeout(5000);socket.startHandshake();}
+                catch(java.io.IOException expected){}
+            });peer.start();
+            boolean accepted;
+            try(Socket tcp=new Socket(InetAddress.getLoopbackAddress(),listener.getLocalPort());
+                SSLSocket socket=(SSLSocket)client.createSocket(tcp,hostname,listener.getLocalPort(),true)){
+                socket.setSoTimeout(5000);SSLParameters params=socket.getSSLParameters();
+                params.setEndpointIdentificationAlgorithm("HTTPS");socket.setSSLParameters(params);
+                try{socket.startHandshake();accepted=true;}catch(SSLException expected){accepted=false;}
+            }
+            peer.join(6000);require(!peer.isAlive(),"fixture thread stopped");return accepted;
+        }
+    }
+    public static void main(String[] args) throws Exception {
+        Path dir=Path.of(args[0]);byte[] ca=Files.readAllBytes(dir.resolve("ca.der")),other=Files.readAllBytes(dir.resolve("other.der"));
+        byte[] leaf=Files.readAllBytes(dir.resolve("leaf.der")),expired=Files.readAllBytes(dir.resolve("expired.der"));
+        String good="https://fixture.home.arpa:8443",fingerprint=pin(ca);
+        NativePrivateCa trust=NativePrivateCa.enroll(good,ca,fingerprint);
+        require(trust.origin().equals(good),"exact origin");
+        HttpsURLConnection probe=trust.openHealth();
+        require(probe.getURL().toString().equals(good+"/api/health"),"fixed endpoint");
+        require(!probe.getInstanceFollowRedirects()&&!probe.getUseCaches(),"no redirects or cache");
+        require(probe.getHostnameVerifier()==HttpsURLConnection.getDefaultHostnameVerifier(),"platform hostname verifier");
+        require(probe.getSSLSocketFactory()!=HttpsURLConnection.getDefaultSSLSocketFactory(),"isolated factory");
+        reject(()->NativePrivateCa.enroll(good,ca,"0".repeat(64)),"wrong pin");
+        reject(()->NativePrivateCa.enroll(good,leaf,pin(leaf)),"leaf as CA");
+        reject(()->NativePrivateCa.enroll(good,expired,pin(expired)),"expired CA");
+        byte[] trailing=Arrays.copyOf(ca,ca.length+1);
+        reject(()->NativePrivateCa.enroll(good,trailing,pin(trailing)),"trailing bytes");
+        for(String bad:new String[]{"http://fixture.home.arpa","https://fixture.example","https://127.0.0.1",good+"/api/health",good+"?x=1",good+"/#pair=x"})
+            reject(()->NativePrivateCa.enroll(bad,ca,fingerprint),"unsafe origin");
+        SSLContext server=server(dir.resolve("server.p12"));
+        require(handshake(server,probe.getSSLSocketFactory(),"fixture.home.arpa"),"trusted chain and name");
+        require(!handshake(server,probe.getSSLSocketFactory(),"wrong.home.arpa"),"hostname mismatch");
+        require(!handshake(server,NativePrivateCa.enroll(good,other,pin(other)).openHealth().getSSLSocketFactory(),"fixture.home.arpa"),"wrong CA");
+        probe.disconnect();
+        System.out.println("Native private CA: 18 contracts PASS (OpenJDK loopback TLS)");
+    }
+}

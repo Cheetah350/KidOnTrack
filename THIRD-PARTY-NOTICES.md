@@ -1,5 +1,7 @@
 # Third-party notices
 
+**Development-only candidate (2026-12-03):** `windows/Verification` declares BouncyCastle.Cryptography 2.7.0, not referenced by the Windows application or release artifacts. [Official package](https://www.nuget.org/packages/BouncyCastle.Cryptography/2.7.0) and [upstream release](https://www.bouncycastle.org/download/bouncy-castle-c/) identify the regular Bouncy Castle/MIT-style license; the package also identifies modified Bzip2 Apache-2.0 material. Restore, exact transitive inventory, notices, license texts, security audit and compiled acceptance are pending before redistribution. No production dependency was added.
+
 KidOnTrack project code is licensed under AGPL-3.0-only (see LICENSE). This does not change the licenses of independently licensed components, assets, fonts, libraries or tools.
 
 - Font Awesome Free icons: CC BY 4.0; fonts: SIL OFL 1.1; code: MIT. See [retained upstream notice](kidontrack/static/icons/LICENSE.txt).

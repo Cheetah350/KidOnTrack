@@ -1,5 +1,9 @@
 # Independent web-shell signature (RC1 development)
 
+## Additional native verifier candidates
+
+The iOS CryptoKit typed verifier and standalone Windows .NET/BouncyCastle 2.7.0 candidate use the same public-only vector as Java; Python validated the vector, Swift syntax parsed, CryptoKit/.NET execution pending. Windows candidate not linked into the native client or release package. See NATIVE-COLD-START-ACCEPTANCE.md for reproducible contracts and remaining trust/staging gates.
+
 ## Native Java verification primitive (development)
 
 Native Java shell-verification primitive added, not yet invoked by WebView. Reconstructs the ordered protocol-1 identity, validates Ed25519 against independently supplied key and bundle pins, checks every asset and raw worker using bounded streams. 15 actual JVM contracts passed (OpenJDK 21.0.12.1, javac --release 17), including a Python cryptography public-only test vector. Exact source/test blobs c8ac474c877cfee0263d6f287ab6073350583489 / 1c0e96f145df261d036311535246e063bd64f7df. Android platform Signature Ed25519 is documented from API 33; API 26–32 compatible provider still needed. No minSdk increase, fallback to unsigned shell, production pin, native activation, runtime policy or TLS change. Trusted staging, strict JSON envelope decoding, atomic activation, queue-compatible rollback, Apple/Windows verifiers and real device tests remain open.
