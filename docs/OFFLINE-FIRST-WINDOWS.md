@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+## Windows verified generation store candidate — 2026-12-03
+
+`windows/Verification/VerifiedShellStore.cs` ports the independent signed package format with bounded reads, exact inventory, redirected-path rejection, explicit staging/selection, re-verification and retained generations. Private ACL-protected local root and independently authenticated key/release pins are caller obligations. No link to the client, no WebView2 origin/transport/session change and no claim of OS or power-loss durability. Run `dotnet run --project tests/WindowsShellVerifier/WindowsShellVerifier.csproj` and `dotnet run --project tests/WindowsShellVerifier/WindowsShellVerifier.csproj -- --reparse` on an authorized .NET 10 Windows test host; the latter requires symlink privileges. Two synthetic public-only signature vectors were independently verified in Python; C# compile/runtime tests were not run here. All physical acceptance rows remain pending.
+
 ## Android Ed25519 compatibility checkpoint
 
 Lightweight Ed25519 verification is wired into the existing Android shell verifier without changing TLS or activating a local WebView shell. 18 verifier + 19 store JVM contracts passed with BC 1.80 on OpenJDK; Gradle pins 1.87, which was not restored or built here. API 26–32 and 33+ acceptance, production pin distribution and activation remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: standalone Windows verified generation store candidate with expanded unrun .NET contracts; family calendar effective start-home filter, preserved overlap flags, 11,131 V8 assertions and three SQLite fixture tests pass. No native activation or integrated acceptance.
+
 - RC1: vacation split revision required on first confirmation, full effective household coverage review, timezone-correct boundaries, preserved rule IDs, read-only exact no-op. Eight SQLite fixture tests pass; integrated API/DOM tests pending.
 
 - RC1: Android lightweight Ed25519 candidate (BC 1.87 declared); 18 verifier and 19 store JVM contracts passed using locally available BC 1.80. Exact dependency, Android build/device and activation remain pending; no trust change.

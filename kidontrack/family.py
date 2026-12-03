@@ -617,7 +617,7 @@ def router(actor,parent):
                 agenda=planner.agenda(c,uid,first,last,compact=True,max_events=2000-total)
                 total+=len(agenda['events'])
                 if total>2000:err('family_overlay_limit',413)
-                fields=('id','day','title','kind','start','end','driver')
+                fields=('id','day','title','kind','start','end','driver','start_home')
                 result.append({'child_id':uid,'name':name,'family_timezone':db.TZ.key,'conflicts':agenda['conflicts'],
                                'events':[{key:event[key] for key in fields} for event in agenda['events']]})
         return result

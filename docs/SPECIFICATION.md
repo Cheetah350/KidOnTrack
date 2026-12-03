@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 :** le filtre de foyer de l'agenda familial représente la garde effective au début de l'activité selon les règles actuelles, pas le foyer de préparation ni une reconstruction historique. Les identifiants restent propres à chaque enfant; aucun regroupement par nom. Conflit et absence d'affectation distincts. Stockage Windows signé candidat, isolé du client et sans changement de confiance; compilation et activation à valider.
+
 **Décision d'implémentation RC1 — partage de vacances :** révision de prévisualisation obligatoire dès la première confirmation (409 sinon), contrôle de couverture intégrale dans le fuseau familial, blocage des affectations effectives au mauvais foyer et des vacances ponctuelles exclues/modifiées par exception. Conservation des identifiants de règles et de l'historique, confirmation identique sans écriture ni demande de synchronisation. Les vacances annuelles nommées, transferts et validations intégrées restent à terminer.
 
 **Décision d'implémentation RC1 :** vérifier Ed25519 via l'API légère Bouncy Castle afin de ne pas dépendre de l'algorithme JCA Android API 33+. Pas de changement de confiance TLS, d'activation WebView ou de minSdk. Dépendance 1.87 déclarée, validation exacte et appareils en attente; voir l'audit.

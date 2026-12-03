@@ -26,7 +26,7 @@ def fixture(monkeypatch):
         c.execute('INSERT INTO events VALUES(?,1,0,?)',(i,json.dumps(raw)))
     monkeypatch.setattr(planner,'Event',SimpleNamespace(model_validate_json=lambda raw:SimpleNamespace(**json.loads(raw))))
     monkeypatch.setattr(planner,'context_rules',lambda *_:[])
-    monkeypatch.setattr(planner,'context_at',lambda *_,**kw:{'home_id':7,'status':'assigned'})
+    monkeypatch.setattr(planner,'context_at',lambda *_,**kw:{'home_id':7,'status':'assigned','name':'Fixture home'})
     monkeypatch.setattr(planner,'school_closures',lambda *_:[])
     monkeypatch.setattr(family,'opts',lambda *_:{'subject':'Math','driver':'Fixture','travel_by_home':{'7':20}})
     def overlaps(c,event_id,series,*_):
@@ -42,7 +42,8 @@ def test_compact_agenda_keeps_conflicts_and_skips_equipment_reads(fixture):
     queries=[];fixture.set_trace_callback(queries.append)
     compact=planner.agenda(fixture,1,DAY,DAY,compact=True,max_events=3)
     fields=('id','day','title','kind','start','end','driver','preparation')
-    assert compact['events']==[{k:e[k] for k in fields} for e in full['events']]
+    assert [{k:e[k] for k in fields} for e in compact['events']]==[{k:e[k] for k in fields} for e in full['events']]
+    assert all(e['start_home']=={'status':'assigned','home_id':7,'name':'Fixture home'} for e in compact['events'])
     assert compact['conflicts']==full['conflicts'] and len(compact['conflicts'])==1
     assert [x['id'] for x in compact['events']]==[1,2,4]
     assert all('packing_checks' not in q and 'subject_material' not in q for q in queries)
@@ -56,3 +57,20 @@ def test_compact_cap_counts_only_visible_occurrences(fixture):
     assert planner.agenda(fixture,2,DAY,DAY,compact=True,max_events=0)=={'events':[],'conflicts':[]}
     with pytest.raises(ValueError):
         planner.agenda(fixture,1,DAY,DAY,max_events=-1)
+
+
+
+def test_compact_home_is_effective_at_event_start_not_preparation(fixture,monkeypatch):
+    def context(c,uid,at,**kwargs):
+        if at.hour<8:
+            return {'home_id':8,'status':'assigned','name':'Earlier home'}
+        if at.hour==8 and at.minute<30:
+            return {'home_id':7,'status':'assigned','name':'Current home'}
+        return {'home_id':None,'status':'conflict','candidates':[7,8]}
+    monkeypatch.setattr(planner,'context_at',context)
+    compact=planner.agenda(fixture,1,DAY,DAY,compact=True)
+    by_id={e['id']:e['start_home'] for e in compact['events']}
+    assert by_id=={1:{'status':'assigned','home_id':7,'name':'Current home'},
+                   2:{'status':'conflict','home_id':None},
+                   4:{'status':'conflict','home_id':None}}
+    assert planner.agenda(fixture,1,DAY,DAY)['events'][0]['context']['home_id']==8

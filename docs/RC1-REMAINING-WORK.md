@@ -1,5 +1,9 @@
 # RC1 — remaining work and presentation acceptance
 
+## Windows store and family household filter — 2026-12-03
+
+Standalone Windows signed generation store and tests added; no .NET SDK, so compilation and execution remain pending. The production client is unchanged. Family agenda now filters effective start-of-event custody by child/home ID and preserves overlap flags, with separate conflict/unassigned statuses. 11,131 V8 assertions and three isolated SQLite fixture tests passed; all six reused labels exist in all 34 active dictionaries. Full API/browser/native acceptance, transport responsibility, historical custody reconstruction and authorized shell activation remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
+
 ## Vacation split review checkpoint — 2026-12-03
 
 Mandatory preview revision, effective household and complete interval validation in family timezone, preserved linked rule IDs and read-only exact no-op confirmation. Eight SQLite fixture tests pass; integrated API/DOM acceptance remains pending. Named annual holidays and transfer checklists remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).

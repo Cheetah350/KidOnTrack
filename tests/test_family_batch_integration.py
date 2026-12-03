@@ -46,6 +46,7 @@ def test_packing_batch_and_overlay_real_permissions(clients):
     assert {x['child_id'] for x in result.json()}=={a,b}
     assert all('material' not in e for row in result.json() for e in row['events'])
     assert all(row['family_timezone']==db.TZ.key for row in result.json())
+    assert all(e['start_home']=={'status':'unassigned','home_id':None} for row in result.json() for e in row['events'])
     assert p.get(overlay,params={**query,'child_ids':f'{a},{a}'}).status_code==422
     assert p.get(overlay,params={**query,'child_ids':a}).json()[0]['child_id']==a
 
@@ -85,3 +86,24 @@ def test_custody_review_and_copy_real_engine(clients):
     assert p.get(path+'/revision').json()==current
     for uid,home in [(b,homes[2]),(d,homes[3])]:
         assert p.get('/api/planner/custody',params={'child_id':uid}).json()[0]['home_id']==home
+
+
+
+def test_family_overlay_effective_home_is_child_specific(clients):
+    p=clients
+    a=create_child(p,'Alex');b=create_child(p,'Casey')
+    tomorrow=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    homes=[]
+    for uid in (a,b):
+        response=p.post('/api/planner/homes',json={'child_id':uid,'name':'Same name'})
+        assert response.status_code==200,response.text
+        home=response.json()['id'];homes.append(home)
+        response=p.post('/api/planner/custody',json={'child_id':uid,'home_id':home,'repeat':{'start':tomorrow}})
+        assert response.status_code==200,response.text
+        response=p.post('/api/planner/series',json={'child_id':uid,'title':'Activity','repeat':{'start':tomorrow},
+                 'start_time':'18:00','end_time':'19:00','end_day_offset':0})
+        assert response.status_code==200,response.text
+    result=p.get('/api/family/agenda-overlay',params={'first':tomorrow,'last':tomorrow,'child_ids':f'{a},{b}'})
+    assert result.status_code==200,result.text
+    assert [row['events'][0]['start_home'] for row in result.json()]==[
+        {'status':'assigned','home_id':home,'name':'Same name'} for home in homes]

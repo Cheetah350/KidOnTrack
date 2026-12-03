@@ -356,9 +356,14 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
             else:
                 departure_context = prep_context = {'status':'conflict','home_id':None}
             if compact:
+                # The family filter describes effective custody at event start,
+                # not the event's optional home restriction or preparation home.
+                context=at(start)
+                start_home={'status':context['status'],'home_id':context['home_id']}
+                if context['status']=='assigned':start_home['name']=context['name']
                 out.append({'id':row['id'],'day':d.isoformat(),'title':e.title,'kind':e.kind,
                             'start':start.isoformat(),'end':end.isoformat(),'driver':extra.get('driver',''),
-                            'preparation':prep.isoformat()})
+                            'preparation':prep.isoformat(),'start_home':start_home})
                 continue
             material=e.material+subject_items
             checked=checked_items(d) if material else set()

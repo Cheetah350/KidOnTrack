@@ -355,6 +355,27 @@ function familyCalendarRows(families,selected=''){
     sweep([...busy].reverse(),row=>-row.start,(row,negativeStart)=>-negativeStart<row.end);
     return rows;
 }
+// Home IDs belong to a child; identical display names do not prove a shared household.
+function familyCalendarHome(row){
+    const home=row.event.start_home;
+    if(home?.status==='assigned'&&Number.isSafeInteger(home.home_id)&&home.home_id>0&&typeof home.name==='string')
+        return {key:'home:'+row.childId+':'+home.home_id,name:home.name,childName:row.childName,status:'assigned'};
+    if(home?.status==='conflict'||home?.status==='unassigned')
+        return {key:home.status,status:home.status};
+    // An older server may omit the projection. Do not invent a custody status.
+    return null;
+}
+function familyCalendarHomes(rows){
+    const homes=new Map();
+    for(const row of rows){
+        const home=familyCalendarHome(row);
+        if(home&&!homes.has(home.key))homes.set(home.key,home);
+    }
+    return [...homes.values()];
+}
+function familyCalendarFilter(rows,kinds,home=''){
+    return rows.filter(row=>kinds.has(row.event.kind)&&(!home||familyCalendarHome(row)?.key===home));
+}
 function familyCalendarRange(value,length){
     const parse=value=>new Date(value+'T00:00:00Z');
     const chosen=parse(value);
@@ -437,10 +458,14 @@ async function renderFamilyCalendar(element){
             const clock=new Intl.DateTimeFormat(language,{timeZone,hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'});
             const number=new Intl.NumberFormat(language);
             const kinds=[...new Set(rows.map(row=>row.event.kind))];
-            const active=new Set(kinds);
-            let chosen=first.value;
+            const active=new Set(kinds),homes=familyCalendarHomes(rows);
+            const homeLabel=home=>home.status==='assigned'?home.childName+' · '+home.name:F(home.status);
+            let chosen=first.value,activeHome='';
             target.innerHTML=(kinds.length?'<details class="family-calendar-filters"><summary>'+esc(F('kind'))+'</summary><fieldset class="checks"><legend>'+esc(F('kind'))+'</legend>'+
                 kinds.map((kind,i)=>'<label><input type="checkbox" data-family-kind="'+i+'" checked> '+esc(F(kind))+'</label>').join('')+'</fieldset></details>':'')+
+                (homes.length?'<label for="family-calendar-home">'+esc(F('home_id')+' · '+F('start_time'))+
+                    '<select id="family-calendar-home"><option value="">'+esc(F('all_homes'))+'</option>'+
+                    homes.map(home=>'<option value="'+esc(home.key)+'">'+esc(homeLabel(home))+'</option>').join('')+'</select></label>':'')+
                 '<div class="family-calendar-grid" data-columns="'+(view===1?1:7)+'" id="family-calendar-days"></div>'+
                 '<section id="family-calendar-day-detail"></section>';
             const grid=target.querySelector('#family-calendar-days'),detail=target.querySelector('#family-calendar-day-detail');
@@ -454,9 +479,10 @@ async function renderFamilyCalendar(element){
                 grid.querySelectorAll('[data-family-day]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.familyDay===chosen)));
                 detail.innerHTML='<h3>'+esc(dayFormat.format(dateOf(chosen)))+'</h3>'+
                     (current.rows.length?current.rows.map(row=>{
-                        const e=row.event;
+                        const e=row.event,home=familyCalendarHome(row);
                         return '<article class="note"><b>'+esc(row.childName)+' · '+esc(e.title)+'</b>'+
                             '<p>'+esc(clock.format(new Date(e.start)))+' – '+esc(clock.format(new Date(e.end)))+' · '+esc(F(e.kind))+'</p>'+
+                            (home?'<p>'+esc(F('home_id')+' · '+F('start_time')+': '+(home.status==='assigned'?home.name:F(home.status)))+'</p>':'')+
                             (e.driver?'<p>'+esc(e.driver)+'</p>':'')+
                             (row.conflict?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+
                             (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+'</article>';
@@ -465,7 +491,7 @@ async function renderFamilyCalendar(element){
             const showGrid=()=>{
                 // Only the chosen day receives full event cards. Keep the grid
                 // bounded even for 2,000 events spanning all 31 civil days.
-                days=familyCalendarDays(rows.filter(row=>active.has(row.event.kind)),range.first,range.last,timeZone);
+                days=familyCalendarDays(familyCalendarFilter(rows,active,activeHome),range.first,range.last,timeZone);
                 if(!days.some(day=>day.day===chosen))chosen=range.first;
                 const offset=view===31?familyCalendarMonthOffset(range.first,language):0;
                 grid.innerHTML='<span class="family-calendar-blank" aria-hidden="true"></span>'.repeat(offset)+days.map(day=>{
@@ -484,6 +510,8 @@ async function renderFamilyCalendar(element){
                 if(input.checked)active.add(kind);else active.delete(kind);
                 showGrid();
             });
+            const homeSelect=target.querySelector('#family-calendar-home');
+            if(homeSelect)homeSelect.onchange=()=>{activeHome=homeSelect.value;showGrid()};
             showGrid();
         }catch(e){if(element.isConnected)error.textContent=e.message;}
         finally{controls.forEach(x=>x.disabled=false);load.disabled=false;}

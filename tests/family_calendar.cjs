@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const text=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/static/extended.js'),'utf8');
 const first=text.indexOf('function familyCalendarRows('),last=text.indexOf('function packingProgressMarkup(',first);
 assert.ok(first>=0&&last>first);
-const {familyCalendarRows,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress})');
+const {familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress})');
 let count=0;
 for(let seed=0;seed<100;seed++){
     const families=Array.from({length:5},(_,i)=>({child_id:i+1,name:'Fixture',conflicts:[],
@@ -47,4 +47,32 @@ assert.equal(familyCalendarDays([fixture('2026-10-25T00:30:00Z','2026-10-25T01:3
 assert.equal(familyCalendarDays([fixture('2026-12-03T23:30:00Z','2026-12-04T00:30:00Z')],'2026-12-04','2026-12-04','Asia/Tokyo')[0].rows.length,1);
 assert.equal(familyCalendarDays([],'2026-12-01','2026-12-31','Europe/Brussels').length,31);
 assert.throws(()=>familyCalendarDays([],'2026-12-01','2027-01-01','Europe/Brussels'));
-console.log('Family calendar and packing progress contracts: '+count+' overlap comparisons PASS');
+
+const homeFixture=(id,kind,home)=>({id,day:'2026-12-03',kind,start:'2026-12-03T08:00:00Z',end:'2026-12-03T09:00:00Z',start_home:home});
+const homeRows=familyCalendarRows([
+    {child_id:1,name:'A',conflicts:[['1:2026-12-03','2:2026-12-03']],events:[
+        homeFixture(1,'activity',{status:'assigned',home_id:11,name:'Home'}),
+        homeFixture(2,'school',{status:'conflict',home_id:null}),
+        homeFixture(3,'activity',{status:'unassigned',home_id:null}),
+        homeFixture(4,'activity',undefined)]},
+    {child_id:2,name:'B',events:[homeFixture(5,'activity',{status:'assigned',home_id:12,name:'Home'})]}
+]);
+const homeChoices=familyCalendarHomes(homeRows);
+assert.equal(JSON.stringify(homeChoices.map(x=>x.key)),JSON.stringify(['home:1:11','conflict','unassigned','home:2:12']));
+assert.equal(homeChoices[0].childName,'A');
+assert.equal(homeChoices[3].childName,'B');
+const kinds=new Set(['activity','school']);
+assert.equal(familyCalendarFilter(homeRows,kinds).length,5);
+const one=familyCalendarFilter(homeRows,kinds,'home:1:11');
+assert.equal(one.length,1);
+assert.equal(one[0].event.id,1);
+assert.equal(one[0].simultaneous,true); // sibling hidden by home filter
+assert.equal(one[0].conflict,true); // school event hidden by home filter
+assert.equal(familyCalendarFilter(homeRows,kinds,'home:2:12')[0].event.id,5);
+assert.equal(familyCalendarFilter(homeRows,kinds,'conflict')[0].event.id,2);
+assert.equal(familyCalendarFilter(homeRows,kinds,'unassigned')[0].event.id,3);
+assert.equal(familyCalendarFilter(homeRows,new Set(['activity']),'conflict').length,0);
+assert.equal(familyCalendarFilter(homeRows,new Set(),'').length,0);
+assert.equal(familyCalendarHome(homeRows.find(x=>x.event.id===4)),null);
+assert.equal(familyCalendarFilter(homeRows,kinds,'not-a-home').length,0);
+console.log('Family calendar, household filter and packing progress contracts: '+count+' overlap comparisons PASS');

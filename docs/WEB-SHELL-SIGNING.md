@@ -1,5 +1,9 @@
 # Independent web-shell signature (RC1 development)
 
+## Windows generation store candidate
+
+The Windows port now provides a separate `VerifiedShellStore` and console contracts (not linked to the client). Bounded metadata/payload, exact inventory, local fixed drive and reparse-point checks, staging/reverification, explicit marker selection and returned-byte digest validation; no automatic rollback. Same-volume replace and OS durability are pending real Windows validation. Use the existing .NET 10 console project on a trusted host, including `-- --reparse` for symlink contracts. No .NET compile or execution here; see [audit](AUDIT-RC1.md).
+
 ## Android Ed25519 compatibility checkpoint
 
 Lightweight Ed25519 verification is wired into the existing Android shell verifier without changing TLS or activating a local WebView shell. 18 verifier + 19 store JVM contracts passed with BC 1.80 on OpenJDK; Gradle pins 1.87, which was not restored or built here. API 26–32 and 33+ acceptance, production pin distribution and activation remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
@@ -39,8 +43,9 @@ Reproduce the isolated contract from the repository root with a JDK supporting E
 
 ```sh
 out=$(mktemp -d)
-javac --release 17 -d "$out" mobile/android/app/src/main/java/org/kidontrack/app/ShellVerifier.java tests/ShellVerifierContracts.java
-java -cp "$out" ShellVerifierContracts
+bcprov=/trusted/bcprov-jdk15to18-1.87.jar # independently authenticated local artifact
+javac --release 17 -cp "$bcprov" -d "$out" mobile/android/app/src/main/java/org/kidontrack/app/ShellVerifier.java tests/ShellVerifierContracts.java
+java -cp "$out:$bcprov" ShellVerifierContracts
 rm -rf "$out"
 ```
 
