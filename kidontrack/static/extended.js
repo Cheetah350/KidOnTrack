@@ -241,6 +241,102 @@ async function applyPackingBatch(template,element){
     $('#editor button[type="submit"]').textContent=F('preview');
 }
 
+function transferClock(at,timeZone){
+    return new Intl.DateTimeFormat(language,{timeZone,year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(at));
+}
+function selectedTransferKeys(rows,form){
+    const keys=rows.filter(row=>form.has('transfer-'+row.key)).map(row=>row.key);
+    if(!keys.length||keys.length>20||new Set(keys).size!==keys.length||keys.some(key=>!/^[a-f0-9]{64}$/.test(key)))
+        throw Error(F('Vérifie les champs du formulaire.'));
+    return keys;
+}
+function transferTitle(row,timeZone){
+    return (row.child_name?row.child_name+' · ':'')+transferClock(row.at,timeZone)+' · '+row.from_name+' → '+row.to_name;
+}
+async function applyTransferModel(model,element){
+    const owner=me,kids=users.filter(x=>x.active&&x.role==='child');
+    const live=()=>element.isConnected&&me===owner&&me.role==='parent'&&!me.scoped;
+    if(!live()||!kids.length)return;
+    const path='/transfer-checklists';
+    showForm(F('transfer_checklists')+' · '+model.name,
+        '<p class="full muted">'+esc(F('transfer_review_help'))+'</p><fieldset class="full checks"><legend>'+esc(F('Filtrer par enfant'))+'</legend>'+
+        kids.map(k=>check('transfer-child-'+k.id,k.name,k.id===extChild)).join('')+'</fieldset>',
+        async form=>{
+            const editor=$('#editor'),child_ids=kids.filter(k=>form.has('transfer-child-'+k.id)).map(k=>k.id);
+            if(!child_ids.length||child_ids.length>20)throw Error(F('Vérifie les champs du formulaire.'));
+            const body={model_id:model.id,child_ids,days:31};
+            const data=await fam(path+'/candidates','POST',body);
+            if(!live()||!modal.open||$('#editor')!==editor)return false;
+            if(!data.transfers.length){toast(F('no_events'));return false;}
+            showForm(F('transfer_checklists')+' · '+data.model.name,
+                '<p class="full muted">'+esc(F('transfer_review_help'))+'</p><fieldset class="full checks"><legend>'+esc(F('transfer_checklists'))+'</legend>'+
+                data.transfers.map(row=>check('transfer-'+row.key,transferTitle(row,data.family_timezone),false)).join('')+'</fieldset>',
+                async next=>{
+                    const editor=$('#editor'),transfers=selectedTransferKeys(data.transfers,next);
+                    const review=await fam(path+'/review','POST',{...body,transfers});
+                    if(!live()||!modal.open||$('#editor')!==editor)return false;
+                    showForm(F('preview')+' · '+review.model.name,
+                        '<p class="full muted">'+esc(F('transfer_online_only'))+'</p><ul class="full">'+
+                        review.model.lines.map(line=>'<li>'+esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:'')+' · #'+line.material_id)+'</li>').join('')+'</ul>'+
+                        review.transfers.map(row=>'<p class="note full">'+esc(transferTitle(row,review.family_timezone))+'</p>').join(''),
+                        ()=>fam(path+'/review','POST',{...body,transfers,confirm:true,revision:review.revision}));
+                    return false;
+                });
+            $('#editor button[type="submit"]').textContent=F('preview');
+            return false;
+        });
+    $('#editor button[type="submit"]').textContent=F('preview');
+}
+async function renderTransferLists(element,childId,isParent){
+    if(!element||!me||me.scoped)return;
+    const owner=me,live=()=>element.isConnected&&me===owner&&Number(extChild)===Number(childId);
+    const path='/transfer-checklists';
+    let history=false,loading=false;
+    const draw=async()=>{
+        if(loading||!live())return;
+        loading=true;
+        const old=element.querySelectorAll('button,input');old.forEach(x=>x.disabled=true);
+        try{
+            const query=new URLSearchParams({child_id:String(childId),first:history?dayPlus(today,-30):today,last:history?today:dayPlus(today,30)});
+            const rows=await fam(path+'?'+query);
+            if(!live())return;
+            element.innerHTML='<h3>'+esc(F('transfer_checklists'))+'</h3><p class="muted">'+esc(F('transfer_online_only'))+'</p>'+
+                '<button type="button" class="secondary" id="transfer-history">'+esc(F(history?'transfer_upcoming':'Historique'))+'</button>'+
+                (rows.length?rows.map(row=>{
+                    const editable=!isParent&&row.editable;
+                    const count=row.lines.filter(x=>x.checked).length;
+                    return '<article class="note"><h4>'+esc(row.model_name)+'</h4><p>'+esc(transferTitle(row,row.family_timezone))+'</p>'+
+                        (row.status==='conflict'?'<p class="error">'+esc(F('transfer_stale'))+'</p>':row.cancelled?'<p>'+esc(F('occ_cancelled'))+'</p>':row.status==='past'?'<p>'+esc(F('Historique'))+'</p>':'')+
+                        '<p>'+esc(F('Progression'))+' '+count+' / '+row.lines.length+'</p>'+
+                        '<progress aria-label="'+esc(F('Progression'))+'" value="'+count+'" max="'+row.lines.length+'"></progress>'+
+                        row.lines.map(line=>'<label class="plan-pack"><input type="checkbox" data-transfer-check="'+row.id+':'+line.material_id+'" '+(line.checked?'checked':'')+' '+(editable?'':'disabled')+'> '+
+                            esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:''))+'</label>').join('')+
+                        (isParent&&!row.cancelled&&row.status!=='past'?'<button type="button" class="secondary" data-requires-server data-transfer-cancel="'+row.id+'">'+esc(F('Archiver'))+'</button>':'')+'</article>';
+                }).join(''):'<p>'+esc(F('no_events'))+'</p>');
+            element.querySelector('#transfer-history').onclick=()=>{history=!history;void draw()};
+            element.querySelectorAll('[data-transfer-check]').forEach(box=>box.onchange=async()=>{
+                const [id,material_id]=box.dataset.transferCheck.split(':').map(Number),row=rows.find(x=>x.id===id);
+                const line=row?.lines.find(x=>x.material_id===material_id);
+                if(!live()||!row?.editable||isParent||!line){if(line)box.checked=line.checked;return;}
+                element.querySelectorAll('button,input').forEach(x=>x.disabled=true);
+                try{await fam(path+'/'+id+'/check','PUT',{material_id,revision:row.revision,checked:box.checked});}
+                catch(error){if(live())toast(error.message);}
+                finally{if(live())await draw();}
+            });
+            element.querySelectorAll('[data-transfer-cancel]').forEach(button=>button.onclick=async()=>{
+                const row=rows.find(x=>x.id===Number(button.dataset.transferCancel));
+                if(!live()||!isParent||!row||!confirm(F('Archiver cet élément ? L’historique est conservé.')))return;
+                element.querySelectorAll('button,input').forEach(x=>x.disabled=true);
+                try{await fam(path+'/'+row.id+'/cancel','POST',{revision:row.revision});}
+                catch(error){if(live())toast(error.message);}
+                finally{if(live())await draw();}
+            });
+        }catch(error){if(live()){if(error.status===404)element.hidden=true;else element.textContent=error.message;}}
+        finally{loading=false;AdminConnection.apply();}
+    };
+    await draw();
+}
+
 // Structured drafts remain separate from the legacy name-keyed event picker.
 function structuredPackingLines(selected,form){
     if(!selected.size||selected.size>80)throw Error(F('Vérifie les champs du formulaire.'));
@@ -270,7 +366,8 @@ async function renderStructuredPacking(element){
             '<h3>'+esc(F('structured_packing_models'))+'</h3>'+extButton('structured-model-new','new_template')+
             models.map(model=>'<div class="note"><b>'+esc(model.name)+'</b> · '+model.item_count+' '+(model.archived?esc(F('Archivé')):'')+
                 ' <button type="button" class="secondary" data-structured-view="'+model.id+'">'+esc(F('preview'))+'</button> '+
-                (!model.archived?'<button type="button" class="secondary" data-structured-model="'+model.id+'">'+esc(F('Modifier'))+'</button> ':'')+
+                (!model.archived?'<button type="button" class="secondary" data-structured-model="'+model.id+'">'+esc(F('Modifier'))+'</button> '+
+                    '<button type="button" class="secondary" data-requires-server data-structured-transfer="'+model.id+'">'+esc(F('transfer_checklists'))+'</button> ':'')+
                 archiveButton('models',model)+'<div data-structured-detail="'+model.id+'"></div></div>').join('');
         const editMaterial=item=>{
             if(!live())return;
@@ -334,6 +431,10 @@ async function renderStructuredPacking(element){
                 append(id,1,null);picker.value='';
             };
         };
+        element.querySelectorAll('[data-structured-transfer]').forEach(button=>button.onclick=()=>{
+            const model=models.find(x=>x.id===Number(button.dataset.structuredTransfer));
+            if(model&&!model.archived)applyTransferModel(model,element).catch(error=>{if(live())toast(error.message)});
+        });
         const open=id=>editModel(id).catch(error=>{if(live())toast(error.message)});
         element.querySelector('#structured-model-new').onclick=()=>open(null);
         element.querySelectorAll('[data-structured-model]').forEach(button=>button.onclick=()=>open(Number(button.dataset.structuredModel)));
@@ -715,7 +816,8 @@ async function extendedView(){
     const d=await fam('/tomorrow'+q);
     if(!el.isConnected)return;
     el.innerHTML='<h2>'+esc(F('tomorrow'))+' · '+esc(d.day)+'</h2><div id="tomorrow-progress">'+packingProgressMarkup(d.items)+'</div>'+
-        (d.items.map((x,i)=>'<label class="plan-pack"><input type="checkbox" data-tom="'+i+'" '+(x.checked?'checked':'')+'> '+esc(x.name)+' <small>'+esc(x.events.map(e=>e.title).join(' · '))+'</small></label>').join('')||esc(F('no_events')));
+        (d.items.map((x,i)=>'<label class="plan-pack"><input type="checkbox" data-tom="'+i+'" '+(x.checked?'checked':'')+'> '+esc(x.name)+' <small>'+esc(x.events.map(e=>e.title).join(' · '))+'</small></label>').join('')||esc(F('no_events')))+
+        '<section id="transfer-checklists-view"></section>';
     const boxes=Array.from(el.querySelectorAll('[data-tom]'));
     boxes.forEach(b=>b.onchange=async()=>{
         const x=d.items[Number(b.dataset.tom)],checked=b.checked;
@@ -727,6 +829,7 @@ async function extendedView(){
         }catch(e){if(el.isConnected){toast(e.message);await render();}}
         finally{boxes.forEach(box=>box.disabled=false);}
     });
+    await renderTransferLists(el.querySelector('#transfer-checklists-view'),extChild,parent);
     return;
  }
  if(extSection==='notes'){const n=await fam('/notes'+q);el.innerHTML=`<h2>${F('notes')}</h2>${extButton('new-note','new_note')}${n.map(x=>`<article class="note"><b>${esc(x.author_name)} · ${F(x.kind)}</b><p>${esc(x.body)}</p>${parent&&!x.resolved?`<button data-resolve="${x.id}">${F('resolve')}</button>`:x.resolved?F('resolved'):''}</article>`).join('')}`;$('#new-note').onclick=()=>showForm(F('new_note'),extLines('body')+extSelect('kind',[['note',F('note')],['help',F('help')]],'note'),f=>fam('/notes','POST',{child_id:extChild,body:s(f,'body'),kind:s(f,'kind')}));el.querySelectorAll('[data-resolve]').forEach(x=>x.onclick=async()=>{await fam('/notes/'+x.dataset.resolve+'/resolve','PUT');render()});return}

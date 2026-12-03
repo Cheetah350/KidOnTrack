@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: additive V17 household transfer checklist snapshots, revision-bound selection/confirmation, child-only online checks, cancellation and retained history. 22 isolated FastAPI/SQLite tests (7 new, 15 catalogue), 10 V8 assertions; 34 locale dictionaries updated. Integrated acceptance, recurrence/reminders, event assignment and offline grants pending.
+
 - RC1: additive V16 material catalogue and structured reusable packing drafts with stable IDs, categories, integer quantities, revisions and archive/restore. 15 isolated FastAPI/SQLite tests, 16 V8 assertions; all 34 locale dictionaries updated. Legacy event material and offline checks unchanged; assignment/integrated acceptance pending.
 
 - RC1: standalone Windows verified generation store candidate with expanded unrun .NET contracts; family calendar effective start-home filter, preserved overlap flags, 11,131 V8 assertions and three SQLite fixture tests pass. No native activation or integrated acceptance.

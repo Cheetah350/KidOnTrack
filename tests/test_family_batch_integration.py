@@ -127,5 +127,46 @@ def test_structured_catalogue_real_permissions_and_legacy_independence(clients):
     assert s.get(base+'/models/'+str(model['id'])).status_code==403
     assert p.get('/api/family/packing-templates').json()==[old]
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==16
+        assert c.execute('PRAGMA user_version').fetchone()[0]==17
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
+
+
+def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(clients):
+    p=clients
+    uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    s=child('Alex');t=child('Casey')
+    first=date.fromisoformat(db.today())+timedelta(days=1)
+    second=first+timedelta(days=1)
+    homes=[]
+    for name in ('Home A','Home B'):
+        response=p.post('/api/planner/homes',json={'child_id':uid,'name':name})
+        assert response.status_code==200,response.text
+        homes.append(response.json()['id'])
+    for day,home in ((first,homes[0]),(second,homes[1])):
+        response=p.post('/api/planner/custody',json={'child_id':uid,'home_id':home,'repeat':{'start':day.isoformat()}})
+        assert response.status_code==200,response.text
+    material=p.post('/api/family/structured-packing/materials',json={'name':'Bottle'}).json()
+    model=p.post('/api/family/structured-packing/models',json={'name':'Transfer','lines':[
+        {'material_id':material['id'],'material_revision':material['revision'],'quantity':2}]}).json()
+    base='/api/family/transfer-checklists';body={'model_id':model['id'],'child_ids':[uid],'days':31}
+    assert s.post(base+'/candidates',json=body).status_code==403
+    response=p.post(base+'/candidates',json=body)
+    assert response.status_code==200,response.text
+    candidates=response.json()['transfers']
+    assert len(candidates)==1 and candidates[0]['from_home_id']==homes[0] and candidates[0]['to_home_id']==homes[1]
+    body['transfers']=[candidates[0]['key']]
+    preview=p.post(base+'/review',json=body)
+    assert preview.status_code==200,preview.text
+    response=p.post(base+'/review',json={**body,'confirm':True,'revision':preview.json()['revision']})
+    assert response.status_code==200,response.text
+    id=response.json()['ids'][0]
+    params={'child_id':uid,'first':first.isoformat(),'last':second.isoformat()}
+    assert t.get(base,params=params).status_code==403
+    response=s.get(base,params=params)
+    assert response.status_code==200,response.text
+    item=response.json()[0];assert item['editable'] and item['family_timezone']==db.TZ.key
+    check={'material_id':material['id'],'revision':item['revision'],'checked':True}
+    assert t.put(base+'/'+str(id)+'/check',json=check).status_code==404
+    response=s.put(base+'/'+str(id)+'/check',json=check)
+    assert response.status_code==200,response.text
+    assert response.json()['lines'][0]['checked'] and response.json()['lines'][0]['quantity']==2

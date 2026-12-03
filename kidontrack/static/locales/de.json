@@ -622,9 +622,14 @@
   "structured_packing_models": "Strukturierte Packlisten-Vorlagen",
   "material_category": "Kategorie",
   "material_quantity": "Menge",
-  "structured_packing_help": "Strukturierte Vorlagen sind unabhängige Entwürfe. Sie werden noch nicht auf Termine oder Haushaltswechsel angewendet. Bestehende Checklisten bleiben unverändert.",
+  "structured_packing_help": "Strukturierte Vorlagen können ausdrücklich künftigen Haushaltswechseln zugewiesen werden. Packlisten von Terminen und bestehende Markierungen bleiben unverändert.",
   "structured_packing_refresh": "Beim Speichern werden die aktuellen Katalogbezeichnungen verwendet. Entferne nicht verfügbare Artikel ausdrücklich vor dem Speichern.",
   "material_unavailable": "Archivierter oder nicht verfügbarer Artikel",
   "material_restore": "Wiederherstellen",
-  "material_catalog_limit": "Kataloglimit erreicht: 500 Artikel und 100 Vorlagen, einschließlich archivierter Einträge."
+  "material_catalog_limit": "Kataloglimit erreicht: 500 Artikel und 100 Vorlagen, einschließlich archivierter Einträge.",
+  "transfer_checklists": "Checklisten für Haushaltswechsel",
+  "transfer_upcoming": "Bevorstehende Haushaltswechsel",
+  "transfer_online_only": "Das Abhaken von Material für einen Haushaltswechsel erfordert eine Serververbindung. Diese Änderungen werden noch nicht offline gespeichert.",
+  "transfer_review_help": "Wähle bis zu 20 tatsächliche bevorstehende Haushaltswechsel innerhalb der nächsten 31 Tage des Familienkalenders. Ein Wechsel mit aktiver Checkliste wird nicht erneut angeboten.",
+  "transfer_stale": "Der Betreuungsplan wurde geändert. Diese Checkliste ist schreibgeschützt, bis ein Elternteil sie überprüft."
 }

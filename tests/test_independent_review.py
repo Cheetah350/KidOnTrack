@@ -154,7 +154,7 @@ def test_schema5_to_consolidated7_preserves_tasks(clients):
     db.init()
     db.init()
     with db.tx() as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==16
+        assert c.execute('PRAGMA user_version').fetchone()[0]==17
         assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
         assert not c.execute('PRAGMA foreign_key_check').fetchone()
         assert c.execute('SELECT task_id FROM occurrences WHERE id=?',(occurrence['id'],)).fetchone()[0]==tid

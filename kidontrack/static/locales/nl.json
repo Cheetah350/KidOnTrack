@@ -622,9 +622,14 @@
   "structured_packing_models": "Gestructureerde materiaalsjablonen",
   "material_category": "Categorie",
   "material_quantity": "Aantal",
-  "structured_packing_help": "Gestructureerde sjablonen zijn onafhankelijke ontwerpen. Ze worden nog niet toegepast op afspraken of wisselmomenten. Bestaande checklists blijven ongewijzigd.",
+  "structured_packing_help": "Gestructureerde sjablonen kunnen uitdrukkelijk worden toegewezen aan toekomstige wisselmomenten. Materiaallijsten van afspraken en bestaande vinkjes blijven ongewijzigd.",
   "structured_packing_refresh": "Bij het opslaan worden de huidige catalogusnamen gebruikt. Verwijder onbeschikbare artikelen uitdrukkelijk voordat je opslaat.",
   "material_unavailable": "Gearchiveerd of onbeschikbaar artikel",
   "material_restore": "Herstellen",
-  "material_catalog_limit": "Cataloguslimiet bereikt: 500 artikelen en 100 sjablonen, inclusief gearchiveerde elementen."
+  "material_catalog_limit": "Cataloguslimiet bereikt: 500 artikelen en 100 sjablonen, inclusief gearchiveerde elementen.",
+  "transfer_checklists": "Checklists voor wisselmomenten",
+  "transfer_upcoming": "Komende wisselmomenten",
+  "transfer_online_only": "Voor het afvinken van materiaal voor een wisselmoment is een serververbinding nodig. Dit wordt nog niet offline in de wachtrij gezet.",
+  "transfer_review_help": "Selecteer maximaal 20 daadwerkelijke wisselmomenten in de komende 31 dagen van de gezinskalender. Een wisselmoment met een actieve checklist wordt niet opnieuw aangeboden.",
+  "transfer_stale": "De verblijfsplanning is gewijzigd. Deze checklist is alleen-lezen totdat een ouder ze heeft nagekeken."
 }

@@ -25,4 +25,5 @@ node tests/family_calendar.cjs
 node tests/custody_editor.cjs
 node tests/packing_templates.cjs
 node tests/structured_packing.cjs
+node tests/transfer_checklists.cjs
 bash -n scripts/vendor-ocr.sh

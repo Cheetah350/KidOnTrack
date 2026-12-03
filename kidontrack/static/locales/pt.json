@@ -622,9 +622,14 @@
   "structured_packing_models": "Modelos estruturados de listas de bagagem",
   "material_category": "Categoria",
   "material_quantity": "Quantidade",
-  "structured_packing_help": "Structured models are independent drafts. They are not yet applied to events or transfers. Existing checklists are unchanged.",
+  "structured_packing_help": "Structured models may be explicitly assigned to future household transfers. Event packing lists and existing checks remain unchanged.",
   "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
   "material_unavailable": "Archived or unavailable item",
   "material_restore": "Restore",
-  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries."
+  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries.",
+  "transfer_checklists": "Listas de verificação para mudanças de casa",
+  "transfer_upcoming": "Próximas mudanças de casa",
+  "transfer_online_only": "Transfer checks require a server connection. They are not queued offline yet.",
+  "transfer_review_help": "Select up to 20 actual upcoming transfers within the next 31 family calendar days. A transfer with an active checklist is not offered again.",
+  "transfer_stale": "The custody schedule changed. This checklist is read-only until the parent reviews it."
 }

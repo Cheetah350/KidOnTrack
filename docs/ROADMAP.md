@@ -1,5 +1,9 @@
 # KidOnTrack — roadmap de campagne autonome
 
+## Household transfer checklists — V17 (2026-12-03)
+
+Parents can select real upcoming direct household transitions and explicitly confirm per-child snapshots from structured packing models. Revision-bound preview, atomic writes, distinct material IDs, quantities, child-only online check/uncheck, cancellation and retained history. Stale or past transfers cannot be checked. The Tomorrow view shows progress and stored historical snapshots; no automatic recurrence, relative reminders, structured event assignment, detailed action-log UI or offline grants yet. Seven new isolated FastAPI/SQLite tests and all 15 catalogue tests passed (22 total); 10 V8 helper assertions passed. All 34 dictionaries updated. V17 init/restore and migration regression source updated; full application, real planner/auth, DOM, migration/restore and physical acceptance remain unexecuted. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
+
 ## Structured equipment catalogue — V16 (2026-12-03)
 
 Stable material IDs independent of names, categories and quantities in reusable structured draft models, optimistic revisions and reversible archive/restore. Existing legacy templates, material labels, event checks and queued child operations remain untouched. Separate admin UI and API, no assignment to events/transfers yet. 15 actual isolated FastAPI/SQLite tests passed; 16 V8 helper assertions; nine new keys in all 34 active dictionaries, English fallback for unreviewed beta notices. Migration/restore source updated to V16; integrated app/migration/browser and physical acceptance pending. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
