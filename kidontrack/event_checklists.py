@@ -212,15 +212,19 @@ def review(c,body,planner,visible,now,zone):
     if body.revision != revision:
         conflict()
     for item in selected:
-        id = c.execute('''INSERT INTO event_checklists(event_id,child_id,day,at,title,event_revision,
-            model_id,model_revision,model_name,created) VALUES(?,?,?,?,?,?,?,?,?,?)''',
-            (item['event_id'],item['child_id'],item['day'],item['at'],item['title'],item['event_revision'],
-             model['id'],model['revision'],model['name'],stamp(now))).lastrowid
-        c.executemany('''INSERT INTO event_checklist_lines(checklist_id,material_id,position,name,category,quantity)
-            VALUES(?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'])
-                                   for pos,line in enumerate(model['lines'])])
-        result['ids'].append(id)
+        result['ids'].append(insert_snapshot(c,item,model,now))
     return result
+
+
+def insert_snapshot(c,item,model,now):
+    id = c.execute('''INSERT INTO event_checklists(event_id,child_id,day,at,title,event_revision,
+        model_id,model_revision,model_name,created) VALUES(?,?,?,?,?,?,?,?,?,?)''',
+        (item['event_id'],item['child_id'],item['day'],item['at'],item['title'],item['event_revision'],
+         model['id'],model['revision'],model['name'],stamp(now))).lastrowid
+    c.executemany('''INSERT INTO event_checklist_lines(checklist_id,material_id,position,name,category,quantity)
+        VALUES(?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'])
+                               for pos,line in enumerate(model['lines'])])
+    return id
 
 
 def row_for(c,id,uid=None):
@@ -272,6 +276,8 @@ def router(actor,parent,transaction,planner,visible,zone,clock=lambda:datetime.n
     r = APIRouter(prefix='/event-checklists')
     from .checklist_history import register as register_history
     register_history(r,actor,transaction,'event')
+    from .series_packing import register as register_series
+    register_series(r,parent,transaction,planner,visible,zone,clock)
 
     @r.post('/candidates')
     def list_candidates(body: Selection,request:Request,u=Depends(parent)):

@@ -69,7 +69,8 @@ def api(tmp_path):
         c.execute('CREATE TABLE homes(id INTEGER PRIMARY KEY,child_id INT,archived INT)')
         c.execute('CREATE TABLE events(id INTEGER PRIMARY KEY,child_id INT REFERENCES users(id),data TEXT,archived INT)')
         c.execute('CREATE TABLE event_overrides(event_id INT,day TEXT,data TEXT)')
-        c.execute('CREATE TABLE history_log(id INTEGER PRIMARY KEY,entity TEXT,entity_id INT)')
+        c.execute('CREATE TABLE history_log(id INTEGER PRIMARY KEY,entity TEXT,entity_id INT,child_id INT,changed TEXT,data TEXT,action TEXT)')
+        c.execute('CREATE TABLE event_options(event_id INTEGER PRIMARY KEY REFERENCES events(id),data TEXT NOT NULL)')
         c.execute("CREATE TRIGGER event_history BEFORE UPDATE ON events BEGIN INSERT INTO history_log(entity,entity_id) VALUES('event',OLD.id); END")
         c.execute('CREATE TABLE packing_checks(event_id INT,day TEXT,item TEXT,checked INT)')
         c.executemany('INSERT INTO users VALUES(?,?,?,1)',[(1,'Alex','child'),(2,'Casey','child'),(3,'Parent','parent')])
@@ -86,6 +87,7 @@ def api(tmp_path):
     def visible(c,uid,id,day):
         return id not in state['hidden']
     planner=SimpleNamespace(require_child=child,Event=Event,day_boundary=boundary)
+    state['planner']=planner;state['visible']=visible
     app=FastAPI();app.include_router(catalog.router(parent,tx));app.include_router(events.router(actor,parent,tx,planner,visible,ZONE,lambda:state['now']))
     client=TestClient(app)
     materials=[client.post('/structured-packing/materials',json={'name':'Bottle','category':category}).json() for category in ('Sport','School')]
@@ -364,3 +366,66 @@ def test_override_cannot_change_snapshot_child_or_home(api):
     body={**selection(model,(1,)),'include_recurring':True,'occurrences':[{'event_id':1,'day':'2026-12-04'}]}
     assert client.post(BASE+'/review',json=body).status_code==409
     assert not client.post(BASE+'/candidates',json={**selection(model,(1,)),'include_recurring':True}).json()['events']
+
+def test_recurring_rule_is_explicit_idempotent_and_does_not_restore_cancelled(api):
+    from kidontrack.series_packing import refill_all
+    client,tx,state,materials,model=api
+    with tx(True) as c:
+        c.execute('INSERT INTO events VALUES(3,1,?,0)',(raw(repeat={'start':'2026-12-04','frequency':'daily'}),))
+    path=BASE+'/series/3/rule'
+    assert client.get(path,headers={'X-Role':'1'}).status_code==403
+    before=client.get(path).json()
+    assert before['rule'] is None
+    body={'revision':before['revision'],'model_id':model['id'],'model_revision':model['revision']}
+    response=client.put(path,json=body)
+    assert response.status_code==200,response.text
+    result=response.json();assert result['active'] and len(result['ids'])==6
+    assert client.put(path,json=body).status_code==409
+    unchanged=client.put(path,json={**body,'revision':result['revision']}).json()
+    assert unchanged['ids']==[] and not unchanged['changed']
+    id=result['ids'][0]
+    assert client.post(BASE+f'/{id}/cancel',json={'revision':1}).status_code==200
+    state['now']+=timedelta(days=1)
+    # Reconfigure with the exact current revision: add the newly entering date,
+    # never regenerate the explicitly cancelled checklist.
+    with tx(True) as c:
+        assert refill_all(c,state['planner'],state['visible'],state['now'],ZONE)==1
+        assert refill_all(c,state['planner'],state['visible'],state['now'],ZONE)==0
+    with tx() as c:
+        assert c.execute("SELECT COUNT(*) FROM event_checklists WHERE event_id=3 AND day='2026-12-04'").fetchone()[0]==1
+    with tx(True) as c:
+        c.execute('UPDATE events SET data=? WHERE id=3',(raw(title='Edited',repeat={'start':'2026-12-04','frequency':'daily'}),))
+    assert not client.get(path).json()['active']
+    state['now']+=timedelta(days=1)
+    # A stale policy cannot create snapshots until explicit reauthorization.
+    stale=client.get(path).json()
+    with tx(True) as c:
+        assert refill_all(c,state['planner'],state['visible'],state['now'],ZONE)==0
+    assert client.put(path,json={'revision':stale['revision']}).json()['rule'] is None
+    assert client.get(path).json()['rule'] is None
+
+def test_opt_in_checklist_reminder_suppressed_after_completion_or_rule_change(api):
+    from kidontrack import checklist_reminders
+    client,tx,state,materials,model=api
+    with tx(True) as c:
+        c.execute('INSERT INTO events VALUES(3,1,?,0)',(raw(repeat={'start':'2026-12-04','frequency':'weekly'}),))
+    path=BASE+'/series/3/rule'
+    body={'revision':client.get(path).json()['revision'],'model_id':model['id'],'model_revision':model['revision'],'reminder_minutes':60}
+    response=client.put(path,json=body)
+    assert response.status_code==200,response.text
+    id=response.json()['ids'][0]
+    state['now']=datetime(2026,12,4,16,tzinfo=timezone.utc)
+    jobs=[]
+    stamp=lambda at:at.astimezone(timezone.utc).isoformat(timespec='seconds')
+    with tx() as c:
+        checklist_reminders.schedule(c,1,99,state['now'],state['planner'],state['visible'],ZONE,
+            lambda c,sub,source,due,expiry:jobs.append((source,stamp(due),stamp(expiry))),stamp)
+        assert len(jobs)==1 and jobs[0][0]['checklist']==id
+        source,due,expiry=jobs[0]
+        job={'due':due}
+        assert checklist_reminders.still_valid(c,source,1,job,state['planner'],state['visible'],state['now'],ZONE,stamp)
+        assert not checklist_reminders.still_valid(c,source,2,job,state['planner'],state['visible'],state['now'],ZONE,stamp)
+    for i,material in enumerate(materials,1):
+        assert client.put(BASE+f'/{id}/check',json={'material_id':material['id'],'revision':i,'checked':True},headers={'X-Role':'1'}).status_code==200
+    with tx() as c:
+        assert not checklist_reminders.still_valid(c,source,1,job,state['planner'],state['visible'],state['now'],ZONE,stamp)

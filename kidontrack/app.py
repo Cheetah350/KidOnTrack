@@ -32,6 +32,15 @@ log=logging.getLogger('kidontrack')
 def tick():
     with db.tx(True) as c:
         db.sync_pending(c); c.execute('DELETE FROM sessions WHERE expires_at<=?',(db.now(),)); c.execute('DELETE FROM pairing_tokens WHERE expires_at<=?',(db.now(),))
+    # Materialize explicitly authorized future checklists once per civil day
+    # and at startup, in a separate transaction from essential rollover.
+    try:
+        from . import series_packing, planner
+        from .event_occurrences import visible
+        with db.tx(True) as c:
+            series_packing.refill_all(c,planner,lambda c,uid,id,day:visible(c,uid,id,day,compact=True),datetime.now(timezone.utc),db.TZ)
+    except HTTPException:
+        log.warning('Recurring checklist materialization postponed')
 
 @asynccontextmanager
 async def lifespan(app):

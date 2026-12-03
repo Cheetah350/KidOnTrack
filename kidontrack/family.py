@@ -100,6 +100,8 @@ class Options(BaseModel):
 class EventOptions(BaseModel):
     school_during_holidays:bool=False
     subject:str=Field('',max_length=120);routine:str=Field('normal',pattern='^(normal|suspend|replace)$');presence:str=Field('',max_length=80);travel_by_home:dict[int,int]=Field(default_factory=dict,max_length=30);preparation_by_home:dict[int,int]=Field(default_factory=dict,max_length=30);driver:str=Field('',max_length=80);pickup:str=Field('',max_length=80);pickup_minutes:int=Field(0,ge=0,le=1440)
+    driver_id:int|None=Field(None,strict=True,ge=1,le=2**53-1)
+    pickup_id:int|None=Field(None,strict=True,ge=1,le=2**53-1)
     @model_validator(mode='after')
     def valid(self):
         if any(not 0<=v<=1440 for v in [*self.travel_by_home.values(),*self.preparation_by_home.values()]):raise ValueError('Invalid travel time')
@@ -500,6 +502,22 @@ def router(actor,parent):
     from .event_occurrences import visible
     r.include_router(event_checklists.router(actor,parent,lambda write=False:db.tx(write,snapshot=not write),planner,
         lambda c,uid,id,day:visible(c,uid,id,day,compact=True),db.TZ))
+    @r.get('/structured-packing-summary')
+    def packing_summary(child_id:int,day:date,u=Depends(actor)):
+        transfer_checklists.scope(u,child_id)
+        now=datetime.now(timezone.utc)
+        first=now.astimezone(db.TZ).date()
+        if not first<=day<=first+timedelta(days=30):
+            err('family_overlay_limit',422)
+        from .packing_summary import summary
+        with db.tx(snapshot=True) as c:
+            return summary(c,child_id,day,planner,lambda c,uid,id,d:visible(c,uid,id,d,compact=True),now,db.TZ)
+
+    @r.get('/transport-parents')
+    def transport_parents(u=Depends(parent)):
+        with db.tx() as c:
+            return [dict(row) for row in c.execute("SELECT id,name FROM users WHERE role='parent' AND active=1 AND NOT EXISTS(SELECT 1 FROM scoped_parents WHERE parent_id=users.id) ORDER BY name,id")]
+
     @r.get('/options')
     def get_options(u=Depends(actor)):
         with db.tx() as c:return Options(**opts(c,'user_options','user_id',u['id'])).model_dump()
@@ -626,9 +644,22 @@ def router(actor,parent):
                 agenda=planner.agenda(c,uid,first,last,compact=True,max_events=2000-total)
                 total+=len(agenda['events'])
                 if total>2000:err('family_overlay_limit',413)
-                fields=('id','day','title','kind','start','end','driver','start_home')
+                fields=('id','day','title','kind','start','end','driver','start_home','preparation','departure','pickup','pickup_minutes','driver_id','pickup_id')
                 result.append({'child_id':uid,'name':name,'family_timezone':db.TZ.key,'conflicts':agenda['conflicts'],
                                'events':[{key:event[key] for key in fields} for event in agenda['events']]})
+            # Account IDs only appear in the full-parent overlay, never in the
+            # shared child/co-parent agenda or offline grants. Revocation or
+            # deactivation invalidates the effective responsibility.
+            parents={row['id']:row['name'] for row in c.execute("SELECT id,name FROM users WHERE role='parent' AND active=1 AND NOT EXISTS(SELECT 1 FROM scoped_parents WHERE parent_id=users.id)")}
+            for family in result:
+                for event in family['events']:
+                    for key,label in (('driver_id','driver'),('pickup_id','pickup')):
+                        assigned=event[key]
+                        if assigned in parents:
+                            event[label]=parents[assigned]
+                        elif assigned is not None:
+                            event[key]=None
+                            event[label]=''
         return result
     @r.put('/custody/{id}')
     def custody_edit(id:int,b:CustodyEdit,u=Depends(parent)):
@@ -684,6 +715,15 @@ def router(actor,parent):
         with db.tx(True) as c:result=split(c,b)
         request.state.family_read_only=not result['changed']
         return result
+    from .annual_vacations import Annual
+    @r.post('/vacation-annual-review')
+    def annual_vacation(b:Annual,request:Request,u=Depends(parent)):
+        from .annual_vacations import review
+        with db.tx(True) as c:
+            result=review(c,b,VacationSplit)
+        request.state.family_read_only=not result['changed']
+        return result
+
     @r.get('/series-history/{event_id}')
     def series_history(event_id:int,before:int|None=None,u=Depends(parent)):
         from .series_history import versions
@@ -787,11 +827,24 @@ def router(actor,parent):
             e=c.execute('SELECT child_id FROM events WHERE id=? AND archived=0',(id,)).fetchone()
             if not e:err('Unknown event',404)
             for h in set(b.travel_by_home)|set(b.preparation_by_home):planner.require_home(c,e[0],h)
-            previous=EventOptions(**opts(c,'event_options','event_id',id)).model_dump(mode='json')
+            raw=opts(c,'event_options','event_id',id)
+            previous=EventOptions(**raw).model_dump(mode='json')
+            # Older clients omit the optional account IDs. Keep their existing
+            # assignment rather than silently removing it on an unrelated edit.
             current=b.model_dump(mode='json')
+            for key in ('driver_id','pickup_id'):
+                if key not in b.model_fields_set:
+                    current[key]=previous[key]
+                if current[key] is not None and current[key]!=previous[key]:
+                    if not c.execute("SELECT 1 FROM users WHERE id=? AND active=1 AND role='parent' AND NOT EXISTS(SELECT 1 FROM scoped_parents WHERE parent_id=users.id)",(current[key],)).fetchone():
+                        err('Vérifie les champs du formulaire.',422)
             if current!=previous:
                 c.execute("INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('event_options',?,?,?,?,?)",
                           (id,e[0],db.now(),json.dumps(previous,ensure_ascii=False),'update'))
+                # The dedicated series-policy endpoint is the only writer of
+                # this internal option. Preserve it across legacy clients.
+                from .series_packing import KEY
+                if KEY in raw:current[KEY]=raw[KEY]
                 store(c,'event_options','event_id',id,current);db.sync_pending(c)
         return {'ok':True}
     @r.get('/event-options/{id}')

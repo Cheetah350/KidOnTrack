@@ -1,6 +1,8 @@
 package org.kidontrack.app;
 
 import java.io.ByteArrayInputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.net.Proxy;
 import java.net.URI;
@@ -61,6 +63,44 @@ final class NativePrivateCa {
     }
 
     String origin(){return origin;}
+
+    /**
+     * Bounded, versioned storage record for an app-private enrollment.
+     * This record is NOT a source of trust: restore requires independently
+     * authorized origin and fingerprint. It contains only public CA bytes.
+     */
+    byte[] enrollmentRecord() throws GeneralSecurityException {
+        ca.checkValidity();
+        byte[] address=origin.getBytes(StandardCharsets.US_ASCII),der=ca.getEncoded();
+        if(address.length<1||address.length>300||der.length<1||der.length>65536)
+            throw new GeneralSecurityException("Invalid enrollment record");
+        return ByteBuffer.allocate(12+address.length+der.length).putInt(0x4b4f5431)
+            .putInt(address.length).put(address).putInt(der.length).put(der).array();
+    }
+
+    static NativePrivateCa restore(String expectedOrigin,byte[] record,String expectedSha256)
+            throws GeneralSecurityException,IOException {
+        if(record==null||record.length<14||record.length>65848)
+            throw new GeneralSecurityException("Invalid enrollment record");
+        ByteBuffer data=ByteBuffer.wrap(record.clone());
+        if(data.getInt()!=0x4b4f5431)throw new GeneralSecurityException("Invalid enrollment record");
+        int length=data.getInt();
+        if(length<1||length>300||length>data.remaining()-4)
+            throw new GeneralSecurityException("Invalid enrollment record");
+        byte[] address=new byte[length];data.get(address);
+        for(byte b:address)if(b<33||b>126)throw new GeneralSecurityException("Invalid enrollment record");
+        String origin=new String(address,StandardCharsets.US_ASCII);
+        int size=data.getInt();
+        if(size<1||size>65536||size!=data.remaining())
+            throw new GeneralSecurityException("Invalid enrollment record");
+        byte[] der=new byte[size];data.get(der);
+        // Bind to exact independently authorized canonical origin, not merely
+        // a matching certificate that may be used for several hosts.
+        if(!origin.equals(expectedOrigin))throw new GeneralSecurityException("Enrollment origin mismatch");
+        NativePrivateCa trust=enroll(expectedOrigin,der,expectedSha256);
+        if(!trust.origin().equals(origin))throw new GeneralSecurityException("Enrollment origin mismatch");
+        return trust;
+    }
 
     HttpsURLConnection openHealth() throws GeneralSecurityException, IOException {
         ca.checkValidity();

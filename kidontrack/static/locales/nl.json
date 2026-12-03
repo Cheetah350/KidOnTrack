@@ -626,7 +626,7 @@
   "structured_packing_refresh": "Bij het opslaan worden de huidige catalogusnamen gebruikt. Verwijder onbeschikbare artikelen uitdrukkelijk voordat je opslaat.",
   "material_unavailable": "Gearchiveerd of onbeschikbaar artikel",
   "material_restore": "Herstellen",
-  "material_catalog_limit": "Cataloguslimiet bereikt: 500 artikelen en 100 sjablonen, inclusief gearchiveerde elementen.",
+  "material_catalog_limit": "Cataloguslimiet bereikt: 500 actieve artikelen en 100 actieve modellen. Gearchiveerde artikelen blijven behouden.",
   "transfer_checklists": "Checklists voor wisselmomenten",
   "transfer_upcoming": "Komende wisselmomenten",
   "transfer_online_only": "Voor het afvinken van deze lijsten is een serververbinding nodig. Wijzigingen worden nog niet offline in de wachtrij gezet.",
@@ -636,5 +636,17 @@
   "event_checklists_upcoming": "Komende activiteiten",
   "event_checklist_review": "Selecteer maximaal 20 zichtbare, toekomstige activiteiten binnen de komende 31 dagen van de gezinskalender, ook uit terugkerende reeksen en individueel gewijzigde activiteiten. Geannuleerde activiteiten zijn uitgesloten. Bestaande checklists worden niet vervangen.",
   "checklist_first_page": "Eerste pagina",
-  "checklist_next_page": "Volgende pagina"
+  "checklist_next_page": "Volgende pagina",
+  "driver_id": "Account van de bestuurder",
+  "pickup_id": "Account van wie ophaalt",
+  "transport_overlap": "Overlappende vervoersreserveringen voor dezelfde ouder; controleer of ritten gecombineerd kunnen worden.",
+  "series_packing_rule": "Automatische activiteitenchecklists",
+  "series_packing_help": "Kies een model om checklists voor de komende zeven kalenderdagen te genereren, bij het opstarten en dagelijks. Een gewijzigd model of activiteit vereist een nieuwe toestemming. Geannuleerde checklists worden nooit automatisch opnieuw aangemaakt.",
+  "series_packing_reminder": "Herinnering vóór de activiteit (minuten, optioneel)",
+  "series_packing_review_needed": "Automatische toewijzing moet worden nagekeken",
+  "packing_summary": "Materiaalbehoeften per artikel",
+  "packing_summary_help": "De hoeveelheden tellen de behoeften van afzonderlijke activiteiten en overdrachten op, niet het aantal benodigde fysieke voorwerpen. Elke checklist behoudt haar eigen vinkjes.",
+  "vacation_annual": "Vakanties met dezelfde naam over meerdere jaren",
+  "vacation_annual_help": "Selecteer maximaal vijf echte vakanties met dezelfde naam en kalenderbron, in verschillende jaren. Geef de relatieve dag en lokale overdrachtstijd op. De verdeling per jaar wordt vóór bevestiging getoond.",
+  "vacation_transfer_day": "Dagen na het begin van de vakantie (0 = eerste dag)"
 }

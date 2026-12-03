@@ -115,3 +115,36 @@ function vacationEditor(holidays,homes,childId,linked=null){
             await fam('/vacation-split','POST',{...b,confirm:true,revision:r.revision});return true;
         });
 }
+
+function annualVacationEditor(holidays,homes,childId,element){
+    if(!holidays.length||homes.length<2){toast(F('vacation_requirements'));return;}
+    const owner=me,epoch=extViewEpoch;
+    const live=()=>element.isConnected&&me===owner&&owner?.role==='parent'&&!owner.scoped&&extViewEpoch===epoch&&extChild===childId;
+    if(!live())return;
+    showForm(F('vacation_annual'),
+        '<p class="full muted">'+esc(F('vacation_annual_help'))+'</p><fieldset class="full checks"><legend>'+esc(F('vacation_split'))+'</legend>'+
+        holidays.map(e=>check('annual-holiday-'+e.id,e.title+' · '+fmt(e.repeat.start),false)).join('')+'</fieldset>'+
+        extSelect('home_a',homes.map(h=>[h.id,h.name]),homes[0].id)+
+        extSelect('home_b',homes.map(h=>[h.id,h.name]),homes[1].id)+
+        extText('vacation_transfer_day',0,'number','min="0" max="365" required')+
+        extText('transfer','12:00','time','required')+
+        extText('reference_year',new Date().getFullYear(),'number','min="1900" max="2200" required')+
+        field('first_home_a',F('vacation_first_home_a'),check('first_home_a',F('vacation_first_home_a'),true))+
+        field('alternate_year',F('alternate_year'),check('alternate_year',F('alternate_year'),true)),
+        async form=>{
+            if(!live())return false;
+            const event_ids=holidays.filter(e=>form.has('annual-holiday-'+e.id)).map(e=>e.id);
+            if(!event_ids.length||event_ids.length>5)throw Error(F('Vérifie les champs du formulaire.'));
+            const body={child_id:childId,event_ids,home_a:Number(s(form,'home_a')),home_b:Number(s(form,'home_b')),
+                transfer_day:Number(s(form,'vacation_transfer_day')),transfer_time:s(form,'transfer'),reference_year:Number(s(form,'reference_year')),
+                first_home_a:on(form,'first_home_a'),alternate_year:on(form,'alternate_year')};
+            const editor=$('#editor'),result=await fam('/vacation-annual-review','POST',body);
+            if(!live()||!modal.open||$('#editor')!==editor)return false;
+            if(result.issues){toast(F('Resolve custody conflicts before applying vacation plan'));return false;}
+            showForm(F('preview')+' · '+F('vacation_annual'),result.reports.map(report=>
+                '<article class="note full"><h3>'+esc(report.title+' · '+report.year)+'</h3>'+
+                report.segments.map(segment=>'<p>'+esc(planClock(segment.start)+' – '+planClock(segment.end)+' · '+(segment.name||F(segment.status)))+'</p>').join('')+'</article>').join(''),
+                ()=>live()?fam('/vacation-annual-review','POST',{...body,confirm:true,revision:result.revision}):false);
+            return false;
+        });
+}

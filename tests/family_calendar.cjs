@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const text=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/static/extended.js'),'utf8');
 const first=text.indexOf('function familyCalendarRows('),last=text.indexOf('function packingProgressMarkup(',first);
 assert.ok(first>=0&&last>first);
-const {familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,familyCalendarTransport,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,familyCalendarTransport,packingProgress})');
+const {familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,familyCalendarTransport,familyTransportOverlaps,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,familyCalendarHome,familyCalendarHomes,familyCalendarFilter,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,familyCalendarTransport,familyTransportOverlaps,packingProgress})');
 let count=0;
 for(let seed=0;seed<100;seed++){
     const families=Array.from({length:5},(_,i)=>({child_id:i+1,name:'Fixture',conflicts:[],
@@ -84,3 +84,24 @@ assert.equal(familyCalendarTransport({start:'2026-12-03T08:00:00Z',departure:'in
 assert.equal(familyCalendarTransport({start:'2026-12-03T08:00:00Z',departure:'2026-12-03T08:00:00Z',preparation:'2026-12-03T08:00:00Z'}).length,0);
 assert.equal(familyCalendarTransport({start:'2026-12-03T08:00:00Z',departure:'2026-12-03T07:30:00Z',preparation:'2026-12-03T08:00:00Z'})[0].label,'departure');
 console.log('Family calendar transport display contracts: PASS');
+
+const reservations=(seed)=>{
+    const rows=[];
+    for(let i=0;i<60;i++){
+        const start=Date.UTC(2026,11,3,8)+(seed*17+i*31)%120*60000,end=start+(1+(i*7+seed)%30)*60000;
+        const e={kind:i%13===0?'holiday':'activity',driver_id:1+i%3,pickup_id:1+(i+seed)%3,pickup_minutes:i%9,
+            departure:new Date(start-(i%17)*60000).toISOString()};
+        rows.push({event:e,start,end});
+    }
+    return rows;
+};
+for(let seed=0;seed<30;seed++){
+    const rows=reservations(seed);
+    const intervals=row=>row.event.kind==='holiday'?[]:[
+        [row.event.driver_id,Date.parse(row.event.departure),row.start],
+        [row.event.pickup_id,row.end,row.end+row.event.pickup_minutes*60000]
+    ].filter(x=>x[1]<x[2]);
+    familyTransportOverlaps(rows);
+    for(const row of rows)assert.equal(row.transportOverlap,rows.some(other=>other!==row&&intervals(row).some(a=>intervals(other).some(b=>a[0]===b[0]&&a[1]<b[2]&&b[1]<a[2]))));
+}
+console.log('Account-bound transport overlap oracle: PASS');

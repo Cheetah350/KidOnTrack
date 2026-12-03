@@ -14,6 +14,10 @@ public class VerifiedShellStoreContracts {
         VerifiedShellStore store=new VerifiedShellStore(root);
         String first=store.install(a,key,pin,aid);
         reject(()->store.load(key,pin,aid),"not selected");
+        require(store.loadGeneration(first,key,pin,aid).bundleId().equals(aid),"explicit inspection before selection");
+        reject(()->store.loadGeneration(first,key,pin,bid),"inspection wrong bundle");
+        reject(()->store.load(key,pin,aid),"inspection never selects");
+        reject(()->store.loadGeneration(aid+"-"+"-".repeat(36),key,pin,aid),"noncanonical generation");
         store.select(first,key,pin,aid);
         require(new String(store.load(key,pin,aid).readAsset("/"),StandardCharsets.US_ASCII).equals("alpha"),"initial load");
         require(new String(store.load(key,pin,aid).readWorker(),StandardCharsets.US_ASCII).equals("worker\n"),"worker bytes");
@@ -43,11 +47,24 @@ public class VerifiedShellStoreContracts {
         store.select(first,key,pin,aid);
         require(store.load(key,pin,aid).bundleId().equals(aid),"explicit rollback");
         reject(()->store.select("../bad",key,pin,aid),"unsafe generation");
+        Path marker=root.resolve("active");
+        Files.delete(marker);
+        require(store.loadGeneration(first,key,pin,aid).bundleId().equals(aid),"inspection after marker loss");
+        reject(()->store.load(key,pin,aid),"no implicit recovery");
+        Path external=root.resolve("external-marker");Files.writeString(external,first+"\n");
+        Files.createSymbolicLink(marker,external);
+        reject(()->store.select(first,key,pin,aid),"redirected marker");
+        require(Files.readString(external).equals(first+"\n"),"external marker untouched");
+        Files.delete(marker);store.select(first,key,pin,aid);
         VerifiedShellStore.LoadedShell selected=store.load(key,pin,aid);
+        Path assets=root.resolve(first).resolve("assets"),moved=root.resolve("moved-assets");
+        Files.move(assets,moved);Files.createSymbolicLink(assets,moved);
+        reject(()->selected.readAsset("/"),"redirected assets directory");
+        Files.delete(assets);Files.move(moved,assets);
         Path worker=root.resolve(first).resolve("worker.js");Files.writeString(worker,"modified");
         reject(selected::readWorker,"recheck before serving");
         reject(()->store.load(key,pin,aid),"corrupt selected store");
         require(Files.exists(root.resolve(second)),"other generation retained");
-        System.out.println("Verified shell package/store: 19 contracts PASS");
+        System.out.println("Verified shell package/store: PASS");
     }
 }

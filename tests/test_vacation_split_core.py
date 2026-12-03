@@ -37,6 +37,7 @@ def conn(monkeypatch):
     CREATE TRIGGER custody_history_delete BEFORE DELETE ON custody BEGIN INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('custody',OLD.id,OLD.child_id,strftime('%Y-%m-%dT%H:%M:%SZ','now'),OLD.data,'delete'); END;
     CREATE TRIGGER event_history_update BEFORE UPDATE ON events WHEN OLD.data<>NEW.data OR OLD.archived<>NEW.archived BEGIN INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('event',OLD.id,OLD.child_id,strftime('%Y-%m-%dT%H:%M:%SZ','now'),OLD.data,'update'); END;
     CREATE TABLE sync_calls(marker INT);
+    CREATE TABLE holiday_links(event_id INT,profile_id INT,source_missing INT DEFAULT 0);
     ''')
     vacation_plans.migrate(c)
     monkeypatch.setattr(db,'sync_pending',lambda c:c.execute('INSERT INTO sync_calls VALUES(1)'))
@@ -149,3 +150,33 @@ def test_review_rejects_missing_coverage(conn):
     e,b=setup(conn);a,end=e.bounds(e.repeat.start)
     rejected(lambda:vacation_plans.review_segments([{'start':b.transfer.isoformat(),'end':end.isoformat(),
                  'status':'assigned','home_id':2}],[(a,b.transfer,1),(b.transfer,end,2)]))
+
+def test_named_annual_batch_preview_and_alternation(conn):
+    from kidontrack.annual_vacations import Annual,review
+    e,b=setup(conn)
+    next_year=e.model_copy(update={'repeat':e.repeat.model_copy(update={'start':date(2091,5,11)})})
+    conn.execute('INSERT INTO events(id,child_id,data) VALUES(2,1,?)',(next_year.model_dump_json(),))
+    body=Annual(child_id=1,event_ids=[1,2],home_a=1,home_b=2,transfer_day=2,transfer_time=time(12),reference_year=2090)
+    before=state(conn)
+    result=review(conn,body,Body)
+    assert not result['issues'] and state(conn)==before
+    assert [[r['home_id'] for r in p['rules']] for p in result['reports']]==[[1,2],[2,1]]
+    applied=review(conn,body.model_copy(update={'confirm':True,'revision':result['revision']}),Body)
+    assert applied['changed'] and len(state(conn)[0])==4 and len(state(conn)[3])==1
+    assert planner.context_at(conn,1,planner.local(date(2091,5,11),time(12),db.TZ))['home_id']==2
+
+
+def test_named_annual_batch_refuses_mixed_source_and_stale_review(conn):
+    from kidontrack.annual_vacations import Annual,review
+    e,b=setup(conn)
+    other=e.model_copy(update={'repeat':e.repeat.model_copy(update={'start':date(2091,5,11)})})
+    conn.execute('INSERT INTO events(id,child_id,data) VALUES(2,1,?)',(other.model_dump_json(),))
+    body=Annual(child_id=1,event_ids=[1,2],home_a=1,home_b=2,transfer_day=2,transfer_time=time(12),reference_year=2090)
+    conn.execute('INSERT INTO holiday_links VALUES(1,1,0)')
+    rejected(lambda:review(conn,body,Body),422)
+    conn.execute('INSERT INTO holiday_links VALUES(2,1,0)')
+    preview=review(conn,body,Body)
+    conn.execute('UPDATE holiday_links SET source_missing=1 WHERE event_id=2')
+    before=state(conn)
+    rejected(lambda:review(conn,body.model_copy(update={'confirm':True,'revision':preview['revision']}),Body))
+    assert state(conn)==before

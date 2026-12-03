@@ -67,11 +67,14 @@ final class VerifiedShellStore {
         }
         func readAsset(_ url: String) throws -> Data {
             guard let entry = metadata.assets.first(where: { $0.url == url }) else { throw VerifiedShellStore.invalid }
+            try VerifiedShellStore.directory(directory)
+            try VerifiedShellStore.directory(directory.appendingPathComponent("assets"))
             let bytes = try VerifiedShellStore.read(asset(url),max:entry.bytes)
             guard bytes.count == entry.bytes, VerifiedShellStore.hash(bytes) == entry.sha256 else { throw VerifiedShellStore.invalid }
             return bytes
         }
         func readWorker() throws -> Data {
+            try VerifiedShellStore.directory(directory)
             let bytes = try VerifiedShellStore.read(directory.appendingPathComponent("worker.js"),max:ShellPackageMetadata.maxBytes)
             guard VerifiedShellStore.hash(bytes) == metadata.worker else { throw VerifiedShellStore.invalid }
             return bytes
@@ -129,7 +132,17 @@ final class VerifiedShellStore {
         lock.lock(); defer { lock.unlock() }
         let raw = try Self.read(root.appendingPathComponent("active"),max:128)
         guard let marker = String(data:raw,encoding:.ascii), marker.hasSuffix("\n") else { throw Self.invalid }
-        let package = try Package(generation(String(marker.dropLast()),bundle:expectedBundle))
+        guard raw.count == 102 else { throw Self.invalid }
+        return try verifiedGeneration(String(marker.dropLast()),rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
+    }
+    /// Read an explicitly authorized generation without modifying the marker.
+    func loadGeneration(_ name: String, rawKey: Data, expectedKey: String, expectedBundle: String) throws -> LoadedShell {
+        lock.lock(); defer { lock.unlock() }
+        return try verifiedGeneration(name,rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
+    }
+    private func verifiedGeneration(_ name: String, rawKey: Data, expectedKey: String, expectedBundle: String) throws -> LoadedShell {
+        try Self.directory(root)
+        let package = try Package(generation(name,bundle:expectedBundle))
         try package.verify(rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
         return LoadedShell(readVerifiedAsset:package.readAsset,readVerifiedWorker:package.readWorker,bundleID:package.metadata.bundle)
     }

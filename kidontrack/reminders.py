@@ -105,9 +105,15 @@ def schedule(c,at):
         if not c.execute('SELECT 1 FROM materialized_days WHERE day=?',(day.isoformat(),)).fetchone():
             db.sync_day(c,day.isoformat())
     agendas={}
+    from . import checklist_reminders
+    from .event_occurrences import visible
+    compact_visible=lambda c,uid,id,day:visible(c,uid,id,day,compact=True)
 
     for sub in c.execute('SELECT p.*,u.role FROM push_subscriptions p JOIN users u ON u.id=p.user_id WHERE NOT EXISTS(SELECT 1 FROM scoped_parents s WHERE s.parent_id=p.user_id)').fetchall():
-        uid=sub['user_id']; rules=c.execute('SELECT * FROM reminder_rules WHERE child_id=? OR (?=\'parent\' AND notify_parent=1)',(uid,sub['role'])).fetchall()
+        uid=sub['user_id']
+        if sub['role']=='child':
+            checklist_reminders.schedule(c,uid,sub['id'],at,planner,compact_visible,db.TZ,add_job,stamp)
+        rules=c.execute('SELECT * FROM reminder_rules WHERE child_id=? OR (?=\'parent\' AND notify_parent=1)',(uid,sub['role'])).fetchall()
         children={r['child_id'] for r in rules}|({uid} if sub['role']=='child' else set())
         for child in children:
             if not c.execute('SELECT 1 FROM users WHERE id=? AND active=1',(child,)).fetchone():continue
@@ -132,12 +138,17 @@ def schedule(c,at):
                         due=base-timedelta(minutes=r['minutes'])
                         if at-timedelta(minutes=5)<=due<=at+timedelta(minutes=2):add_job(c,sub['id'],{'kind':'task','child':child,'occurrence':o['id'],'rule':r['id'],'minutes':r['minutes']},due,max(base,due+timedelta(minutes=5)))
 
-def still_valid(c,j):
+def still_valid(c,j,at=None):
     s=json.loads(j['source'])
     if s['kind']=='test':return True
     if not c.execute('SELECT 1 FROM users WHERE id=? AND active=1',(s['child'],)).fetchone():return False
     recipient=c.execute('SELECT user_id FROM push_subscriptions WHERE id=?',(j['subscription_id'],)).fetchone()
     if not recipient or c.execute('SELECT 1 FROM scoped_parents WHERE parent_id=?',(recipient[0],)).fetchone():return False
+    if s['kind']=='checklist':
+        from . import checklist_reminders
+        from .event_occurrences import visible
+        return checklist_reminders.still_valid(c,s,recipient[0],j,planner,
+            lambda c,uid,id,day:visible(c,uid,id,day,compact=True),at or datetime.now(timezone.utc),db.TZ,stamp)
     rule=None
     if s.get('rule') is not None:
         rule=c.execute('SELECT * FROM reminder_rules WHERE id=?',(s['rule'],)).fetchone()
@@ -191,7 +202,7 @@ def tick(send=deliver,at=None):
     for j in jobs:
         with db.tx(True) as c:
             sub=c.execute('SELECT p.*,u.language FROM push_subscriptions p JOIN users u ON u.id=p.user_id JOIN sessions s ON s.device_id=p.device_id AND s.user_id=p.user_id WHERE p.id=? AND s.expires_at>? AND u.active=1',(j['subscription_id'],stamp(at))).fetchone()
-            if not sub or not still_valid(c,j) or quiet(sub,at):c.execute("UPDATE push_jobs SET status='cancelled' WHERE id=?",(j['id'],));continue
+            if not sub or not still_valid(c,j,at) or quiet(sub,at):c.execute("UPDATE push_jobs SET status='cancelled' WHERE id=?",(j['id'],));continue
             key,_=vapid(c);c.execute("UPDATE push_jobs SET status='sending',attempts=attempts+1 WHERE id=?",(j['id'],))
         language = sub['language']
         from .localization import message

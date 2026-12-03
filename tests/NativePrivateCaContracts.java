@@ -49,6 +49,17 @@ public class NativePrivateCaContracts {
         String good="https://fixture.home.arpa:8443",fingerprint=pin(ca);
         NativePrivateCa trust=NativePrivateCa.enroll(good,ca,fingerprint);
         require(trust.origin().equals(good),"exact origin");
+        byte[] record=trust.enrollmentRecord();
+        require(NativePrivateCa.restore(good,record,fingerprint).origin().equals(good),"record round trip");
+        reject(()->NativePrivateCa.restore("https://other.home.arpa:8443",record,fingerprint),"record wrong origin");
+        reject(()->NativePrivateCa.restore(good,record,"0".repeat(64)),"record wrong pin");
+        reject(()->NativePrivateCa.restore(good,Arrays.copyOf(record,record.length-1),fingerprint),"record truncated");
+        reject(()->NativePrivateCa.restore(good,Arrays.copyOf(record,record.length+1),fingerprint),"record trailing bytes");
+        byte[] corrupted=record.clone();corrupted[0]=0;
+        reject(()->NativePrivateCa.restore(good,corrupted,fingerprint),"record format");
+        byte[] wrongDer=record.clone();wrongDer[wrongDer.length-1]^=1;
+        reject(()->NativePrivateCa.restore(good,wrongDer,fingerprint),"record tampered CA");
+        reject(()->NativePrivateCa.restore(good,new byte[70000],fingerprint),"record oversized");
         HttpsURLConnection probe=trust.openHealth();
         require(probe.getURL().toString().equals(good+"/api/health"),"fixed endpoint");
         require(!probe.getInstanceFollowRedirects()&&!probe.getUseCaches(),"no redirects or cache");
@@ -66,6 +77,6 @@ public class NativePrivateCaContracts {
         require(!handshake(server,probe.getSSLSocketFactory(),"wrong.home.arpa"),"hostname mismatch");
         require(!handshake(server,NativePrivateCa.enroll(good,other,pin(other)).openHealth().getSSLSocketFactory(),"fixture.home.arpa"),"wrong CA");
         probe.disconnect();
-        System.out.println("Native private CA: 18 contracts PASS (OpenJDK loopback TLS)");
+        System.out.println("Native private CA and enrollment record: PASS (OpenJDK loopback TLS)");
     }
 }

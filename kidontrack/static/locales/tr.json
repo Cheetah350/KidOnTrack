@@ -626,7 +626,7 @@
   "structured_packing_refresh": "Saving uses the current catalogue labels. Remove unavailable entries explicitly before saving.",
   "material_unavailable": "Archived or unavailable item",
   "material_restore": "Restore",
-  "material_catalog_limit": "Catalogue limit reached: 500 items and 100 models, including archived entries.",
+  "material_catalog_limit": "Catalogue limit reached: 500 active items and 100 active models. Archived entries are retained.",
   "transfer_checklists": "Ev değişimi kontrol listeleri",
   "transfer_upcoming": "Yaklaşan ev değişimleri",
   "transfer_online_only": "Checking these lists requires a server connection. Changes are not queued offline yet.",
@@ -636,5 +636,17 @@
   "event_checklists_upcoming": "Yaklaşan etkinlikler",
   "event_checklist_review": "Select up to 20 upcoming visible activity occurrences within the next 31 family calendar days, including recurring and individually edited activities. Cancelled occurrences are excluded. Existing checklists are not replaced.",
   "checklist_first_page": "İlk sayfa",
-  "checklist_next_page": "Sonraki sayfa"
+  "checklist_next_page": "Sonraki sayfa",
+  "driver_id": "Driver account",
+  "pickup_id": "Pickup account",
+  "transport_overlap": "Overlapping transport reservations for the same parent; check whether the trips can be shared.",
+  "series_packing_rule": "Automatic activity checklists",
+  "series_packing_help": "Choose a model to generate checklists for the next seven calendar days, at startup and daily. A changed model or activity needs renewed authorization. Cancelled checklists are never regenerated automatically.",
+  "series_packing_reminder": "Reminder before activity (minutes, optional)",
+  "series_packing_review_needed": "Automatic assignment needs review",
+  "packing_summary": "Equipment requirements by item",
+  "packing_summary_help": "Quantities are the sum of requirements across separate activities and transfers, not the number of physical items needed. Checking remains separate for each checklist.",
+  "vacation_annual": "Named holidays across years",
+  "vacation_annual_help": "Choose up to five actual holidays with the same name and calendar source, in distinct years. Specify the transfer day offset and local time. Each year's allocation is previewed before confirmation.",
+  "vacation_transfer_day": "Days after holiday start (0 = first day)"
 }

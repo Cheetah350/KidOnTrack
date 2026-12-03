@@ -251,6 +251,15 @@ public sealed class VerifiedShellStore
             var raw = Read(Path.Combine(root, "active"), 128);
             if (raw.Length != 102 || raw[^1] != 10 || raw.Any(b => b > 127)) throw Invalid();
             var name = Encoding.ASCII.GetString(raw, 0, raw.Length - 1);
+            return LoadGeneration(name, key, pin, bundle);
+        }
+    }
+
+    // Explicit authorized inspection/recovery; does not select or execute.
+    public LoadedShell LoadGeneration(string name, byte[] key, string pin, string bundle)
+    {
+        lock (gate)
+        {
             var package = new Package(Generation(name, bundle));
             package.Verify(key, pin, bundle);
             return new LoadedShell(package.Bundle, package.ReadAsset, package.ReadWorker);

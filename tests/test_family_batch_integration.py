@@ -237,3 +237,22 @@ def test_edited_recurring_checklist_real_planner(clients):
     current=p.get(occ).json()
     assert p.delete(occ,params={'revision':current['revision']}).status_code==200
     assert s.put(base+f'/{id}/check',json={**check,'revision':2,'checked':False}).status_code==409
+
+def test_family_overlay_transport_projection_and_account_validation(clients):
+    p=clients;uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    day=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    parent=next(x for x in p.get('/api/users').json() if x['role']=='parent' and x['active'])
+    event=p.post('/api/planner/series',json={'child_id':uid,'title':'Trip','repeat':{'start':day},
+        'start_time':'18:00','end_time':'19:00','end_day_offset':0,'travel':20,'preparation':10}).json()['id']
+    path=f'/api/family/event-options/{event}'
+    assert p.put(path,json={'driver_id':other}).status_code==422
+    assert p.put(path,json={'driver_id':parent['id'],'pickup_id':parent['id'],'pickup_minutes':25}).status_code==200
+    assert p.put(path,json={'pickup_minutes':30}).status_code==200
+    result=p.get('/api/family/agenda-overlay',params={'first':day,'last':day,'child_ids':uid})
+    assert result.status_code==200,result.text
+    row=result.json()[0]['events'][0]
+    assert row['driver_id']==row['pickup_id']==parent['id']
+    assert row['driver']==row['pickup']==parent['name']
+    assert row['departure']<row['start'] and row['preparation']<row['departure'] and row['pickup_minutes']==30
+    child_row=child('Alex').get('/api/planner/agenda',params={'child_id':uid,'first':day,'last':day}).json()['events'][0]
+    assert 'driver_id' not in child_row and 'pickup_id' not in child_row

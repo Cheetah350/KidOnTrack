@@ -626,7 +626,7 @@
   "structured_packing_refresh": "Beim Speichern werden die aktuellen Katalogbezeichnungen verwendet. Entferne nicht verfügbare Artikel ausdrücklich vor dem Speichern.",
   "material_unavailable": "Archivierter oder nicht verfügbarer Artikel",
   "material_restore": "Wiederherstellen",
-  "material_catalog_limit": "Kataloglimit erreicht: 500 Artikel und 100 Vorlagen, einschließlich archivierter Einträge.",
+  "material_catalog_limit": "Kataloglimit erreicht: 500 aktive Artikel und 100 aktive Vorlagen. Archivierte Einträge bleiben erhalten.",
   "transfer_checklists": "Checklisten für Haushaltswechsel",
   "transfer_upcoming": "Bevorstehende Haushaltswechsel",
   "transfer_online_only": "Das Abhaken dieser Listen erfordert eine Serververbindung. Änderungen werden noch nicht offline gespeichert.",
@@ -636,5 +636,17 @@
   "event_checklists_upcoming": "Bevorstehende Aktivitäten",
   "event_checklist_review": "Wähle bis zu 20 bevorstehende sichtbare Termine innerhalb der nächsten 31 Tage des Familienkalenders, auch aus Terminserien und einzeln geänderte Termine. Abgesagte Termine sind ausgeschlossen. Bestehende Checklisten werden nicht ersetzt.",
   "checklist_first_page": "Erste Seite",
-  "checklist_next_page": "Nächste Seite"
+  "checklist_next_page": "Nächste Seite",
+  "driver_id": "Fahrerkonto",
+  "pickup_id": "Abholkonto",
+  "transport_overlap": "Zeitlich überlappende Fahrtreservierungen für denselben Elternteil; prüfe, ob die Fahrten gemeinsam möglich sind.",
+  "series_packing_rule": "Automatische Aktivitätschecklisten",
+  "series_packing_help": "Wähle eine Vorlage, um Checklisten für die nächsten sieben Kalendertage beim Start und täglich zu erstellen. Änderungen an Vorlage oder Terminserie erfordern eine erneute Freigabe. Abgesagte Checklisten werden nicht automatisch neu erstellt.",
+  "series_packing_reminder": "Erinnerung vor der Aktivität (Minuten, optional)",
+  "series_packing_review_needed": "Automatische Zuweisung prüfen",
+  "packing_summary": "Materialbedarf nach Artikel",
+  "packing_summary_help": "Die Mengen summieren Anforderungen aus einzelnen Aktivitäten und Haushaltswechseln, nicht die Anzahl tatsächlich benötigter Gegenstände. Abhaken bleibt je Checkliste getrennt.",
+  "vacation_annual": "Benannte Ferien über mehrere Jahre",
+  "vacation_annual_help": "Wähle bis zu fünf tatsächliche Ferien mit demselben Namen und derselben Kalenderquelle in unterschiedlichen Jahren. Lege den Tagesabstand und die lokale Übergabezeit fest. Jede Jahresaufteilung wird vor der Bestätigung angezeigt.",
+  "vacation_transfer_day": "Tage nach Ferienbeginn (0 = erster Tag)"
 }

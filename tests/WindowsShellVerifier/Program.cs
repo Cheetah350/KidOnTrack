@@ -65,6 +65,9 @@ try
     var store = new VerifiedShellStore(root);
     string first = store.Install(a,key,pin,bundle);
     Reject(() => store.Load(key,pin,bundle),"install never selects");
+    Require(store.LoadGeneration(first,key,pin,bundle).BundleId==bundle,"explicit inspection");
+    Reject(() => store.LoadGeneration(first,nextKey,nextPin,nextBundle),"inspection wrong pins");
+    Reject(() => store.Load(key,pin,bundle),"inspection never selects");
     store.Select(first,key,pin,bundle);
     var loaded = store.Load(key,pin,bundle);
     Require(loaded.BundleId == bundle && Encoding.ASCII.GetString(loaded.ReadAsset("/")) == "home","first load");
@@ -102,6 +105,8 @@ try
     Reject(() => store.Load(nextKey,nextPin,nextBundle),"malformed marker");
     File.Delete(marker);
     Reject(() => store.Load(nextKey,nextPin,nextBundle),"missing marker");
+    Require(store.LoadGeneration(second,nextKey,nextPin,nextBundle).BundleId==nextBundle,"explicit inspection after marker loss");
+    Reject(() => store.Load(nextKey,nextPin,nextBundle),"no implicit recovery");
     store.Select(second,nextKey,nextPin,nextBundle);
     Require(store.Load(nextKey,nextPin,nextBundle).BundleId == nextBundle,"explicit marker recovery");
     if (args.Contains("--reparse"))

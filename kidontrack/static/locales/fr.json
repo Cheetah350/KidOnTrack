@@ -626,7 +626,7 @@
   "structured_packing_refresh": "L’enregistrement utilise les libellés actuels du catalogue. Retire explicitement les articles indisponibles avant d’enregistrer.",
   "material_unavailable": "Article archivé ou indisponible",
   "material_restore": "Restaurer",
-  "material_catalog_limit": "Limite du catalogue atteinte : 500 articles et 100 modèles, éléments archivés compris.",
+  "material_catalog_limit": "Limite du catalogue atteinte : 500 articles actifs et 100 modèles actifs. Les éléments archivés sont conservés.",
   "transfer_checklists": "Checklists de transfert",
   "transfer_upcoming": "Transferts à venir",
   "transfer_online_only": "La validation de ces listes nécessite une connexion au serveur. Les modifications ne sont pas encore mises en file hors connexion.",
@@ -636,5 +636,17 @@
   "event_checklists_upcoming": "Activités à venir",
   "event_checklist_review": "Sélectionne jusqu’à 20 occurrences d’activités futures visibles dans les 31 prochains jours du calendrier familial, y compris les activités récurrentes et les occurrences modifiées individuellement. Les occurrences annulées sont exclues. Les checklists existantes ne sont pas remplacées.",
   "checklist_first_page": "Première page",
-  "checklist_next_page": "Page suivante"
+  "checklist_next_page": "Page suivante",
+  "driver_id": "Compte du conducteur",
+  "pickup_id": "Compte de la personne chargée du retour",
+  "transport_overlap": "Réservations de transport qui se chevauchent pour un même parent : vérifier si les trajets peuvent être partagés.",
+  "series_packing_rule": "Checklists automatiques des activités",
+  "series_packing_help": "Choisis un modèle pour générer les checklists des sept prochains jours civils, au démarrage puis chaque jour. Une modification du modèle ou de l’activité nécessite une nouvelle autorisation. Les checklists annulées ne sont jamais recréées automatiquement.",
+  "series_packing_reminder": "Rappel avant l’activité (minutes, facultatif)",
+  "series_packing_review_needed": "Attribution automatique à réviser",
+  "packing_summary": "Besoins en matériel par article",
+  "packing_summary_help": "Les quantités additionnent les besoins des activités et des transferts distincts, pas le nombre d’objets physiques nécessaires. Chaque checklist conserve ses propres validations.",
+  "vacation_annual": "Vacances nommées sur plusieurs années",
+  "vacation_annual_help": "Sélectionne jusqu’à cinq périodes de vacances réelles de même nom et de même source, dans des années différentes. Précise le jour relatif et l’heure locale du transfert. Chaque répartition annuelle est prévisualisée avant confirmation.",
+  "vacation_transfer_day": "Jours après le début des vacances (0 = premier jour)"
 }

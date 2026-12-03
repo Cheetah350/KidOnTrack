@@ -87,10 +87,18 @@ public final class VerifiedShellStore {
             entries(directory.resolve("assets"),expected);
             assets=Collections.unmodifiableList(list);
         }
-        Path asset(String url)throws IOException{return directory.resolve("assets").resolve(assetName(url));}
+        Path asset(String url)throws IOException{
+            if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS)||
+                !Files.isDirectory(directory.resolve("assets"),LinkOption.NOFOLLOW_LINKS))throw invalid();
+            return directory.resolve("assets").resolve(assetName(url));
+        }
+        Path workerPath()throws IOException{
+            if(!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS))throw invalid();
+            return directory.resolve("worker.js");
+        }
         void verify(byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
             if(!ShellVerifier.verify(assets,worker,FORMAT,bundle,key,signature,rawKey,expectedKey,expectedBundle,
-                url->open(url.equals("/sw.js")?directory.resolve("worker.js"):asset(url))))throw invalid();
+                url->open(url.equals("/sw.js")?workerPath():asset(url))))throw invalid();
         }
     }
     public static final class LoadedShell {
@@ -107,13 +115,15 @@ public final class VerifiedShellStore {
             throw invalid();
         }
         public byte[] readWorker()throws IOException{
-            byte[] data=read(pack.directory.resolve("worker.js"),LIMIT);
+            byte[] data=read(pack.workerPath(),LIMIT);
             if(!hash(data).equals(pack.worker))throw invalid();return data;
         }
     }
     private Path generation(String name,String expectedBundle)throws IOException{
-        if(!hex64(expectedBundle)||name==null||!name.matches("[a-f0-9]{64}-[a-f0-9-]{36}")||
+        if(!hex64(expectedBundle)||name==null||
+            !name.matches("[a-f0-9]{64}-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")||
             !name.startsWith(expectedBundle+"-"))throw invalid();
+        if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw invalid();
         return root.resolve(name);
     }
     private static void cleanup(Path owned)throws IOException{
@@ -129,7 +139,7 @@ public final class VerifiedShellStore {
         try{
             Files.createDirectory(stage.resolve("assets"));writeNew(stage.resolve("manifest.kot"),source.metadata);
             for(ShellVerifier.Asset a:source.assets)writeNew(stage.resolve("assets").resolve(assetName(a.url)),read(source.asset(a.url),(int)a.bytes));
-            writeNew(stage.resolve("worker.js"),read(source.directory.resolve("worker.js"),LIMIT));
+            writeNew(stage.resolve("worker.js"),read(source.workerPath(),LIMIT));
             new Package(stage).verify(rawKey,expectedKey,expectedBundle);
             String name=expectedBundle+"-"+UUID.randomUUID();
             Files.move(stage,generation(name,expectedBundle),StandardCopyOption.ATOMIC_MOVE);
@@ -139,17 +149,24 @@ public final class VerifiedShellStore {
     /** Caller explicitly chooses the independently authorized generation (including rollback). */
     public synchronized void select(String name,byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
         new Package(generation(name,expectedBundle)).verify(rawKey,expectedKey,expectedBundle);
+        Path active=root.resolve("active");
+        if(Files.exists(active,LinkOption.NOFOLLOW_LINKS)&&!Files.isRegularFile(active,LinkOption.NOFOLLOW_LINKS))throw invalid();
         Path marker=root.resolve(".active-"+UUID.randomUUID());
         try{
             writeNew(marker,(name+"\n").getBytes(StandardCharsets.US_ASCII));
-            Files.move(marker,root.resolve("active"),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            Files.move(marker,active,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{Files.deleteIfExists(marker);}
     }
     public synchronized LoadedShell load(byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
         byte[] raw=read(root.resolve("active"),128);
+        if(raw.length!=102||raw[101]!=10)throw invalid();
+        for(byte b:raw)if(b<0)throw invalid();
         String marker=new String(raw,StandardCharsets.US_ASCII);
-        if(!marker.endsWith("\n"))throw invalid();
-        Package pack=new Package(generation(marker.substring(0,marker.length()-1),expectedBundle));
+        return loadGeneration(marker.substring(0,101),rawKey,expectedKey,expectedBundle);
+    }
+    /** Verify an explicitly named generation without trusting or changing the active marker. */
+    public synchronized LoadedShell loadGeneration(String name,byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+        Package pack=new Package(generation(name,expectedBundle));
         pack.verify(rawKey,expectedKey,expectedBundle);return new LoadedShell(pack);
     }
 }

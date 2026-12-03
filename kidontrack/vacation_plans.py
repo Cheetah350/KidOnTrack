@@ -36,7 +36,7 @@ def review_segments(segments,spans):
         if cursor!=end:planner.err('Resolve custody conflicts before applying vacation plan',409)
     return report
 
-def split(c,b):
+def split(c,b,*,sync=True):
     if b.confirm and b.revision is None:planner.err('Vacation preview changed; reload',409)
     if b.home_a==b.home_b:planner.err('Choose two different households')
     planner.require_child(c,b.child_id)
@@ -117,6 +117,6 @@ def split(c,b):
             c.execute("""INSERT INTO vacation_plans VALUES(?,?,?,?,?) ON CONFLICT(event_id) DO UPDATE SET
                 data=excluded.data,rules=excluded.rules,event_snapshot=excluded.event_snapshot,changed=excluded.changed""",
                       (b.event_id,stable(payload),stable(stored),row['data'],db.now()))
-            db.sync_pending(c)
+            if sync:db.sync_pending(c)
     return {'rules':new,'confirmed':b.confirm,'changed':bool(b.confirm and not unchanged),
             'revision':revision,'issues':issues,'replaces':ids,'segments':segments}

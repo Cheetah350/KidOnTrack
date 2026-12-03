@@ -1,5 +1,7 @@
 # Native cold-start acceptance — RC1 (not yet passed)
 
+**Continuation (2026-12-03):** explicit pinned-generation read in all three stores; strict Android marker/UUID/symlink handling, iOS directory rechecks and bounded Android CA enrollment record with independent origin/fingerprint validation. New JVM/Windows regression source not executed. No automatic selection, WebView activation, production pin provisioning or runtime TLS change. All native acceptance gates remain.
+
 **Pre-release CI preparation (2026-12-03):** the owner excludes previous distributed server-release rollback only. Independently verified web-shell recovery, controlled local generation selection and queue retention remain mandatory. Manual CI now includes persistent Chromium shell lifecycle, exact Gradle BouncyCastle 1.87 Java package/TLS contracts, Swift CryptoKit/grammar contracts and Windows signed-store console contracts. No CI or native activation executed; device/transport/signing gates remain open.
 
 ## Windows verified generation store candidate — 2026-12-03

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: explicit native pinned-generation loading and CA record candidate; recurring checklist policy, incomplete activity reminders and stable-ID summary; named annual holiday batch, transport account responsibilities/overlap and four additional draft language translations. Targeted isolated Python/V8 evidence; integration and native acceptance pending.
+
 - RC1: broad P1 continuation — complete cold-start cache audit, edited recurring checklists, compact visibility, full-year custody review, family transport details and guarded day grid, updated localized help. Targeted Node/Python/V8 tests pass; integrated and physical acceptance pending.
 
 - RC1: explicit multi-day checklist selection for original recurring activities, per-occurrence snapshots and existing one-off API compatibility; bounded discovery and updated help in 34 languages. Isolated date/JS tests; integrated acceptance pending.
