@@ -29,10 +29,11 @@ def connect(path=None):
     return c
 
 @contextmanager
-def tx(write=False, *, path=None):
+def tx(write=False, *, path=None, snapshot=False):
     c=connect(path)
     try:
         if write: c.execute('BEGIN IMMEDIATE')
+        elif snapshot: c.execute('BEGIN')
         yield c
         c.commit()
     except BaseException:

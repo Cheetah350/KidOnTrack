@@ -295,7 +295,8 @@ def task_allowed(c,task,uid,d):
     at=local(d,time.fromisoformat(raw),db.TZ)
     return bool(at and context_at(c,uid,at)['home_id']==r[0])
 
-def agenda(c,uid,first,last,*,event_id=None,home_id=None):
+def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_events=5000):
+    if type(max_events) is not int or not 0<=max_events<=5000:raise ValueError('Invalid event limit')
     if not date(1900,1,1)<=first<=last<=date(2200,12,31) or (last-first).days>366:err('Range must be at most 367 days')
     a=day_boundary(first,db.TZ); b=day_boundary(last+timedelta(days=1),db.TZ); out=[]
     contexts = {}
@@ -318,7 +319,7 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None):
         from .family import opts
         extra=opts(c,'event_options','event_id',row['id'])
         subject=extra.get('subject')
-        subject_row=c.execute('SELECT items FROM subject_material WHERE child_id=? AND subject=?',(uid,subject)).fetchone() if subject else None
+        subject_row=c.execute('SELECT items FROM subject_material WHERE child_id=? AND subject=?',(uid,subject)).fetchone() if subject and not compact else None
         subject_items=json.loads(subject_row[0]) if subject_row else []
         # Batch per series by 32 civil days. Overrides may be returned out of
         # order, so reload the block when necessary instead of assuming sorted
@@ -337,9 +338,9 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None):
                 packing_block=block
             return checked_by_day.get(day.isoformat(),set())
         for e,d,start,end in overlapping(c,row['id'],series,a,b,bool(row['has_overrides'])):
-            if len(out)>=5000:err('Too many occurrences; reduce range',413)
             if e.kind=='school' and not extra.get('school_during_holidays',False) and any(start<right and end>left for left,right in closures):continue
             if e.home_id is not None and at(start)['home_id']!=e.home_id:continue
+            if len(out)>=max_events:err('family_overlay_limit' if compact else 'Too many occurrences; reduce range',413)
             departure=start-timedelta(minutes=e.travel)
             prep=departure-timedelta(minutes=e.preparation)
             departure_context, prep_context = at(departure), at(prep)
@@ -354,6 +355,11 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None):
                 departure_context,prep_context = at(departure),at(prep)
             else:
                 departure_context = prep_context = {'status':'conflict','home_id':None}
+            if compact:
+                out.append({'id':row['id'],'day':d.isoformat(),'title':e.title,'kind':e.kind,
+                            'start':start.isoformat(),'end':end.isoformat(),'driver':extra.get('driver',''),
+                            'preparation':prep.isoformat()})
+                continue
             material=e.material+subject_items
             checked=checked_items(d) if material else set()
             out.append({'id':row['id'],'day':d.isoformat(),'home_id':e.home_id,'timezone':e.timezone,'title':e.title,'kind':e.kind,'color':e.color,'start':start.isoformat(),'end':end.isoformat(),'departure':departure.isoformat(),'preparation':prep.isoformat(),'context':prep_context,'departure_context':departure_context,'presence':extra.get('presence',''),'driver':extra.get('driver',''),'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),'material':[{'name':m,'checked':m in checked} for m in dict.fromkeys(material)],'reminders':[ (prep-timedelta(minutes=n)).isoformat() for n in sorted(set(e.reminder_minutes))]})

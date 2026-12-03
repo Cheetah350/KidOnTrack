@@ -108,3 +108,38 @@ def test_offline_replay_flags_other_devices_only_once(clients,monkeypatch):
     assert request and first.get('/api/offline/v1/status').json()['request_id'] is None
     assert replay(first,token,'notify-other-001')=='applied'
     assert second.get('/api/offline/v1/status').json()['request_id']==request
+
+
+def test_family_preview_does_not_invalidate_paired_devices(clients,monkeypatch):
+    from datetime import date
+    p=clients
+    uid=create_child(p,'Alex')
+    tomorrow=(date.fromisoformat(db.today())+timedelta(days=1)).isoformat()
+    event=p.post('/api/planner/series',json={'child_id':uid,'title':'Trip','kind':'camp',
+        'repeat':{'start':tomorrow},'start_time':'18:00','end_time':'19:00'}).json()['id']
+    template=p.post('/api/family/packing-templates',json={'name':'Trip','items':['Bottle']}).json()['id']
+    home=p.post('/api/planner/homes',json={'child_id':uid,'name':'Home'}).json()['id']
+    rule=p.post('/api/planner/custody',json={'child_id':uid,'home_id':home,'repeat':{'start':tomorrow}}).json()['id']
+    device=pair(p,uid,monkeypatch)
+    def pending():
+        return device.get(BASE+'/status').json()['request_id']
+    assert pending() is None
+    path=f'/api/family/packing-templates/{template}/batch'
+    preview=p.post(path,json={'event_ids':[event]})
+    assert preview.status_code==200,preview.text
+    assert pending() is None
+    current=p.get(f'/api/family/custody/{rule}/revision').json()
+    reviewed=p.post(f'/api/family/custody/{rule}/review',json=current)
+    assert reviewed.status_code==200,reviewed.text
+    assert pending() is None
+    assert p.post(path,json={'event_ids':[event],'confirm':True,'revision':preview.json()['revision']}).status_code==200
+    requested=pending()
+    assert requested
+    delivery=window(device)
+    assert device.post(BASE+'/ack',json={k:delivery[k] for k in ('delivery_nonce','request_id')}).status_code==200
+    assert pending() is None
+    preview=p.post(path,json={'event_ids':[event]}).json()
+    assert not preview['changed']
+    result=p.post(path,json={'event_ids':[event],'confirm':True,'revision':preview['revision']})
+    assert result.status_code==200 and not result.json()['changed']
+    assert pending() is None

@@ -379,7 +379,7 @@ async function renderFamilyCalendar(element){
     const target=element.querySelector('#family-calendar-overlay'),error=element.querySelector('#family-calendar-error');
     const first=element.querySelector('#f-start'),length=element.querySelector('#f-calendar_overview');
     const load=element.querySelector('#family-calendar-load');
-    all.onchange=()=>{boxes.forEach(b=>b.checked=all.checked)};
+    all.onchange=()=>{all.indeterminate=false;boxes.forEach(b=>b.checked=all.checked)};
     boxes.forEach(b=>b.onchange=()=>{all.checked=boxes.every(x=>x.checked);all.indeterminate=!all.checked&&boxes.some(x=>x.checked)});
     const draw=async()=>{
         const selected=boxes.filter(b=>b.checked).map(b=>Number(b.dataset.familyChild));
@@ -393,13 +393,15 @@ async function renderFamilyCalendar(element){
             const families=await fam('/agenda-overlay?'+query);
             if(!element.isConnected||me?.id!==owner||me.role!=='parent'||me.scoped)return;
             const rows=familyCalendarRows(families,selected);
-            const dayFormat=new Intl.DateTimeFormat(language,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+            const timeZone=families[0]?.family_timezone;
+            const dayFormat=new Intl.DateTimeFormat(language,{timeZone,weekday:'long',year:'numeric',month:'long',day:'numeric'});
+            const clock=new Intl.DateTimeFormat(language,{timeZone,hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'});
             let day='';
             target.innerHTML=rows.length?rows.map(row=>{
                 const e=row.event,label=dayFormat.format(new Date(row.start)),heading=day!==label?'<h3>'+esc(label)+'</h3>':'';
                 day=label;
                 return heading+'<article class="note"><b>'+esc(row.childName)+' · '+esc(e.title)+'</b>'+
-                    '<p>'+esc(planClock(e.start))+' – '+esc(planClock(e.end))+' · '+esc(F(e.kind))+'</p>'+
+                    '<p>'+esc(clock.format(new Date(e.start)))+' – '+esc(clock.format(new Date(e.end)))+' · '+esc(F(e.kind))+'</p>'+
                     (e.driver?'<p>'+esc(e.driver)+'</p>':'')+
                     (row.conflict?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+
                     (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+'</article>';
@@ -427,12 +429,35 @@ async function reviewCustody(path,body,editor,owner){
             return fam(path,'POST',{...body,confirm:true,review:result.review});});
     return false;
 }
+function readCustodyEdit(form,original){
+    const span=readSpan(form,original.child_id);
+    // The ordinary time inputs edit minutes. Preserve an existing seconds or
+    // fractional-seconds value if its displayed minute was not changed.
+    for(const key of ['start_time','end_time']){
+        if(span[key]===original[key].slice(0,5))span[key]=original[key];
+    }
+    const home_id=Number(s(form,'home_id'));
+    if(!Number.isSafeInteger(home_id)||home_id<=0)throw Error(F('Vérifie les champs du formulaire.'));
+    return {...original,...span,home_id,priority:Number(s(form,'priority')),
+        start_anchor:s(form,'start_anchor'),end_anchor:s(form,'end_anchor'),
+        start_offset:Number(s(form,'start_offset')),end_offset:Number(s(form,'end_offset'))};
+}
 async function editCustodyRule(id,element){
     const owner=me?.id,childId=extChild;
     const current=await fam('/custody/'+id+'/revision');
     if(!element.isConnected||me?.id!==owner||Number(current.rule.child_id)!==Number(childId)||extChild!==childId)return;
-    showForm(F('custody_tools'),extLines('rule_json',JSON.stringify(current.rule,null,2)),
-        form=>reviewCustody('/custody/'+id+'/review',{revision:current.revision,rule:JSON.parse(s(form,'rule_json'))},$('#editor'),owner));
+    const rule=current.rule,homes=extHomes.slice();
+    if(!homes.length){toast(F('create_home_first'));return;}
+    const validHome=homes.some(h=>Number(h.id)===Number(rule.home_id));
+    showForm(F('custody_tools'),
+        planSelect('home_id',[['',F('none')],...homes.map(h=>[h.id,h.name])],validHome?rule.home_id:'')+
+        planSelect('priority',[[0,F('usual')],[10,F('special')],[20,F('exception')]],rule.priority)+
+        planRepeat(rule)+
+        planSelect('start_anchor',['fixed','first_class','last_class'],rule.start_anchor)+
+        planSelect('end_anchor',['fixed','first_class','last_class'],rule.end_anchor)+
+        planInput('start_offset',rule.start_offset,'number','min="-720" max="720" required')+
+        planInput('end_offset',rule.end_offset,'number','min="-720" max="720" required'),
+        form=>reviewCustody('/custody/'+id+'/review',{revision:current.revision,rule:readCustodyEdit(form,rule)},$('#editor'),owner));
     $('#editor button[type="submit"]').textContent=F('preview');
 }
 async function copyCustodyRule(id,element){

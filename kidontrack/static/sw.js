@@ -53,17 +53,25 @@ async function boundedBody(response,limit){
     }
 }
 async function readManifest(response){
-    if(!response?.ok||response.redirected)throw Error('Shell manifest unavailable');
+    if(response?.status!==200||response.redirected)throw Error('Shell manifest unavailable');
     return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedBody(response,MAX_MANIFEST_BYTES)));
 }
 async function checkResponse(response,entry){
-    if(!response?.ok||response.redirected)throw Error('Shell resource unavailable');
+    if(response?.status!==200||response.redirected)throw Error('Shell resource unavailable');
     const bytes=await boundedBody(response.clone(),entry.bytes);
     if(bytes.byteLength!==entry.bytes||hex(await crypto.subtle.digest('SHA-256',bytes))!==entry.sha256)
         throw Error('Shell integrity check failed');
 }
+async function readMarker(response){
+    if(response?.status!==200||response.redirected)return null;
+    try{
+        const raw=await boundedBody(response,PREFIX.length+64);
+        const value=new TextDecoder('utf-8',{fatal:true}).decode(raw);
+        return raw.byteLength===PREFIX.length+64&&/^kidontrack-shell-[a-f0-9]{64}$/.test(value)?value:null;
+    }catch{return null;}
+}
 async function verifiedCache(name){
-    if(!/^kidontrack-shell-[a-f0-9]{64}$/.test(name))return false;
+    if(!/^kidontrack-shell-[a-f0-9]{64}$/.test(name)||!(await caches.keys()).includes(name))return false;
     try{
         const cache=await caches.open(name),response=await cache.match(MANIFEST);
         if(!response)return false;
@@ -106,10 +114,9 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
     const names=await caches.keys(),activated=[];
     let previous=null;
     for(const name of names.filter(n=>n!==CACHE&&/^kidontrack-shell-[a-f0-9]{64}$/.test(n)).reverse()){
-        const marker=await (await caches.open(name)).match(SELECTION);
-        if(!marker)continue;
+        const target=await readMarker(await (await caches.open(name)).match(SELECTION));
+        if(!target)continue;
         activated.push(name);
-        const target=await marker.text();
         if(!previous&&target!==CACHE&&names.includes(target)&&await verifiedCache(target))previous=target;
     }
     const currentOk=await verifiedCache(CACHE);
@@ -125,10 +132,8 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
 })()));
 async function readSelection(){
     if(!(await caches.keys()).includes(CACHE))return null;
-    const cache=await caches.open(CACHE),pointer=await cache.match(SELECTION);
-    if(!pointer)return null;
-    const name=await pointer.text();
-    return /^kidontrack-shell-[a-f0-9]{64}$/.test(name)?name:null;
+    const cache=await caches.open(CACHE);
+    return readMarker(await cache.match(SELECTION));
 }
 async function selected(){
     if(!selectedShell)selectedShell=readSelection();

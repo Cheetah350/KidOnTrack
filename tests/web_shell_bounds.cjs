@@ -5,7 +5,8 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/
 const first=source.indexOf('const MAX_SHELL_BYTES='),last=source.indexOf('async function verifiedCache(',first);
 assert.ok(first>=0&&last>first);
 const hex=bytes=>Buffer.from(bytes).toString('hex');
-const {boundedBody,readManifest,checkResponse}=vm.runInNewContext(source.slice(first,last)+'\n({boundedBody,readManifest,checkResponse})',{Response,Uint8Array,TextDecoder,crypto:webcrypto,hex});
+const PREFIX='kidontrack-shell-';
+const {boundedBody,readManifest,checkResponse,readMarker}=vm.runInNewContext(source.slice(first,last)+'\n({boundedBody,readManifest,checkResponse,readMarker})',{Response,Uint8Array,TextDecoder,crypto:webcrypto,hex,PREFIX});
 const data=Buffer.from('abc'),entry={bytes:3,sha256:createHash('sha256').update(data).digest('hex')};
 (async()=>{
  await checkResponse(new Response(data),entry);
@@ -21,5 +22,11 @@ const data=Buffer.from('abc'),entry={bytes:3,sha256:createHash('sha256').update(
  await assert.rejects(readManifest(new Response(Uint8Array.from([0xff,0xff]))));
  const stream=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(4));controller.enqueue(new Uint8Array(4));controller.close();}});
  await assert.rejects(checkResponse(new Response(stream),entry));
- console.log('Bounded shell response: 12 assertions PASS');
+ await assert.rejects(checkResponse(new Response('abc',{status:206}),entry));
+ await assert.rejects(readManifest(new Response('{"protocol":1}',{status:206})));
+ const marker=PREFIX+'a'.repeat(64);
+ assert.equal(await readMarker(new Response(marker)),marker);
+ for(const invalid of [null,new Response(marker+'\n'),new Response('x'.repeat(200000)),new Response(marker.toUpperCase()),new Response(marker,{status:206}),new Response(Uint8Array.from([0xff]))])
+    assert.equal(await readMarker(invalid),null);
+ console.log('Bounded shell response and selection marker: 21 assertions PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;});

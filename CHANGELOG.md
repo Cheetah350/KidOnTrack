@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 targeted audit: suppress device refresh on read-only previews/no-op packing confirmations; consistent SQLite read snapshots; bounded compact family agenda and family-timezone display; strict cache status/selection-marker validation; structured custody editor; Swift package grammar and iOS verified store candidate. Targeted Node, SQLite and Swift Foundation contracts passed; see docs/AUDIT-RC1.md. Full integration and native activation remain open.
+
 - RC1 eleven-priority continuation: full isolated shell suites rerun; Chromium lifecycle test added but policy-blocked; independently verified shell export and Java generation store (19 contracts); atomic future-event packing-template application, revision-bound custody preview/copy (16 combined SQLite fixture tests); bounded family multi-select agenda (9600 oracle comparisons), 170 new localized values and 86 corrections. Native activation/HTTPS enrollment, integrated validation and full human language review remain open; see docs/RC1-PRIORITY-TRACKER.md.
 
 - RC1 broad eleven-priority tranche: bounded web-shell responses, isolated native Android CA verification, Swift and standalone Windows signature candidates, safer Windows navigation recovery, fresh-document offline browser regression, family agenda overlay, material progress, revision-guarded custody edit and 109 corrected beta labels. Isolated evidence and remaining gates in docs/RC1-PRIORITY-TRACKER.md.

@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Audit ciblé RC1 : [rapport](AUDIT-RC1.md) et [onze priorités](RC1-PRIORITY-TRACKER.md). Corrections du cache, de la prévisualisation, du coût de l'agenda et du formulaire de garde ; stockage iOS candidat. Validation intégrée et native toujours ouverte.
+
 Continuation des onze priorités : [suivi détaillé](RC1-PRIORITY-TRACKER.md). Export et stockage Java vérifié du paquet signé, application groupée de matériel, prévisualisation/copie de garde, agenda multi-enfants et nouvelle passe linguistique. Contrats isolés réussis; Chromium bloqué par la politique de l'environnement. Enrôlement dynamique, activation native, tests intégrés et validation humaine restent ouverts.
 
 Campagne onze priorités : [suivi principal inchangé](RC1-PRIORITY-TRACKER.md). Bornage du cache, sécurité CA native Android, candidats Swift/.NET, navigation Windows, test de réouverture hors ligne, agenda superposé, progression matériel, garde avec révision et 109 libellés bêta corrigés. Contrats isolés réussis; tests intégrés et validation native en attente.

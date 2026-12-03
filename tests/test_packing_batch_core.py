@@ -66,12 +66,12 @@ def test_preview_and_confirm_multiple_children(db):
     assert [x['event_id'] for x in targets(db,Event,NOW,7)] == [1,2]
     calls=[]
     first=apply_batch(db,1,Batch(event_ids=[2,1]),Event,NOW,lambda c:calls.append(1))
-    assert not first['confirmed'] and [x['added'] for x in first['targets']]==[['Shoes'],['Shoes']]
+    assert not first['confirmed'] and not first['changed'] and [x['added'] for x in first['targets']]==[['Shoes'],['Shoes']]
     assert db.execute('SELECT COUNT(*) FROM history_log').fetchone()[0]==0
     assert not calls
     body=Batch(event_ids=[1,2],confirm=True,revision=first['revision'])
     with db:
-        assert apply_batch(db,1,body,Event,NOW,lambda c:calls.append(1))['confirmed']
+        assert apply_batch(db,1,body,Event,NOW,lambda c:calls.append(1))['changed']
     assert calls==[1]
     for i in (1,2):
         current=json.loads(db.execute('SELECT data FROM events WHERE id=?',(i,)).fetchone()[0])
@@ -83,7 +83,7 @@ def test_preview_and_confirm_multiple_children(db):
     assert error.value.status_code==409
     repeat=apply_batch(db,1,Batch(event_ids=[1,2]),Event,NOW,lambda c:None)
     assert all(not x['added'] for x in repeat['targets'])
-    apply_batch(db,1,Batch(event_ids=[1,2],confirm=True,revision=repeat['revision']),Event,NOW,lambda c:calls.append(1))
+    assert not apply_batch(db,1,Batch(event_ids=[1,2],confirm=True,revision=repeat['revision']),Event,NOW,lambda c:calls.append(1))['changed']
     assert calls==[1]
 
 

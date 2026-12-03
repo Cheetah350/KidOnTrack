@@ -28,7 +28,7 @@ def test_packing_batch_and_overlay_real_permissions(clients):
     assert s.post(path,json={'event_ids':ids}).status_code==403
     preview=p.post(path,json={'event_ids':ids})
     assert preview.status_code==200,preview.text
-    assert not preview.json()['confirmed']
+    assert not preview.json()['confirmed'] and not preview.json()['changed']
     assert all(x['added']==['Shoes'] for x in preview.json()['targets'])
     body={'event_ids':ids,'confirm':True,'revision':preview.json()['revision']}
     response=p.post(path,json=body)
@@ -45,6 +45,7 @@ def test_packing_batch_and_overlay_real_permissions(clients):
     assert result.status_code==200,result.text
     assert {x['child_id'] for x in result.json()}=={a,b}
     assert all('material' not in e for row in result.json() for e in row['events'])
+    assert all(row['family_timezone']==db.TZ.key for row in result.json())
     assert p.get(overlay,params={**query,'child_ids':f'{a},{a}'}).status_code==422
     assert p.get(overlay,params={**query,'child_ids':a}).json()[0]['child_id']==a
 

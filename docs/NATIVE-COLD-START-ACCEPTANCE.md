@@ -1,5 +1,9 @@
 # Native cold-start acceptance — RC1 (not yet passed)
 
+## Targeted continuation
+
+Swift package grammar passes 20 Foundation contracts; iOS verified store is a candidate with compile-only API stub typecheck on Linux, not Apple validation. Existing Android/Windows candidates remain unchanged. Shared service-worker selection marker/HTTP checks hardened; 21 exact-fragment Node assertions passed. No physical acceptance row is closed. See [AUDIT-RC1.md](AUDIT-RC1.md).
+
 ## Additional development evidence — 2026-12-03
 
 Python verified package export and Java generation store pass 19 synthetic cross-language contracts. They remain disconnected from the actual Android app; iOS and Windows store ports and local-shell transport are outstanding. Full Node service-worker contracts pass using real WebCrypto/streams with storage/network doubles. `tests/browser_shell_lifecycle.py` attempts persistent-profile reopen, loss/corruption/recovery and queue/localStorage retention; Chromium was launched but initial loopback navigation was blocked by ERR_BLOCKED_BY_ADMINISTRATOR. No browser assertion or physical acceptance was completed. Do not bypass that policy. Run on an authorized lab host. All physical rows remain pending.

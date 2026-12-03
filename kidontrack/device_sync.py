@@ -57,8 +57,9 @@ def invalidate_family():
         invalidate(c)
 
 
-def administrative_change(method,path):
-    if method not in ('POST','PUT','PATCH','DELETE'):
+def administrative_change(method,path,*,read_only=False):
+    # Only the successful route handler can set this flag, never request input.
+    if read_only or method not in ('POST','PUT','PATCH','DELETE'):
         return False
     return path.startswith(('/api/users','/api/routines','/api/tasks','/api/planner/',
         '/api/family/','/api/rewards','/api/calendar-sync/','/api/weather/','/api/integrations/',

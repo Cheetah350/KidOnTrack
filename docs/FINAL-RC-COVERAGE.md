@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**Targeted audit addendum (2026-12-03): P, not V.** Six source corrections and iOS verified-store candidate; precise isolated evidence and unresolved requirements in [AUDIT-RC1.md](AUDIT-RC1.md). No integrated, physical, release or CI acceptance.
+
 **RC1 continuation (2026-12-03): P, not V.** Full isolated shell suites passed; browser execution blocked by policy. Signed package export/store (19 JVM contracts), grouped packing application and custody review/copy (16 SQLite fixture tests), multi-select agenda (9600 oracle comparisons) and additional localization are developed but not integrated/device-validated. [Eleven-row tracker](RC1-PRIORITY-TRACKER.md).
 
 **Current RC1 addendum (2026-12-03): P, not V.** See the retained eleven-row [priority tracker](RC1-PRIORITY-TRACKER.md). New bounded response, native CA, signature candidates, family overlay, material progress and guarded custody revision; isolated targeted tests passed as documented, platform and integrated acceptance pending.

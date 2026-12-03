@@ -1,5 +1,9 @@
 # Independent web-shell signature (RC1 development)
 
+## iOS package/store candidate
+
+`ShellPackageMetadata.swift` parses the strict KOT-SHELL-PACKAGE-1 grammar (20 Foundation contracts passed on Linux). `VerifiedShellStore.swift` provides bounded reads, exact inventory checks, CryptoKit-backed re-verification of candidate/staged generations, explicit selection and per-read digest checks. Its Linux typecheck used compile-only CryptoKit/ShellVerifier stubs; no actual cryptographic/store execution on Apple. Foundation atomic marker replacement still requires real OS/power-loss acceptance. Run grammar tests independently: `swiftc mobile/ios/App/ShellPackageMetadata.swift tests/ios_package_contracts.swift -o /tmp/kot-ios-package && /tmp/kot-ios-package`. WKWebView integration, independently distributed pins and compatible rollback remain open.
+
 ## Strict native package and verified staging store — development checkpoint
 
 The Python exporter verifies independently authorized key fingerprint and exact bundle identity before copying only the signed inventory and raw worker. Run from a previously trusted checkout with the established cryptography dependency:

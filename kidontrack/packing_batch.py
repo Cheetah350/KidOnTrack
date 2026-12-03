@@ -121,4 +121,4 @@ def apply_batch(c, template_id, body, model, now, sync):
         if updates:
             c.executemany('UPDATE events SET data=? WHERE id=?', updates)
             sync(c)
-    return {'revision': revision, 'confirmed': body.confirm, 'targets': result}
+    return {'revision': revision, 'confirmed': body.confirm, 'changed': bool(body.confirm and updates), 'targets': result}

@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Targeted cache and native-store continuation
+
+Bound cache selection marker to exact UTF-8 length/format and require HTTP 200 for complete shell resources. Updated Node fragment contracts pass; full lifecycle rerun and physical browser/device acceptance pending. Swift metadata decoder and candidate iOS store added; no native activation or change to HTTPS/authentication. See [AUDIT-RC1.md](AUDIT-RC1.md).
+
 ### Verified package preparation
 
 Shared signed-shell export and Java verified generation store are now available, with strict bounded decoding, staging, explicit atomic selection and independent pin checks. They do not execute the shell or migrate sessions; Windows/iOS stores and native transport remain open. See [WEB-SHELL-SIGNING.md](WEB-SHELL-SIGNING.md). Full isolated shell suites passed; a real persistent-profile Chromium test could not navigate under the environment's administrator policy.

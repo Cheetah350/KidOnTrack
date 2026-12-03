@@ -128,6 +128,14 @@ function runtime(b,corrupt=false,offline=false,windows=[]){
   assert.equal((await runtime(e,true).request('/',cold)).status,503);
   assert.ok(cacheMap.has(name(e))&&cacheMap.has(name(f)));
   assert.equal(await (await runtime(e).request('/',cold)).text(),'e home');
+  // An oversized or partial marker is never a valid selection. Repair an
+  // intact exact cache on a fresh navigation, not on a subresource request.
+  cacheMap.clear();await runtime(e).fire('install');await runtime(e).fire('activate');
+  const corruptMarker=await caches.open(name(e));
+  await corruptMarker.put('/__kot-shell-selection',new Response('x'.repeat(200000)));
+  const markerRecovery=runtime(e,false,true);
+  assert.equal((await markerRecovery.request('/static/app.js?v=e')).status,503);
+  assert.equal(await (await markerRecovery.request('/',cold)).text(),'e home');
   // A surviving rollback pointer is authoritative. Do not select f just
   // because the prior shell was evicted and the server now serves f.
   await (await caches.open(name(f))).put('/__kot-shell-selection',new Response(name(e)));
