@@ -26,9 +26,9 @@ function bundle(label){
                  protocol:1,worker_sha256:hash(worker)};
   return {files,manifest:{...content,bundle_id:hash(JSON.stringify(content))}};
 }
-function runtime(b,corrupt=false,offline=false){
+function runtime(b,corrupt=false,offline=false,windows=[]){
   const events={};
-  const self={location:{origin},clients:{async claim(){}},addEventListener(n,f){events[n]=f}};
+  const self={location:{origin},clients:{async claim(){},async matchAll(){return windows}},addEventListener(n,f){events[n]=f}};
   const fetch=async path=>{
     if(offline)throw Error('Network unavailable');
     const u=new URL(typeof path==='string'?path:path.url,origin);
@@ -39,7 +39,12 @@ function runtime(b,corrupt=false,offline=false){
   vm.runInNewContext('const BUNDLE_ID='+JSON.stringify(b.manifest.bundle_id)+';\n'+worker,{self,caches,fetch,URL,Response,Request,TextEncoder,crypto:webcrypto,Uint8Array});
   return {
     fire(n){let p;events[n]({waitUntil(v){p=v}});return p},
-    request(path){let p;events.fetch({request:new Request(new URL(path,origin)),respondWith(v){p=v}});return p}
+    request(path,{navigate=false,clientId='',resultingClientId='new-window'}={}){
+      let p;
+      const request=new Request(new URL(path,origin));
+      if(navigate)Object.defineProperty(request,'mode',{value:'navigate'});
+      events.fetch({request,clientId,resultingClientId,respondWith(v){p=v}});return p;
+    }
   };
 }
 (async()=>{
@@ -89,5 +94,45 @@ function runtime(b,corrupt=false,offline=false){
   assert.equal(await (await runtime(a).request('/static/app.js?v=a')).text(),'a script');
   await old.delete('/static/app.js?v=a');
   assert.equal((await runtime(a,false,true).request('/static/app.js?v=a')).status,503);
-  console.log('Shell install, integrity, activation rollback, persistent selection, runtime repair, safe reinstall and no mixing: PASS');
+  // Cold-start recovery must not turn a missing marker into a sticky null.
+  const cold={navigate:true};
+  cacheMap.clear();
+  const e=bundle('e'),f=bundle('f');
+  const initial=runtime(e);await initial.fire('install');await initial.fire('activate');
+  const eCache=await caches.open(name(e));await eCache.delete('/__kot-shell-selection');
+  const withoutMarker=runtime(e,false,true);
+  assert.equal((await withoutMarker.request('/static/app.js?v=e')).status,503);
+  assert.equal((await withoutMarker.request('/',{...cold,clientId:'old'})).status,503);
+  assert.equal((await runtime(e,false,true,[{id:'old'}]).request('/',cold)).status,503);
+  assert.equal(await (await withoutMarker.request('/',cold)).text(),'e home');
+  assert.equal(await (await runtime(e,false,true).request('/static/app.js?v=e')).text(),'e script');
+  // Total shell-cache eviction cannot be repaired without network bytes.
+  // The same worker can retry after a transient failure; no queue is cleared.
+  cacheMap.clear();
+  assert.equal((await runtime(e,false,true).request('/',cold)).status,503);
+  assert.equal(cacheMap.size,0);
+  const recovery=runtime(e);
+  assert.equal((await recovery.request('/')).status,503);
+  assert.equal(await (await recovery.request('/',cold)).text(),'e home');
+  assert.equal(await (await runtime(e,false,true).request('/static/app.js?v=e')).text(),'e script');
+  // An unrelated waiting cache is not a fallback. Reject a newer manifest
+  // and a partial download, retaining any existing cache until exact repair.
+  cacheMap.clear();await runtime(f).fire('install');
+  const wrongServer=runtime({...f,manifest:{...f.manifest,bundle_id:e.manifest.bundle_id}});
+  assert.equal((await wrongServer.request('/',cold)).status,503);
+  assert.ok(cacheMap.has(name(f)));assert.ok(!cacheMap.has(name(e)));
+  assert.equal((await runtime(e,true).request('/',cold)).status,503);
+  assert.ok(!cacheMap.has(name(e)));
+  await runtime(e).fire('install');
+  const partial=await caches.open(name(e));await partial.delete('/static/app.js?v=e');
+  assert.equal((await runtime(e,true).request('/',cold)).status,503);
+  assert.ok(cacheMap.has(name(e))&&cacheMap.has(name(f)));
+  assert.equal(await (await runtime(e).request('/',cold)).text(),'e home');
+  // A surviving rollback pointer is authoritative. Do not select f just
+  // because the prior shell was evicted and the server now serves f.
+  await (await caches.open(name(f))).put('/__kot-shell-selection',new Response(name(e)));
+  await caches.delete(name(e));
+  assert.equal((await runtime(f).request('/',cold)).status,503);
+  assert.equal(await (await (await caches.open(name(f))).match('/__kot-shell-selection')).text(),name(e));
+  console.log('Shell install, integrity, activation rollback, persistent selection, runtime repair, safe reinstall, no mixing and cold-start selection recovery: PASS');
 })().catch(error=>{console.error(error);process.exitCode=1});

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 development: recover a lost web-shell selection only on a fresh root navigation without another live document; reconstruct only the exact pinned bundle, preserve surviving rollback choices and pending local work. Actual Node 22 cache/network-double contract passed. Real browser and native cold-start acceptance pending.
+
 - RC1 development: review 300 weekday, departure and relative-snooze labels across the 30 beta languages; correct 266, preserve placeholder and non-target resource values. Regression tests added; structural connector checks passed. Native-speaker and integrated acceptance remain pending.
 
 - RC1 development: resilient language loading, retained preferred-language selection and non-destructive recovery; read-only gateway errors can enter offline recovery. Review 390 beta everyday labels, correct 360, extend structural inventory of 34 languages. Isolated JS contract and connector structural checks passed; integrated and human/device acceptance pending.

@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+Tranche cold-start du 3 décembre : récupération limitée de la sélection du shell après perte du marqueur/cache, sans changement de version sous une page active, restauration des seuls octets vérifiés. Contrat Node réel avec doubles réussi. Éviction complète sans réseau, support WKWebView, cycle de vie navigateur/appareils et confiance Android dynamique restent des portes distinctes.
+
 Tranche localisation du 3 décembre : 300 libellés de jours, départ et report de rappel examinés dans les 30 langues bêta, 266 corrigés; contrôles structurels ciblés réussis, tests intégrés et validation sémantique humaine encore nécessaires. Aucun changement de la confiance Android ni du périmètre des langues.
 
 Tranche localisation/cold-start : 390 libellés quotidiens examinés dans les 30 langues bêta, 360 corrigés; contrôle structurel des 34 dictionnaires et des ressources natives/catalogue/tables intégrées. Repli de langue résilient et traitement des réponses passerelle 502/503/504 en lecture. Contrats JavaScript isolés réussis; validation humaine intégrale, mises en page et appareils réels en attente.

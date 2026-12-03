@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+### Cold-start selection recovery checkpoint
+
+When the activation marker or selected shell cache is lost, only a fresh root navigation without a previous document or another same-origin window may recover the exact pinned shell. A surviving rollback pointer takes precedence; otherwise the active worker's own identity is required. Complete cache verification precedes restoring the marker. Network recovery needs the exact trusted bundle; no cache means no offline start until repair, and loss of service-worker registration or other OS storage is a separate problem. No change to native trust, IndexedDB, localStorage or unsynchronized operations. Node contract with doubles passed; actual browser/Android/iOS/Windows lifecycle acceptance pending.
+
 ### Locale and gateway recovery checkpoint
 
 Load English independently from the preferred language and preserve the preference on temporary fallback. If neither language pack is available, show a non-destructive retry screen. Read-only 502/503/504 responses can enter offline recovery; authentication/authorization errors and mutation failures are not reclassified. A missing first-association invitation may need reopening. Isolated JavaScript contract passed; native cold start on physical devices remains pending.

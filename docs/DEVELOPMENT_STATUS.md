@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## Cold-start shell selection recovery checkpoint (2026-12-03)
+
+Fixed persistent 503 after losing the activation marker or selected shell cache. Only a fresh root navigation without an existing window may recover selection; verify complete cached bytes or fetch only the exact pinned manifest/assets over the existing HTTPS origin. Retain any surviving rollback pointer, do not choose waiting caches, do not clear IndexedDB or localStorage, and do not cache a failed selection forever. Node 22.16.0 ran the existing and expanded web-shell contracts successfully with real SHA-256 and cache/network/navigation doubles. Tested blobs: `8441ffe227b806c659c09d8cd3ce1fc0dab95bbe` (worker), `ad2dbf177299290e871aa2b277313078d05002cc` (contract). Complete cache eviction still requires network and the exact bundle; a newer server requires normal service-worker update/activation. Real FetchEvent client identifiers, browser lifecycle, native cold-start, performance and independent signature remain unvalidated. No CI or deployment.
+
 ## Weekday and reminder editorial checkpoint (2026-12-03)
 
 Reviewed ten labels in each of the 30 beta dictionaries (300 total; 266 corrected): seven ordered weekday abbreviations, departure, next departure and relative snooze. Four baseline dictionaries, sensitive fallback policy and other labels unchanged. Connector V8 checks parsed before/after JSON, verified key sets, non-target values, seven distinct weekdays and `{minutes}` retention in each modified dictionary. Regression test added; full pytest, browser, native and human review remain pending. Web-shell identity is calculated from resource bytes on startup, so the existing asset inventory requires no change. No CI or deployment.

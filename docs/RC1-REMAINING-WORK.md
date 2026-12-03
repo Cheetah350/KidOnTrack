@@ -1,5 +1,11 @@
 # RC1 — remaining work and presentation acceptance
 
+### Cold-start selection recovery — development tranche (2026-12-03)
+
+- Source defect: a missing activation marker previously produced a permanently memoized null selection; a removed cache could also leave a stale pointer. A fresh root navigation with no initiating client and no other same-origin window may now recover selection. If a valid rollback pointer survives, its target remains authoritative; otherwise use only the active worker's bundle identity. Re-verify all cached assets, or download the exact pinned inventory from the trusted origin. Never select an unrelated waiting cache, mix versions, change certificate policy, erase queued actions or force a reload. No recovery on ordinary subresource requests or while another document is present. Existing exact per-asset repair is retained.
+- Executed Node 22.16.0 against exact reconstructed Git blobs, baseline and expanded `tests/web_shell.cjs`: PASS. Missing marker with intact cache, existing client/window rejection, complete eviction without network, successful exact online recovery, wrong manifest, partial download and surviving rollback pointer all covered with doubles. Real SHA-256. `node --check` passed. New worker blob `8441ffe227b806c659c09d8cd3ce1fc0dab95bbe`; contract blob `ad2dbf177299290e871aa2b277313078d05002cc`.
+- Limits: no cold start after complete eviction while disconnected, no guarantee if OS also removes service-worker registration or account storage. Actual navigation client identifiers and native WebView persistence require real-device tests. Close other windows and reopen on selection loss; a changed server bundle needs normal worker update/activation. iOS arbitrary private-origin service-worker support and Android runtime private CA enrollment remain open architecture gates. No CI or deployment.
+
 ### Weekday and relative reminder editorial review (2026-12-03)
 
 - Corrected misleading calendar abbreviations and relative snooze wording across 30 beta dictionaries (300 reviewed, 266 changed). Examples: Spanish `Ven` was rendered `libre`; Greek snooze used `Μίνι`, Portuguese `Minha`, Russian `Минус`, Ukrainian `мінус`; Finnish used a spatial rather than temporal preposition. Seven weekday labels and the two departure labels were reviewed alongside snooze.

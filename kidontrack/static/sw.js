@@ -5,7 +5,7 @@ const CACHE='kidontrack-shell-'+BUNDLE_ID;
 const MANIFEST='/web-bundle.json';
 const SELECTION='/__kot-shell-selection';
 const PREFIX='kidontrack-shell-';
-let selectedShell=null;
+let selectedShell=null, recoveringShell=null;
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 function safeAsset(url){
     if(typeof url!=='string'||!/^\/[\x21-\x7e]*$/.test(url)||url.startsWith('//'))return false;
@@ -49,17 +49,17 @@ async function verifiedCache(name){
         return true;
     }catch{return false;}
 }
-self.addEventListener('install',event=>event.waitUntil((async()=>{
+async function populateExactShell(name){
     const options={cache:'no-store',credentials:'omit',redirect:'error'};
     const response=await fetch(MANIFEST,options);
-    if(!response.ok)throw Error('Shell manifest unavailable');
+    if(!response.ok||response.redirected)throw Error('Shell manifest unavailable');
     const manifest=await response.json();
-    await validateManifest(manifest,BUNDLE_ID);
+    await validateManifest(manifest,name.slice(PREFIX.length));
     // A reinstall of an exact known bundle must never erase the fallback
     // cache if its network fetch fails. Preserve existing caches even if damaged.
-    const exists=(await caches.keys()).includes(CACHE);
-    if(exists&&await verifiedCache(CACHE))return;
-    const cache=await caches.open(CACHE);
+    const exists=(await caches.keys()).includes(name);
+    if(exists&&await verifiedCache(name))return;
+    const cache=await caches.open(name);
     try{
         for(let i=0;i<manifest.assets.length;i+=4){
             // Wait for every batch member before rollback, even when one fails.
@@ -71,9 +71,10 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
             if(results.some(x=>x.status==='rejected'))throw Error('Incomplete shell download');
         }
         await cache.put(MANIFEST,new Response(JSON.stringify(manifest),{headers:{'Content-Type':'application/json'}}));
-    }catch(error){if(!exists)await caches.delete(CACHE);throw error;}
-    // No skipWaiting(): activation follows the normal worker lifecycle.
-})()));
+    }catch(error){if(!exists)await caches.delete(name);throw error;}
+}
+// No skipWaiting(): activation follows the normal worker lifecycle.
+self.addEventListener('install',event=>event.waitUntil(populateExactShell(CACHE)));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
     // Only caches with a previous activation record qualify for rollback.
     // An unactivated waiting worker may have downloaded a newer shell.
@@ -97,14 +98,42 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
     // Keep an unmarked legacy or waiting cache: it is not eligible for rollback.
     // Never touch IndexedDB, localStorage or unsynchronized operations.
 })()));
+async function readSelection(){
+    if(!(await caches.keys()).includes(CACHE))return null;
+    const cache=await caches.open(CACHE),pointer=await cache.match(SELECTION);
+    if(!pointer)return null;
+    const name=await pointer.text();
+    return /^kidontrack-shell-[a-f0-9]{64}$/.test(name)?name:null;
+}
 async function selected(){
-    if(!selectedShell)selectedShell=(async()=>{
-        const cache=await caches.open(CACHE),pointer=await cache.match(SELECTION);
-        if(!pointer)return null;
-        const name=await pointer.text();
-        return /^kidontrack-shell-[a-f0-9]{64}$/.test(name)&&(await caches.keys()).includes(name)?name:null;
-    })();
-    return selectedShell;
+    if(!selectedShell)selectedShell=readSelection();
+    const pending=selectedShell;
+    let name=null;
+    try{return name=await pending;}
+    finally{if(!name&&selectedShell===pending)selectedShell=null;}
+}
+async function recoverSelection(event,known){
+    // Only a new root navigation with no older document may choose a shell
+    // after losing the selection. Never switch versions underneath a live page.
+    if(event.request.mode!=='navigate'||event.clientId||new URL(event.request.url).pathname+new URL(event.request.url).search!=='/')return null;
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    if(windows.some(client=>client.id!==event.resultingClientId))return null;
+    if(!recoveringShell){
+        recoveringShell=(async()=>{
+            // Respect a surviving rollback pointer even if its cache is gone.
+            // Otherwise recover only this active worker's pinned bundle.
+            const name=known||await readSelection()||CACHE;
+            if(!(await caches.keys()).includes(name)||!await verifiedCache(name))await populateExactShell(name);
+            if(!await verifiedCache(name))return null;
+            const metadata=await caches.open(CACHE);
+            await metadata.put(SELECTION,new Response(name));
+            selectedShell=Promise.resolve(name);
+            return name;
+        })();
+    }
+    const pending=recoveringShell;
+    try{return await pending;}
+    finally{if(recoveringShell===pending)recoveringShell=null;}
 }
 const unavailable=()=>new Response('Cached interface unavailable; reconnect and reopen KidOnTrack.',{status:503});
 self.addEventListener('fetch',event=>{
@@ -112,9 +141,10 @@ self.addEventListener('fetch',event=>{
     if(event.request.method!=='GET'||u.origin!==self.location.origin||!safeAsset(u.pathname+u.search))return;
     if(u.pathname===MANIFEST)return;
     event.respondWith((async()=>{
-        const name=await selected();
-        if(!name)return unavailable();
         try{
+            let name=await selected();
+            if(!name||!(await caches.keys()).includes(name))name=await recoverSelection(event,name);
+            if(!name)return unavailable();
             const cache=await caches.open(name);
             const expected=name.slice(PREFIX.length);
             const options={cache:'no-store',credentials:'omit',redirect:'error'};
