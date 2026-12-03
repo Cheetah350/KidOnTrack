@@ -634,7 +634,7 @@
   "transfer_stale": "The schedule changed. This checklist is read-only until the parent reviews it.",
   "event_checklists": "Kontrolne liste aktivnosti",
   "event_checklists_upcoming": "Predstojeće aktivnosti",
-  "event_checklist_review": "Select up to 20 visible one-off activities in the next 31 family calendar days. Existing checklists for the same occurrence are not replaced.",
+  "event_checklist_review": "Select up to 20 upcoming visible activity occurrences within the next 31 family calendar days, including recurring activities. Individually edited or cancelled occurrences are excluded. Existing checklists are not replaced.",
   "checklist_first_page": "Prva stranica",
   "checklist_next_page": "Sljedeća stranica"
 }

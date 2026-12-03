@@ -634,7 +634,7 @@
   "transfer_stale": "De planning is gewijzigd. Deze checklist is alleen-lezen totdat een ouder ze heeft nagekeken.",
   "event_checklists": "Checklists voor activiteiten",
   "event_checklists_upcoming": "Komende activiteiten",
-  "event_checklist_review": "Selecteer maximaal 20 zichtbare eenmalige activiteiten in de komende 31 dagen van de gezinskalender. Een bestaande checklist voor hetzelfde moment wordt niet vervangen.",
+  "event_checklist_review": "Selecteer maximaal 20 zichtbare, toekomstige activiteiten binnen de komende 31 dagen van de gezinskalender, ook uit terugkerende reeksen. Individueel gewijzigde of geannuleerde activiteiten zijn uitgesloten. Bestaande checklists worden niet vervangen.",
   "checklist_first_page": "Eerste pagina",
   "checklist_next_page": "Volgende pagina"
 }

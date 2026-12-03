@@ -254,11 +254,18 @@ function selectedTransferKeys(rows,form){
 function transferTitle(row,timeZone){
     return (row.child_name?row.child_name+' · ':'')+transferClock(row.at,timeZone)+' · '+row.from_name+' → '+row.to_name;
 }
-function selectedEventIds(rows,form){
-    const ids=rows.filter(row=>form.has('event-'+row.event_id)).map(row=>row.event_id);
-    if(!ids.length||ids.length>20||new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))
+function eventOccurrenceKey(row){
+    const day=row?.day,id=row?.event_id;
+    if(!Number.isSafeInteger(id)||id<1||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||
+        day<'1900-01-01'||day>'2200-12-31'||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)
         throw Error(F('Vérifie les champs du formulaire.'));
-    return ids;
+    return 'event-'+id+':'+day;
+}
+function selectedEventOccurrences(rows,form){
+    const selected=rows.filter(row=>form.has(eventOccurrenceKey(row)));
+    if(!selected.length||selected.length>20||new Set(selected.map(eventOccurrenceKey)).size!==selected.length)
+        throw Error(F('Vérifie les champs du formulaire.'));
+    return selected.map(row=>({event_id:row.event_id,day:row.day}));
 }
 function eventChecklistTitle(row,timeZone){
     return (row.child_name?row.child_name+' · ':'')+transferClock(row.at,timeZone)+' · '+row.title;
@@ -277,17 +284,17 @@ async function applyTransferModel(model,element,eventMode=false){
         async form=>{
             const editor=$('#editor'),child_ids=kids.filter(k=>form.has('transfer-child-'+k.id)).map(k=>k.id);
             if(!child_ids.length||child_ids.length>20)throw Error(F('Vérifie les champs du formulaire.'));
-            const body={model_id:model.id,child_ids,...(eventMode?{}:{days:31})};
+            const body={model_id:model.id,child_ids,...(eventMode?{include_recurring:true}:{days:31})};
             const data=await fam(path+'/candidates','POST',body);
             if(!live()||!modal.open||$('#editor')!==editor)return false;
             const rows=eventMode?data.events:data.transfers;
             if(!rows.length){toast(F('no_events'));return false;}
             showForm(F(heading)+' · '+data.model.name,
                 '<p class="full muted">'+esc(F(help))+'</p><fieldset class="full checks"><legend>'+esc(F(heading))+'</legend>'+
-                rows.map(row=>check(eventMode?'event-'+row.event_id:'transfer-'+row.key,title(row,data.family_timezone),false)).join('')+'</fieldset>',
+                rows.map(row=>check(eventMode?eventOccurrenceKey(row):'transfer-'+row.key,title(row,data.family_timezone),false)).join('')+'</fieldset>',
                 async next=>{
                     const editor=$('#editor');
-                    const selection=eventMode?{event_ids:selectedEventIds(rows,next)}:{transfers:selectedTransferKeys(rows,next)};
+                    const selection=eventMode?{occurrences:selectedEventOccurrences(rows,next)}:{transfers:selectedTransferKeys(rows,next)};
                     const review=await fam(path+'/review','POST',{...body,...selection});
                     if(!live()||!modal.open||$('#editor')!==editor)return false;
                     showForm(F('preview')+' · '+review.model.name,

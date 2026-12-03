@@ -1,14 +1,23 @@
-"""Independent, immutable material snapshots for visible future one-off events."""
+"""Independent, immutable material snapshots for visible future event occurrences."""
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
 
 from . import material_catalog as catalog, packing_batch
+from .checklist_occurrences import candidate_days, occurrence_start
 from .checklist_history import ListCursor, PageSize, list_page, exact_retry
 from .transfer_checklists import Check, Cancel, Token, stamp, digest, scope, model_snapshot, conflict, forbidden
 
 MAX_LIST = 100
+MAX_CANDIDATES = 500
+SELECT_SERIES = """SELECT e.id,e.child_id,e.data,u.name AS child_name
+    FROM events e JOIN users u ON u.id=e.child_id
+    WHERE e.archived=0 AND u.active=1 AND u.role='child'
+      AND json_extract(e.data,'$.kind') NOT IN ('holiday','public_holiday')
+      AND (json_extract(e.data,'$.home_id') IS NULL OR EXISTS(
+          SELECT 1 FROM homes h WHERE h.id=json_extract(e.data,'$.home_id')
+          AND h.child_id=e.child_id AND h.archived=0))"""
 
 
 def migrate(c):
@@ -41,6 +50,7 @@ def migrate(c):
 class Selection(catalog.Strict):
     model_id: catalog.Id
     child_ids: list[catalog.Id] = Field(min_length=1,max_length=20)
+    include_recurring: bool = Field(False,strict=True)
 
     @model_validator(mode='after')
     def distinct_children(self):
@@ -49,14 +59,34 @@ class Selection(catalog.Strict):
         return self
 
 
+class Occurrence(catalog.Strict):
+    event_id: catalog.Id
+    day: str = Field(pattern=r'^\d{4}-\d{2}-\d{2}$')
+
+    @model_validator(mode='after')
+    def valid_day(self):
+        if not date(1900,1,1)<=date.fromisoformat(self.day)<=date(2200,12,31):
+            raise ValueError('Invalid occurrence day')
+        return self
+
+
 class Review(Selection):
-    event_ids: list[catalog.Id] = Field(min_length=1,max_length=20)
+    event_ids: list[catalog.Id] | None = Field(None,min_length=1,max_length=20)
+    occurrences: list[Occurrence] | None = Field(None,min_length=1,max_length=20)
     confirm: bool = Field(False,strict=True)
     revision: Token | None = None
 
     @model_validator(mode='after')
     def valid_review(self):
-        if len(set(self.event_ids)) != len(self.event_ids) or (self.confirm and self.revision is None):
+        if self.include_recurring:
+            if self.event_ids is not None or self.occurrences is None:
+                raise ValueError('Explicit occurrence selection required')
+            keys=[(item.event_id,item.day) for item in self.occurrences]
+        else:
+            if self.occurrences is not None or self.event_ids is None:
+                raise ValueError('Explicit event selection required')
+            keys=self.event_ids
+        if len(set(keys)) != len(keys) or (self.confirm and self.revision is None):
             raise ValueError('Preview and distinct events required')
         return self
 
@@ -66,26 +96,70 @@ def event_revision(c,row):
     return digest([row['id'],row['child_id'],row['data'],last])
 
 
-def describe(c,row,planner,visible,now,zone):
-    current = packing_batch.eligible(row,planner.Event,now,days=32)
-    if not current:
-        return None
-    event,start = current
+def has_override(c,id,day):
+    return c.execute('SELECT 1 FROM event_overrides WHERE event_id=? AND day=?',(id,day.isoformat())).fetchone() is not None
+
+
+def describe(c,row,planner,visible,now,zone,day=None,event=None):
     end = planner.day_boundary(now.astimezone(zone).date()+timedelta(days=31),zone)
-    if start>=end:
-        return None
-    day = event.repeat.start
-    # The series-local day is not necessarily the family civil day.
-    if not visible(c,row['child_id'],row['id'],day):
+    if day is None:
+        current = packing_batch.eligible(row,planner.Event,now,days=32)
+        if not current:
+            return None
+        event,start = current
+        day = event.repeat.start
+        if start>=end:
+            return None
+    else:
+        event = event or planner.Event.model_validate_json(row['data'])
+        if event.child_id!=row['child_id']:
+            return None
+        start = occurrence_start(event,day,now,end)
+        if start is None:
+            return None
+    # An edited/cancelled day needs its own future override policy.
+    # Other original days of the same recurring series remain eligible.
+    if has_override(c,row['id'],day) or not visible(c,row['child_id'],row['id'],day):
         return None
     return {'event_id':row['id'],'child_id':row['child_id'],'child_name':row['child_name'],
             'title':event.title,'day':day.isoformat(),'at':stamp(start),
             'event_revision':event_revision(c,row)}
 
 
+def recurring_candidates(c,body,planner,visible,now,zone):
+    end=planner.day_boundary(now.astimezone(zone).date()+timedelta(days=31),zone)
+    first=(now-timedelta(days=1)).date().isoformat()
+    last=(end+timedelta(days=1)).date().isoformat()
+    marks=','.join('?' for _ in body.child_ids)
+    rows=c.execute(SELECT_SERIES+f""" AND e.child_id IN ({marks})
+        AND json_extract(e.data,'$.repeat.start')<=?
+        AND (json_extract(e.data,'$.repeat.until') IS NULL OR json_extract(e.data,'$.repeat.until')>=?)
+        AND (COALESCE(json_extract(e.data,'$.repeat.frequency'),'once')!='once' OR json_extract(e.data,'$.repeat.start')>=?)
+        ORDER BY e.id LIMIT ?""",(*body.child_ids,last,first,first,MAX_CANDIDATES+1)).fetchall()
+    if len(rows)>MAX_CANDIDATES:
+        raise HTTPException(413,'family_overlay_limit')
+    result=[]
+    examined=0
+    for row in rows:
+        event=planner.Event.model_validate_json(row['data'])
+        for day,_ in candidate_days(event,now,end):
+            examined+=1
+            if examined>MAX_CANDIDATES:
+                raise HTTPException(413,'family_overlay_limit')
+            if c.execute('SELECT 1 FROM event_checklists WHERE event_id=? AND day=? AND cancelled=0',
+                         (row['id'],day.isoformat())).fetchone():
+                continue
+            item=describe(c,row,planner,visible,now,zone,day,event)
+            if item is not None:
+                result.append(item)
+    return sorted(result,key=lambda x:(x['at'],x['child_id'],x['event_id'],x['day']))
+
+
 def candidates(c,body,planner,visible,now,zone):
     for uid in body.child_ids:
         planner.require_child(c,uid)
+    if body.include_recurring:
+        return recurring_candidates(c,body,planner,visible,now,zone)
     marks = ','.join('?' for _ in body.child_ids)
     first = (now-timedelta(days=1)).date().isoformat()
     last = (now+timedelta(days=32)).date().isoformat()
@@ -105,11 +179,14 @@ def review(c,body,planner,visible,now,zone):
     prior = []
     for uid in body.child_ids:
         planner.require_child(c,uid)
-    for id in sorted(body.event_ids):
-        row = c.execute(packing_batch.SELECT+' AND e.id=?',(id,)).fetchone()
+    targets = (sorted((item.event_id,date.fromisoformat(item.day)) for item in body.occurrences)
+               if body.include_recurring else [(id,None) for id in sorted(body.event_ids)])
+    query = SELECT_SERIES if body.include_recurring else packing_batch.SELECT
+    for id,day in targets:
+        row = c.execute(query+' AND e.id=?',(id,)).fetchone()
         if not row or row['child_id'] not in body.child_ids:
             conflict()
-        item = describe(c,row,planner,visible,now,zone)
+        item = describe(c,row,planner,visible,now,zone,day)
         if item is None or c.execute('SELECT 1 FROM event_checklists WHERE event_id=? AND day=? AND cancelled=0',(id,item['day'])).fetchone():
             conflict()
         selected.append(item)
@@ -141,9 +218,10 @@ def row_for(c,id,uid=None):
 
 
 def effective(c,row,visible):
-    event = c.execute(packing_batch.SELECT+' AND e.id=? AND e.child_id=?',(row['event_id'],row['child_id'])).fetchone()
+    event = c.execute(SELECT_SERIES+' AND e.id=? AND e.child_id=?',(row['event_id'],row['child_id'])).fetchone()
+    day=date.fromisoformat(row['day'])
     return bool(event and event_revision(c,event)==row['event_revision'] and
-                visible(c,row['child_id'],row['event_id'],date.fromisoformat(row['day'])))
+                not has_override(c,row['event_id'],day) and visible(c,row['child_id'],row['event_id'],day))
 
 
 def can_cancel(c,row,planner,visible,now,zone):
@@ -151,8 +229,8 @@ def can_cancel(c,row,planner,visible,now,zone):
         return False
     if stamp(now)<row['at']:
         return True
-    event=c.execute(packing_batch.SELECT+' AND e.id=? AND e.child_id=?',(row['event_id'],row['child_id'])).fetchone()
-    current=describe(c,event,planner,visible,now,zone) if event else None
+    event=c.execute(SELECT_SERIES+' AND e.id=? AND e.child_id=?',(row['event_id'],row['child_id'])).fetchone()
+    current=describe(c,event,planner,visible,now,zone,date.fromisoformat(row['day'])) if event else None
     return bool(current and current['day']==row['day'] and current['event_revision']!=row['event_revision'])
 
 

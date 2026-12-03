@@ -22,8 +22,11 @@ class Repeat(BaseModel):
     start:date
     frequency:str='once'
     excluded:list[date]=[]
+    until:date|None=None
     def matches(self,day):
-        return day==self.start and day not in self.excluded
+        delta=(day-self.start).days
+        return (delta>=0 and day not in self.excluded and (self.until is None or day<=self.until)
+                and (delta==0 if self.frequency=='once' else delta%7==0 if self.frequency=='weekly' else self.frequency=='daily'))
 
 
 class Event(BaseModel):
@@ -266,3 +269,58 @@ def test_event_page_exact_retry_and_option_history(api):
     assert response.json()['items'][0]['status']=='conflict' and response.json()['after_id'] is None
     assert client.get(BASE+'/page',params={**params,'after_id':ids[1]},headers={'X-Role':'1'}).status_code==422
     assert client.get(BASE+'/page',params={**params,'limit':51},headers={'X-Role':'1'}).status_code==422
+
+def test_recurring_explicit_selection_per_day_and_legacy_compatibility(api):
+    client,tx,state,materials,model=api
+    with tx(True) as c:
+        c.execute('INSERT INTO events VALUES(3,1,?,0)',(raw(repeat={'start':'2026-01-02','frequency':'weekly',
+                  'excluded':['2026-12-11'],'until':'2026-12-25'}),))
+        c.execute("INSERT INTO event_overrides VALUES(3,'2026-12-25',NULL)")
+    old=client.post(BASE+'/candidates',json=selection(model,(1,))).json()
+    assert {x['event_id'] for x in old['events']}=={1}
+    body={**selection(model,(1,)),'include_recurring':True}
+    result=client.post(BASE+'/candidates',json=body)
+    assert result.status_code==200,result.text
+    rows=result.json()['events']
+    assert [(x['event_id'],x['day']) for x in rows]==[(1,'2026-12-04'),(3,'2026-12-04'),(3,'2026-12-18')]
+    occurrences=[{'event_id':3,'day':d} for d in ('2026-12-04','2026-12-18')]
+    body['occurrences']=occurrences
+    for bad in [{**body,'event_ids':[3]},{**body,'occurrences':[occurrences[0]]*2},
+                {**body,'occurrences':[{'event_id':3,'day':'2026-02-30'}]},
+                {**body,'occurrences':[{'event_id':3,'day':'2026-12-11'}]},
+                {**body,'occurrences':[{'event_id':3,'day':'2026-12-25'}]}]:
+        assert client.post(BASE+'/review',json=bad).status_code in (409,422)
+    preview=client.post(BASE+'/review',json=body)
+    assert preview.status_code==200,preview.text
+    result=confirm(client,body,preview.json())
+    assert result.status_code==200,result.text
+    ids=result.json()['ids']
+    assert len(set(ids))==2
+    params={'child_id':1,'first':'2026-12-03','last':'2026-12-31'}
+    assert [x['day'] for x in client.get(BASE,params=params).json()]==['2026-12-04','2026-12-18']
+    assert client.put(BASE+f'/{ids[0]}/check',json={'material_id':1,'revision':1,'checked':True},headers={'X-Role':'1'}).status_code==200
+    rows=client.get(BASE,params=params).json()
+    assert rows[0]['lines'][0]['checked'] and not rows[1]['lines'][0]['checked']
+    assert confirm(client,body,preview.json()).status_code==409
+    remaining=client.post(BASE+'/candidates',json={**selection(model,(1,)),'include_recurring':True}).json()['events']
+    assert [x['event_id'] for x in remaining]==[1]
+    with tx(True) as c:
+        c.execute("INSERT INTO event_overrides VALUES(3,'2026-12-18',NULL)")
+    assert client.put(BASE+f'/{ids[1]}/check',json={'material_id':1,'revision':1,'checked':True},headers={'X-Role':'1'}).status_code==409
+    assert client.get(BASE,params=params).json()[1]['status']=='conflict'
+
+
+def test_recurring_review_atomic_and_bounded(api):
+    client,tx,state,materials,model=api
+    with tx(True) as c:
+        c.execute('INSERT INTO events VALUES(3,1,?,0)',(raw(repeat={'start':'2026-12-04','frequency':'daily'}),))
+    body={**selection(model,(1,)),'include_recurring':True,'occurrences':[{'event_id':3,'day':d} for d in ('2026-12-04','2026-12-05')]}
+    preview=client.post(BASE+'/review',json=body)
+    assert preview.status_code==200,preview.text
+    with tx(True) as c:
+        c.execute("INSERT INTO event_overrides VALUES(3,'2026-12-05',NULL)")
+    assert confirm(client,body,preview.json()).status_code==409
+    assert listing(client,1).json()==[]
+    with tx(True) as c:
+        c.executemany('INSERT INTO events VALUES(?,1,?,0)',[(i,raw(repeat={'start':'2026-12-04','frequency':'daily'})) for i in range(10,30)])
+    assert client.post(BASE+'/candidates',json={**selection(model,(1,)),'include_recurring':True}).status_code==413
