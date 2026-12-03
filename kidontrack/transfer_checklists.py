@@ -49,6 +49,7 @@ def migrate(c):
         REFERENCES transfer_checklist_lines(checklist_id,material_id),
         CHECK((material_id IS NULL AND checked IS NULL) OR (material_id IS NOT NULL AND checked IS NOT NULL AND checked IN (0,1))))''')
 
+    catalog.migrate_usage(c,'transfer_checklist_lines')
     c.execute('CREATE INDEX IF NOT EXISTS idx_transfer_checklist_line_history ON transfer_checklist_history(checklist_id,material_id,revision)')
 
 
@@ -175,8 +176,8 @@ def insert_snapshot(c,item,model,now,context):
             model_id,model_revision,model_name,created,context_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
             (item['child_id'],item['at'],item['from_home_id'],item['to_home_id'],item['from_name'],item['to_name'],
              model['id'],model['revision'],model['name'],stamp(now),context)).lastrowid
-    c.executemany('''INSERT INTO transfer_checklist_lines(checklist_id,material_id,position,name,category,quantity)
-        VALUES(?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'])
+    c.executemany('''INSERT INTO transfer_checklist_lines(checklist_id,material_id,position,name,category,quantity,usage)
+        VALUES(?,?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'],line.get('usage','individual'))
                                 for pos,line in enumerate(model['lines'])])
     return id
 
@@ -212,8 +213,8 @@ def view(c,row,planner,now,zone):
     item['status'] = ('cancelled' if item['cancelled'] else 'past' if stamp(now)>=item['at'] else
                       'active' if effective(c,row,planner) else 'conflict')
     item['editable'] = item['status']=='active'
-    item['lines'] = [{'material_id':r[0],'name':r[1],'category':r[2],'quantity':r[3],'checked':bool(r[4])}
-                     for r in c.execute('SELECT material_id,name,category,quantity,checked FROM transfer_checklist_lines WHERE checklist_id=? ORDER BY position',(item['id'],))]
+    item['lines'] = [catalog.usage_line({'material_id':r[0],'name':r[1],'category':r[2],'quantity':r[3],'checked':bool(r[4])},r[5])
+                     for r in c.execute('SELECT material_id,name,category,quantity,checked,usage FROM transfer_checklist_lines WHERE checklist_id=? ORDER BY position',(item['id'],))]
     return item
 
 

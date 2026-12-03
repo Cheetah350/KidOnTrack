@@ -73,7 +73,7 @@ const OfflineParent=(()=>{
                 (w.structured_checklists_limited?'<p class="error">'+esc(F('structured_offline_limit'))+'</p>':'')+
                 structured.map(row=>'<article class="note"><b>'+esc(name(row.child_id)+' · '+row.title)+'</b><p>'+esc(planClock(row.at)+' · '+row.model_name)+'</p>'+
                     (row.status==='conflict'?'<p class="error">'+esc(F('transfer_stale'))+'</p>':'')+
-                    row.lines.map(line=>'<p>'+esc((line.checked?'✓ ':'')+line.quantity+' × '+line.name)+'</p>').join('')+'</article>').join('')+'</section>':'')+
+                    row.lines.map(line=>'<p>'+esc((line.checked?'✓ ':'')+line.quantity+' × '+line.name+(line.usage?' · '+F('material_usage_'+line.usage):''))+'</p>').join('')+'</article>').join('')+'</section>':'')+
             '<section class="card"><h2>'+esc(F('rewards'))+'</h2>'+rewards.map(g=>'<p>'+esc(name(g.child_id))+' · '+esc(g.title)+'</p>'+progress(g.progress,g.target)).join('')+'</section>';
         bind();
         $('#parent-off-child').onchange=e=>{childId=e.target.value;void view()};

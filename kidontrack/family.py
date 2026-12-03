@@ -106,6 +106,8 @@ class EventOptions(BaseModel):
     subject:str=Field('',max_length=120);routine:str=Field('normal',pattern='^(normal|suspend|replace)$');presence:str=Field('',max_length=80);travel_by_home:dict[int,int]=Field(default_factory=dict,max_length=30);preparation_by_home:dict[int,int]=Field(default_factory=dict,max_length=30);driver:str=Field('',max_length=80);pickup:str=Field('',max_length=80);pickup_minutes:int=Field(0,ge=0,le=1440)
     driver_id:int|None=Field(None,strict=True,ge=1,le=2**53-1)
     pickup_id:int|None=Field(None,strict=True,ge=1,le=2**53-1)
+    driver_trip:str=Field('',pattern=r'^[A-Za-z0-9_-]{0,40}$')
+    pickup_trip:str=Field('',pattern=r'^[A-Za-z0-9_-]{0,40}$')
     @model_validator(mode='after')
     def valid(self):
         if any(not 0<=v<=1440 for v in [*self.travel_by_home.values(),*self.preparation_by_home.values()]):raise ValueError('Invalid travel time')
@@ -650,7 +652,7 @@ def router(actor,parent):
                 agenda=planner.agenda(c,uid,first,last,compact=True,max_events=2000-total)
                 total+=len(agenda['events'])
                 if total>2000:err('family_overlay_limit',413)
-                fields=('id','day','title','kind','start','end','driver','start_home','preparation','departure','pickup','pickup_minutes','driver_id','pickup_id')
+                fields=('id','day','title','kind','start','end','driver','start_home','preparation','departure','pickup','pickup_minutes','driver_id','pickup_id','driver_trip','pickup_trip')
                 result.append({'child_id':uid,'name':name,'family_timezone':db.TZ.key,'conflicts':agenda['conflicts'],
                                'events':[{key:event[key] for key in fields} for event in agenda['events']]})
             # Account IDs only appear in the full-parent overlay, never in the
@@ -740,6 +742,15 @@ def router(actor,parent):
     def series_snapshot(event_id:int,revision:int,u=Depends(parent)):
         from .series_history import reconstruct
         with db.tx() as c:return reconstruct(c,event_id,revision)
+    @r.get('/custody-history-context')
+    def historical_context(child_id:int,at:datetime,as_of:datetime|None=None,u=Depends(parent)):
+        from .custody_history import reconstruct,timestamp
+        now=datetime.now(timezone.utc)
+        cutoff=as_of or at
+        if timestamp(cutoff)>timestamp(now) or not 1900<=at.year<=2200:
+            err('custody_history_time',422)
+        with db.tx(snapshot=True) as c:
+            return reconstruct(c,child_id,at,cutoff,planner)
     @r.get('/history')
     def history(child_id:int,u=Depends(parent)):
         with db.tx() as c:return [dict(x) for x in c.execute('SELECT * FROM history_log WHERE child_id=? ORDER BY id DESC LIMIT 300',(child_id,))]
@@ -840,12 +851,19 @@ def router(actor,parent):
             # Older clients omit the optional account IDs. Keep their existing
             # assignment rather than silently removing it on an unrelated edit.
             current=b.model_dump(mode='json')
+            for key in ('driver_trip','pickup_trip'):
+                if key not in b.model_fields_set:
+                    current[key]=previous[key]
             for key in ('driver_id','pickup_id'):
                 if key not in b.model_fields_set:
                     current[key]=previous[key]
                 if current[key] is not None and current[key]!=previous[key]:
                     if not c.execute("SELECT 1 FROM users WHERE id=? AND active=1 AND role='parent' AND NOT EXISTS(SELECT 1 FROM scoped_parents WHERE parent_id=users.id)",(current[key],)).fetchone():
                         err('Vérifie les champs du formulaire.',422)
+            # A trip code alone never authorizes or reserves a driver.
+            for account,trip in (('driver_id','driver_trip'),('pickup_id','pickup_trip')):
+                if current[account] is None or current[account]!=previous[account] and trip not in b.model_fields_set:
+                    current[trip]=''
             if current!=previous:
                 c.execute("INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('event_options',?,?,?,?,?)",
                           (id,e[0],db.now(),json.dumps(previous,ensure_ascii=False),'update'))

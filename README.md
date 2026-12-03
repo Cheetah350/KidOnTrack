@@ -8,7 +8,7 @@
 
 > Release candidate in preparation. Final installation packages and platform acceptance are pending. Use synthetic data for testing until the release is validated.
 
-Development status: candidate code includes structured offline activity and transfer checks, directional recurring transfer policies and reminders, annual named-holiday proposals requiring confirmation, and bounded pinned native generation discovery. Integrated and native acceptance remain pending. See [RC1 priorities and acceptance](docs/RC1-PRIORITY-TRACKER.md).
+Development status: candidate code includes structured offline activity and transfer checks, recurring transfer policies and reminders, annual named-holiday proposals, recorded custody history, explicit shared-trip reservations and equipment usage categories. Integrated and native acceptance remain pending. See [RC1 priorities and acceptance](docs/RC1-PRIORITY-TRACKER.md).
 
 Language support: 34 selectable languages (4 baseline, 30 beta). Everyday beta labels have received an additional editorial pass; sensitive unreviewed text falls back to English. Full linguistic and device validation is pending.
 

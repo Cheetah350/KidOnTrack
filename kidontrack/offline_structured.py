@@ -23,7 +23,10 @@ def line_revision(row,line,history):
     header=dict(row)
     # Other lines may change; this line's own history prevents ABA.
     header.pop('revision')
-    return str(line['material_id'])+':'+transfers.digest([header,dict(line),history])
+    line_data=dict(line)
+    if line_data.get('usage')=='individual':
+        line_data.pop('usage')
+    return str(line['material_id'])+':'+transfers.digest([header,line_data,history])
 
 
 def snapshot(c,uid,first,last,now,zone,planner,visible,grant=None):
@@ -52,6 +55,7 @@ def snapshot(c,uid,first,last,now,zone,planner,visible,grant=None):
                     raise HTTPException(413,'family_overlay_limit')
                 entry={k:line[k] for k in ('material_id','name','category','quantity')}
                 entry['checked']=bool(line['checked'])
+                entry['usage']=line['usage'] if 'usage' in line.keys() else 'individual'
                 if active and grant is not None:
                     entry['grant']=grant(version,{'id':row['id'],'day':day.isoformat()},
                                          line_revision(row,line,last_revision(c,kind,row['id'],line['material_id'])))

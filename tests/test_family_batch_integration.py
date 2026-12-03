@@ -127,7 +127,7 @@ def test_structured_catalogue_real_permissions_and_legacy_independence(clients):
     assert s.get(base+'/models/'+str(model['id'])).status_code==403
     assert p.get('/api/family/packing-templates').json()==[old]
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==20
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
 
 
@@ -246,13 +246,49 @@ def test_family_overlay_transport_projection_and_account_validation(clients):
         'start_time':'18:00','end_time':'19:00','end_day_offset':0,'travel':20,'preparation':10}).json()['id']
     path=f'/api/family/event-options/{event}'
     assert p.put(path,json={'driver_id':other}).status_code==422
-    assert p.put(path,json={'driver_id':parent['id'],'pickup_id':parent['id'],'pickup_minutes':25}).status_code==200
+    assert p.put(path,json={'driver_id':parent['id'],'pickup_id':parent['id'],'pickup_minutes':25,
+                            'driver_trip':'school','pickup_trip':'school-return'}).status_code==200
     assert p.put(path,json={'pickup_minutes':30}).status_code==200
+    assert p.put(path,json={'driver_trip':'invalid space'}).status_code==422
     result=p.get('/api/family/agenda-overlay',params={'first':day,'last':day,'child_ids':uid})
     assert result.status_code==200,result.text
     row=result.json()[0]['events'][0]
     assert row['driver_id']==row['pickup_id']==parent['id']
+    assert row['driver_trip']=='school' and row['pickup_trip']=='school-return'
     assert row['driver']==row['pickup']==parent['name']
     assert row['departure']<row['start'] and row['preparation']<row['departure'] and row['pickup_minutes']==30
     child_row=child('Alex').get('/api/planner/agenda',params={'child_id':uid,'first':day,'last':day}).json()['events'][0]
     assert 'driver_id' not in child_row and 'pickup_id' not in child_row
+    assert 'driver_trip' not in child_row and 'pickup_trip' not in child_row
+
+def test_history_reconstructs_school_anchor_using_recorded_inputs(clients):
+    from datetime import datetime,time,timezone
+    from kidontrack import planner
+    p=clients;uid=create_child(p,'Alex')
+    tomorrow=date.fromisoformat(db.today())+timedelta(days=1)
+    home=p.post('/api/planner/homes',json={'child_id':uid,'name':'Original'}).json()['id']
+    event={'child_id':uid,'title':'School','kind':'school','repeat':{'start':tomorrow.isoformat()},
+           'start_time':'08:00','end_time':'12:00','end_day_offset':0}
+    response=p.post('/api/planner/series',json=event);assert response.status_code==200,response.text
+    eid=response.json()['id']
+    rule={'child_id':uid,'home_id':home,'repeat':{'start':tomorrow.isoformat()},
+          'start_time':'07:00','end_time':'18:00','end_day_offset':0,'start_anchor':'first_class'}
+    response=p.post('/api/planner/custody',json=rule);assert response.status_code==200,response.text
+    with db.tx(snapshot=True) as c:
+        before=c.execute('SELECT MAX(recorded) FROM custody_versions WHERE child_id=?',(uid,)).fetchone()[0]
+        baseline=c.execute('SELECT baseline FROM custody_history_meta WHERE id=1').fetchone()[0]
+    at=planner.local(tomorrow,time(9),db.TZ)
+    path='/api/family/custody-history-context'
+    query={'child_id':uid,'at':at.isoformat(),'as_of':before}
+    old=p.get(path,params=query);assert old.status_code==200,old.text
+    assert old.json()['home_id']==home
+    assert child('Alex').get(path,params=query).status_code==403
+    with db.tx(True) as c:
+        c.execute('UPDATE events SET data=? WHERE id=?',(planner.Event(**{**event,'start_time':'10:00'}).model_dump_json(),eid))
+        c.execute("UPDATE homes SET name='Renamed' WHERE id=?",(home,))
+    with db.tx(snapshot=True) as c:
+        after=c.execute('SELECT MAX(recorded) FROM custody_versions WHERE child_id=?',(uid,)).fetchone()[0]
+    assert p.get(path,params=query).json()==old.json()
+    response=p.get(path,params={**query,'as_of':after});assert response.status_code==200,response.text
+    assert response.json()['status']=='unassigned'
+    assert p.get(path,params={**query,'as_of':(datetime.fromisoformat(baseline)-timedelta(seconds=1)).isoformat()}).json()['status']=='unknown'

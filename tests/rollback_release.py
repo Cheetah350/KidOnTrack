@@ -69,30 +69,30 @@ def main():
     legacy = args.legacy.resolve()
     with tempfile.TemporaryDirectory(prefix='kot-rollback-') as tmp:
         temp=Path(tmp);live=temp/'live';live.mkdir()
-        old_backup=temp/f"before-v{args.schema}.sqlite3";new_backup=temp/'after-v20.sqlite3'
+        old_backup=temp/f"before-v{args.schema}.sqlite3";new_backup=temp/'after-v21.sqlite3'
         run(legacy,live,'-c',SEED)
         run(legacy,live,'-m','kidontrack.cli','backup',str(old_backup))
         assert inspect(old_backup)[0] == args.schema
         version,original=inspect(live/'myroutine.sqlite3')
         assert version == args.schema
         run(ROOT,live,'-c','from kidontrack import db; db.init(); db.init()')
-        assert inspect(live/'myroutine.sqlite3')==(20,original)
+        assert inspect(live/'myroutine.sqlite3')==(21,original)
         run(ROOT,live,'-m','kidontrack.cli','backup',str(new_backup))
         with sqlite3.connect(live/'myroutine.sqlite3') as c:
             c.execute("UPDATE tasks SET title='Post migration mutation' WHERE id=31")
         run(ROOT,live,'-m','kidontrack.cli','restore',str(new_backup))
         with sqlite3.connect(live/'myroutine.sqlite3') as c:
             assert c.execute('SELECT title FROM tasks WHERE id=31').fetchone()[0]=='Original task'
-        assert inspect(live/'myroutine.sqlite3')==(20,original)
+        assert inspect(live/'myroutine.sqlite3')==(21,original)
         rejected=run(legacy,live,'-c','from kidontrack import db; db.init()',ok=False)
-        assert rejected.returncode!=0 and 'Unsupported schema 20' in rejected.stderr,rejected.stderr
-        assert inspect(live/'myroutine.sqlite3')==(20,original)
+        assert rejected.returncode!=0 and 'Unsupported schema 21' in rejected.stderr,rejected.stderr
+        assert inspect(live/'myroutine.sqlite3')==(21,original)
         # Re-open an independent rollback directory, never downgrade the migrated copy.
         restored=temp/'restored';restored.mkdir()
         run(legacy,restored,'-m','kidontrack.cli','restore',str(old_backup))
         assert inspect(restored/'myroutine.sqlite3')==(args.schema,original)
         run(legacy,restored,'-c',VERIFY_API)
         run(ROOT,live,'-c',VERIFY_API)
-        print(f'Rollback PASS: V{args.schema} backup -> V20 migration/restore -> old binary rejects downgrade -> V{args.schema} restored API')
+        print(f'Rollback PASS: V{args.schema} backup -> V21 migration/restore -> old binary rejects downgrade -> V{args.schema} restored API')
 
 if __name__=='__main__':main()

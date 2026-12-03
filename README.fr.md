@@ -7,7 +7,7 @@
 
 > Version candidate en préparation. Les paquets d'installation définitifs et la validation des plateformes sont en attente. Utilisez des données fictives pour les essais jusqu'à la validation de la version.
 
-État du développement : le code candidat comprend la validation hors connexion des checklists structurées d'activités et de transferts, les politiques et rappels de transfert récurrents directionnels, les propositions annuelles de vacances à confirmer et la recherche bornée de générations natives épinglées. Validation intégrée et native en attente. Voir [les onze priorités et les validations restantes](docs/RC1-PRIORITY-TRACKER.md).
+État du développement : le code candidat comprend les checklists structurées hors connexion, les politiques et rappels de transfert, les propositions annuelles de vacances, l'historique de garde enregistré, les trajets partagés explicites et les catégories d'utilisation du matériel. Validation intégrée et native en attente. Voir [les onze priorités et les validations restantes](docs/RC1-PRIORITY-TRACKER.md).
 
 Langues : 34 langues sélectionnables (4 de référence, 30 bêta). Les libellés quotidiens bêta ont bénéficié d'une nouvelle relecture; les textes sensibles non relus restent en anglais. La validation linguistique et sur appareils reste en attente.
 

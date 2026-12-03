@@ -716,7 +716,7 @@ function offlineWindowView(){
                 return '<label class="plan-pack"><input type="checkbox" data-off-structured="'+index+'" '+
                     ((queued?.checked??line.checked)?'checked ':'')+
                     (!OfflineWindow.structuredEditable(row,line,queued,conflict,live)?'disabled ':'')+'> '+
-                    esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:''))+'</label>';
+                    esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:'')+(line.usage?' · '+F('material_usage_'+line.usage):''))+'</label>';
             }).join('')+'</article>';
     }).join('');
     const queue=new Map(saved.queue.filter(x=>x.occurrence!==undefined).map(x=>[x.occurrence,x]));

@@ -366,6 +366,7 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
                             'preparation':prep.isoformat(),'departure':departure.isoformat(),
                             'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),
                             'driver_id':extra.get('driver_id'),'pickup_id':extra.get('pickup_id'),
+                            'driver_trip':extra.get('driver_trip',''),'pickup_trip':extra.get('pickup_trip',''),
                             'start_home':start_home})
                 continue
             material=e.material+subject_items

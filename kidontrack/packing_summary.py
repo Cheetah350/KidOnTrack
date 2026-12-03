@@ -19,9 +19,14 @@ def group_requirements(snapshots):
                 group['checked']+=line['quantity']
             group['needs'].append({'kind':kind,'checklist_id':row['id'],'at':row['at'],
                 'title':row['title'] if kind=='event' else row['from_name']+' → '+row['to_name'],
-                'name':line['name'],'category':line['category'],'quantity':line['quantity'],'checked':line['checked']})
+                'name':line['name'],'category':line['category'],'quantity':line['quantity'],'checked':line['checked'],'usage':line.get('usage','individual')})
     for group in groups.values():
         group['needs'].sort(key=lambda line:(line['at'],line['kind'],line['checklist_id']))
+        kinds={line['usage'] for line in group['needs']}
+        group['usage']=next(iter(kinds)) if len(kinds)==1 else 'mixed'
+        # A peak single-occurrence requirement is a lower bound only, not a
+        # stock count or proof that overlapping needs can share one object.
+        group['minimum_quantity']=max(line['quantity'] for line in group['needs'])
     return sorted(groups.values(),key=lambda group:(group['needs'][0]['name'].casefold(),group['material_id']))
 
 

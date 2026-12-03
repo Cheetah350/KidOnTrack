@@ -105,3 +105,25 @@ for(let seed=0;seed<30;seed++){
     for(const row of rows)assert.equal(row.transportOverlap,rows.some(other=>other!==row&&intervals(row).some(a=>intervals(other).some(b=>a[0]===b[0]&&a[1]<b[2]&&b[1]<a[2]))));
 }
 console.log('Account-bound transport overlap oracle: PASS');
+
+const trip=(childId,code='ride',minutes=20,driver=1)=>{
+    const start=Date.parse('2026-12-03T08:00:00Z');
+    return {childId,start,end:start+3600000,event:{kind:'activity',driver_id:driver,
+        departure:new Date(start-minutes*60000).toISOString(),driver_trip:code}};
+};
+let sharedRows=[trip(1),trip(2)];
+familyTransportOverlaps(sharedRows);
+assert.ok(sharedRows.every(r=>r.sharedTransport&&!r.transportOverlap));
+sharedRows.push(trip(3,'different'));
+familyTransportOverlaps(sharedRows);
+assert.ok(sharedRows.every(r=>r.transportOverlap));
+assert.ok(!sharedRows[2].sharedTransport);
+sharedRows=[trip(1),trip(2,'ride',21)];familyTransportOverlaps(sharedRows);
+assert.ok(sharedRows.every(r=>!r.sharedTransport&&r.transportOverlap));
+sharedRows=[trip(1),trip(1)];familyTransportOverlaps(sharedRows);
+assert.ok(sharedRows.every(r=>!r.sharedTransport&&r.transportOverlap));
+sharedRows=[trip(1),trip(2,'ride',20,2)];familyTransportOverlaps(sharedRows);
+assert.ok(sharedRows.every(r=>!r.sharedTransport&&!r.transportOverlap));
+sharedRows=[trip(1,''),trip(2,'')];familyTransportOverlaps(sharedRows);
+assert.ok(sharedRows.every(r=>!r.sharedTransport&&r.transportOverlap));
+console.log('Explicit shared trip contracts: PASS');

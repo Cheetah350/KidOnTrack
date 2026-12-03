@@ -39,6 +39,9 @@ def test_transfer_labels_and_beta_fallbacks():
         assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code
         if code in {'cs','da','ro','sv'}:
             assert all(labels[k]!=english[k] for k in keys[2:]),code
+        elif code in {'fi','no'}:
+            assert all(labels[k]!=english[k] for k in ('transfer_review_help','transfer_stale')),code
+            assert labels['transfer_online_only']==english['transfer_online_only'],code
         elif code not in {'en','fr','nl','de','es','it','pl','pt'}:
             assert all(labels[k]==english[k] for k in keys[2:]),code
 
@@ -54,6 +57,9 @@ def test_activity_checklist_labels_and_beta_fallbacks():
         if code in {'cs','da','ro','sv'}:
             assert all(labels[k]!=english[k] for k in ('event_checklist_review','transfer_online_only','transfer_stale')),code
             assert labels['structured_packing_help']==english['structured_packing_help'],code
+        elif code in {'fi','no'}:
+            assert all(labels[k]!=english[k] for k in ('event_checklist_review','transfer_stale')),code
+            assert all(labels[k]==english[k] for k in ('structured_packing_help','transfer_online_only')),code
         elif code not in {'en','fr','nl','de','es','it','pl','pt'}:
             assert all(labels[k]==english[k] for k in keys[2:]),code
 
@@ -103,5 +109,22 @@ def test_v20_policy_and_offline_labels():
         assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code
         if code in translated:
             assert all(labels[k]!=english[k] for k in keys),code
+        else:
+            assert all(labels[k]==english[k] for k in keys),code
+
+def test_v21_history_transport_and_usage_labels():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    languages=[row['code'] for row in json.loads((root/'manifest.json').read_text())['languages']]
+    keys=['driver_trip','pickup_trip','transport_shared','transport_shared_help','custody_history_context',
+          'custody_history_help','custody_history_at','custody_history_time','custody_history_unknown','custody_history_baseline',
+          'custody_history_limit','material_usage','material_usage_individual','material_usage_reusable','material_usage_shareable',
+          'material_usage_mixed','material_usage_help','material_minimum']
+    english=json.loads((root/'en.json').read_text())
+    translated={'fr','nl','de','es','it','pl','pt','cs','da','sv'}
+    for code in languages:
+        labels=json.loads((root/(code+'.json')).read_text())
+        assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code
+        if code in translated:
+            assert any(labels[k]!=english[k] for k in keys),code
         else:
             assert all(labels[k]==english[k] for k in keys),code

@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+**V21 continuation (2026-12-03):** reconstructible recorded custody configuration, explicit shared-trip reservations and immutable material-usage classification, 34 dictionary updates. Four isolated Python tests and 12,944 V8 assertions passed; full integration, migration/restore, physical and native acceptance remain open. See [the priority tracker](RC1-PRIORITY-TRACKER.md).
+
 **V20 continuation (2026-12-03):** stable-ID offline activity/transfer checks and read-only parent projection, recurring directional transfer policies/reminders, persistent annual holiday proposals with explicit confirmation, bounded pinned-generation recovery discovery on three native stores, and localized help. Additive migration and new integration contracts; actual isolated 3 Python tests and 12 V8 assertions passed. Integrated, native, physical and migration/restore acceptance pending. See [the eleven-priority tracker](RC1-PRIORITY-TRACKER.md).
 
 **Cross-priority continuation (2026-12-03):** native verified-generation reads and CA record candidate; recurring checklist policies, activity reminders and stable-ID summary; explicit named-holiday batch and account-based transport overlap. Four additional draft-language fallback corrections. See [the eleven-priority tracker](RC1-PRIORITY-TRACKER.md) for precise evidence and remaining gates. No integrated release acceptance.

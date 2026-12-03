@@ -35,6 +35,11 @@ def tx(write=False, *, path=None, snapshot=False):
         if write: c.execute('BEGIN IMMEDIATE')
         elif snapshot: c.execute('BEGIN')
         yield c
+        # Journal timestamps describe committed configuration, never a
+        # partially applied preview or intermediate statement.
+        if write or c.total_changes:
+            from .custody_history import finalize
+            finalize(c)
         c.commit()
     except BaseException:
         c.rollback(); raise
@@ -60,7 +65,7 @@ def init(path=None):
         c.execute('PRAGMA journal_mode=WAL')
         c.execute('BEGIN IMMEDIATE')
         version=c.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20): raise RuntimeError(f'Unsupported schema {version}')
+        if version not in (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21): raise RuntimeError(f'Unsupported schema {version}')
         if version==6 and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='event_overrides'").fetchone():
             raise RuntimeError('Unfinished occurrence-edit database; restore the pre-WIP backup')
         for statement in SCHEMA.split(';'):
@@ -144,7 +149,9 @@ def init(path=None):
         migrate_device_sync(c)
         # Retire only the eight quarantined locale preferences; keep all user content and history.
         c.execute("UPDATE users SET language='en' WHERE language IN ('ga','is','hy','ka','cy','gd','az','be')")
-        c.execute('PRAGMA user_version=20')
+        from .custody_history import migrate as migrate_custody_history
+        migrate_custody_history(c)
+        c.execute('PRAGMA user_version=21')
     os.chmod(path,0o600)
 
 

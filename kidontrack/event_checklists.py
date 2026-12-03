@@ -46,6 +46,7 @@ def migrate(c):
         CHECK((material_id IS NULL AND checked IS NULL) OR
             (material_id IS NOT NULL AND checked IS NOT NULL AND checked IN (0,1))))''')
 
+    catalog.migrate_usage(c,'event_checklist_lines')
     c.execute('CREATE INDEX IF NOT EXISTS idx_event_checklist_line_history ON event_checklist_history(checklist_id,material_id,revision)')
 
 
@@ -223,8 +224,8 @@ def insert_snapshot(c,item,model,now):
         model_id,model_revision,model_name,created) VALUES(?,?,?,?,?,?,?,?,?,?)''',
         (item['event_id'],item['child_id'],item['day'],item['at'],item['title'],item['event_revision'],
          model['id'],model['revision'],model['name'],stamp(now))).lastrowid
-    c.executemany('''INSERT INTO event_checklist_lines(checklist_id,material_id,position,name,category,quantity)
-        VALUES(?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'])
+    c.executemany('''INSERT INTO event_checklist_lines(checklist_id,material_id,position,name,category,quantity,usage)
+        VALUES(?,?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'],line.get('usage','individual'))
                                for pos,line in enumerate(model['lines'])])
     return id
 
@@ -269,8 +270,8 @@ def view(c,row,planner,visible,now,zone):
     item['can_cancel'] = can_cancel(c,row,planner,visible,now,zone)
     if item['status']=='past' and item['can_cancel']:
         item['status']='conflict'
-    item['lines'] = [{'material_id':r[0],'name':r[1],'category':r[2],'quantity':r[3],'checked':bool(r[4])}
-                     for r in c.execute('SELECT material_id,name,category,quantity,checked FROM event_checklist_lines WHERE checklist_id=? ORDER BY position',(item['id'],))]
+    item['lines'] = [catalog.usage_line({'material_id':r[0],'name':r[1],'category':r[2],'quantity':r[3],'checked':bool(r[4])},r[5])
+                     for r in c.execute('SELECT material_id,name,category,quantity,checked,usage FROM event_checklist_lines WHERE checklist_id=? ORDER BY position',(item['id'],))]
     return item
 
 

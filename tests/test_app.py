@@ -151,7 +151,7 @@ def test_migrate_real_v1(tmp_path,monkeypatch):
         c.execute('PRAGMA user_version=1')
     db.init();db.init()
     with db.tx() as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0] == 20
+        assert c.execute('PRAGMA user_version').fetchone()[0] == 21
         assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0] == 0
         assert c.execute('SELECT COUNT(*) FROM structured_packing_models').fetchone()[0] == 0
         assert c.execute('SELECT COUNT(*) FROM structured_packing_lines').fetchone()[0] == 0
@@ -279,7 +279,7 @@ def test_v15_structured_material_migration_preserves_legacy(clients):
         before=[tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==20
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
         assert [tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]==before
         assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
@@ -304,7 +304,7 @@ def test_v16_to_v17_keeps_structured_models(clients):
         c.execute('PRAGMA user_version=16')
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==20
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
         assert c.execute('SELECT COUNT(*) FROM transfer_checklists').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
     assert p.get(base+'/models/'+str(model['id'])).json()==model
@@ -324,7 +324,7 @@ def test_v17_to_v18_keeps_structured_models_and_legacy_templates(clients):
         c.execute('PRAGMA user_version=17')
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==20
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
         assert c.execute('SELECT COUNT(*) FROM event_checklists').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
     assert p.get(base+'/models/'+str(model['id'])).json()==model
@@ -358,7 +358,7 @@ def test_v18_to_v19_restore_keeps_structured_model_and_snapshot(clients,tmp_path
         c.execute('PRAGMA user_version=18')
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==20
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
         assert 'context_revision' in {row[1] for row in c.execute('PRAGMA table_info(transfer_checklists)')}
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
     backup=tmp_path/'current.sqlite3'
@@ -386,7 +386,7 @@ def test_v19_to_v20_policies_preserve_existing_data_and_restore(clients,tmp_path
         c.execute('PRAGMA user_version=19')
     db.init();db.init()
     with db.tx(True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==20
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
         assert c.execute('SELECT name FROM users WHERE id=?',(uid,)).fetchone()[0]=='Migration'
         c.execute('INSERT INTO transfer_rules(child_id,from_home_id,to_home_id,data) VALUES(?,?,?,NULL)',(uid,*homes))
         c.execute("INSERT INTO annual_policies(child_id,title,source,data,enabled) VALUES(?,'Break','[]',?,0)",(uid,json.dumps({'home_a':homes[0],'home_b':homes[1]})))
@@ -397,7 +397,7 @@ def test_v19_to_v20_policies_preserve_existing_data_and_restore(clients,tmp_path
     monkeypatch.setattr(sys,'argv',['cli','restore',str(backup)]);cli.main()
     assert p.get('/api/me').status_code==401
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==20
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
         assert c.execute('SELECT COUNT(*) FROM transfer_rules WHERE child_id=?',(uid,)).fetchone()[0]==1
         assert c.execute('SELECT COUNT(*) FROM annual_policies WHERE child_id=? AND enabled=0',(uid,)).fetchone()[0]==1
         assert not c.execute('PRAGMA foreign_key_check').fetchall()

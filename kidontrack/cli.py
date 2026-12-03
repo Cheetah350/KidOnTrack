@@ -39,7 +39,7 @@ def main():
             staged = Path(tmp) / 'restore.sqlite3'
             try:
                 with closing(sqlite3.connect(srcpath.as_uri()+'?mode=ro', uri=True)) as src:
-                    if src.execute('PRAGMA integrity_check').fetchone()[0] != 'ok' or src.execute('PRAGMA user_version').fetchone()[0] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20):
+                    if src.execute('PRAGMA integrity_check').fetchone()[0] != 'ok' or src.execute('PRAGMA user_version').fetchone()[0] not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21):
                         p.error('Sauvegarde incompatible ou corrompue')
                     if src.execute('PRAGMA foreign_key_check').fetchone():
                         p.error('Clés étrangères invalides')

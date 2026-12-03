@@ -1,5 +1,7 @@
 # Native cold-start acceptance — RC1 (not yet passed)
 
+**V21 review:** native activation remains open; no production runtime modification in this campaign. The current Android WebView, Windows WebView2 and iOS WKWebView still navigate to the family HTTPS origin. Independent local-shell activation needs trusted pin provisioning, reviewed origin-bound session and queue migration, narrowly authenticated API transport and actual native SDK/device tests. Do not equate store discovery with activation.
+
 **V20 recovery discovery (2026-12-03):** Android, Windows and iOS stores can discover the exact independently pinned bundle among at most 64 entries/four candidates, verify it without trusting the marker and return a generation identifier. No activation, marker change, TLS trust change, deletion or automatic rollback. Java/Windows regression source added, not executed. SDK builds and all physical acceptance gates remain open.
 
 **Continuation (2026-12-03):** explicit pinned-generation read in all three stores; strict Android marker/UUID/symlink handling, iOS directory rechecks and bounded Android CA enrollment record with independent origin/fingerprint validation. New JVM/Windows regression source not executed. No automatic selection, WebView activation, production pin provisioning or runtime TLS change. All native acceptance gates remain.

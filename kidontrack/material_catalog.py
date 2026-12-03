@@ -5,7 +5,7 @@ Catalogue identities never depend on display strings; checklist lines snapshot
 labels and quantities. A later explicit application must use these identities.
 """
 import unicodedata
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -13,6 +13,22 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 MAX_MATERIALS = 500
 MAX_MODELS = 100
 MAX_LINES = 80
+Usage = Literal['individual','reusable','shareable']
+
+
+def migrate_usage(c,table):
+    if table not in ('material_catalog','structured_packing_lines','event_checklist_lines','transfer_checklist_lines'):
+        raise ValueError('Unsupported material table')
+    if 'usage' not in {row[1] for row in c.execute(f'PRAGMA table_info({table})')}:
+        c.execute(f"""ALTER TABLE {table} ADD COLUMN usage TEXT NOT NULL DEFAULT 'individual'
+            CHECK(usage IN ('individual','reusable','shareable'))""")
+
+
+def usage_line(line,usage):
+    # Preserve the digest of already-authorized default/legacy models.
+    if usage!='individual':
+        line['usage']=usage
+    return line
 Id = Annotated[int, Field(strict=True, ge=1, le=2**53-1)]
 Revision = Annotated[int, Field(strict=True, ge=1, le=2**53-1)]
 PathId = Annotated[int, Path(ge=1, le=2**53-1)]
@@ -36,6 +52,8 @@ def migrate(c):
         position INTEGER NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
         material_revision INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 999),
         PRIMARY KEY(model_id,material_id), UNIQUE(model_id,position))''')
+    migrate_usage(c,'material_catalog')
+    migrate_usage(c,'structured_packing_lines')
     c.execute('CREATE INDEX IF NOT EXISTS idx_material_catalog_archive ON material_catalog(archived,id)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_structured_models_archive ON structured_packing_models(archived,id)')
 
@@ -53,6 +71,7 @@ class Strict(BaseModel):
 class Material(Strict):
     name: str = Field(min_length=1, max_length=100)
     category: str = Field('', max_length=80)
+    usage: Usage = 'individual'
 
     @field_validator('name','category')
     @classmethod
@@ -107,20 +126,20 @@ def limit():
 
 
 def material(c, id):
-    row = c.execute('SELECT id,name,category,revision,archived FROM material_catalog WHERE id=?',(id,)).fetchone()
+    row = c.execute('SELECT id,name,category,revision,archived,usage FROM material_catalog WHERE id=?',(id,)).fetchone()
     if row is None:
         changed()
-    return dict(zip(('id','name','category','revision','archived'), (*row[:4],bool(row[4]))))
+    return dict(zip(('id','name','category','revision','archived','usage'), (*row[:4],bool(row[4]),row[5])))
 
 
 def model(c, id):
     row = c.execute('SELECT id,name,revision,archived FROM structured_packing_models WHERE id=?',(id,)).fetchone()
     if row is None:
         changed()
-    lines = c.execute('''SELECT material_id,material_revision,quantity,name,category
+    lines = c.execute('''SELECT material_id,material_revision,quantity,name,category,usage
         FROM structured_packing_lines WHERE model_id=? ORDER BY position''',(id,))
     return {'id':row[0],'name':row[1],'revision':row[2],'archived':bool(row[3]),
-            'lines':[dict(zip(('material_id','material_revision','quantity','name','category'),r)) for r in lines]}
+            'lines':[usage_line(dict(zip(('material_id','material_revision','quantity','name','category'),r[:5])),r[5]) for r in lines]}
 
 
 def snapshots(c, lines):
@@ -129,19 +148,19 @@ def snapshots(c, lines):
         item = material(c,line.material_id)
         if item['archived'] or item['revision'] != line.material_revision:
             changed()
-        result.append((line.material_id,pos,item['name'],item['category'],item['revision'],line.quantity))
+        result.append((line.material_id,pos,item['name'],item['category'],item['revision'],line.quantity,item['usage']))
     return result
 
 
 def replace_lines(c, id, rows):
     c.execute('DELETE FROM structured_packing_lines WHERE model_id=?',(id,))
     c.executemany('''INSERT INTO structured_packing_lines
-        (model_id,material_id,position,name,category,material_revision,quantity) VALUES(?,?,?,?,?,?,?)''',
+        (model_id,material_id,position,name,category,material_revision,quantity,usage) VALUES(?,?,?,?,?,?,?,?)''',
         [(id,*row) for row in rows])
 
 
 def material_summary(row):
-    return dict(zip(('id','name','category','revision','archived'),(*row[:4],bool(row[4]))))
+    return dict(zip(('id','name','category','revision','archived','usage'),(*row[:4],bool(row[4]),row[5])))
 
 
 def model_summary(row):
@@ -161,13 +180,13 @@ def router(parent, transaction):
     def list_materials(active_only:bool=False):
         with transaction() as c:
             if active_only:
-                rows=c.execute('''SELECT id,name,category,revision,archived FROM material_catalog
+                rows=c.execute('''SELECT id,name,category,revision,archived,usage FROM material_catalog
                     WHERE archived=0 ORDER BY category,name,id LIMIT ?''',(MAX_MATERIALS+1,)).fetchall()
             else:
                 # Refuse the legacy combined view before sorting an arbitrarily large archive.
                 if c.execute('SELECT COUNT(*) FROM (SELECT id FROM material_catalog LIMIT ?)',(MAX_MATERIALS+1,)).fetchone()[0]>MAX_MATERIALS:
                     raise HTTPException(413,'material_catalog_limit')
-                rows=c.execute('''SELECT id,name,category,revision,archived FROM material_catalog
+                rows=c.execute('''SELECT id,name,category,revision,archived,usage FROM material_catalog
                     ORDER BY archived,category,name,id LIMIT ?''',(MAX_MATERIALS+1,)).fetchall()
             if len(rows)>MAX_MATERIALS:
                 raise HTTPException(413,'material_catalog_limit')
@@ -176,7 +195,7 @@ def router(parent, transaction):
     @r.get('/materials/archived')
     def archived_materials(after_id:ArchiveCursor=0,limit:ArchiveLimit=20):
         with transaction() as c:
-            rows=c.execute('''SELECT id,name,category,revision,archived FROM material_catalog
+            rows=c.execute('''SELECT id,name,category,revision,archived,usage FROM material_catalog
                 WHERE archived=1 AND id>? ORDER BY id LIMIT ?''',(after_id,limit+1)).fetchall()
             return archive_page(rows,limit,material_summary)
 
@@ -185,7 +204,7 @@ def router(parent, transaction):
         with transaction(True) as c:
             if c.execute('SELECT COUNT(*) FROM material_catalog WHERE archived=0').fetchone()[0] >= MAX_MATERIALS:
                 limit()
-            id = c.execute('INSERT INTO material_catalog(name,category) VALUES(?,?)',(body.name,body.category)).lastrowid
+            id = c.execute('INSERT INTO material_catalog(name,category,usage) VALUES(?,?,?)',(body.name,body.category,body.usage)).lastrowid
             return material(c,id)
 
     @r.put('/materials/{id}')
@@ -194,8 +213,9 @@ def router(parent, transaction):
             current = material(c,id)
             if current['archived'] or current['revision'] != body.revision:
                 changed()
-            if (current['name'],current['category']) != (body.name,body.category):
-                c.execute('UPDATE material_catalog SET name=?,category=?,revision=revision+1 WHERE id=?',(body.name,body.category,id))
+            usage=body.usage if 'usage' in body.model_fields_set else current['usage']
+            if (current['name'],current['category'],current['usage']) != (body.name,body.category,usage):
+                c.execute('UPDATE material_catalog SET name=?,category=?,usage=?,revision=revision+1 WHERE id=?',(body.name,body.category,usage,id))
             return material(c,id)
 
     @r.patch('/materials/{id}/archive')
@@ -259,7 +279,7 @@ def router(parent, transaction):
             if current['archived'] or current['revision'] != body.revision:
                 changed()
             rows = snapshots(c,body.lines)
-            previous = [(x['material_id'],pos,x['name'],x['category'],x['material_revision'],x['quantity'])
+            previous = [(x['material_id'],pos,x['name'],x['category'],x['material_revision'],x['quantity'],x.get('usage','individual'))
                         for pos,x in enumerate(current['lines'])]
             if current['name'] != body.name or previous != rows:
                 c.execute('UPDATE structured_packing_models SET name=?,revision=revision+1 WHERE id=?',(body.name,id))
