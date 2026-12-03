@@ -55,3 +55,36 @@ def register(router,actor,transaction,kind):
     def get_history(id:PathId,before_revision:Cursor=None,limit:PageSize=20,u=Depends(actor)):
         with transaction() as c:
             return history(c,kind,id,u,before_revision,limit)
+
+
+# Cursor belongs to a row of the same child and civil window. No OFFSET scans.
+# Retain the old bounded list endpoint for compatible development clients.
+ListCursor = Annotated[int | None, Query(ge=1,le=2**53-1)]
+
+
+def list_page(c,kind,uid,a,b,after_id,limit,render):
+    table,_,_ = _TABLES[kind]
+    query=f'SELECT * FROM {table} WHERE child_id=? AND at>=? AND at<?'
+    args=[uid,a,b]
+    if after_id is not None:
+        anchor=c.execute(query+' AND id=?',(*args,after_id)).fetchone()
+        if anchor is None:
+            raise HTTPException(422,'calendar_conflict')
+        query+=' AND (at,id)>(?,?)'
+        args.extend([anchor['at'],anchor['id']])
+    rows=c.execute(query+' ORDER BY at,id LIMIT ?',(*args,limit+1)).fetchall()
+    more=len(rows)>limit
+    rows=rows[:limit]
+    return {'items':[render(row) for row in rows],
+            'after_id':rows[-1]['id'] if more else None}
+
+
+def exact_retry(c,kind,row,body,actor_id):
+    # Only the immediately preceding matching committed action is an online
+    # receipt. Older revisions and different payloads remain conflicts.
+    if row['revision']!=body.revision+1:
+        return False
+    _,_,log=_TABLES[kind]
+    return c.execute(f'''SELECT 1 FROM {log} WHERE checklist_id=? AND revision=?
+        AND actor_id=? AND material_id=? AND checked=?''',
+        (row['id'],row['revision'],actor_id,body.material_id,int(body.checked))).fetchone() is not None

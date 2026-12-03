@@ -1,5 +1,7 @@
 # KidOnTrack v0.9RC1 — installation and controlled acceptance
 
+**Active first-public-release policy (2026-12-03):** fresh installations target SQLite V19. Historical migration support is retained and synthetic older-schema fixtures must pass; no rollback to an older distributed server release is required or promised for this repository. A protected backup and restore with the matching current executable/image, integrity and foreign-key verification, and preservation of IDs/history remain mandatory. The historical instructions below apply only to an explicitly identified private development installation with its exact matching old binary; do not assume that one exists. Verified local web-shell generation recovery is separate.
+
 For independent Windows Server and Client development installer recipes, see [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md). No compiled installer is supplied or certified by that source recipe.
 
 RC1 is not certified for production or public exposure. These steps are for an authorized human operator using an independent test instance. No automatic deployment or network configuration is performed. Keep the existing installation untouched until the physical acceptance gates are met.

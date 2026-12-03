@@ -786,7 +786,12 @@ def router(actor,parent):
             e=c.execute('SELECT child_id FROM events WHERE id=? AND archived=0',(id,)).fetchone()
             if not e:err('Unknown event',404)
             for h in set(b.travel_by_home)|set(b.preparation_by_home):planner.require_home(c,e[0],h)
-            store(c,'event_options','event_id',id,b.model_dump(mode='json'));db.sync_pending(c)
+            previous=EventOptions(**opts(c,'event_options','event_id',id)).model_dump(mode='json')
+            current=b.model_dump(mode='json')
+            if current!=previous:
+                c.execute("INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('event_options',?,?,?,?,?)",
+                          (id,e[0],db.now(),json.dumps(previous,ensure_ascii=False),'update'))
+                store(c,'event_options','event_id',id,current);db.sync_pending(c)
         return {'ok':True}
     @r.get('/event-options/{id}')
     def get_event_opts(id:int,u=Depends(parent)):

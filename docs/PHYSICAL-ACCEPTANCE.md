@@ -1,5 +1,7 @@
 # Validation physique — à exécuter par un opérateur autorisé, jamais par un agent sur le NAS familial
 
+**Active V19 first-release acceptance (2026-12-03):** test 30 rolling days, not the historical 1/3/7-day setting. H03 now requires fresh install, populated V18→V19 development fixture migration, consistent backup/restore with the matching current binary, integrity/foreign-key checks and preserved IDs/history; no rollback to an older distributed server release is required. Native verified-generation recovery and queue retention are unchanged. No physical results.
+
 ### Android overlay preflight addendum (pending)
 
 Compile ordinary and private variants in an authorized isolated environment. Verify standard APK contains no family CA, private APK contains only the expected public CA and exact host policy, changed/extra resources fail configuration, correct chain/host succeeds, wrong host/CA/expiry fails, no SSL proceed, existing origin/queue retained on signed update. Exercise standard trusted certificate route separately. No Android device acceptance executed.

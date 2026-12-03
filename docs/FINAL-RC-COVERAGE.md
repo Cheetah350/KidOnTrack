@@ -1,5 +1,7 @@
 # KidOnTrack RC 0.9.0 — matrice de conformité et de validation
 
+**First public release V19 — active scope (2026-12-03):** previous-release server rollback is excluded by the owner; A10 still requires synthetic migration and current-version backup/restore. Historical Git/CI references below are not evidence of this repository. V19 adds transfer revision guards, event-option history, bounded checklist pages and latest exact check retry, with 34 isolated Python tests and 23 V8 assertions. No integrated, native or CI acceptance. See the [priority tracker](RC1-PRIORITY-TRACKER.md).
+
 **Targeted audit addendum (2026-12-03): P, not V.** Six source corrections and iOS verified-store candidate; precise isolated evidence and unresolved requirements in [AUDIT-RC1.md](AUDIT-RC1.md). No integrated, physical, release or CI acceptance.
 
 **RC1 continuation (2026-12-03): P, not V.** Full isolated shell suites passed; browser execution blocked by policy. Signed package export/store (19 JVM contracts), grouped packing application and custody review/copy (16 SQLite fixture tests), multi-select agenda (9600 oracle comparisons) and additional localization are developed but not integrated/device-validated. [Eleven-row tracker](RC1-PRIORITY-TRACKER.md).

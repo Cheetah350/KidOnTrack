@@ -151,7 +151,7 @@ def test_migrate_real_v1(tmp_path,monkeypatch):
         c.execute('PRAGMA user_version=1')
     db.init();db.init()
     with db.tx() as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0] == 18
+        assert c.execute('PRAGMA user_version').fetchone()[0] == 19
         assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0] == 0
         assert c.execute('SELECT COUNT(*) FROM structured_packing_models').fetchone()[0] == 0
         assert c.execute('SELECT COUNT(*) FROM structured_packing_lines').fetchone()[0] == 0
@@ -279,7 +279,7 @@ def test_v15_structured_material_migration_preserves_legacy(clients):
         before=[tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==18
+        assert c.execute('PRAGMA user_version').fetchone()[0]==19
         assert [tuple(r) for r in c.execute('SELECT * FROM users ORDER BY id')]==before
         assert c.execute('SELECT COUNT(*) FROM material_catalog').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
@@ -304,7 +304,7 @@ def test_v16_to_v17_keeps_structured_models(clients):
         c.execute('PRAGMA user_version=16')
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==18
+        assert c.execute('PRAGMA user_version').fetchone()[0]==19
         assert c.execute('SELECT COUNT(*) FROM transfer_checklists').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
     assert p.get(base+'/models/'+str(model['id'])).json()==model
@@ -324,8 +324,53 @@ def test_v17_to_v18_keeps_structured_models_and_legacy_templates(clients):
         c.execute('PRAGMA user_version=17')
     db.init();db.init()
     with db.tx(snapshot=True) as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==18
+        assert c.execute('PRAGMA user_version').fetchone()[0]==19
         assert c.execute('SELECT COUNT(*) FROM event_checklists').fetchone()[0]==0
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
     assert p.get(base+'/models/'+str(model['id'])).json()==model
     assert p.get('/api/family/packing-templates').json()==[legacy]
+
+
+def test_v18_to_v19_restore_keeps_structured_model_and_snapshot(clients,tmp_path,monkeypatch):
+    from kidontrack import cli
+    import sys
+    p=clients
+    base='/api/family/structured-packing'
+    item=p.post(base+'/materials',json={'name':'Bottle','category':'Sport'}).json()
+    model=p.post(base+'/models',json={'name':'Camp','lines':[
+        {'material_id':item['id'],'material_revision':item['revision'],'quantity':2}]}).json()
+    uid=create_child(p,'Migration')
+    from datetime import datetime,timezone,timedelta
+    from kidontrack.transfer_checklists import stamp
+    at=stamp(datetime.now(timezone.utc)+timedelta(days=2))
+    home_ids=[]
+    for name in ('A','B'):
+        response=p.post('/api/planner/homes',json={'child_id':uid,'name':name})
+        assert response.status_code==200,response.text
+        home_ids.append(response.json()['id'])
+    with db.tx(True) as c:
+        sid=c.execute("""INSERT INTO transfer_checklists(child_id,at,from_home_id,to_home_id,from_name,to_name,
+            model_id,model_revision,model_name,created,context_revision)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(uid,at,*home_ids,'A','B',model['id'],model['revision'],model['name'],at,0)).lastrowid
+        c.execute("""INSERT INTO transfer_checklist_lines(checklist_id,material_id,position,name,category,quantity,checked)
+            VALUES(?,?,?,?,?,?,?)""",(sid,item['id'],0,item['name'],item['category'],2,1))
+        c.execute('ALTER TABLE transfer_checklists DROP COLUMN context_revision')
+        c.execute('PRAGMA user_version=18')
+    db.init();db.init()
+    with db.tx(snapshot=True) as c:
+        assert c.execute('PRAGMA user_version').fetchone()[0]==19
+        assert 'context_revision' in {row[1] for row in c.execute('PRAGMA table_info(transfer_checklists)')}
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
+    backup=tmp_path/'current.sqlite3'
+    response=p.post('/api/backup');assert response.status_code==200,response.text
+    backup.write_bytes(response.content)
+    monkeypatch.setattr(sys,'argv',['cli','restore',str(backup)]);cli.main()
+    assert p.get('/api/me').status_code==401
+    assert p.post('/api/login',json={'username':'admin','password':'parent-secret-123'}).status_code==200
+    assert p.get(base+'/models/'+str(model['id'])).json()==model
+    with db.tx(snapshot=True) as c:
+        row=c.execute('SELECT context_revision FROM transfer_checklists WHERE id=?',(sid,)).fetchone()
+        assert row[0] is None
+        assert tuple(c.execute('SELECT quantity,checked FROM transfer_checklist_lines WHERE checklist_id=?',(sid,)).fetchone())==(2,1)
+        assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()

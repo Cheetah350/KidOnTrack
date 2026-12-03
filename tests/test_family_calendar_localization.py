@@ -60,3 +60,11 @@ def test_checklist_history_reuses_active_locales():
     for code in languages:
         labels=json.loads((root/(code+'.json')).read_text())
         assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in keys),code
+
+
+def test_checklist_pagination_labels():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    languages=[row['code'] for row in json.loads((root/'manifest.json').read_text())['languages']]
+    for code in languages:
+        labels=json.loads((root/(code+'.json')).read_text())
+        assert all(isinstance(labels.get(k),str) and labels[k].strip() for k in ('checklist_first_page','checklist_next_page')),code

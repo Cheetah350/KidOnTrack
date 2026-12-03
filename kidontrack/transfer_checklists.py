@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
 
 from . import material_catalog as catalog
+from .checklist_history import ListCursor, PageSize, list_page, exact_retry
 
 MAX_CANDIDATES = 500
 MAX_SELECTED = 20
@@ -26,7 +27,11 @@ def migrate(c):
         to_home_id INTEGER NOT NULL REFERENCES homes(id), from_name TEXT NOT NULL, to_name TEXT NOT NULL,
         model_id INTEGER NOT NULL REFERENCES structured_packing_models(id), model_revision INTEGER NOT NULL,
         model_name TEXT NOT NULL, created TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
-        cancelled INTEGER NOT NULL DEFAULT 0 CHECK(cancelled IN (0,1)))''')
+        cancelled INTEGER NOT NULL DEFAULT 0 CHECK(cancelled IN (0,1)), context_revision INTEGER)''')
+    if 'context_revision' not in {r[1] for r in c.execute('PRAGMA table_info(transfer_checklists)')}:
+        # Never backdate authorization for a snapshot created before this guard.
+        c.execute('ALTER TABLE transfer_checklists ADD COLUMN context_revision INTEGER')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_history_child_entity_id ON history_log(child_id,entity,id)')
     c.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_active_transfer_checklist
         ON transfer_checklists(child_id,at) WHERE cancelled=0''')
     c.execute('''CREATE INDEX IF NOT EXISTS idx_transfer_checklists_child_at ON transfer_checklists(child_id,at,id)''')
@@ -138,14 +143,17 @@ def candidates(c,body,planner,now,zone):
     return sorted(result,key=lambda x:(x['at'],x['child_id'],x['key']))
 
 
+def context_revision(c,uid):
+    return c.execute("SELECT COALESCE(MAX(id),0) FROM history_log WHERE child_id=? AND entity IN ('custody','event','event_options')",(uid,)).fetchone()[0]
+
+
 def review(c,body,planner,now,zone):
     model = model_snapshot(c,body.model_id)
     wanted = set(body.transfers)
     selected = [x for x in candidates(c,body,planner,now,zone) if x['key'] in wanted]
     if len(selected)!=len(wanted):
         conflict()
-    histories = [[uid,c.execute("SELECT COALESCE(MAX(id),0) FROM history_log WHERE child_id=? AND entity IN ('custody','event')",(uid,)).fetchone()[0]]
-                 for uid in sorted({x['child_id'] for x in selected})]
+    histories = [[uid,context_revision(c,uid)] for uid in sorted({x['child_id'] for x in selected})]
     prior = [c.execute('SELECT COALESCE(MAX(id),0) FROM transfer_checklists WHERE child_id=? AND at=?',
                        (item['child_id'],item['at'])).fetchone()[0] for item in selected]
     revision = digest([model,selected,histories,prior])
@@ -157,9 +165,9 @@ def review(c,body,planner,now,zone):
         conflict()
     for item in selected:
         id = c.execute('''INSERT INTO transfer_checklists(child_id,at,from_home_id,to_home_id,from_name,to_name,
-                model_id,model_revision,model_name,created) VALUES(?,?,?,?,?,?,?,?,?,?)''',
+                model_id,model_revision,model_name,created,context_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
                 (item['child_id'],item['at'],item['from_home_id'],item['to_home_id'],item['from_name'],item['to_name'],
-                 model['id'],model['revision'],model['name'],stamp(now))).lastrowid
+                 model['id'],model['revision'],model['name'],stamp(now),dict(histories)[item['child_id']])).lastrowid
         c.executemany('''INSERT INTO transfer_checklist_lines(checklist_id,material_id,position,name,category,quantity)
             VALUES(?,?,?,?,?,?)''',[(id,line['material_id'],pos,line['name'],line['category'],line['quantity'])
                                     for pos,line in enumerate(model['lines'])])
@@ -182,6 +190,8 @@ def scope(actor,uid):
 def effective(c,row,planner):
     at = datetime.fromisoformat(row['at'])
     uid = row['child_id']
+    if row['context_revision'] is None or row['context_revision']!=context_revision(c,uid):
+        return False
     before = planner.context_at(c,uid,at-timedelta(microseconds=1))
     after = planner.context_at(c,uid,at)
     return (before['status']==after['status']=='assigned' and before['home_id']==row['from_home_id']
@@ -190,6 +200,7 @@ def effective(c,row,planner):
 
 def view(c,row,planner,now,zone):
     item = dict(row)
+    item.pop('context_revision')
     item['family_timezone'] = zone.key
     item['cancelled'] = bool(item['cancelled'])
     item['status'] = ('cancelled' if item['cancelled'] else 'past' if stamp(now)>=item['at'] else
@@ -207,7 +218,11 @@ def check(c,id,body,actor,planner,now,zone):
     if row is None:
         raise HTTPException(404,'Not found')
     planner.require_child(c,actor['id'])
-    if row['revision']!=body.revision or row['cancelled'] or stamp(now)>=row['at'] or not effective(c,row,planner):
+    if row['cancelled'] or stamp(now)>=row['at'] or not effective(c,row,planner):
+        conflict()
+    if row['revision']!=body.revision:
+        if exact_retry(c,'transfer',row,body,actor['id']):
+            return view(c,row,planner,now,zone)
         conflict()
     line = c.execute('SELECT checked FROM transfer_checklist_lines WHERE checklist_id=? AND material_id=?',(id,body.material_id)).fetchone()
     if line is None:
@@ -254,6 +269,17 @@ def router(actor,parent,transaction,planner,zone,clock=lambda:datetime.now(timez
                 raise HTTPException(413,'family_overlay_limit')
             now=clock()
             return [view(c,row,planner,now,zone) for row in rows]
+
+    @r.get('/page')
+    def listing_page(child_id: int,first:date,last:date,after_id:ListCursor=None,limit:PageSize=20,u=Depends(actor)):
+        scope(u,child_id)
+        if not date(1900,1,1)<=first<=last<=date(2200,12,31) or (last-first).days>30:
+            raise HTTPException(422,'family_overlay_limit')
+        with transaction() as c:
+            planner.require_child(c,child_id)
+            a = stamp(planner.day_boundary(first,zone));b = stamp(planner.day_boundary(last+timedelta(days=1),zone))
+            now=clock()
+            return list_page(c,'transfer',child_id,a,b,after_id,limit,lambda row:view(c,row,planner,now,zone))
 
     @r.put('/{id}/check')
     def set_check(id:catalog.PathId,body:Check,u=Depends(actor)):

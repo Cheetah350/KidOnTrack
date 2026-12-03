@@ -11,6 +11,12 @@ def test_rc1_release_metadata():
     assert "MARKETING_VERSION: '0.9.0'" in (ROOT/'mobile/ios/project.yml').read_text()
     index=(ROOT/'kidontrack/static/index.html').read_text()
     worker=(ROOT/'kidontrack/static/sw.js').read_text()
-    assert 'v0.9RC1' in index and 'kidontrack-shell-0.9RC1' in worker
+    assert 'v0.9RC1' in index
+    # Cache generation is now content-addressed, not the human release label.
+    assert "const CACHE='kidontrack-shell-'+BUNDLE_ID;" in worker
+    from kidontrack.web_bundle import bundle
+    manifest, served_worker = bundle()
+    assert len(manifest['bundle_id']) == 64
+    assert served_worker == 'const BUNDLE_ID="'+manifest['bundle_id']+'";\n'+worker
     assert '090dev' not in index and '090dev' not in worker
     assert 'v0.9RC1' in (ROOT/'kidontrack/static/app.js').read_text()

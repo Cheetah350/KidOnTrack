@@ -1,5 +1,7 @@
 # RC1 — architecture offline-first et clients Windows
 
+**Pre-release CI preparation (2026-12-03):** the owner excludes previous distributed server-release rollback only. Independently verified web-shell recovery, controlled local generation selection and queue retention remain mandatory. Manual CI now includes persistent Chromium shell lifecycle, exact Gradle BouncyCastle 1.87 Java package/TLS contracts, Swift CryptoKit/grammar contracts and Windows signed-store console contracts. No CI or native activation executed; device/transport/signing gates remain open.
+
 ## Windows verified generation store candidate — 2026-12-03
 
 `windows/Verification/VerifiedShellStore.cs` ports the independent signed package format with bounded reads, exact inventory, redirected-path rejection, explicit staging/selection, re-verification and retained generations. Private ACL-protected local root and independently authenticated key/release pins are caller obligations. No link to the client, no WebView2 origin/transport/session change and no claim of OS or power-loss durability. Run `dotnet run --project tests/WindowsShellVerifier/WindowsShellVerifier.csproj` and `dotnet run --project tests/WindowsShellVerifier/WindowsShellVerifier.csproj -- --reparse` on an authorized .NET 10 Windows test host; the latter requires symlink privileges. Two synthetic public-only signature vectors were independently verified in Python; C# compile/runtime tests were not run here. All physical acceptance rows remain pending.

@@ -1,6 +1,7 @@
 """Real Chromium lifecycle against a synthetic loopback shell, not native acceptance."""
 import hashlib
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import tempfile
@@ -88,7 +89,7 @@ def run():
     try:
         with tempfile.TemporaryDirectory() as profile, sync_playwright() as pw:
             def launch(offline=False):
-                context = pw.chromium.launch_persistent_context(profile, executable_path='/usr/bin/chromium',
+                context = pw.chromium.launch_persistent_context(profile, executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),
                     headless=True, args=['--no-sandbox', '--disable-background-networking'])
                 context.set_offline(offline)
                 page = context.pages[0]

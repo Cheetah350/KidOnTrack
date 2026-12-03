@@ -347,20 +347,35 @@ function attachChecklistHistory(details,path,row,live){
         else {epoch++;slot.textContent='';}
     };
 }
+function checklistListPage(page,after=null){
+    if(!page||!Array.isArray(page.items)||page.items.length>20||
+        (page.after_id!==null&&(!Number.isSafeInteger(page.after_id)||page.after_id<1||page.items.length!==20||
+        page.after_id!==page.items[page.items.length-1]?.id||page.after_id===after)))
+        throw Error(F('Erreur'));
+    const ids=new Set();
+    for(const row of page.items){
+        if(!row||!Number.isSafeInteger(row.id)||row.id<1||row.id===after||ids.has(row.id)||!Array.isArray(row.lines)||row.lines.length>80)
+            throw Error(F('Erreur'));
+        ids.add(row.id);
+    }
+    return page;
+}
 async function renderTransferLists(element,childId,isParent,eventMode=false){
     if(!element||!me||me.scoped)return;
     const owner=me,live=()=>element.isConnected&&me===owner&&Number(extChild)===Number(childId);
     const path=eventMode?'/event-checklists':'/transfer-checklists';
     const heading=eventMode?'event_checklists':'transfer_checklists';
     const title=eventMode?eventChecklistTitle:transferTitle;
-    let history=false,loading=false;
+    let history=false,loading=false,after=null,rangeDay=today;
     const draw=async()=>{
         if(loading||!live())return;
         loading=true;
         const old=element.querySelectorAll('button,input');old.forEach(x=>x.disabled=true);
         try{
-            const query=new URLSearchParams({child_id:String(childId),first:history?dayPlus(today,-30):today,last:history?today:dayPlus(today,30)});
-            const rows=await fam(path+'?'+query);
+            if(rangeDay!==today){rangeDay=today;after=null;}
+            const query=new URLSearchParams({child_id:String(childId),first:history?dayPlus(rangeDay,-30):rangeDay,last:history?rangeDay:dayPlus(rangeDay,30),limit:'20'});
+            if(after!==null)query.set('after_id',String(after));
+            const page=checklistListPage(await fam(path+'/page?'+query),after),rows=page.items;
             if(!live())return;
             element.innerHTML='<h3>'+esc(F(heading))+'</h3><p class="muted">'+esc(F('transfer_online_only'))+'</p>'+
                 '<button type="button" class="secondary" data-checklist-history>'+esc(F(history?(eventMode?'event_checklists_upcoming':'transfer_upcoming'):'Historique'))+'</button>'+
@@ -375,8 +390,13 @@ async function renderTransferLists(element,childId,isParent,eventMode=false){
                             esc(line.quantity+' × '+line.name+(line.category?' · '+line.category:''))+'</label>').join('')+
                         (isParent&&(eventMode?row.can_cancel:!row.cancelled&&row.status!=='past')?'<button type="button" class="secondary" data-requires-server data-transfer-cancel="'+row.id+'">'+esc(F('Archiver'))+'</button>':'')+
                         '<details data-checklist-log-id="'+row.id+'"><summary>'+esc(F('history_log'))+'</summary><div data-checklist-log></div></details></article>';
-                }).join(''):'<p>'+esc(F('no_events'))+'</p>');
-            element.querySelector('[data-checklist-history]').onclick=()=>{history=!history;void draw()};
+                }).join(''):'<p>'+esc(F('no_events'))+'</p>')+
+                (after!==null?'<button type="button" class="secondary" data-checklist-first aria-label="'+esc(F('checklist_first_page'))+'">'+esc(F('checklist_first_page'))+'</button> ':'')+
+                (page.after_id!==null?'<button type="button" class="secondary" data-checklist-next aria-label="'+esc(F('checklist_next_page'))+'">'+esc(F('checklist_next_page'))+'</button>':'');
+            element.querySelector('[data-checklist-history]').onclick=()=>{history=!history;after=null;rangeDay=today;void draw()};
+            const first=element.querySelector('[data-checklist-first]'),next=element.querySelector('[data-checklist-next]');
+            if(first)first.onclick=()=>{after=null;void draw()};
+            if(next)next.onclick=()=>{after=page.after_id;void draw()};
             element.querySelectorAll('[data-checklist-log-id]').forEach(details=>{
                 const row=rows.find(x=>x.id===Number(details.dataset.checklistLogId));
                 if(row)attachChecklistHistory(details,path,row,live);
@@ -887,6 +907,8 @@ async function extendedView(){
  if(extSection==='tomorrow'){
     const d=await fam('/tomorrow'+q);
     if(!el.isConnected)return;
+    // Tomorrow's default range is calculated by the server in the family zone.
+    today=dayPlus(d.day,-1);
     el.innerHTML='<h2>'+esc(F('tomorrow'))+' · '+esc(d.day)+'</h2><div id="tomorrow-progress">'+packingProgressMarkup(d.items)+'</div>'+
         (d.items.map((x,i)=>'<label class="plan-pack"><input type="checkbox" data-tom="'+i+'" '+(x.checked?'checked':'')+'> '+esc(x.name)+' <small>'+esc(x.events.map(e=>e.title).join(' · '))+'</small></label>').join('')||esc(F('no_events')))+
         '<section id="event-checklists-view"></section><section id="transfer-checklists-view"></section>';

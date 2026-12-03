@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
 
 from . import material_catalog as catalog, packing_batch
+from .checklist_history import ListCursor, PageSize, list_page, exact_retry
 from .transfer_checklists import Check, Cancel, Token, stamp, digest, scope, model_snapshot, conflict, forbidden
 
 MAX_LIST = 100
@@ -61,7 +62,7 @@ class Review(Selection):
 
 
 def event_revision(c,row):
-    last = c.execute("SELECT COALESCE(MAX(id),0) FROM history_log WHERE entity='event' AND entity_id=?",(row['id'],)).fetchone()[0]
+    last = c.execute("SELECT COALESCE(MAX(id),0) FROM history_log WHERE entity IN ('event','event_options') AND entity_id=?",(row['id'],)).fetchone()[0]
     return digest([row['id'],row['child_id'],row['data'],last])
 
 
@@ -205,6 +206,17 @@ def router(actor,parent,transaction,planner,visible,zone,clock=lambda:datetime.n
             now=clock()
             return [view(c,row,planner,visible,now,zone) for row in rows]
 
+    @r.get('/page')
+    def listing_page(child_id:int,first:date,last:date,after_id:ListCursor=None,limit:PageSize=20,u=Depends(actor)):
+        scope(u,child_id)
+        if not date(1900,1,1)<=first<=last<=date(2200,12,31) or (last-first).days>30:
+            raise HTTPException(422,'family_overlay_limit')
+        with transaction() as c:
+            planner.require_child(c,child_id)
+            a = stamp(planner.day_boundary(first,zone));b = stamp(planner.day_boundary(last+timedelta(days=1),zone))
+            now=clock()
+            return list_page(c,'event',child_id,a,b,after_id,limit,lambda row:view(c,row,planner,visible,now,zone))
+
     @r.put('/{id}/check')
     def set_check(id:catalog.PathId,body:Check,u=Depends(actor)):
         if u.get('scoped') or u['role']!='child':
@@ -212,7 +224,11 @@ def router(actor,parent,transaction,planner,visible,zone,clock=lambda:datetime.n
         with transaction(True) as c:
             row=row_for(c,id,u['id']);now=clock()
             planner.require_child(c,u['id'])
-            if row['revision']!=body.revision or row['cancelled'] or stamp(now)>=row['at'] or not effective(c,row,visible):
+            if row['cancelled'] or stamp(now)>=row['at'] or not effective(c,row,visible):
+                conflict()
+            if row['revision']!=body.revision:
+                if exact_retry(c,'event',row,body,u['id']):
+                    return view(c,row,planner,visible,now,zone)
                 conflict()
             line=c.execute('SELECT checked FROM event_checklist_lines WHERE checklist_id=? AND material_id=?',(id,body.material_id)).fetchone()
             if line is None:

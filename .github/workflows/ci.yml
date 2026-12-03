@@ -27,15 +27,25 @@ jobs:
         run: python scripts/audit_localization.py --output test-artifacts/localization-audit.json
       - name: API and JS tests
         run: bash scripts/check.sh
-      - name: Rollback against exact V5 and V14 code (synthetic databases)
-        run: |
-          set -euo pipefail
-          git fetch --depth=1 origin 43669639431e359768797b28f2b700bd038eae2a
-          git worktree add --detach "$RUNNER_TEMP/kot-legacy-v5" FETCH_HEAD
-          python tests/rollback_release.py "$RUNNER_TEMP/kot-legacy-v5"
-          git fetch --depth=1 origin cae641715735554a4f5b85fce9668f32725508c2
-          git worktree add --detach "$RUNNER_TEMP/kot-legacy-v14" FETCH_HEAD
-          python tests/rollback_release.py "$RUNNER_TEMP/kot-legacy-v14" --schema 14
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: Europe/Brussels
+      SCREEN_DIR: ${{ github.workspace }}/test-artifacts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact baseline dependencies and dev tools
+        run: >-
+          python -m pip install --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt -r requirements-dev.txt
       - name: Build local OCR assets
         run: bash scripts/vendor-ocr.sh
       - name: Browser smoke (synthetic accounts, temporary DB)
@@ -48,6 +58,12 @@ jobs:
           python tests/browser_smoke.py
           python -m tests.browser_release
           python -m tests.browser_audit
+      - name: Persistent Chromium shell integrity and recovery
+        if: success() || failure()
+        run: |
+          set -euo pipefail
+          export CHROMIUM="$(command -v google-chrome || command -v chromium)"
+          python tests/browser_shell_lifecycle.py
       - name: Screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -102,6 +118,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install synthetic contract dependencies
+        run: python -m pip install --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -121,6 +142,13 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           cd mobile/android
           gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Exact-provider native package and private TLS contracts
+        run: |
+          set -euo pipefail
+          mapfile -t jars < <(find "$HOME/.gradle/caches/modules-2/files-2.1/org.bouncycastle/bcprov-jdk15to18/1.87" -type f -name 'bcprov-jdk15to18-1.87.jar')
+          test "${#jars[@]}" = 1
+          PYTHONPATH=. python tests/native_shell_package_contract.py --bcprov "${jars[0]}"
+          python tests/native_private_ca_contract.py
       - uses: actions/upload-artifact@v4
         with:
           name: kidontrack-android-debug

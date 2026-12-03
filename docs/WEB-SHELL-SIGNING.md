@@ -1,5 +1,7 @@
 # Independent web-shell signature (RC1 development)
 
+**Pre-release CI preparation (2026-12-03):** the owner excludes previous distributed server-release rollback only. Independently verified web-shell recovery, controlled local generation selection and queue retention remain mandatory. Manual CI now includes persistent Chromium shell lifecycle, exact Gradle BouncyCastle 1.87 Java package/TLS contracts, Swift CryptoKit/grammar contracts and Windows signed-store console contracts. No CI or native activation executed; device/transport/signing gates remain open.
+
 ## Windows generation store candidate
 
 The Windows port now provides a separate `VerifiedShellStore` and console contracts (not linked to the client). Bounded metadata/payload, exact inventory, local fixed drive and reparse-point checks, staging/reverification, explicit marker selection and returned-byte digest validation; no automatic rollback. Same-volume replace and OS durability are pending real Windows validation. Use the existing .NET 10 console project on a trusted host, including `-- --reparse` for symlink contracts. No .NET compile or execution here; see [audit](AUDIT-RC1.md).

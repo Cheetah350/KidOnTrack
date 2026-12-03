@@ -28,4 +28,6 @@ node tests/structured_packing.cjs
 node tests/transfer_checklists.cjs
 node tests/event_checklists.cjs
 node tests/checklist_history.cjs
+node tests/checklist_pagination.cjs
+node tests/locale_runtime.cjs
 bash -n scripts/vendor-ocr.sh

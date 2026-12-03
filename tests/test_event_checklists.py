@@ -247,3 +247,22 @@ def test_history_pagination_read_only_and_owner_scope(api):
     with tx() as c:
         assert c.execute('SELECT COUNT(*) FROM event_checklist_history').fetchone()[0]==6
         assert c.execute('SELECT revision FROM event_checklists WHERE id=?',(ids[0],)).fetchone()[0]==7
+
+
+def test_event_page_exact_retry_and_option_history(api):
+    client,tx,state,materials,model=api
+    body,result=preview(client,model);ids=confirm(client,body,result).json()['ids'];id=ids[0]
+    path=BASE+f'/{id}/check';data={'material_id':1,'revision':1,'checked':True}
+    result=client.put(path,json=data,headers={'X-Role':'1'});assert result.status_code==200
+    assert client.put(path,json=data,headers={'X-Role':'1'}).json()==result.json()
+    assert client.put(path,json={**data,'material_id':2},headers={'X-Role':'1'}).status_code==409
+    with tx(True) as c:
+        assert c.execute('SELECT COUNT(*) FROM event_checklist_history WHERE checklist_id=?',(id,)).fetchone()[0]==1
+        c.execute("INSERT INTO history_log(entity,entity_id) VALUES('event_options',1)")
+    assert client.put(path,json={**data,'revision':2,'checked':False},headers={'X-Role':'1'}).status_code==409
+    params={'child_id':1,'first':'2026-12-03','last':'2026-12-10','limit':1}
+    response=client.get(BASE+'/page',params=params,headers={'X-Role':'1'})
+    assert response.status_code==200,response.text
+    assert response.json()['items'][0]['status']=='conflict' and response.json()['after_id'] is None
+    assert client.get(BASE+'/page',params={**params,'after_id':ids[1]},headers={'X-Role':'1'}).status_code==422
+    assert client.get(BASE+'/page',params={**params,'limit':51},headers={'X-Role':'1'}).status_code==422

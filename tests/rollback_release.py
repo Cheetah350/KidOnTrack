@@ -1,4 +1,4 @@
-"""Exercise migration and rollback with the an exact previous source checkout.
+"""Optional historical compatibility utility (not a first-release CI gate).
 
 Both releases execute in separate processes with synthetic databases; no
 production files or services are used. This is a source/runtime rollback test,
@@ -69,30 +69,30 @@ def main():
     legacy = args.legacy.resolve()
     with tempfile.TemporaryDirectory(prefix='kot-rollback-') as tmp:
         temp=Path(tmp);live=temp/'live';live.mkdir()
-        old_backup=temp/f"before-v{args.schema}.sqlite3";new_backup=temp/'after-v15.sqlite3'
+        old_backup=temp/f"before-v{args.schema}.sqlite3";new_backup=temp/'after-v19.sqlite3'
         run(legacy,live,'-c',SEED)
         run(legacy,live,'-m','kidontrack.cli','backup',str(old_backup))
         assert inspect(old_backup)[0] == args.schema
         version,original=inspect(live/'myroutine.sqlite3')
         assert version == args.schema
         run(ROOT,live,'-c','from kidontrack import db; db.init(); db.init()')
-        assert inspect(live/'myroutine.sqlite3')==(15,original)
+        assert inspect(live/'myroutine.sqlite3')==(19,original)
         run(ROOT,live,'-m','kidontrack.cli','backup',str(new_backup))
         with sqlite3.connect(live/'myroutine.sqlite3') as c:
             c.execute("UPDATE tasks SET title='Post migration mutation' WHERE id=31")
         run(ROOT,live,'-m','kidontrack.cli','restore',str(new_backup))
         with sqlite3.connect(live/'myroutine.sqlite3') as c:
             assert c.execute('SELECT title FROM tasks WHERE id=31').fetchone()[0]=='Original task'
-        assert inspect(live/'myroutine.sqlite3')==(15,original)
+        assert inspect(live/'myroutine.sqlite3')==(19,original)
         rejected=run(legacy,live,'-c','from kidontrack import db; db.init()',ok=False)
-        assert rejected.returncode!=0 and 'Unsupported schema 15' in rejected.stderr,rejected.stderr
-        assert inspect(live/'myroutine.sqlite3')==(15,original)
+        assert rejected.returncode!=0 and 'Unsupported schema 19' in rejected.stderr,rejected.stderr
+        assert inspect(live/'myroutine.sqlite3')==(19,original)
         # Re-open an independent rollback directory, never downgrade the migrated copy.
         restored=temp/'restored';restored.mkdir()
         run(legacy,restored,'-m','kidontrack.cli','restore',str(old_backup))
         assert inspect(restored/'myroutine.sqlite3')==(args.schema,original)
         run(legacy,restored,'-c',VERIFY_API)
         run(ROOT,live,'-c',VERIFY_API)
-        print(f'Rollback PASS: V{args.schema} backup -> V15 migration/restore -> old binary rejects downgrade -> V{args.schema} restored API')
+        print(f'Rollback PASS: V{args.schema} backup -> V19 migration/restore -> old binary rejects downgrade -> V{args.schema} restored API')
 
 if __name__=='__main__':main()

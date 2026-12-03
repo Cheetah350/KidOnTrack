@@ -239,3 +239,48 @@ def test_history_survives_cancellation_and_checks_scope(api):
     with tx(True) as c:c.execute('UPDATE users SET active=0 WHERE id=1')
     assert client.get(path+'/history',headers={'X-Role':'1'}).status_code==404
     assert len(client.get(path+'/history').json()['entries'])==2
+
+
+def test_transfer_revision_survives_edit_revert_and_old_snapshots(api):
+    client,tx,state,item,model=api
+    body,result=preview(client,model,(1,));id=confirm(client,body,result).json()['ids'][0]
+    path=BASE+f'/{id}/check';data={'material_id':item['id'],'revision':1,'checked':True}
+    # The fixture returns identical boundaries, but the committed rule history changed.
+    with tx(True) as c:c.execute("INSERT INTO history_log(child_id,entity) VALUES(1,'custody'),(1,'custody')")
+    assert listing(client,1,'1').json()[0]['status']=='conflict'
+    assert client.put(path,json=data,headers={'X-Role':'1'}).status_code==409
+    assert client.post(BASE+f'/{id}/cancel',json={'revision':1}).status_code==200
+    body,result=preview(client,model,(1,));id=confirm(client,body,result).json()['ids'][0]
+    with tx(True) as c:c.execute('UPDATE transfer_checklists SET context_revision=NULL WHERE id=?',(id,))
+    assert listing(client,1,'1').json()[-1]['status']=='conflict'
+
+
+def test_transfer_page_and_exact_retry(api):
+    client,tx,state,item,model=api
+    body,result=preview(client,model);ids=confirm(client,body,result).json()['ids'];id=ids[0]
+    path=BASE+f'/{id}/check';data={'material_id':item['id'],'revision':1,'checked':True}
+    result=client.put(path,json=data,headers={'X-Role':'1'});assert result.status_code==200
+    assert client.put(path,json=data,headers={'X-Role':'1'}).json()==result.json()
+    assert client.put(path,json={**data,'checked':False},headers={'X-Role':'1'}).status_code==409
+    with tx(True) as c:
+        c.execute('UPDATE transfer_checklists SET cancelled=1 WHERE id=?',(id,))
+        c.execute('''INSERT INTO transfer_checklists(child_id,at,from_home_id,to_home_id,from_name,to_name,
+            model_id,model_revision,model_name,created,cancelled,context_revision)
+            SELECT child_id,at,from_home_id,to_home_id,from_name,to_name,model_id,model_revision,model_name,created,1,context_revision
+            FROM transfer_checklists WHERE id=?''',(id,))
+        for _ in range(100):
+            c.execute('''INSERT INTO transfer_checklists(child_id,at,from_home_id,to_home_id,from_name,to_name,
+                model_id,model_revision,model_name,created,cancelled,context_revision)
+                SELECT child_id,at,from_home_id,to_home_id,from_name,to_name,model_id,model_revision,model_name,created,1,context_revision
+                FROM transfer_checklists WHERE id=?''',(id,))
+        assert c.execute('SELECT COUNT(*) FROM transfer_checklist_history WHERE checklist_id=?',(id,)).fetchone()[0]==1
+    params={'child_id':1,'first':'2026-12-03','last':'2026-12-10','limit':20}
+    page=BASE+'/page';seen=[]
+    while True:
+        response=client.get(page,params=params,headers={'X-Role':'1'});assert response.status_code==200,response.text
+        data=response.json();seen.extend(x['id'] for x in data['items'])
+        if data['after_id'] is None:break
+        params['after_id']=data['after_id']
+    assert len(seen)==102 and len(set(seen))==102 and seen==sorted(seen)
+    assert client.get(page,params={**params,'after_id':ids[1]},headers={'X-Role':'1'}).status_code==422
+    assert client.get(page,params={**params,'child_id':2},headers={'X-Role':'1'}).status_code==403

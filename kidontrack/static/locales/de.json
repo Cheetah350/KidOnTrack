@@ -634,5 +634,7 @@
   "transfer_stale": "Der Zeitplan wurde geändert. Diese Checkliste ist schreibgeschützt, bis ein Elternteil sie überprüft.",
   "event_checklists": "Checklisten für Aktivitäten",
   "event_checklists_upcoming": "Bevorstehende Aktivitäten",
-  "event_checklist_review": "Wähle bis zu 20 sichtbare einmalige Aktivitäten innerhalb der nächsten 31 Tage des Familienkalenders. Eine bestehende Checkliste für denselben Termin wird nicht ersetzt."
+  "event_checklist_review": "Wähle bis zu 20 sichtbare einmalige Aktivitäten innerhalb der nächsten 31 Tage des Familienkalenders. Eine bestehende Checkliste für denselben Termin wird nicht ersetzt.",
+  "checklist_first_page": "Erste Seite",
+  "checklist_next_page": "Nächste Seite"
 }

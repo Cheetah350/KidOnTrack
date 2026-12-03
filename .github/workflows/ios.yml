@@ -15,6 +15,13 @@ jobs:
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/Shared/Snapshot.swift tests/ios_contracts.swift -o "$RUNNER_TEMP/ios-contracts"
           "$RUNNER_TEMP/ios-contracts"
+      - name: Verify signed shell and strict package grammar using Apple SDK
+        run: |
+          set -euo pipefail
+          swiftc mobile/ios/App/ShellVerifier.swift tests/ios_shell_contracts.swift -o "$RUNNER_TEMP/ios-shell"
+          "$RUNNER_TEMP/ios-shell"
+          swiftc mobile/ios/App/ShellPackageMetadata.swift tests/ios_package_contracts.swift -o "$RUNNER_TEMP/ios-package"
+          "$RUNNER_TEMP/ios-package"
       - name: Build unsigned application and embedded WidgetKit extension
         working-directory: mobile/ios
         run: |
