@@ -1,5 +1,10 @@
 # KidOnTrack — roadmap de campagne autonome
 
+## Android Ed25519 compatibility checkpoint
+
+Lightweight Ed25519 verification is wired into the existing Android shell verifier without changing TLS or activating a local WebView shell. 18 verifier + 19 store JVM contracts passed with BC 1.80 on OpenJDK; Gradle pins 1.87, which was not restored or built here. API 26–32 and 33+ acceptance, production pin distribution and activation remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
+
+
 ## Calendar grid and exact-source validation — 2026-12-03
 
 Family calendar now displays a bounded graphical civil-day grid (one day, rolling seven days, actual calendar month), month aligned to locale week start when available, selected-day detail and activity-type checkboxes. Multi-day events appear on every overlapping family civil day, with exclusive end and DST-safe timezone projection. Only two preview chips per day; full cards only for selected day. Existing per-child conflict and sibling simultaneity flags are retained even if an activity filter hides another event. No new locale keys or server writes. This is a day-grid, not an hourly time-axis/transport solver; home filtering and physical browser/DOM/layout acceptance remain open. See [the audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md). All native, integrated, language and physical acceptance gates remain open.

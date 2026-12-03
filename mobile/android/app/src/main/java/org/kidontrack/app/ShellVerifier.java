@@ -4,10 +4,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
 import java.security.MessageDigest;
-import java.security.Signature;
-import java.security.spec.X509EncodedKeySpec;
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters;
+import org.bouncycastle.crypto.signers.Ed25519Signer;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
@@ -17,7 +16,6 @@ import java.util.Set;
 public final class ShellVerifier {
     private static final String FORMAT = "kidontrack-web-shell-ed25519-v1";
     private static final long LIMIT = 8L * 1024 * 1024;
-    private static final byte[] SPKI = unhex("302a300506032b6570032100");
     private ShellVerifier() {}
 
     public static final class Asset {
@@ -104,14 +102,15 @@ public final class ShellVerifier {
             if (!expectedKey.equals(hash(key)) || !expectedBundle.equals(identity(assets,workerHash))) return false;
             byte[] sig = Base64.getDecoder().decode(signature);
             if (sig.length != 64 || !signature.equals(Base64.getEncoder().encodeToString(sig))) return false;
-            byte[] encoded = new byte[SPKI.length+key.length];
-            System.arraycopy(SPKI,0,encoded,0,SPKI.length);
-            System.arraycopy(key,0,encoded,SPKI.length,key.length);
-            Signature verifier = Signature.getInstance("Ed25519");
-            verifier.initVerify(KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded)));
-            verifier.update("KidOnTrack web shell signature v1\0".getBytes(StandardCharsets.US_ASCII));
-            verifier.update(unhex(expectedBundle));
-            if (!verifier.verify(sig)) return false;
+            // Lightweight implementation: no platform Ed25519 dependency or
+            // registration/replacement of the system security provider.
+            Ed25519Signer verifier = new Ed25519Signer();
+            verifier.init(false,new Ed25519PublicKeyParameters(key,0));
+            byte[] domain = "KidOnTrack web shell signature v1\0".getBytes(StandardCharsets.US_ASCII);
+            byte[] identity = unhex(expectedBundle);
+            verifier.update(domain,0,domain.length);
+            verifier.update(identity,0,identity.length);
+            if (!verifier.verifySignature(sig)) return false;
             for (Asset a : assets) if (!matches(source.open(a.url),a.bytes,a.bytes,a.sha256)) return false;
             // Source must expose the raw worker, not the server's BUNDLE_ID-prefixed response.
             return matches(source.open("/sw.js"),LIMIT,-1,workerHash);

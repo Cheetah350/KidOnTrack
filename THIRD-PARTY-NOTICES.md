@@ -1,5 +1,8 @@
 # Third-party notices
 
+**Android development dependency (2026-12-03):** `org.bouncycastle:bcprov-jdk15to18:1.87` is declared in Gradle for lightweight Ed25519 verification. [Maven Central](https://central.sonatype.com/artifact/org.bouncycastle/bcprov-jdk15to18), [upstream MIT-style license](https://www.bouncycastle.org/about/license/). Retain exact JAR license/notice and audit embedded/transitive components before distribution. The exact dependency has not been restored or built; isolated JVM contracts used 1.80 only. No APK distribution authorized.
+
+
 **Development-only candidate (2026-12-03):** `windows/Verification` declares BouncyCastle.Cryptography 2.7.0, not referenced by the Windows application or release artifacts. [Official package](https://www.nuget.org/packages/BouncyCastle.Cryptography/2.7.0) and [upstream release](https://www.bouncycastle.org/download/bouncy-castle-c/) identify the regular Bouncy Castle/MIT-style license; the package also identifies modified Bzip2 Apache-2.0 material. Restore, exact transitive inventory, notices, license texts, security audit and compiled acceptance are pending before redistribution. No production dependency was added.
 
 KidOnTrack project code is licensed under AGPL-3.0-only (see LICENSE). This does not change the licenses of independently licensed components, assets, fonts, libraries or tools.

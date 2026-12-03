@@ -1,5 +1,8 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Décision d'implémentation RC1 :** vérifier Ed25519 via l'API légère Bouncy Castle afin de ne pas dépendre de l'algorithme JCA Android API 33+. Pas de changement de confiance TLS, d'activation WebView ou de minSdk. Dépendance 1.87 déclarée, validation exacte et appareils en attente; voir l'audit.
+
+
 **Décisions d'implémentation RC1 — revue ciblée :** une prévisualisation ou confirmation sans changement ne déclenche pas de demande de synchronisation ; lecture cohérente de l'agenda familial et des modèles, projection bornée sans données de matériel inutiles, affichage dans le fuseau familial. Formulaire de garde structuré avec conservation de la précision existante et confirmation liée à la révision. Contrôle du statut HTTP complet et de la taille/format du marqueur de cache. Le stockage signé iOS est préparatoire, pas un chargeur WebView actif.
 
 **Décisions d'implémentation RC1 — continuation :** application explicite d'un modèle de matériel à plusieurs événements futurs ponctuels, prévisualisation liée aux révisions et confirmation atomique; les validations existantes ne sont pas modifiées. Prévisualisation transactionnelle de la garde avant confirmation et copie explicite vers les foyers des enfants sélectionnés (nouvelle référence de récurrence, horizon de contrôle 93 jours). Agenda familial avec sélection multiple et période bornée à 31 jours; distinguer simultanéité et conflit de transport. Export signé et stockage local vérifié préparatoires, sans activation native ni changement de confiance. Voir [le suivi](RC1-PRIORITY-TRACKER.md) pour les limites et validations restantes.

@@ -1,5 +1,8 @@
 # RC1 third-party license review
 
+**Android development dependency (2026-12-03):** `org.bouncycastle:bcprov-jdk15to18:1.87` is declared in Gradle for lightweight Ed25519 verification. [Maven Central](https://central.sonatype.com/artifact/org.bouncycastle/bcprov-jdk15to18), [upstream MIT-style license](https://www.bouncycastle.org/about/license/). Retain exact JAR license/notice and audit embedded/transitive components before distribution. The exact dependency has not been restored or built; isolated JVM contracts used 1.80 only. No APK distribution authorized.
+
+
 **2026-12-03 development addendum:** standalone Windows verification candidate pins BouncyCastle.Cryptography 2.7.0; official package and upstream license information reviewed at source level, including the package's modified Bzip2 notice. Not linked by production Windows client. Exact package restore, transitive license/security audit and redistribution verification pending; do not ship before acceptance.
 
 Review date: 2026-12-02. Source baseline: `e7a1f1bb9f9ad273d871a44aa32265a309f7f60b`. Scope: tracked source and dependency declarations, not a built artifact or legal certification.

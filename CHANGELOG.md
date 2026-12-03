@@ -1,5 +1,8 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: Android lightweight Ed25519 candidate (BC 1.87 declared); 18 verifier and 19 store JVM contracts passed using locally available BC 1.80. Exact dependency, Android build/device and activation remain pending; no trust change.
+
+
 - RC1: graphical family day/week/month grid in family timezone, activity-type filter and selected-day details; multi-day/exclusive-end handling. Exact V8 helper contracts passed; actual DOM acceptance pending. Updated complete Node worker suites and 19 SQLite fixture tests pass on prior exact commit blobs. See docs/AUDIT-RC1.md.
 
 

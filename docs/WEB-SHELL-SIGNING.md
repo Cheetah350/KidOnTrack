@@ -1,5 +1,10 @@
 # Independent web-shell signature (RC1 development)
 
+## Android Ed25519 compatibility checkpoint
+
+Lightweight Ed25519 verification is wired into the existing Android shell verifier without changing TLS or activating a local WebView shell. 18 verifier + 19 store JVM contracts passed with BC 1.80 on OpenJDK; Gradle pins 1.87, which was not restored or built here. API 26–32 and 33+ acceptance, production pin distribution and activation remain open. See [audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md).
+
+
 ## iOS package/store candidate
 
 `ShellPackageMetadata.swift` parses the strict KOT-SHELL-PACKAGE-1 grammar (20 Foundation contracts passed on Linux). `VerifiedShellStore.swift` provides bounded reads, exact inventory checks, CryptoKit-backed re-verification of candidate/staged generations, explicit selection and per-read digest checks. Its Linux typecheck used compile-only CryptoKit/ShellVerifier stubs; no actual cryptographic/store execution on Apple. Foundation atomic marker replacement still requires real OS/power-loss acceptance. Run grammar tests independently: `swiftc mobile/ios/App/ShellPackageMetadata.swift tests/ios_package_contracts.swift -o /tmp/kot-ios-package && /tmp/kot-ios-package`. WKWebView integration, independently distributed pins and compatible rollback remain open.
@@ -20,7 +25,7 @@ python -m scripts.export_web_shell \
 
 The output must be new and outside the static tree. Strict ASCII LF manifest.kot contains KOT-SHELL-PACKAGE-1, bundle ID, key fingerprint, canonical base64 signature, raw-worker SHA-256, count, then one ordered bytes/hash/exact-URL record per asset. Asset filenames are SHA-256 of exact URL; worker.js is separate. The Java store rejects extra files, symlinks, malformed metadata, unknown identities and altered content, checks the staged copy independently, and installs into an app-private generation. Installation never selects it. Selection re-verifies against supplied authorization and atomically replaces a marker; load checks selection and package; reads recheck returned bytes. Prior generation is retained; rollback requires explicit separately authorized selection. Do not treat caller-supplied pins from an untrusted server as authorization. Store directory must be exclusively controlled by the app; concurrent malicious filesystem writers are outside this primitive's trust boundary.
 
-Reproduce synthetic Python-to-Java tests with `PYTHONPATH=. python tests/native_shell_package_contract.py` (JDK supporting Ed25519). 19 isolated contracts passed. No loader, production key, pin distribution, native WebView activation, secure API transport, account migration, old Android provider, iOS/Windows store port, power-loss durability, storage retention/GC, or queue-compatible rollback policy is delivered by this checkpoint. These are still acceptance gates.
+Reproduce synthetic Python-to-Java tests with `PYTHONPATH=. python tests/native_shell_package_contract.py --bcprov /trusted/bcprov-jdk15to18-1.87.jar` (JDK supporting Ed25519). 19 isolated contracts passed. No loader, production key, pin distribution, native WebView activation, secure API transport, account migration, old Android provider, iOS/Windows store port, power-loss durability, storage retention/GC, or queue-compatible rollback policy is delivered by this checkpoint. These are still acceptance gates.
 
 ## Additional native verifier candidates
 

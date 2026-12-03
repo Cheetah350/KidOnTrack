@@ -40,6 +40,17 @@ public class ShellVerifierContracts {
         require(!verify(ASSETS,WORKER,"kidontrack-web-shell-ed25519-v1",BUNDLE,KEY,SIG,PUBLIC,KEY,"0".repeat(64),GOOD),"unauthorized version");
         require(!verify(ASSETS,WORKER,"other",BUNDLE,KEY,SIG,PUBLIC,KEY,BUNDLE,GOOD),"unknown format");
         require(!check(ASSETS,SIG,url->{throw new java.io.IOException();}),"unavailable source");
-        System.out.println("Shell verifier: 15 contracts PASS");
+        // Remove the host JCA Ed25519 providers in this isolated test process.
+        for (var provider : java.security.Security.getProviders()) {
+            if (provider.getService("Signature","Ed25519") != null || provider.getService("KeyFactory","Ed25519") != null)
+                java.security.Security.removeProvider(provider.getName());
+        }
+        var before=java.security.Security.getProviders();
+        try { java.security.Signature.getInstance("Ed25519"); throw new AssertionError("JCA Ed25519 still available"); }
+        catch (java.security.NoSuchAlgorithmException expected) { }
+        require(check(ASSETS,SIG,GOOD),"valid without platform Ed25519");
+        require(!check(ASSETS,"A"+SIG.substring(1),GOOD),"bad signature without platform Ed25519");
+        require(Arrays.equals(before,java.security.Security.getProviders()),"no global provider mutation");
+        System.out.println("Shell verifier: 18 contracts PASS (including no platform Ed25519)");
     }
 }
