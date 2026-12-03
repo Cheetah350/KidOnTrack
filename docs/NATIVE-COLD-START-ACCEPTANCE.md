@@ -1,5 +1,9 @@
 # Native cold-start acceptance — RC1 (not yet passed)
 
+## Updated worker suites
+
+Both complete Node shell suites passed on exact commit 42d6c8f blobs (see [audit](AUDIT-RC1.md)); browser and native acceptance remain open.
+
 ## Cache reuse follow-up
 
 Shared worker rejects malformed protocol-1 fields and can reuse a fully verified exact generation offline. Isolated Node contracts passed; no physical cold-start row closed. Chromium policy still blocks the loopback preflight. Native trust and loader gates unchanged.

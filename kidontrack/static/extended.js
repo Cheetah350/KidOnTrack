@@ -355,6 +355,43 @@ function familyCalendarRows(families,selected=''){
     sweep([...busy].reverse(),row=>-row.start,(row,negativeStart)=>-negativeStart<row.end);
     return rows;
 }
+function familyCalendarRange(value,length){
+    const parse=value=>new Date(value+'T00:00:00Z');
+    const chosen=parse(value);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(chosen.getTime())||chosen.toISOString().slice(0,10)!==value||![1,7,31].includes(length))
+        throw Error('Invalid calendar range');
+    const first=length===31?value.slice(0,7)+'-01':value;
+    const end=length===31?new Date(Date.UTC(chosen.getUTCFullYear(),chosen.getUTCMonth()+1,0)):new Date(chosen.getTime()+(length-1)*86400000);
+    return {first,last:end.toISOString().slice(0,10)};
+}
+function familyCalendarDays(rows,first,last,timeZone){
+    const start=Date.parse(first+'T00:00:00Z'),end=Date.parse(last+'T00:00:00Z');
+    if(!Number.isFinite(start)||!Number.isFinite(end)||end<start||end-start>30*86400000)throw Error('Invalid calendar range');
+    const formatter=new Intl.DateTimeFormat('en-CA',{timeZone,calendar:'gregory',numberingSystem:'latn',year:'numeric',month:'2-digit',day:'2-digit'});
+    const civil=instant=>{
+        const parts=Object.fromEntries(formatter.formatToParts(new Date(instant)).map(p=>[p.type,p.value]));
+        return parts.year+'-'+parts.month+'-'+parts.day;
+    };
+    const days=[];
+    for(let i=start;i<=end;i+=86400000)days.push({day:new Date(i).toISOString().slice(0,10),rows:[]});
+    for(const row of rows){
+        // End is exclusive. A midnight finish does not belong to the next day.
+        const from=civil(row.start),through=civil(row.end-1);
+        for(const day of days)if(day.day>=from&&day.day<=through)day.rows.push(row);
+    }
+    return days;
+}
+function familyCalendarMonthOffset(first,locale){
+    let weekStart=1;
+    try{
+        const loc=new Intl.Locale(locale);
+        const info=typeof loc.getWeekInfo==='function'?loc.getWeekInfo():loc.weekInfo;
+        if(Number.isInteger(info?.firstDay)&&info.firstDay>=1&&info.firstDay<=7)weekStart=info.firstDay;
+    }catch{}
+    const weekday=new Date(first+'T00:00:00Z').getUTCDay()||7;
+    return (weekday-weekStart+7)%7;
+}
+
 function packingProgress(items){
     return {done:items.filter(item=>item.checked===true).length,total:items.length};
 }
@@ -389,23 +426,65 @@ async function renderFamilyCalendar(element){
         error.textContent='';target.innerHTML='';load.disabled=true;
         const controls=[all,...boxes,first,length];controls.forEach(x=>x.disabled=true);
         try{
-            const query=new URLSearchParams({first:first.value,last:dayPlus(first.value,Number(length.value)-1),child_ids:selected.join(',')});
+            const view=Number(length.value),range=familyCalendarRange(first.value,view);
+            const query=new URLSearchParams({...range,child_ids:selected.join(',')});
             const families=await fam('/agenda-overlay?'+query);
             if(!element.isConnected||me?.id!==owner||me.role!=='parent'||me.scoped)return;
             const rows=familyCalendarRows(families,selected);
             const timeZone=families[0]?.family_timezone;
-            const dayFormat=new Intl.DateTimeFormat(language,{timeZone,weekday:'long',year:'numeric',month:'long',day:'numeric'});
+            const dayFormat=new Intl.DateTimeFormat(language,{timeZone:'UTC',weekday:'long',year:'numeric',month:'long',day:'numeric'});
+            const cellFormat=new Intl.DateTimeFormat(language,{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});
             const clock=new Intl.DateTimeFormat(language,{timeZone,hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'});
-            let day='';
-            target.innerHTML=rows.length?rows.map(row=>{
-                const e=row.event,label=dayFormat.format(new Date(row.start)),heading=day!==label?'<h3>'+esc(label)+'</h3>':'';
-                day=label;
-                return heading+'<article class="note"><b>'+esc(row.childName)+' · '+esc(e.title)+'</b>'+
-                    '<p>'+esc(clock.format(new Date(e.start)))+' – '+esc(clock.format(new Date(e.end)))+' · '+esc(F(e.kind))+'</p>'+
-                    (e.driver?'<p>'+esc(e.driver)+'</p>':'')+
-                    (row.conflict?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+
-                    (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+'</article>';
-            }).join(''):'<p>'+esc(F('no_events'))+'</p>';
+            const number=new Intl.NumberFormat(language);
+            const kinds=[...new Set(rows.map(row=>row.event.kind))];
+            const active=new Set(kinds);
+            let chosen=first.value;
+            target.innerHTML=(kinds.length?'<details class="family-calendar-filters"><summary>'+esc(F('kind'))+'</summary><fieldset class="checks"><legend>'+esc(F('kind'))+'</legend>'+
+                kinds.map((kind,i)=>'<label><input type="checkbox" data-family-kind="'+i+'" checked> '+esc(F(kind))+'</label>').join('')+'</fieldset></details>':'')+
+                '<div class="family-calendar-grid" data-columns="'+(view===1?1:7)+'" id="family-calendar-days"></div>'+
+                '<section id="family-calendar-day-detail"></section>';
+            const grid=target.querySelector('#family-calendar-days'),detail=target.querySelector('#family-calendar-day-detail');
+            const dateOf=day=>new Date(day+'T00:00:00Z');
+            let days=[];
+            const showDay=()=>{
+                if(!element.isConnected||me?.id!==owner||me.role!=='parent'||me.scoped)return;
+                const current=days.find(day=>day.day===chosen)||days[0];
+                if(!current)return;
+                chosen=current.day;
+                grid.querySelectorAll('[data-family-day]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.familyDay===chosen)));
+                detail.innerHTML='<h3>'+esc(dayFormat.format(dateOf(chosen)))+'</h3>'+
+                    (current.rows.length?current.rows.map(row=>{
+                        const e=row.event;
+                        return '<article class="note"><b>'+esc(row.childName)+' · '+esc(e.title)+'</b>'+
+                            '<p>'+esc(clock.format(new Date(e.start)))+' – '+esc(clock.format(new Date(e.end)))+' · '+esc(F(e.kind))+'</p>'+
+                            (e.driver?'<p>'+esc(e.driver)+'</p>':'')+
+                            (row.conflict?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+
+                            (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+'</article>';
+                    }).join(''):'<p>'+esc(F('no_events'))+'</p>');
+            };
+            const showGrid=()=>{
+                // Only the chosen day receives full event cards. Keep the grid
+                // bounded even for 2,000 events spanning all 31 civil days.
+                days=familyCalendarDays(rows.filter(row=>active.has(row.event.kind)),range.first,range.last,timeZone);
+                if(!days.some(day=>day.day===chosen))chosen=range.first;
+                const offset=view===31?familyCalendarMonthOffset(range.first,language):0;
+                grid.innerHTML='<span class="family-calendar-blank" aria-hidden="true"></span>'.repeat(offset)+days.map(day=>{
+                    const label=dayFormat.format(dateOf(day.day));
+                    return '<button type="button" class="family-calendar-cell" data-family-day="'+day.day+'" aria-pressed="'+(day.day===chosen)+'" aria-label="'+esc(label+' · '+number.format(day.rows.length))+'">'+
+                        '<span class="family-calendar-date">'+esc(cellFormat.format(dateOf(day.day)))+'</span>'+
+                        '<span class="family-calendar-count">'+esc(number.format(day.rows.length))+'</span>'+
+                        day.rows.slice(0,2).map(row=>'<span class="family-calendar-chip">'+esc(row.childName+' · '+row.event.title)+'</span>').join('')+
+                        (day.rows.length>2?'<span class="family-calendar-chip">+'+esc(number.format(day.rows.length-2))+'</span>':'')+'</button>';
+                }).join('');
+                grid.querySelectorAll('[data-family-day]').forEach(button=>button.onclick=()=>{chosen=button.dataset.familyDay;showDay()});
+                showDay();
+            };
+            target.querySelectorAll('[data-family-kind]').forEach(input=>input.onchange=()=>{
+                const kind=kinds[Number(input.dataset.familyKind)];
+                if(input.checked)active.add(kind);else active.delete(kind);
+                showGrid();
+            });
+            showGrid();
         }catch(e){if(element.isConnected)error.textContent=e.message;}
         finally{controls.forEach(x=>x.disabled=false);load.disabled=false;}
     };

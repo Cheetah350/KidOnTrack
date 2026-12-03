@@ -1,5 +1,8 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: graphical family day/week/month grid in family timezone, activity-type filter and selected-day details; multi-day/exclusive-end handling. Exact V8 helper contracts passed; actual DOM acceptance pending. Updated complete Node worker suites and 19 SQLite fixture tests pass on prior exact commit blobs. See docs/AUDIT-RC1.md.
+
+
 - RC1 follow-up audit: stricter manifest grammar, single-stream cache audit, verified exact-generation offline reinstall, history-bound packing/custody review and read-only exact no-op custody confirmation. 25 Node and six SQLite extracted-function contracts passed; full integration remains unrun. See docs/AUDIT-RC1.md.
 
 

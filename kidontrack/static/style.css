@@ -101,3 +101,16 @@ html.large-text .child-mode .day-progress>.row:first-child{padding-right:0;backg
 html.large-text .child-mode .hero:has(#child-weather){grid-template-areas:"greeting greeting" "weather weather" "action action"}
 html.large-text .child-mode #child-weather{justify-self:start}
 @media(max-width:360px){header>.brand{font-size:1rem;gap:6px}.head-actions button{padding-inline:7px}.child-mode .task .check{width:42px;height:42px;min-height:42px}}
+
+/* Family calendar: bounded graphical day/week/month selector and daily details. */
+.family-calendar-filters{margin-block:10px}
+.family-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(86px,1fr));gap:5px;overflow-x:auto;padding:3px;margin:12px 0}
+.family-calendar-grid[data-columns="1"]{grid-template-columns:minmax(0,1fr)}
+.family-calendar-cell{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:start;min-width:0;min-height:110px;padding:8px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;font-weight:500;overflow:hidden}
+.family-calendar-cell[aria-pressed="true"]{border:2px solid var(--accent);padding:7px;background:var(--soft)}
+.family-calendar-cell:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.family-calendar-date{font-size:.82rem;font-weight:700;overflow-wrap:anywhere}
+.family-calendar-count{font-size:1.15rem;font-weight:750;color:var(--accent)}
+.family-calendar-chip{max-width:100%;font-size:.73rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#family-calendar-day-detail{min-width:0;overflow-wrap:anywhere}
+@media(max-width:720px){.family-calendar-grid{grid-template-columns:repeat(7,minmax(78px,1fr))}}

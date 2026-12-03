@@ -1,5 +1,9 @@
 # KidOnTrack — roadmap de campagne autonome
 
+## Calendar grid and exact-source validation — 2026-12-03
+
+Family calendar now displays a bounded graphical civil-day grid (one day, rolling seven days, actual calendar month), month aligned to locale week start when available, selected-day detail and activity-type checkboxes. Multi-day events appear on every overlapping family civil day, with exclusive end and DST-safe timezone projection. Only two preview chips per day; full cards only for selected day. Existing per-child conflict and sibling simultaneity flags are retained even if an activity filter hides another event. No new locale keys or server writes. This is a day-grid, not an hourly time-axis/transport solver; home filtering and physical browser/DOM/layout acceptance remain open. See [the audit](AUDIT-RC1.md) and [priority tracker](RC1-PRIORITY-TRACKER.md). All native, integrated, language and physical acceptance gates remain open.
+
 ## Follow-up audit — 2026-12-03
 
 Cache audits now consume a single response stream, cancel retained invalid bodies, enforce exact protocol-1 manifest fields/types and permit offline reinstall only after verifying the entire exact generation. Packing batch confirmation binds event history and displayed child name. Custody review binds target-rule history and treats exact no-op confirmation as read-only, without history or device refresh. All legacy protocols and the eleven-priority scope remain unchanged. See [the audit](AUDIT-RC1.md) and [the retained priority tracker](RC1-PRIORITY-TRACKER.md). Targeted isolated evidence only; full acceptance remains open.

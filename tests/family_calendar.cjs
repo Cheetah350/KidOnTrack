@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const text=fs.readFileSync(require('node:path').join(__dirname,'../kidontrack/static/extended.js'),'utf8');
 const first=text.indexOf('function familyCalendarRows('),last=text.indexOf('function packingProgressMarkup(',first);
 assert.ok(first>=0&&last>first);
-const {familyCalendarRows,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,packingProgress})');
+const {familyCalendarRows,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress}=vm.runInNewContext(text.slice(first,last)+'\n({familyCalendarRows,familyCalendarRange,familyCalendarDays,familyCalendarMonthOffset,packingProgress})');
 let count=0;
 for(let seed=0;seed<100;seed++){
     const families=Array.from({length:5},(_,i)=>({child_id:i+1,name:'Fixture',conflicts:[],
@@ -29,4 +29,22 @@ for(let seed=0;seed<100;seed++){
 }
 assert.equal(packingProgress([{checked:true},{checked:false},{checked:true}]).done,2);
 assert.equal(packingProgress([]).total,0);
+assert.equal(familyCalendarRange('2024-02-20',31).first,'2024-02-01');
+assert.equal(familyCalendarRange('2024-02-20',31).last,'2024-02-29');
+assert.equal(familyCalendarRange('2026-12-30',7).last,'2027-01-05');
+assert.equal(familyCalendarRange('2026-12-03',1).last,'2026-12-03');
+assert.throws(()=>familyCalendarRange('2026-02-30',31));
+assert.equal(familyCalendarMonthOffset('2026-12-01','fr-BE'),1);
+const fixture=(start,end)=>({start:Date.parse(start),end:Date.parse(end)});
+const spans=[fixture('2026-03-28T22:00:00Z','2026-03-29T22:00:00Z'),
+    fixture('2026-03-29T22:00:00Z','2026-03-30T00:00:00Z'),
+    fixture('2026-03-27T23:00:00Z','2026-04-01T00:00:00Z')];
+const days=familyCalendarDays(spans,'2026-03-28','2026-03-30','Europe/Brussels');
+assert.equal(JSON.stringify(days.map(x=>x.rows.length)),'[2,2,2]');
+assert.equal(days[1].rows.includes(spans[0]),true);
+assert.equal(days[2].rows.includes(spans[0]),false); // exclusive midnight after DST
+assert.equal(familyCalendarDays([fixture('2026-10-25T00:30:00Z','2026-10-25T01:30:00Z')],'2026-10-25','2026-10-25','Europe/Brussels')[0].rows.length,1);
+assert.equal(familyCalendarDays([fixture('2026-12-03T23:30:00Z','2026-12-04T00:30:00Z')],'2026-12-04','2026-12-04','Asia/Tokyo')[0].rows.length,1);
+assert.equal(familyCalendarDays([],'2026-12-01','2026-12-31','Europe/Brussels').length,31);
+assert.throws(()=>familyCalendarDays([],'2026-12-01','2027-01-01','Europe/Brussels'));
 console.log('Family calendar and packing progress contracts: '+count+' overlap comparisons PASS');

@@ -1,5 +1,13 @@
 # RC1 — targeted technical audit and corrections (2026-12-03)
 
+## Family calendar continuation — 2026-12-03
+
+Family calendar now displays a bounded graphical civil-day grid (one day, rolling seven days, actual calendar month), month aligned to locale week start when available, selected-day detail and activity-type checkboxes. Multi-day events appear on every overlapping family civil day, with exclusive end and DST-safe timezone projection. Only two preview chips per day; full cards only for selected day. Existing per-child conflict and sibling simultaneity flags are retained even if an activity filter hides another event. No new locale keys or server writes. This is a day-grid, not an hourly time-axis/transport solver; home filtering and physical browser/DOM/layout acceptance remain open.
+
+**Calendar evidence:** 11115 actual V8 assertions using exact helper fragment (3941 chars, FNV64 `def7a447bcd9e5ef`), including previous sibling-overlap oracle, selection, leap/month and year rollover, DST spring/fall, timezones and exclusive end. Full candidate JS syntax-compiled in V8. The persisted Node test was added, but this calendar run used the exact extracted helper/test statements in V8, not Node or DOM. Chromium policy blocker unchanged.
+
+**Additional exact-source validation of 42d6c8f (2026-12-03):** both complete persisted Node 22.16.0 shell suites PASS with actual WebCrypto/Response and cache/network doubles (worker blob `60a2dd12c27f920bc4e6b1b5c0f7013f102558ab`, test blobs `8afccfff3d84842cbc391aa919b30e3780e9646a`, `faad9b954448432ac640b653e1d3bdedada39658`). Both persisted pytest fixture suites PASS, 19 tests (11 packing, 8 custody), exact module blobs `94a50ecf4a5e66de3e864f1f4f9d78511606cd82`, `736a9a928193ceef8e3eb79c02278ba8b1c3fb04`, `ef3ef2133270c0a6d2e2fc873af42abfd8ade078`, test blobs `aaea4069c6926d332e7585e5388e98bdc3e078a8`, `4009ea78d99c216ba5346f38b07ec32485fe6ecf`. All local files matched Git blob hashes. Real SQLite with synthetic planner/event models, not integrated app. No browser/device acceptance.
+
 ## Follow-up audit — exact cache reuse and revision integrity (2026-12-03)
 
 - **P1 cache:** valid exact-generation reinstall previously required a network manifest before inspecting the verified local cache. Reordered checks; wrong/corrupt generations still fail closed.

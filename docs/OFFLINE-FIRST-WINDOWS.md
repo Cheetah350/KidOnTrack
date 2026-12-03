@@ -1,5 +1,9 @@
 # RC1 — architecture offline-first et clients Windows
 
+## Updated worker suites
+
+Both complete Node shell suites passed on exact commit 42d6c8f blobs (see [audit](AUDIT-RC1.md)); browser and native acceptance remain open.
+
 ### Exact-generation reuse and read-only confirmation
 
 Verified complete cache can be reused before network on reinstall; cache audit consumes a single stream. Exact no-op reviewed custody confirmations do not change history or request device sync. No administrative offline draft/replay, native activation or change to HTTPS. See [audit](AUDIT-RC1.md).
