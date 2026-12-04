@@ -25,6 +25,32 @@ Require(!Check([assets[0],assets[0]],files,signature,bundle),"duplicate");
 Require(!Check(assets,files,"A"+signature[1..],bundle),"signature");
 Require(!Check(assets,files,signature,new string('0',64)),"pin");
 Console.WriteLine("Windows shell signature contracts: PASS");
+var origin = new Uri("https://family.home.arpa:8443/");
+void Route(string url, string method, bool document, NativeShellRoute.Kind action, string? asset=null)
+{
+    var route=NativeShellRoute.Decide(origin,url,method,document);
+    Require(route.Action==action && route.Asset==asset,"native route: "+url);
+}
+string authority=origin.GetLeftPart(UriPartial.Authority);
+Route(authority+"/","GET",true,NativeShellRoute.Kind.Signed,"/");
+Route(authority+"/#pair=fixture","GET",true,NativeShellRoute.Kind.Signed,"/");
+Route(authority+"/calendar-oauth?code=fixture&state=fixture","GET",true,NativeShellRoute.Kind.Signed,"/static/calendar-oauth.html");
+Route(authority+"/static/app.js?v=1","GET",false,NativeShellRoute.Kind.Signed,"/static/app.js?v=1");
+Route(authority+"/static/app.js?v=wrong","GET",false,NativeShellRoute.Kind.Signed,"/static/app.js?v=wrong");
+Route(authority+"/manifest.webmanifest","GET",false,NativeShellRoute.Kind.Signed,"/manifest.webmanifest");
+Route(authority+"/api/me","GET",false,NativeShellRoute.Kind.Network);
+Route(authority+"/api/login","POST",false,NativeShellRoute.Kind.Network);
+Route(authority+"/api/offline/v1/replay-safe-v1","POST",false,NativeShellRoute.Kind.Network);
+Route(authority+"/static/vendor/tesseract/pdf/pdf.min.mjs","GET",false,NativeShellRoute.Kind.Network);
+foreach(string path in new[]{"/api/../static/app.js","/api/%2e%2e/static/app.js","/api/%2fstatic/app.js","/sw.js","/web-bundle.json","/anything","/static/../api/me","/static/%2e%2e/app.js","/static//app.js","/static/app.js?","/static/app.js?v=a?b","/manifest.webmanifest?v=1","/static/vendor/tesseract/../app.js","/static/vendor/tesseract/pdf/pdf.min.mjs?v=1"})
+    Route(authority+path,"GET",false,NativeShellRoute.Kind.Deny);
+Route(authority+"/api/me","GET",true,NativeShellRoute.Kind.Deny);
+Route(authority+"/static/app.js","GET",true,NativeShellRoute.Kind.Deny);
+Route(authority+"/static/app.js","POST",false,NativeShellRoute.Kind.Deny);
+Route(authority+"/?unknown=1","GET",true,NativeShellRoute.Kind.Deny);
+foreach(string url in new[]{"http://family.home.arpa:8443/","https://family.home.arpa/","https://other.home.arpa:8443/","https://user@family.home.arpa:8443/","not a URL"})
+    Route(url,"GET",false,NativeShellRoute.Kind.Deny);
+Console.WriteLine("Windows signed native routing: PASS");
 
 string HashText(string value) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
     Encoding.ASCII.GetBytes(value))).ToLowerInvariant();
@@ -141,6 +167,36 @@ try
         finally { File.Delete(marker); }
         store.Select(second,nextKey,nextPin,nextBundle);
     }
-    Console.WriteLine("Windows shell store contracts: PASS");
+    string bootRoot=Path.Combine(work,"boot-store"),profile=Path.Combine(work,"profile");
+    Directory.CreateDirectory(profile);
+    NativeShellBootstrap.PrepareProfile(profile,true);
+    NativeShellBootstrap.PrepareProfile(profile,true);
+    Reject(()=>NativeShellBootstrap.PrepareProfile(profile,false),"no downgrade to legacy profile");
+    string legacy=Path.Combine(work,"legacy-profile");Directory.CreateDirectory(legacy);
+    File.WriteAllText(Path.Combine(legacy,"origin.txt"),"synthetic");
+    Reject(()=>NativeShellBootstrap.PrepareProfile(legacy,true),"legacy profile not silently migrated");
+    Require(File.ReadAllText(Path.Combine(legacy,"origin.txt"))=="synthetic","legacy profile preserved");
+    string legacyWeb=Path.Combine(work,"legacy-web");Directory.CreateDirectory(Path.Combine(legacyWeb,"WebView"));
+    Reject(()=>NativeShellBootstrap.PrepareProfile(legacyWeb,true),"legacy worker profile refused");
+    string queue=Path.Combine(profile,"queue-fixture");File.WriteAllText(queue,"pending-operation");
+    var boot=NativeShellBootstrap.Open(bootRoot,a,key,pin,bundle);
+    Require(Encoding.ASCII.GetString(boot.ReadAsset("/"))=="home","native bootstrap installs bundled package");
+    string bootMarker=Path.Combine(bootRoot,"active");
+    string bootName=File.ReadAllText(bootMarker).TrimEnd('\n');
+    string movedSource=a+"-away";Directory.Move(a,movedSource);
+    try
+    {
+        Require(NativeShellBootstrap.Open(bootRoot,a,key,pin,bundle).BundleId==bundle,"reopen without packaged source");
+        File.Delete(bootMarker);
+        Require(NativeShellBootstrap.Open(bootRoot,a,key,pin,bundle).BundleId==bundle,"recover exact generation without source");
+        Require(File.ReadAllText(bootMarker).TrimEnd('\n')==bootName,"recovery selects original verified generation");
+    }
+    finally{Directory.Move(movedSource,a);}
+    File.WriteAllText(Path.Combine(bootRoot,bootName,"assets",HashText("/")),"hack");
+    Require(Encoding.ASCII.GetString(NativeShellBootstrap.Open(bootRoot,a,key,pin,bundle).ReadAsset("/"))=="home","repair from bundled signed bytes");
+    Require(Directory.Exists(Path.Combine(bootRoot,bootName)),"prior generation retained");
+    Reject(()=>NativeShellBootstrap.Open(bootRoot,a,key,new string('0',64),bundle),"wrong independent pin");
+    Require(File.ReadAllText(queue)=="pending-operation","unrelated queue state preserved");
+    Console.WriteLine("Windows shell store and native bootstrap contracts: PASS");
 }
 finally { Directory.Delete(work,recursive:true); }

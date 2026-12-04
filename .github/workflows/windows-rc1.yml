@@ -40,20 +40,25 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --onedir --name KidOnTrack.Discovery --paths . windows/discovery_client.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Publish unsigned Windows x64 applications
+      - name: Publish unsigned Windows x64 applications (ephemeral shell fixture)
         run: |
+          $env:PYTHONPATH = "."
+          $assets = Join-Path $env:RUNNER_TEMP "kot-signed-assets"
+          $pins = @(python tests/prepare_native_shell_fixture.py $assets)
+          if ($LASTEXITCODE -ne 0 -or $pins.Count -ne 3) { throw "Signed shell fixture preparation failed" }
           dotnet publish windows/Server/KidOnTrack.Server.csproj -c Release -r win-x64 --self-contained true -o out/server
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish windows/Client/KidOnTrack.Client.csproj -c Release -r win-x64 --self-contained true -o out/client
+          dotnet publish windows/Client/KidOnTrack.Client.csproj -c Release -r win-x64 --self-contained true -o out/client "-p:KotShellAssets=$assets" "-p:KotShellKeyHex=$($pins[0])" "-p:KotShellKeySha256=$($pins[1])" "-p:KotShellBundleId=$($pins[2])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item dist/KidOnTrack.Backend out/server/KidOnTrack.Backend -Recurse
           Copy-Item dist/KidOnTrack.Discovery out/client/KidOnTrack.Discovery -Recurse
           Copy-Item LICENSE,THIRD-PARTY-NOTICES.md out/server/
           Copy-Item LICENSE,THIRD-PARTY-NOTICES.md out/client/
+          if (!(Test-Path out/client/kot-shell/manifest.kot) -or !(Test-Path out/client/kot-shell/worker.js) -or !(Test-Path out/client/kot-shell/assets)) { throw "Signed shell missing from publish tree" }
       - name: Smoke packaged backend with synthetic HTTPS and fresh profile
         run: python windows/smoke_backend.py out/server/KidOnTrack.Backend/KidOnTrack.Backend.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-rc1-unsigned-development
+          name: windows-rc1-unsigned-development-shell-fixture
           path: out/
           retention-days: 7

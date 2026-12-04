@@ -4,6 +4,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <!-- Isolated verification candidate, not linked by the production Windows client. -->
+  <!-- Signed-shell verification library used by the native Windows client and console contracts. -->
   <ItemGroup><PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" /></ItemGroup>
 </Project>

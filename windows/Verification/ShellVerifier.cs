@@ -7,7 +7,7 @@ using Org.BouncyCastle.Crypto.Signers;
 
 namespace KidOnTrack.Verification;
 
-// Isolated candidate library. Not referenced by the Windows application yet.
+// Independent verifier used by the signed native client and console contracts.
 public static class ShellVerifier
 {
     const long Limit = 8L * 1024 * 1024;

@@ -1,3 +1,4 @@
+using KidOnTrack.Verification;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System.Text.RegularExpressions;
@@ -24,6 +25,7 @@ sealed class ClientWindow : Form
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
     readonly ToolStripStatusLabel status = new("Connect to your family server");
     Uri? origin;
+    VerifiedShellStore.LoadedShell? verifiedShell;
     bool erasing, failed, navigating, purging, connecting, restartRequired, rendererFailed, tlsFailed;
     ulong? activeNavigationId;
     static readonly HttpClient health = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
@@ -47,15 +49,26 @@ sealed class ClientWindow : Form
         forget.Click += async (_, _) => await Forget();
         Shown += async (_, _) =>
         {
+            bool legacy = false;
             try
             {
                 Directory.CreateDirectory(profile);
+                var pins = NativeShellWeb.ReadAuthorization();
+                legacy = pins is null;
+                NativeShellBootstrap.PrepareProfile(profile, pins is not null);
+                if (pins is not null)
+                {
+                    status.Text = "KidOnTrack";
+                    verifiedShell = await Task.Run(() => NativeShellWeb.Load(profile, pins));
+                    if (IsDisposed) return;
+                }
                 var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(profile, "WebView"));
                 await view.EnsureCoreWebView2Async(env);
                 var core = view.CoreWebView2;
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.IsWebMessageEnabled = false;
+                if (verifiedShell is not null) await NativeShellWeb.Attach(core, () => erasing ? null : origin, verifiedShell);
                 core.NavigationStarting += (_, e) =>
                 {
                     if (!Allowed(e.Uri)) { e.Cancel = true; return; }
@@ -100,7 +113,8 @@ sealed class ClientWindow : Form
                 }
                 else await Connect();
             }
-            catch { status.Text = "WebView2 runtime unavailable or initialization failed."; }
+            catch (NativeShellProfileException) { restartRequired = true; status.Text = NativeShellWeb.Notice(true); }
+            catch { restartRequired = true; status.Text = legacy ? "WebView2 runtime unavailable or initialization failed." : NativeShellWeb.Notice(false); }
         };
     }
 
@@ -116,6 +130,8 @@ sealed class ClientWindow : Form
     bool Allowed(string address)
     {
         if (address == "about:blank") return true;
+        if (verifiedShell is not null)
+            return !erasing && origin is not null && NativeShellRoute.Decide(origin, address, "GET", true).Action == NativeShellRoute.Kind.Signed;
         return !erasing && origin is not null && Uri.TryCreate(address, UriKind.Absolute, out var uri)
             && uri.Scheme == "https" && uri.UserInfo.Length == 0
             && string.Equals(uri.GetLeftPart(UriPartial.Authority), origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);

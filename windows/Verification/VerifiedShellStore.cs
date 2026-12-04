@@ -29,7 +29,7 @@ public sealed class VerifiedShellStore
 
     // Reject junctions, mounted/reparse directories and symlink ancestors,
     // not merely the leaf file. Require a local path on Windows.
-    static void CheckDirectory(string path)
+    internal static void CheckDirectory(string path)
     {
         if (OperatingSystem.IsWindows() &&
             (!Regex.IsMatch(path, @"\A[A-Za-z]:[\\/]") ||
