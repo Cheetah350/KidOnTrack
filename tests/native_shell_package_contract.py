@@ -46,12 +46,17 @@ def main():
         release_store=work/'release-store';release_store.mkdir()
         subprocess.run(['javac','--release','17','-cp',str(jar),'-d',str(classes),str(source/'ShellVerifier.java'),
                         str(source/'VerifiedShellStore.java'),str(root/'tests/VerifiedShellStoreContracts.java'),
-                        str(root/'tests/ShellVerifierContracts.java'),str(root/'tests/ActualShellContracts.java')],check=True,timeout=30)
+                        str(root/'tests/ShellVerifierContracts.java'),str(root/'tests/ActualShellContracts.java'),
+                        str(source/'PrivateOrigin.java'),str(source/'NativeShellRoute.java'),str(source/'NativeShellPackage.java'),
+                        str(source/'NativeShellBootstrap.java'),str(root/'tests/NativeShellRouteContracts.java'),
+                        str(root/'tests/NativeShellPackageContracts.java')],check=True,timeout=30)
         classpath=os.pathsep.join((str(classes),str(jar)))
         subprocess.run(['java','-cp',classpath,'ShellVerifierContracts'],check=True,timeout=30)
         raw=public.public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw).hex()
         subprocess.run(['java','-cp',classpath,'VerifiedShellStoreContracts',str(store),*map(str,packages),raw,pin,*ids],check=True,timeout=30)
-        subprocess.run(['java','-cp',classpath,'ActualShellContracts',str(release_store),str(package),raw,pin,identity],check=True,timeout=30)
+        subprocess.run(['java','-cp',classpath,'org.kidontrack.app.NativeShellRouteContracts'],check=True,timeout=30)
+        subprocess.run(['java','-cp',classpath,'org.kidontrack.app.NativeShellPackageContracts'],check=True,timeout=30)
+        subprocess.run(['java','-cp',classpath,'org.kidontrack.app.ActualShellContracts',str(release_store),str(package),raw,pin,identity],check=True,timeout=30)
 
 
 if __name__=='__main__':main()

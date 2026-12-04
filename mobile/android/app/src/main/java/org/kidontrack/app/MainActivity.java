@@ -15,6 +15,7 @@ import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ServiceWorkerController;
+import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerWebSettings;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceResponse;
@@ -55,6 +56,7 @@ public class MainActivity extends Activity {
     private boolean failed;
     private boolean rendererLost;
     private boolean tlsFailed;
+    private boolean shellOpening;
     private LanDiscovery discovery;
     private AlertDialog discoveryDialog;
 
@@ -62,6 +64,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         prefs = NativeState.prefs(this);
         origin = prefs.getString("origin", null);
+        if (!prepareNativeProfile()) return;
         if (prefs.getBoolean("erasing", false)) forgetServer();
         else if (origin == null) configure();
         else open(origin + "/");
@@ -219,7 +222,59 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean prepareNativeProfile() {
+        boolean signed=BuildConfig.KOT_SIGNED_SHELL, previous=prefs.getBoolean("native_shell_profile",false);
+        if(signed==previous)return true;
+        // Never allow an older service worker to control a signed shell, or
+        // silently switch a verified profile back to legacy network loading.
+        if(previous||origin!=null||prefs.getBoolean("erasing",false)||
+                new java.io.File(getApplicationInfo().dataDir,"app_webview").exists()){
+            showShellFailure(true);return false;
+        }
+        if(!prefs.edit().putBoolean("native_shell_profile",true).commit()){showShellFailure(true);return false;}
+        return true;
+    }
+
+    private void showShellFailure(boolean profileMismatch) {
+        LinearLayout root=layout(16);
+        TextView message=new TextView(this);
+        String language=getResources().getConfiguration().getLocales().get(0).getLanguage();
+        switch(language){
+            case "fr": message.setText(profileMismatch?"Profil existant conservé. Migration du profil requise avant d’ouvrir cette version.":"Interface signée indisponible. Réessaie sans effacer les données.");break;
+            case "nl": message.setText(profileMismatch?"Bestaand profiel behouden. Profielmigratie vereist voordat deze versie kan worden geopend.":"Ondertekende interface niet beschikbaar. Probeer opnieuw zonder gegevens te wissen.");break;
+            case "de": message.setText(profileMismatch?"Vorhandenes Profil bleibt erhalten. Vor dem Öffnen dieser Version ist eine Profilmigration erforderlich.":"Signierte Oberfläche nicht verfügbar. Erneut versuchen, ohne Daten zu löschen.");break;
+            default: message.setText(profileMismatch?"Existing profile retained. Profile migration is required before opening this version.":"Signed interface unavailable. Retry without clearing data.");break;
+        }
+        root.addView(message);
+        if(!profileMismatch&&origin!=null){
+            Button retry=new Button(this);retry.setText(R.string.connect);retry.setOnClickListener(v->open(origin+"/"));root.addView(retry);
+            Button settings=new Button(this);settings.setText(R.string.device_settings);settings.setOnClickListener(v->showDeviceSettings());root.addView(settings);
+        }
+        setContentView(root);
+    }
+
     private void open(String url) {
+        if(!BuildConfig.KOT_SIGNED_SHELL){openWeb(url,null);return;}
+        if(shellOpening)return;
+        if(!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){showShellFailure(false);return;}
+        shellOpening=true;
+        final String expectedOrigin=origin;
+        TextView loading=new TextView(this);loading.setText(R.string.app_name);setContentView(loading);
+        new Thread(()->{
+            VerifiedShellStore.LoadedShell verified=null;
+            try{verified=NativeShellWeb.load(this);}catch(Exception rejected){/* fail closed */}
+            final VerifiedShellStore.LoadedShell shell=verified;
+            runOnUiThread(()->{
+                shellOpening=false;
+                if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)||!java.util.Objects.equals(expectedOrigin,origin))return;
+                if(shell==null){showShellFailure(false);return;}
+                try{openWeb(url,shell);}catch(RuntimeException rejected){closeWebView();showShellFailure(false);}
+            });
+        },"kot-verified-shell").start();
+    }
+
+    private void openWeb(String url, VerifiedShellStore.LoadedShell shell) {
+        final String shellOrigin=origin;
         web = new WebView(this);
         failed = false;
         rendererLost = false;
@@ -228,6 +283,9 @@ public class MainActivity extends Activity {
         worker.setAllowFileAccess(false);
         worker.setAllowContentAccess(false);
         worker.setCacheMode(WebSettings.LOAD_DEFAULT);
+        if(shell!=null)ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return NativeShellWeb.denied();}
+        });
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -235,18 +293,23 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setSupportMultipleWindows(false);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(shell==null?WebSettings.LOAD_DEFAULT:WebSettings.LOAD_NO_CACHE);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
+        if(shell!=null)WebViewCompat.addDocumentStartJavaScript(web,"Object.defineProperty(window,'__kotNativeVerifiedShell',{value:true});",Collections.singleton(shellOrigin));
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
+                return shell==null?null:NativeShellWeb.intercept(shellOrigin,shell,request);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if(shell!=null&&request.isForMainFrame())return NativeShellRoute.decide(shellOrigin,request.getUrl().toString(),request.getMethod(),true).kind!=NativeShellRoute.Kind.SIGNED;
                 return !matchesOrigin(request.getUrl().toString());
             }
 
             @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (view != web) return;
-                if (!matchesOrigin(url)) { view.stopLoading(); return; }
+                if (!matchesOrigin(url)||(shell!=null&&NativeShellRoute.decide(shellOrigin,url,"GET",true).kind!=NativeShellRoute.Kind.SIGNED)) { view.stopLoading(); return; }
                 showFailure(false);
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -437,7 +500,7 @@ public class MainActivity extends Activity {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), () -> {
                 CookieManager.getInstance().flush();
-                if (!prefs.edit().clear().commit()) {
+                if (!prefs.edit().clear().putBoolean("native_shell_profile",BuildConfig.KOT_SIGNED_SHELL).commit()) {
                     status.setText(R.string.erase_failed);
                     return;
                 }

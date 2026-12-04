@@ -114,5 +114,8 @@
   "/static/locales/ru.json",
   "/static/locales/sq.json",
   "/static/locales/sr.json",
-  "/static/locales/tr.json"
+  "/static/locales/tr.json",
+  "/static/calendar-oauth.html",
+  "/static/calendar-oauth.js",
+  "/static/icons/LICENSE.txt"
 ]

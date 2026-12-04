@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 Android signed-native startup integration candidate: verified package loading and exact same-origin WebView routing, preserved browser HTTPS API transport, no automatic old-profile migration, manual signed fixture build and JVM contracts. 44 isolated JVM cases passed; SDK/device acceptance pending.
+
 - RC1 stabilization: correct OAuth callback stylesheet version and require actual release-tree inventory/signature/export and JVM-store checks in existing manual validation. Synthetic Java contract passed; full-tree test pending.
 
 - RC1 stabilization: align signing/export URL grammar and reject redirected Android/iOS signed-store roots during reads and operations. Actual Python and JVM synthetic regression evidence; native SDK/device acceptance pending.

@@ -157,7 +157,7 @@ function applyOptions(v){extOptions=v;document.documentElement.dataset.palette=v
 async function loadOptions(){try{applyOptions(await fam('/options'));await syncOffline();await OfflineWindow.flush(me)}catch(e){if(e.network&&(OfflineWindow.get()||snapshot()))offlineView()}}
 function soundDone(){if(!extOptions.sound)return;try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.setValueAtTime(660,c.currentTime);o.frequency.setValueAtTime(880,c.currentTime+.09);g.gain.setValueAtTime(.055,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.22);o.start();o.stop(c.currentTime+.25);o.onended=()=>c.close()}catch{}}
 async function setupPush(){
-    if(!window.isSecureContext||!('PushManager' in window)||!('Notification' in window)||!('serviceWorker' in navigator)){
+    if(window.__kotNativeVerifiedShell||!window.isSecureContext||!('PushManager' in window)||!('Notification' in window)||!('serviceWorker' in navigator)){
         throw Error(F('push_unsupported'));
     }
     const registration=await navigator.serviceWorker.getRegistration();

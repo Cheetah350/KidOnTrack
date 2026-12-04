@@ -22,7 +22,31 @@ if (kotTrustDir != null) {
  }.result.get()
  if (checked.exitValue != 0) throw new GradleException('Private trust overlay rejected')
 }
+// Trusted build inputs, never fetched from the family server. The raw public
+// key and exact identity become part of the independently signed APK.
+def kotShellAssets = providers.gradleProperty('kotShellAssets').orNull
+def kotShellKey = providers.gradleProperty('kotShellKeyHex').orNull
+def kotShellPin = providers.gradleProperty('kotShellKeySha256').orNull
+def kotShellBundle = providers.gradleProperty('kotShellBundleId').orNull
+def kotSigned = [kotShellAssets,kotShellKey,kotShellPin,kotShellBundle].any { it != null }
+if (kotSigned) {
+ if (!kotShellAssets || !new File(kotShellAssets).isAbsolute() ||
+     ![kotShellKey,kotShellPin,kotShellBundle].every { it != null && it ==~ /[a-f0-9]{64}/ } ||
+     !new File(kotShellAssets,'kot-shell/manifest.kot').isFile() ||
+     !new File(kotShellAssets,'kot-shell/worker.js').isFile() ||
+     !new File(kotShellAssets,'kot-shell/assets').isDirectory()) {
+   throw new GradleException('Signed native shell requires the verified package and independent release pins')
+ }
+}
 android {
+ buildFeatures { buildConfig true }
+ defaultConfig {
+   buildConfigField 'boolean', 'KOT_SIGNED_SHELL', kotSigned.toString()
+   buildConfigField 'String', 'KOT_SHELL_KEY', '"'+(kotShellKey ?: '')+'"'
+   buildConfigField 'String', 'KOT_SHELL_PIN', '"'+(kotShellPin ?: '')+'"'
+   buildConfigField 'String', 'KOT_SHELL_BUNDLE', '"'+(kotShellBundle ?: '')+'"'
+ }
+ if (kotSigned) sourceSets.main.assets.srcDir(new File(kotShellAssets))
  namespace 'org.kidontrack.app'
  compileSdk 35
  defaultConfig { applicationId 'org.kidontrack.app'; minSdk 26; targetSdk 35; versionCode 901; versionName '0.9.0-rc1' }
@@ -37,6 +61,11 @@ android {
    }
  }
  buildTypes { release { if (System.getenv('KOT_KEYSTORE')) signingConfig signingConfigs.release } }
+}
+// A legacy network-only debug build remains available for development.
+// A release build cannot silently omit the independently authorized shell.
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+ doFirst { if (!kotSigned) throw new GradleException('Release requires signed native shell inputs') }
 }
 dependencies {
  implementation 'androidx.webkit:webkit:1.13.0'

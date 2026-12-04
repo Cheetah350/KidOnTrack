@@ -38,7 +38,8 @@ def test_release_inventory_and_oauth_styles():
     main=Assets((ROOT/'index.html').read_text(encoding='utf-8'))
     callback=Assets((ROOT/'calendar-oauth.html').read_text(encoding='utf-8'))
     assert main.styles and callback.styles==main.styles
-    assert main.urls<=urls
+    assert main.urls<=urls and callback.urls<=urls
+    assert {'/static/calendar-oauth.html','/static/calendar-oauth.js','/static/icons/LICENSE.txt'}<=urls
     assert {'/','/manifest.webmanifest','/static/locales/manifest.json'}<=urls
     manifest=json.loads((ROOT/'manifest.webmanifest').read_text(encoding='utf-8'))
     assert {icon['src'] for icon in manifest['icons']}<=urls
