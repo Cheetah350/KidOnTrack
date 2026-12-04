@@ -19,7 +19,8 @@ public static class NativeShellBootstrap
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    public static void PrepareProfile(string directory, bool signed)
+    public enum ProfileState { Legacy, Signed, MigrationRequired }
+    public static ProfileState InspectProfile(string directory, bool signed)
     {
         VerifiedShellStore.CheckDirectory(directory);
         string marker = Path.Combine(directory, ProfileMarker);
@@ -29,16 +30,42 @@ public static class NativeShellBootstrap
             if (!signed || (flags & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
                 new FileInfo(marker).Length != 1 || File.ReadAllBytes(marker)[0] != 1)
                 throw new NativeShellProfileException();
-            return;
+            return ProfileState.Signed;
         }
-        if (!signed) return;
-        // An existing profile can contain an active unverified service worker.
-        // Do not open it in signed mode, erase it or silently switch origins.
-        foreach (string entry in new[] { "WebView", "origin.txt", "origin.txt.tmp", "erase.pending" })
-            if (Present(Path.Combine(directory, entry))) throw new NativeShellProfileException();
-        using var file = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        file.WriteByte(1);
-        file.Flush(flushToDisk: true);
+        if (!signed) return ProfileState.Legacy;
+        // An interrupted explicit data wipe must be resumed by its original
+        // client; never reinterpret it as permission to migrate or erase.
+        if (Present(Path.Combine(directory, "erase.pending"))) throw new NativeShellProfileException();
+        foreach (string entry in new[] { "WebView", "origin.txt", "origin.txt.tmp" })
+        {
+            var path = Path.Combine(directory, entry);
+            if (!Present(path)) continue;
+            var flags = File.GetAttributes(path);
+            if ((flags & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
+                ((flags & FileAttributes.Directory) != 0) != (entry == "WebView"))
+                throw new NativeShellProfileException();
+        }
+        // A new profile also follows the same cache-only transition. The
+        // marker is written only after verified shell loading and WebView2's
+        // selective service-worker/cache cleanup have actually succeeded.
+        return ProfileState.MigrationRequired;
+    }
+
+    public static void CompleteProfileMigration(string directory)
+    {
+        if (InspectProfile(directory, true) != ProfileState.MigrationRequired) throw new NativeShellProfileException();
+        string marker = Path.Combine(directory, ProfileMarker);
+        string temporary = marker + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                file.WriteByte(1);
+                file.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, marker, overwrite: false);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     static bool Hex64(string value) => Regex.IsMatch(value, @"\A[a-f0-9]{64}\z");

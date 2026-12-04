@@ -28,6 +28,7 @@ sealed class ClientWindow : Form
     VerifiedShellStore.LoadedShell? verifiedShell;
     bool erasing, failed, navigating, purging, connecting, restartRequired, rendererFailed, tlsFailed;
     ulong? activeNavigationId;
+    bool initialized;
     static readonly HttpClient health = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 4096 };
     string EraseMarker => Path.Combine(profile, "erase.pending");
@@ -55,7 +56,7 @@ sealed class ClientWindow : Form
                 Directory.CreateDirectory(profile);
                 var pins = NativeShellWeb.ReadAuthorization();
                 legacy = pins is null;
-                NativeShellBootstrap.PrepareProfile(profile, pins is not null);
+                var profileState = NativeShellBootstrap.InspectProfile(profile, pins is not null);
                 if (pins is not null)
                 {
                     status.Text = "KidOnTrack";
@@ -68,7 +69,20 @@ sealed class ClientWindow : Form
                 core.Settings.AreHostObjectsAllowed = false;
                 core.Settings.AreDevToolsEnabled = false;
                 core.Settings.IsWebMessageEnabled = false;
-                if (verifiedShell is not null) await NativeShellWeb.Attach(core, () => erasing ? null : origin, verifiedShell);
+                if (verifiedShell is not null)
+                {
+                    if (profileState == NativeShellBootstrap.ProfileState.MigrationRequired)
+                    {
+                        // No family document has been navigated. Remove ONLY
+                        // executable web caches/registrations, never cookies,
+                        // IndexedDB, LocalStorage, AllSite or AllProfile.
+                        await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.ServiceWorkers |
+                            CoreWebView2BrowsingDataKinds.CacheStorage | CoreWebView2BrowsingDataKinds.DiskCache);
+                        if (IsDisposed) return;
+                        NativeShellBootstrap.CompleteProfileMigration(profile);
+                    }
+                    await NativeShellWeb.Attach(core, () => erasing ? null : origin, verifiedShell);
+                }
                 core.NavigationStarting += (_, e) =>
                 {
                     if (!Allowed(e.Uri)) { e.Cancel = true; return; }
@@ -105,6 +119,7 @@ sealed class ClientWindow : Form
                     tlsFailed = failed && IsTlsFailure(e.WebErrorStatus);
                     status.Text = !failed ? "KidOnTrack" : ConnectionNotice(tlsFailed);
                 };
+                initialized = true;
                 if (File.Exists(EraseMarker)) { await EraseConfirmed(); return; }
                 if (File.Exists(AddressFile) && Parse(File.ReadAllText(AddressFile)) is Uri saved)
                 {
@@ -169,7 +184,7 @@ sealed class ClientWindow : Form
     void Retry(bool explicitRequest)
     {
         if (restartRequired) { status.Text = RecoveryNotice(true); return; }
-        if (erasing || origin is null || view.CoreWebView2 is null || navigating || (tlsFailed && !explicitRequest)) return;
+        if (!initialized || erasing || origin is null || view.CoreWebView2 is null || navigating || (tlsFailed && !explicitRequest)) return;
         try
         {
             if (failed) { rendererFailed = false; view.CoreWebView2.Navigate(origin.AbsoluteUri); }
@@ -264,7 +279,7 @@ sealed class ClientWindow : Form
     async Task Connect()
     {
         if (restartRequired) { status.Text = RecoveryNotice(true); return; }
-        if (view.CoreWebView2 is null || erasing || connecting || File.Exists(EraseMarker)) return;
+        if (!initialized || view.CoreWebView2 is null || erasing || connecting || File.Exists(EraseMarker)) return;
         if (origin is not null) { status.Text = "Forget the current server before associating another one."; return; }
         using var dialog = new Form { Text = "Associate KidOnTrack", Width = 570, Height = 360, StartPosition = FormStartPosition.CenterParent };
         var box = new TextBox { Dock = DockStyle.Top, PlaceholderText = "HTTPS address or invitation link", Text = LocalServerSuggestion() };
@@ -321,7 +336,7 @@ sealed class ClientWindow : Form
     async Task Forget()
     {
         if (restartRequired) { status.Text = RecoveryNotice(true); return; }
-        if (view.CoreWebView2 is null || connecting) return;
+        if (!initialized || view.CoreWebView2 is null || connecting) return;
         if (MessageBox.Show(this, "Clear local data, including any unsynchronized changes?", "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         await EraseConfirmed();
     }

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 Windows cache-only profile migration candidate: remove old worker and executable caches while preserving session/IndexedDB/localStorage; commit mode only after successful cleanup. C# and WebView2 acceptance pending.
+
 - RC1 iOS signed-native startup integration candidate: verified custom-scheme assets, scoped HTTPS transport, device-only session vault, runtime storage gate and manual signed fixture build. Foundation/Node contracts passed; Apple SDK and physical acceptance pending.
 
 - RC1 Windows native signed-shell startup integration candidate: link the verifier, exact WebView2 routing, profile-mode guard and manual fixture publish. C# and physical tests pending.
