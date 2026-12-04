@@ -220,9 +220,30 @@ async function recoverSelection(event,known){
     finally{if(recoveringShell===pending)recoveringShell=null;}
 }
 const unavailable=()=>new Response('Cached interface unavailable; reconnect and reopen KidOnTrack.',{status:503});
+// The server may decode percent-escaped separators/names and collapse empty
+// or dot segments before resolving a static file. Such aliases are not signed
+// URLs. Intercept and refuse ambiguous public paths, including encoded prefixes.
+function publicAssetPath(path){
+    return path==='/'||path==='/manifest.webmanifest'||path.startsWith('/static/');
+}
+function classifyAssetPath(path){
+    let decoded;
+    try{decoded=decodeURIComponent(path);}catch{return publicAssetPath(path)?'deny':'other';}
+    const parts=[];
+    for(const part of decoded.replace(/\\/g,'/').split('/')){
+        if(!part||part==='.')continue;
+        if(part==='..')parts.pop();else parts.push(part);
+    }
+    const normalized='/'+parts.join('/');
+    if(!publicAssetPath(path)&&!publicAssetPath(normalized))return 'other';
+    return normalized===path?'asset':'deny';
+}
 self.addEventListener('fetch',event=>{
     const u=new URL(event.request.url);
-    if(event.request.method!=='GET'||u.origin!==self.location.origin||!safeAsset(u.pathname+u.search))return;
+    if(event.request.method!=='GET'||u.origin!==self.location.origin)return;
+    const classification=classifyAssetPath(u.pathname);
+    if(classification==='other')return;
+    if(classification==='deny'||!safeAsset(u.pathname+u.search)){event.respondWith(unavailable());return;}
     if(u.pathname===MANIFEST)return;
     event.respondWith((async()=>{
         try{
@@ -256,7 +277,8 @@ self.addEventListener('fetch',event=>{
             }
             // A version mismatch for a known shell path is not an optional
             // resource. Do not mix scripts from a different version.
-            if(manifest.assets.some(x=>new URL(x.url,self.location.origin).pathname===u.pathname))return unavailable();
+            const path=inventoryPath(u.pathname);
+            if(path!==null&&manifest.assets.some(x=>inventoryPath(x.url)===path))return unavailable();
             return await fetch(event.request);
         }catch{return unavailable();}
     })());

@@ -101,6 +101,19 @@ function runtime(b,corrupt=false,offline=false,windows=[]){
   assert.equal(await (await final.request('/static/app.js?v=d')).text(),'d script');
   assert.equal(await (await runtime(d,false,true).request('/static/app.js?v=d')).text(),'d script');
   assert.equal((await final.request('/static/app.js?v=a')).status,503);
+  // StaticFiles can resolve encoded/duplicated path aliases to a signed
+  // file; never let those requests escape the selected shell policy.
+  const aliasRuntime=runtime({...d,files:{...d.files,
+    '/static/index.html':'unverified home',
+    '/static/vendor/tesseract/worker.min.js':'optional online OCR'}});
+  for(const path of ['/static/%61pp.js?v=d','/%73tatic/app.js?v=d','/static%2Fapp.js?v=d',
+      '/static//app.js?v=d','/static/a%2F..%2Fapp.js?v=d','/static/%5Capp.js?v=d',
+      '/static/index.html','/static/index.html?v=d','/static/app.js?v=%64']){
+    const response=await aliasRuntime.request(path);
+    assert.equal(response?.status,503,'unverified alias '+path);
+  }
+  assert.equal(await (await aliasRuntime.request('/static/vendor/tesseract/worker.min.js')).text(),'optional online OCR');
+  assert.equal(aliasRuntime.request('/api/me'),undefined);
   await active.put('/web-bundle.json',new Response('{bad json'));
   assert.equal((await runtime(d,false,true).request('/')).status,503);
   assert.equal(await (await final.request('/')).text(),'d home');
