@@ -35,9 +35,8 @@ final class NativeShellRoute {
                 !uri.normalize().getRawPath().equals(path)||path.contains("//")||
                 (query!=null&&(query.isEmpty()||query.contains("?"))))return deny();
             if(path.equals("/manifest.webmanifest")&&query==null)return signed(target);
-            // Optional, online-only OCR distribution is not part of the signed
-            // core. Never let a missing core asset fall through to the server.
-            if(path.startsWith("/static/vendor/tesseract/"))return query==null?network():deny();
+            // All executable resources, including optional OCR, require
+            // signed bytes. Never fall through to unsigned server scripts.
             if(path.startsWith("/static/")&&!path.endsWith("/"))return signed(target);
             return deny(); // includes service-worker registration and unknown paths
         } catch(IllegalArgumentException ex) { return deny(); }

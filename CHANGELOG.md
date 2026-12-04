@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 P0 native audit: require signed bytes for optional native OCR and explicit API request marker. 34 route JVM contracts passed; actual native OCR packaging and WebView acceptance remain blocking.
+
 - RC1 P0 Android audit: process-wide cookie-write lease and strict bridge fields. Local JVM lease contract passed; native acceptance pending.
 
 - RC1 native audit: bound storage readiness, guard startup preferences and OAuth callback, reset iOS transport epoch across navigation and serialize authentication transitions. Node adapter contracts passed; real SDK/device validation pending.

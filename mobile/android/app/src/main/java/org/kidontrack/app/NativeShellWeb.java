@@ -54,7 +54,14 @@ final class NativeShellWeb {
         // QR images and local download blobs; CSP still governs document use.
         if(!request.isForMainFrame()&&("data".equals(scheme)||"blob".equals(scheme)))return null;
         NativeShellRoute route=NativeShellRoute.decide(origin,request.getUrl().toString(),request.getMethod(),request.isForMainFrame());
-        if(route.kind==NativeShellRoute.Kind.NETWORK)return nativeHttps?denied():null; // never fall back to browser trust in private mode
+        if(route.kind==NativeShellRoute.Kind.NETWORK){
+            if(nativeHttps)return denied(); // no browser trust fallback in private mode
+            // Ordinary signed-shell API fetches carry the explicit header;
+            // a script/image/navigation URL cannot supply it.
+            boolean api=request.getRequestHeaders().entrySet().stream().anyMatch(h->
+                    "X-KidOnTrack".equalsIgnoreCase(h.getKey())&&"1".equals(h.getValue()));
+            return api?null:denied();
+        }
         if(route.kind==NativeShellRoute.Kind.DENY)return denied();
         try{return response(200,mime(route.asset),shell.readAsset(route.asset));}
         catch(IOException rejected){return response(503,"text/plain","Verified resource unavailable".getBytes(StandardCharsets.UTF_8));}

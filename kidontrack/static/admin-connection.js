@@ -56,7 +56,7 @@ const AdminConnection=(()=>{
         const timer=setTimeout(()=>controller.abort(),4000);
         const promise=(async()=>{
             try{
-                const response=await fetch('/api/me',{cache:'no-store',credentials:'same-origin',signal:controller.signal});
+                const response=await fetch('/api/me',{cache:'no-store',credentials:'same-origin',headers:{'X-KidOnTrack':'1'},signal:controller.signal});
                 if(revision!==epoch||me!==user)return false;
                 if(response.status===401){resetSession();loginView();return false;}
                 if(!response.ok)throw Error('Server unavailable');

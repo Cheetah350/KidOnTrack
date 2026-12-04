@@ -897,7 +897,7 @@ async function checkOfflineConnection(){
     checkingOffline=true;
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);
     try{
-        const r=await fetch('/api/me',{cache:'no-store',signal:controller.signal});
+        const r=await fetch('/api/me',{cache:'no-store',headers:{'X-KidOnTrack':'1'},signal:controller.signal});
         if(r.ok||r.status===401)location.reload();
     }catch{/* Wi-Fi may be connected while the family server is powered off. */}
     finally{clearTimeout(timer);checkingOffline=false;}

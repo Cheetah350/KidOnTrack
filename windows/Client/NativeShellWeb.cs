@@ -68,7 +68,13 @@ internal static class NativeShellWeb
             Uri? origin = currentOrigin();
             var route = origin is null ? new NativeShellRoute(NativeShellRoute.Kind.Deny) :
                 NativeShellRoute.Decide(origin, address, e.Request.Method, document);
-            if (route.Action == NativeShellRoute.Kind.Network) return; // WebView2 retains TLS and cookies
+            if (route.Action == NativeShellRoute.Kind.Network)
+            {
+                if (e.Request.Headers.Contains("X-KidOnTrack") &&
+                    e.Request.Headers.GetHeader("X-KidOnTrack") == "1") return; // browser TLS/cookies
+                e.Response = Response(core, 403, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Unavailable"));
+                return;
+            }
             if (route.Action == NativeShellRoute.Kind.Deny)
             {
                 e.Response = Response(core, 403, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Unavailable"));

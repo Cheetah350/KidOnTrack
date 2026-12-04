@@ -20,8 +20,10 @@ public class NativeShellRouteContracts {
         check(ORIGIN+"/api/me","GET",false,NETWORK,null);
         check(ORIGIN+"/api/login","POST",false,NETWORK,null);
         check(ORIGIN+"/api/offline/v1/replay-safe-v1","POST",false,NETWORK,null);
-        check(ORIGIN+"/static/vendor/tesseract/pdf/pdf.min.mjs","GET",false,NETWORK,null);
-        for(String path:new String[]{"/api/../static/app.js","/api/%2e%2e/static/app.js","/api/%2fstatic/app.js","/sw.js","/web-bundle.json","/anything","/static/../api/me","/static/%2e%2e/app.js","/static//app.js","/static/app.js?","/static/app.js?v=a?b","/manifest.webmanifest?v=1","/static/vendor/tesseract/../app.js","/static/vendor/tesseract/pdf/pdf.min.mjs?v=1"})check(ORIGIN+path,"GET",false,DENY,null);
+        check(ORIGIN+"/static/vendor/tesseract/pdf/pdf.min.mjs","GET",false,SIGNED,"/static/vendor/tesseract/pdf/pdf.min.mjs");
+        check(ORIGIN+"/static/vendor/tesseract/tesseract.min.js","GET",false,SIGNED,"/static/vendor/tesseract/tesseract.min.js");
+        check(ORIGIN+"/static/vendor/tesseract/pdf/pdf.min.mjs?v=1","GET",false,SIGNED,"/static/vendor/tesseract/pdf/pdf.min.mjs?v=1");
+        for(String path:new String[]{"/api/../static/app.js","/api/%2e%2e/static/app.js","/api/%2fstatic/app.js","/sw.js","/web-bundle.json","/anything","/static/../api/me","/static/%2e%2e/app.js","/static//app.js","/static/app.js?","/static/app.js?v=a?b","/manifest.webmanifest?v=1","/static/vendor/tesseract/../app.js"})check(ORIGIN+path,"GET",false,DENY,null);
         check(ORIGIN+"/api/me","GET",true,DENY,null);
         check(ORIGIN+"/static/app.js","GET",true,DENY,null);
         check(ORIGIN+"/static/app.js","POST",false,DENY,null);

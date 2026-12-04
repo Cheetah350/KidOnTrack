@@ -41,9 +41,8 @@ public sealed record NativeShellRoute(NativeShellRoute.Kind Action, string? Asse
             path.Split('/').Any(p => p is "." or "..") ||
             (query is not null && (query.Length == 0 || query.Contains('?')))) return Denied();
         if (path == "/manifest.webmanifest" && query is null) return Signed(target);
-        // Optional OCR is outside the independently signed core, as on Android.
-        if (path.StartsWith("/static/vendor/tesseract/", StringComparison.Ordinal))
-            return query is null ? Network() : Denied();
+        // Optional OCR must also come from authenticated bytes, never
+        // executable resources supplied by the family server.
         if (path.StartsWith("/static/", StringComparison.Ordinal) && !path.EndsWith('/')) return Signed(target);
         return Denied();
     }

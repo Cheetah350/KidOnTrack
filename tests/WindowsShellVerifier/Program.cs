@@ -41,8 +41,10 @@ Route(authority+"/manifest.webmanifest","GET",false,NativeShellRoute.Kind.Signed
 Route(authority+"/api/me","GET",false,NativeShellRoute.Kind.Network);
 Route(authority+"/api/login","POST",false,NativeShellRoute.Kind.Network);
 Route(authority+"/api/offline/v1/replay-safe-v1","POST",false,NativeShellRoute.Kind.Network);
-Route(authority+"/static/vendor/tesseract/pdf/pdf.min.mjs","GET",false,NativeShellRoute.Kind.Network);
-foreach(string path in new[]{"/api/../static/app.js","/api/%2e%2e/static/app.js","/api/%2fstatic/app.js","/sw.js","/web-bundle.json","/anything","/static/../api/me","/static/%2e%2e/app.js","/static//app.js","/static/app.js?","/static/app.js?v=a?b","/manifest.webmanifest?v=1","/static/vendor/tesseract/../app.js","/static/vendor/tesseract/pdf/pdf.min.mjs?v=1"})
+Route(authority+"/static/vendor/tesseract/pdf/pdf.min.mjs","GET",false,NativeShellRoute.Kind.Signed,"/static/vendor/tesseract/pdf/pdf.min.mjs");
+Route(authority+"/static/vendor/tesseract/tesseract.min.js","GET",false,NativeShellRoute.Kind.Signed,"/static/vendor/tesseract/tesseract.min.js");
+Route(authority+"/static/vendor/tesseract/pdf/pdf.min.mjs?v=1","GET",false,NativeShellRoute.Kind.Signed,"/static/vendor/tesseract/pdf/pdf.min.mjs?v=1");
+foreach(string path in new[]{"/api/../static/app.js","/api/%2e%2e/static/app.js","/api/%2fstatic/app.js","/sw.js","/web-bundle.json","/anything","/static/../api/me","/static/%2e%2e/app.js","/static//app.js","/static/app.js?","/static/app.js?v=a?b","/manifest.webmanifest?v=1","/static/vendor/tesseract/../app.js"})
     Route(authority+path,"GET",false,NativeShellRoute.Kind.Deny);
 Route(authority+"/api/me","GET",true,NativeShellRoute.Kind.Deny);
 Route(authority+"/static/app.js","GET",true,NativeShellRoute.Kind.Deny);
