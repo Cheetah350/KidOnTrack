@@ -6,7 +6,6 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -63,20 +62,19 @@ def local_file(root, relative):
 
 
 def asset_path(url):
-    if not isinstance(url, str) or not re.fullmatch(r'/[\x21-\x7e]*', url) or url.startswith('//'):
-        raise ValueError('Invalid asset URL')
-    parsed = urlsplit(url)
-    if parsed.scheme or parsed.netloc or parsed.fragment or '\\' in parsed.path or '%' in parsed.path:
-        raise ValueError('Invalid asset URL')
-    if parsed.path + ('?' + parsed.query if parsed.query else '') != url:
-        raise ValueError('Noncanonical asset URL')
-    if parsed.path == '/':
-        return 'index.html'
-    if parsed.path == '/manifest.webmanifest':
-        return 'manifest.webmanifest'
-    if not parsed.path.startswith('/static/'):
+    # Match the native verifier grammar before signing, not only on export.
+    if not isinstance(url, str) or len(url) > 1024 or not re.fullmatch(r'/[A-Za-z0-9_./?=&-]*', url) or url.startswith('//'):
+        raise ValueError('Invalid native asset URL')
+    path, sep, query = url.partition('?')
+    if sep and (not query or '?' in query):
+        raise ValueError('Invalid native asset query')
+    if path in ('/', '/manifest.webmanifest'):
+        if sep:
+            raise ValueError('Unexpected native root query')
+        return 'index.html' if path == '/' else 'manifest.webmanifest'
+    if not path.startswith('/static/'):
         raise ValueError('Nonpublic asset URL')
-    relative = parsed.path.removeprefix('/static/')
+    relative = path.removeprefix('/static/')
     if any(part in ('', '.', '..') for part in relative.split('/')):
         raise ValueError('Invalid asset path')
     return relative

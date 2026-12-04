@@ -67,6 +67,19 @@ public class VerifiedShellStoreContracts {
         Files.move(assets,moved);Files.createSymbolicLink(assets,moved);
         reject(()->selected.readAsset("/"),"redirected assets directory");
         Files.delete(assets);Files.move(moved,assets);
+        // Move the entire root with intact signed bytes. A loaded handle
+        // must not follow the redirected root even when all hashes match.
+        Path movedRoot=root.resolveSibling("moved-store");
+        Files.move(root,movedRoot);Files.createSymbolicLink(root,movedRoot);
+        try{
+            reject(()->selected.readAsset("/"),"loaded asset via redirected root");
+            reject(selected::readWorker,"loaded worker via redirected root");
+            reject(()->store.load(key,pin,aid),"load via redirected root");
+            reject(()->store.install(a,key,pin,aid),"install via redirected root");
+            reject(()->store.select(first,key,pin,aid),"select via redirected root");
+            reject(()->store.findVerifiedGeneration(key,pin,aid),"recover via redirected root");
+        }finally{Files.delete(root);Files.move(movedRoot,root);}
+        require(selected.bundleId().equals(aid)&&new String(selected.readAsset("/"),StandardCharsets.US_ASCII).equals("alpha"),"intact root remains usable");
         Path worker=root.resolve(first).resolve("worker.js");Files.writeString(worker,"modified");
         reject(selected::readWorker,"recheck before serving");
         reject(()->store.load(key,pin,aid),"corrupt selected store");

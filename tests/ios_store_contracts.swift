@@ -71,12 +71,18 @@ struct IOSStoreContracts {
         check(try store.load(rawKey:key,expectedKey:pin,expectedBundle:bundle).bundleID == bundle,"explicit recovery")
         for _ in 0..<3 { _ = try store.install(candidate,rawKey:key,expectedKey:pin,expectedBundle:bundle) }
         reject("bounded candidate count") { _ = try store.findVerifiedGeneration(rawKey:key,expectedKey:pin,expectedBundle:bundle) }
+        let intact = try store.load(rawKey:key,expectedKey:pin,expectedBundle:bundle)
         let moved = tmp.appendingPathComponent("moved")
         try fm.moveItem(at:root,to:moved)
         try fm.createSymbolicLink(at:root,withDestinationURL:moved)
+        reject("loaded asset via redirected root") { _ = try intact.readAsset("/") }
+        reject("loaded worker via redirected root") { _ = try intact.readWorker() }
         reject("redirected root install") { _ = try store.install(candidate,rawKey:key,expectedKey:pin,expectedBundle:bundle) }
         reject("redirected root select") { try store.select(b,rawKey:key,expectedKey:pin,expectedBundle:bundle) }
         reject("redirected root load") { _ = try store.load(rawKey:key,expectedKey:pin,expectedBundle:bundle) }
+        try fm.removeItem(at:root)
+        try fm.moveItem(at:moved,to:root)
+        check(try intact.readAsset("/") == bytes("home"),"intact root remains usable")
         print("iOS signed generation store contracts: PASS")
     }
 }

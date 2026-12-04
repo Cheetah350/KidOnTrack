@@ -43,7 +43,7 @@ public final class ShellVerifier {
     private static String hash(byte[] bytes) throws GeneralSecurityException {
         return hex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
-    // Deliberately narrower than the Python signer: current release URLs use only these ASCII characters.
+    // Same bounded ASCII grammar as the Python signer/exporter and native ports.
     private static boolean safeUrl(String url) {
         if (url == null || url.length() > 1024 || !url.matches("/[A-Za-z0-9_./?=&-]*")) return false;
         int q = url.indexOf('?');

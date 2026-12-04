@@ -22,6 +22,11 @@ public final class VerifiedShellStore {
         root=privateDirectory.toRealPath();
     }
     private static IOException invalid(){return new IOException("Shell package rejected");}
+    // root is canonicalized at construction. Do not follow a replacement
+    // symlink, including one in a previously canonical ancestor.
+    private static void requireRoot(Path root)throws IOException{
+        if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS)||!root.equals(root.toRealPath()))throw invalid();
+    }
     private static String hash(byte[] bytes) throws IOException {
         try {
             byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);
@@ -103,10 +108,12 @@ public final class VerifiedShellStore {
     }
     public static final class LoadedShell {
         private final Package pack;
-        private LoadedShell(Package pack){this.pack=pack;}
+        private final Path root;
+        private LoadedShell(Package pack,Path root){this.pack=pack;this.root=root;}
         public String bundleId(){return pack.bundle;}
         /** Return exactly the verified bytes, not a path that may subsequently change. */
         public byte[] readAsset(String url)throws IOException{
+            requireRoot(root);
             for(ShellVerifier.Asset asset:pack.assets)if(asset.url.equals(url)){
                 byte[] data=read(pack.asset(url),(int)asset.bytes);
                 if(data.length!=asset.bytes||!hash(data).equals(asset.sha256))throw invalid();
@@ -115,6 +122,7 @@ public final class VerifiedShellStore {
             throw invalid();
         }
         public byte[] readWorker()throws IOException{
+            requireRoot(root);
             byte[] data=read(pack.workerPath(),LIMIT);
             if(!hash(data).equals(pack.worker))throw invalid();return data;
         }
@@ -123,7 +131,7 @@ public final class VerifiedShellStore {
         if(!hex64(expectedBundle)||name==null||
             !name.matches("[a-f0-9]{64}-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")||
             !name.startsWith(expectedBundle+"-"))throw invalid();
-        if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw invalid();
+        requireRoot(root);
         return root.resolve(name);
     }
     private static void cleanup(Path owned)throws IOException{
@@ -134,6 +142,7 @@ public final class VerifiedShellStore {
         }
     }
     public synchronized String install(Path candidate,byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+        requireRoot(root);
         Package source=new Package(candidate);source.verify(rawKey,expectedKey,expectedBundle);
         Path stage=Files.createTempDirectory(root,".stage-");
         try{
@@ -158,6 +167,7 @@ public final class VerifiedShellStore {
         }finally{Files.deleteIfExists(marker);}
     }
     public synchronized LoadedShell load(byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
+        requireRoot(root);
         byte[] raw=read(root.resolve("active"),128);
         if(raw.length!=102||raw[101]!=10)throw invalid();
         for(byte b:raw)if(b<0)throw invalid();
@@ -167,7 +177,8 @@ public final class VerifiedShellStore {
     /** Inspect at most 64 entries and four exact-identity candidates.
      * Return a verified name, never activate it or infer a rollback identity. */
     public synchronized String findVerifiedGeneration(byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
-        if(!hex64(expectedBundle)||!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw invalid();
+        if(!hex64(expectedBundle))throw invalid();
+        requireRoot(root);
         List<String> names=new ArrayList<>();int seen=0;
         try(DirectoryStream<Path> entries=Files.newDirectoryStream(root)){
             for(Path entry:entries){
@@ -188,6 +199,6 @@ public final class VerifiedShellStore {
     /** Verify an explicitly named generation without trusting or changing the active marker. */
     public synchronized LoadedShell loadGeneration(String name,byte[] rawKey,String expectedKey,String expectedBundle)throws IOException{
         Package pack=new Package(generation(name,expectedBundle));
-        pack.verify(rawKey,expectedKey,expectedBundle);return new LoadedShell(pack);
+        pack.verify(rawKey,expectedKey,expectedBundle);return new LoadedShell(pack,root);
     }
 }

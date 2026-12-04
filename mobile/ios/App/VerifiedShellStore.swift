@@ -12,11 +12,16 @@ final class VerifiedShellStore {
     init(privateDirectory: URL) throws {
         guard privateDirectory.isFileURL else { throw Self.invalid }
         try Self.directory(privateDirectory)
-        root = privateDirectory.standardizedFileURL
+        root = privateDirectory.standardizedFileURL.resolvingSymlinksInPath()
     }
     private static func directory(_ url: URL) throws {
         let attributes = try fm.attributesOfItem(atPath:url.path)
         guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw invalid }
+    }
+    // The canonical root may not be redirected after construction.
+    private static func requireRoot(_ url: URL) throws {
+        try directory(url)
+        guard url.resolvingSymlinksInPath().path == url.path else { throw invalid }
     }
     private static func regular(_ url: URL) throws {
         let attributes = try fm.attributesOfItem(atPath:url.path)
@@ -116,7 +121,7 @@ final class VerifiedShellStore {
     /// Install into a unique generation, without selecting or executing it.
     func install(_ candidate: URL, rawKey: Data, expectedKey: String, expectedBundle: String) throws -> String {
         lock.lock(); defer { lock.unlock() }
-        try Self.directory(root)
+        try Self.requireRoot(root)
         let source = try Package(candidate)
         try source.verify(rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
         let stage = root.appendingPathComponent(".stage-"+UUID().uuidString,isDirectory:true)
@@ -137,7 +142,7 @@ final class VerifiedShellStore {
     /// replacement in the same private directory; power-loss acceptance pending.
     func select(_ name: String, rawKey: Data, expectedKey: String, expectedBundle: String) throws {
         lock.lock(); defer { lock.unlock() }
-        try Self.directory(root)
+        try Self.requireRoot(root)
         try Package(generation(name,bundle:expectedBundle)).verify(rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
         let marker = root.appendingPathComponent("active")
         try Self.requireMarkerDestination(marker)
@@ -145,7 +150,7 @@ final class VerifiedShellStore {
     }
     func load(rawKey: Data, expectedKey: String, expectedBundle: String) throws -> LoadedShell {
         lock.lock(); defer { lock.unlock() }
-        try Self.directory(root)
+        try Self.requireRoot(root)
         let raw = try Self.read(root.appendingPathComponent("active"),max:128)
         guard let marker = String(data:raw,encoding:.ascii), marker.hasSuffix("\n") else { throw Self.invalid }
         guard raw.count == 102 else { throw Self.invalid }
@@ -156,7 +161,7 @@ final class VerifiedShellStore {
     func findVerifiedGeneration(rawKey: Data, expectedKey: String, expectedBundle: String) throws -> String {
         lock.lock(); defer { lock.unlock() }
         guard ShellPackageMetadata.hex64(expectedBundle) else { throw Self.invalid }
-        try Self.directory(root)
+        try Self.requireRoot(root)
         var failed = false
         guard let entries = Self.fm.enumerator(at:root,includingPropertiesForKeys:[],
             options:[.skipsSubdirectoryDescendants],errorHandler:{ _,_ in failed = true; return false }) else { throw Self.invalid }
@@ -182,9 +187,15 @@ final class VerifiedShellStore {
         return try verifiedGeneration(name,rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
     }
     private func verifiedGeneration(_ name: String, rawKey: Data, expectedKey: String, expectedBundle: String) throws -> LoadedShell {
-        try Self.directory(root)
+        try Self.requireRoot(root)
         let package = try Package(generation(name,bundle:expectedBundle))
         try package.verify(rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
-        return LoadedShell(readVerifiedAsset:package.readAsset,readVerifiedWorker:package.readWorker,bundleID:package.metadata.bundle)
+        return LoadedShell(readVerifiedAsset:{ [root] url in
+            try Self.requireRoot(root)
+            return try package.readAsset(url)
+        },readVerifiedWorker:{ [root] in
+            try Self.requireRoot(root)
+            return try package.readWorker()
+        },bundleID:package.metadata.bundle)
     }
 }

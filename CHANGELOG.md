@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 stabilization: align signing/export URL grammar and reject redirected Android/iOS signed-store roots during reads and operations. Actual Python and JVM synthetic regression evidence; native SDK/device acceptance pending.
+
 - RC1 P0 stabilization: guard late API responses against account/session changes and protect the current offline queue from stale 401 responses. 14 targeted Node scenarios passed; browser acceptance pending.
 
 - RC1 stabilization: normalize verified headers on installation as well as repair, accurately model independent CacheStorage snapshots in the lifecycle harness, preserve all assertions and extend edge-case coverage. Both complete local Node suites passed; browser remains pending.

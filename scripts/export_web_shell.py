@@ -2,7 +2,6 @@
 import argparse
 import os
 from pathlib import Path
-import re
 import shutil
 import tempfile
 
@@ -11,17 +10,6 @@ from cryptography.hazmat.primitives import serialization
 from scripts import sign_web_bundle as signer
 
 HEADER = 'KOT-SHELL-PACKAGE-1'
-
-
-def safe_url(url):
-    if len(url) > 1024 or not re.fullmatch(r'/[A-Za-z0-9_./?=&-]*', url):
-        raise ValueError('Unsupported native asset URL')
-    path, sep, query = url.partition('?')
-    if sep and (not query or '?' in query):
-        raise ValueError('Unsupported native asset query')
-    if path in ('/', '/manifest.webmanifest') and sep:
-        raise ValueError('Unexpected native root query')
-    return signer.asset_path(url)
 
 
 def export(static_root, envelope, public_key, expected_key, expected_bundle, destination):
@@ -39,7 +27,7 @@ def export(static_root, envelope, public_key, expected_key, expected_bundle, des
         (staged / 'assets').mkdir()
         for entry in assets:
             url = entry['url']
-            raw = signer.read_bounded(signer.local_file(root, safe_url(url)), entry['bytes'])
+            raw = signer.read_bounded(signer.local_file(root, signer.asset_path(url)), entry['bytes'])
             if len(raw) != entry['bytes'] or signer.digest(raw) != entry['sha256']:
                 raise ValueError('Candidate changed during export')
             with (staged / 'assets' / signer.digest(url.encode('ascii'))).open('xb') as stream:
