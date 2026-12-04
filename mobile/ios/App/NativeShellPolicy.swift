@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Shared iOS route/cookie grammar. No network or WebKit dependency.
 enum NativeShellPolicy {
@@ -9,6 +10,40 @@ enum NativeShellPolicy {
     static let maxResponse = 16 * 1024 * 1024
     static let csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
+    struct DocumentState {
+        private(set) var epoch = 0
+        private(set) var committed = false
+        private(set) var storageReady = false
+        mutating func navigationStarted() { epoch += 1; committed = false; storageReady = false }
+        mutating func navigationCommitted() { committed = true }
+        mutating func markStorageReady() { if committed { storageReady = true } }
+        mutating func invalidateRequests() { epoch += 1 }
+        func canDispatch(_ requestedEpoch: Int) -> Bool {
+            committed && storageReady && epoch == requestedEpoch
+        }
+    }
+    enum BridgeMessage: Equatable {
+        case storageReady
+        case fetch(target: String, method: String, csrf: Bool, payload: Data?)
+    }
+    static func bridgeMessage(_ raw: Any) throws -> BridgeMessage {
+        guard let fields = raw as? [String: Any], let kind = fields["kind"] as? String else { throw Rejected.request }
+        if kind == "storageReady" {
+            guard Set(fields.keys) == ["kind"] else { throw Rejected.request }
+            return .storageReady
+        }
+        guard kind == "fetch", Set(fields.keys) == ["kind", "target", "method", "csrf", "body"],
+              let target = fields["target"] as? String, target.utf8.count <= 16_384,
+              let method = fields["method"] as? String,
+              let flag = fields["csrf"] as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { throw Rejected.request }
+        let payload: Data?
+        if let text = fields["body"] as? String {
+            guard text.utf8.count <= maxRequest else { throw Rejected.request }
+            payload = Data(text.utf8)
+        } else if fields["body"] is NSNull { payload = nil }
+        else { throw Rejected.request }
+        return .fetch(target: target, method: method, csrf: flag.boolValue, payload: payload)
+    }
     static func target(_ url: URL, host: String) -> String? {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false), c.scheme == scheme,
               c.host == host, c.user == nil, c.password == nil, c.port == nil else { return nil }

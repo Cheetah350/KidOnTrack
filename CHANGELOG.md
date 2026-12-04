@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 iOS: bind bridge requests to admission epoch; revalidate before dispatch and response; enforce exact message fields and boolean CSRF. Existing Foundation suite plus 26 new checks passed; Apple runtime pending.
+
 - RC1: reject duplicate physical asset paths in native shell verifiers, including validly signed aliases. 21 JVM and 23 Swift grammar contracts passed; Apple CryptoKit and Windows execution pending.
 
 - RC1 iOS: bind migration journal finalization to the pending origin/profile; reject fresh setup over an incomplete migration and recheck configuration after the WebKit records query. 8 new Foundation checks passed; Apple runtime pending.

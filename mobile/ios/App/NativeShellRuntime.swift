@@ -160,8 +160,9 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     private let host: String
     private let session: URLSession
     private var cookie: NativeShellPolicy.Session?
-    private var active = true, storageReady = false, documentCommitted = false, changing = false
-    private var epoch = 0, inFlight = 0
+    private var active = true, changing = false
+    private var documentState = NativeShellPolicy.DocumentState()
+    private var inFlight = 0
     private var tasks: [ObjectIdentifier: WKURLSchemeTask] = [:]
 
     init(shell: VerifiedShellStore.LoadedShell, profile: String, origin: String) throws {
@@ -176,8 +177,8 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         super.init()
         Self.current?.detach(); Self.current = self
     }
-    func navigationStarted() { epoch += 1; storageReady = false; documentCommitted = false }
-    func navigationCommitted() { if active { documentCommitted = true } }
+    func navigationStarted() { documentState.navigationStarted() }
+    func navigationCommitted() { if active { documentState.navigationCommitted() } }
     func detach() { active = false; navigationStarted(); tasks.removeAll(); session.invalidateAndCancel() }
     static func erase(profile: String, origin: String) throws {
         current?.detach(); current = nil
@@ -211,18 +212,11 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
-        guard allowed, documentCommitted, message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
-              NativeShellPolicy.document(url, host: host), let body = message.body as? [String: Any],
-              let kind = body["kind"] as? String else { replyHandler(nil, "Native request rejected"); return }
-        if kind == "storageReady" { storageReady = true; replyHandler(true, nil); return }
-        guard kind == "fetch", let target = body["target"] as? String, let method = body["method"] as? String,
-              let csrf = body["csrf"] as? Bool, target.utf8.count <= 16_384 else { replyHandler(nil, "Native request rejected"); return }
-        let payload: Data?
-        if let text = body["body"] as? String {
-            guard text.utf8.count <= NativeShellPolicy.maxRequest else { replyHandler(nil, "Native request rejected"); return }
-            payload = Data(text.utf8)
-        } else if body["body"] is NSNull || body["body"] == nil { payload = nil }
-        else { replyHandler(nil, "Native request rejected"); return }
+        guard allowed, documentState.committed, message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+              NativeShellPolicy.document(url, host: host),
+              let request = try? NativeShellPolicy.bridgeMessage(message.body) else { replyHandler(nil, "Native request rejected"); return }
+        if request == .storageReady { documentState.markStorageReady(); replyHandler(true, nil); return }
+        guard case let .fetch(target, method, csrf, payload) = request else { replyHandler(nil, "Native request rejected"); return }
         if !target.hasPrefix("/api/") {
             do {
                 guard method == "GET", payload == nil, let asset = NativeShellPolicy.asset(target) else { throw NativeShellPolicy.Rejected.request }
@@ -230,25 +224,26 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             } catch { replyHandler(nil, "Verified resource unavailable") }
             return
         }
-        guard storageReady else { replyHandler(nil, "Native storage unavailable"); return }
+        let requestedEpoch = documentState.epoch
+        guard !changing, documentState.canDispatch(requestedEpoch) else { replyHandler(nil, "Native storage unavailable"); return }
         Task { @MainActor in
-            do { replyHandler(try await fetch(target: target, method: method, payload: payload, csrf: csrf), nil) }
+            do { replyHandler(try await fetch(target: target, method: method, payload: payload, csrf: csrf, requestedEpoch: requestedEpoch), nil) }
             catch { replyHandler(nil, "Native HTTPS request unavailable") }
         }
     }
     private func result(status: Int, type: String, data: Data) -> [String: Any] {
         ["status": status, "type": type, "body": data.base64EncodedString()]
     }
-    private func fetch(target: String, method: String, payload: Data?, csrf: Bool) async throws -> [String: Any] {
-        guard allowed, !changing, inFlight < 8 else { throw NativeShellPolicy.Rejected.request }
+    private func fetch(target: String, method: String, payload: Data?, csrf: Bool, requestedEpoch: Int) async throws -> [String: Any] {
+        guard allowed, !changing, inFlight < 8, documentState.canDispatch(requestedEpoch) else { throw NativeShellPolicy.Rejected.request }
         let url = try NativeShellPolicy.apiURL(origin: origin, target: target, method: method, body: payload, csrf: csrf)
         let path = url.path
         let auth = method == "POST" && ["/api/login", "/api/pairing/redeem", "/api/logout"].contains(path)
         if auth {
             guard inFlight == 0 else { throw NativeShellPolicy.Rejected.request }
-            changing = true; epoch += 1
+            changing = true; documentState.invalidateRequests()
         }
-        let revision = epoch, prior = cookie
+        let revision = documentState.epoch, prior = cookie
         inFlight += 1
         defer { inFlight -= 1; if auth { changing = false } }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -265,7 +260,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             guard data.count < NativeShellPolicy.maxResponse else { throw NativeShellPolicy.Rejected.response }
             data.append(byte)
         }
-        guard allowed, revision == epoch else { throw NativeShellPolicy.Rejected.session }
+        guard allowed, documentState.canDispatch(revision) else { throw NativeShellPolicy.Rejected.session }
         let change = try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date())
         switch change {
         case .unchanged:

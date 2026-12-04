@@ -34,6 +34,48 @@ import Foundation
         for invalid in ["other="+token+attrs, "myroutine_session=short"+attrs, "myroutine_session="+token+attrs+"; Domain=home.arpa", "myroutine_session="+token+attrs+"; Secure", "myroutine_session="+token+attrs.replacingOccurrences(of:"; Secure",with:""), "myroutine_session="+token+attrs.replacingOccurrences(of:"HttpOnly; ",with:""), "myroutine_session="+token+attrs.replacingOccurrences(of:"strict",with:"lax"), "myroutine_session="+token+attrs.replacingOccurrences(of:"86400",with:"9999999999")] {
             reject { _ = try NativeShellPolicy.cookie(invalid,now:now) }
         }
+        var checks = 0
+        func check(_ condition: Bool) { precondition(condition); checks += 1 }
+        var state = NativeShellPolicy.DocumentState()
+        check(!state.canDispatch(state.epoch))
+        state.markStorageReady()
+        state.navigationCommitted()
+        check(!state.canDispatch(state.epoch))
+        state.markStorageReady()
+        let first = state.epoch
+        check(state.canDispatch(first))
+        state.navigationStarted()
+        check(!state.canDispatch(first))
+        check(!state.canDispatch(state.epoch))
+        state.navigationCommitted()
+        state.markStorageReady()
+        check(!state.canDispatch(first))
+        let second = state.epoch
+        check(state.canDispatch(second))
+        state.invalidateRequests()
+        check(!state.canDispatch(second))
+        check(state.canDispatch(state.epoch))
+        let parse = NativeShellPolicy.bridgeMessage
+        check(try parse(["kind":"storageReady"]) == .storageReady)
+        let fetch: [String: Any] = ["kind":"fetch", "target":"/api/me", "method":"GET", "csrf":false, "body":NSNull()]
+        check(try parse(fetch) == .fetch(target:"/api/me", method:"GET", csrf:false, payload:nil))
+        var post = fetch
+        post["method"] = "POST"; post["csrf"] = true; post["body"] = "{}"
+        check(try parse(post) == .fetch(target:"/api/me", method:"POST", csrf:true, payload:Data("{}".utf8)))
+        for value: Any in [1, 0, "true", NSNull()] {
+            var bad = fetch; bad["csrf"] = value
+            reject { _ = try parse(bad) }; checks += 1
+        }
+        for key in fetch.keys {
+            var bad = fetch; bad.removeValue(forKey:key)
+            reject { _ = try parse(bad) }; checks += 1
+        }
+        for (key, value): (String, Any) in [("extra",true), ("target",String(repeating:"a",count:16_385)), ("body",42), ("body",String(repeating:"a",count:NativeShellPolicy.maxRequest+1))] {
+            var bad = fetch; bad[key] = value
+            reject { _ = try parse(bad) }; checks += 1
+        }
+        reject { _ = try parse(["kind":"storageReady","extra":true]) }; checks += 1
+        print("iOS document epoch and bridge grammar: \(checks) contracts PASS")
         print("iOS native origin, API and cookie contracts PASS")
     }
 }
