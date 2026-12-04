@@ -51,26 +51,37 @@ enum NativeShellRuntime {
         try root.setResourceValues(values)
         return root
     }
-    /// A legacy profile is never automatically reused under a different origin.
-    /// Keep its cookies and queues intact until a separately reviewed migration.
+    @MainActor private static var profilePreparing = false
+
     @MainActor static func prepareProfile(signed: Bool, origin: String, erasing: Bool) async throws -> String? {
-        let fm = FileManager.default, root = try privateDirectory(), marker = root.appendingPathComponent("profile-v1")
-        do {
-            let attrs = try fm.attributesOfItem(atPath: marker.path)
-            guard signed, attrs[.type] as? FileAttributeType == .typeRegular,
-                  (attrs[.size] as? NSNumber)?.intValue == 36,
-                  let value = String(data: try Data(contentsOf: marker), encoding: .ascii),
-                  UUID(uuidString: value)?.uuidString.lowercased() == value else { throw NativeShellPolicy.Rejected.session }
-            return value
-        } catch let error as NSError where error.domain == NSCocoaErrorDomain && (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError) { }
-        guard signed else { return nil }
-        guard origin.isEmpty, !erasing else { throw NativeShellPolicy.Rejected.session }
+        guard !profilePreparing else { throw NativeShellPolicy.Rejected.session }
+        profilePreparing = true
+        defer { profilePreparing = false }
+        let root = try privateDirectory()
+        if let existing = try NativeProfileJournal.marker(root) {
+            guard signed else { throw NativeShellPolicy.Rejected.session }
+            return existing
+        }
+        if !signed {
+            guard try !NativeProfileJournal.hasPending(root) else { throw NativeShellPolicy.Rejected.session }
+            return nil
+        }
+        guard !erasing else { throw NativeShellPolicy.Rejected.session }
+        if !origin.isEmpty {
+            let id = try NativeProfileJournal.pending(root, originHash: digest(Data(origin.utf8)))
+            try await NativeProfileMigration.migrate(origin: origin, profile: id)
+            guard UserDefaults.standard.string(forKey: "origin") == origin,
+                  !UserDefaults.standard.bool(forKey: "erasing") else { throw NativeShellPolicy.Rejected.session }
+            try NativeProfileJournal.commit(root, profile: id)
+            return id
+        }
+        guard try !NativeProfileJournal.hasPending(root) else { throw NativeShellPolicy.Rejected.session }
         let records: [WKWebsiteDataRecord] = await withCheckedContinuation { continuation in
             WKWebsiteDataStore.default().fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { continuation.resume(returning: $0) }
         }
         guard records.isEmpty else { throw NativeShellPolicy.Rejected.session }
         let id = UUID().uuidString.lowercased()
-        try Data(id.utf8).write(to: marker, options: .withoutOverwriting)
+        try NativeProfileJournal.commit(root, profile: id)
         return id
     }
     static func load(_ pins: NativeShellAuthorization) throws -> VerifiedShellStore.LoadedShell {

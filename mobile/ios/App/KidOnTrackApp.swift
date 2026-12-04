@@ -96,11 +96,12 @@ struct RootView: View {
             defer { runtimePreparing = false }
             do {
                 let pins = try NativeShellAuthorization.read()
-                do { signedProfile = try await NativeShellRuntime.prepareProfile(signed: pins != nil, origin: origin, erasing: erasing) }
-                catch { runtimeFailure = .profile; return }
+                // Verify the exact bundled generation before touching either profile.
                 if let pins {
                     signedShell = try await Task.detached(priority: .userInitiated) { try NativeShellRuntime.load(pins) }.value
                 }
+                do { signedProfile = try await NativeShellRuntime.prepareProfile(signed: pins != nil, origin: origin, erasing: erasing) }
+                catch { runtimeFailure = .profile; return }
                 runtimeReady = true
                 if erasing { reset() }
                 else if !origin.isEmpty { refreshNativeSummary() }

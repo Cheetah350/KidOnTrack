@@ -15,6 +15,10 @@ jobs:
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/Shared/Snapshot.swift tests/ios_contracts.swift -o "$RUNNER_TEMP/ios-contracts"
           "$RUNNER_TEMP/ios-contracts"
+      - name: Persistent migration journal
+        run: |
+          swiftc mobile/ios/App/NativeProfileJournal.swift tests/ios_profile_journal_contracts.swift -o "$RUNNER_TEMP/ios-profile-journal"
+          "$RUNNER_TEMP/ios-profile-journal"
       - name: Native origin, API and cookie policy
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/NativeShellPolicy.swift tests/ios_native_policy_contracts.swift -o "$RUNNER_TEMP/ios-native-policy"
