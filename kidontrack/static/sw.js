@@ -13,19 +13,32 @@ function safeAsset(url){
     return u.origin===self.location.origin&&!u.hash&&u.pathname+u.search===url
         &&!/[\\%]/.test(u.pathname)&&(u.pathname==='/'||u.pathname==='/manifest.webmanifest'||u.pathname.startsWith('/static/'));
 }
+// Manifest grammar matches the offline signer and native package format.
+// Keep this separate from request routing: wrong-version requests still need
+// interception so a known path cannot fall back to unverified server bytes.
+function inventoryPath(url){
+    if(typeof url!=='string'||url.length>1024||!/^\/[A-Za-z0-9_./?=&-]*$/.test(url)||url.startsWith('//')||/[\r\n]/.test(url))return null;
+    const parts=url.split('?'),path=parts[0];
+    if(parts.length>2||(parts.length===2&&!parts[1]))return null;
+    if(path==='/'||path==='/manifest.webmanifest')return parts.length===1?(path==='/'?'index.html':'manifest.webmanifest'):null;
+    if(!path.startsWith('/static/'))return null;
+    const relative=path.slice(8);
+    return relative.split('/').some(part=>!part||part==='.'||part==='..')?null:relative;
+}
 const isDigest=value=>typeof value==='string'&&value.length===64&&/^[a-f0-9]{64}$/.test(value);
 async function validateManifest(manifest,expected){
     if(!manifest||typeof manifest!=='object'||Array.isArray(manifest)||Object.keys(manifest).length!==4
        ||manifest.protocol!==1||manifest.bundle_id!==expected||!isDigest(expected)
        ||!Array.isArray(manifest.assets)||manifest.assets.length>256||!manifest.assets.length
        ||!isDigest(manifest.worker_sha256))throw Error('Shell manifest mismatch');
-    const seen=new Set();
+    const seen=new Set(),paths=new Set();
     let total=0;
     for(const entry of manifest.assets){
+        const path=inventoryPath(entry?.url);
         if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).length!==3
-           ||!safeAsset(entry.url)||seen.has(entry.url)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>8*1024*1024||!isDigest(entry.sha256))
+           ||path===null||paths.has(path)||seen.has(entry.url)||!Number.isSafeInteger(entry.bytes)||entry.bytes<0||entry.bytes>8*1024*1024||!isDigest(entry.sha256))
             throw Error('Invalid shell inventory');
-        total+=entry.bytes;seen.add(entry.url);
+        total+=entry.bytes;seen.add(entry.url);paths.add(path);
     }
     if(!seen.has('/')||total>8*1024*1024)throw Error('Invalid shell size');
     // Match the server's canonical, lexicographically sorted JSON representation.

@@ -25,6 +25,7 @@ node tests/native_transport_contracts.cjs
 node tests/profile_migration_contracts.cjs
 node tests/ios_profile_migration_contracts.cjs
 node tests/offline_structured.cjs
+node tests/shell_inventory_contracts.cjs
 node tests/web_shell.cjs
 node tests/web_shell_bounds.cjs
 node tests/family_calendar.cjs

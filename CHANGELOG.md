@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1: unify bounded server/signing manifest grammar and enforce it in the service worker. 41 Python and 24 new Node cases plus full synthetic worker lifecycle/bounds passed; integrated candidate validation pending.
+
 - RC1 P0 audit: guard administrative backup downloads against session changes; enforce decoded native response bounds with chunked Base64. 12 local guard cases and expanded native adapter suite passed; native download and streaming acceptance pending.
 
 - RC1 iOS migration: reject inconsistent queue/conflict IDs and occupied null state, detect changed local markers and recheck source/session before commit. 31 local Node checks passed; Apple runtime pending.
