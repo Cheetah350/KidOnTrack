@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 P0 Android audit: process-wide cookie-write lease and strict bridge fields. Local JVM lease contract passed; native acceptance pending.
+
 - RC1 native audit: bound storage readiness, guard startup preferences and OAuth callback, reset iOS transport epoch across navigation and serialize authentication transitions. Node adapter contracts passed; real SDK/device validation pending.
 
 - RC1 iOS cross-origin migration candidate: verify signed shell first, copy known offline storage/session without deleting source, verify readback and commit durable profile marker last. 26 Node and 11 Foundation contracts passed; real WebKit migration remains pending.

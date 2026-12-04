@@ -43,7 +43,7 @@ final class NativePrivateTransport {
         if(!busy)authPending=false;
     }
     void close(){navigationStarted();closed=true;worker.shutdownNow();}
-    boolean idle(){return !busy&&queue.isEmpty();}
+    boolean idle(){return !busy&&queue.isEmpty()&&!NativeCookieGate.busy();}
     private static final class Request {
         final long id;final String target,method,path;final byte[] body;final boolean auth;
         final JavaScriptReplyProxy reply;final int epoch;final long expires;
@@ -64,14 +64,19 @@ final class NativePrivateTransport {
     void receive(String data,JavaScriptReplyProxy reply){
         long id=-1;
         try{
-            if(closed||data==null||data.length()>43_000_000)throw new IOException();
+            if(closed||data==null||data.length()>2*NativeApiPolicy.MAX_REQUEST+4096)throw new IOException();
             JSONObject value=new JSONObject(data);
-            id=value.getLong("id");
+            Object rawId=value.get("id");
+            if(!(rawId instanceof Integer||rawId instanceof Long))throw new IOException();
+            id=((Number)rawId).longValue();
             if(id<1||id>9_007_199_254_740_991L)throw new IOException();
             if("storageReady".equals(value.getString("kind"))){ready=true;send(reply,id,true);return;}
             if(!ready||trust==null||!"fetch".equals(value.getString("kind")))throw new IOException();
+            if(!(value.opt("target") instanceof String)||!(value.opt("method") instanceof String)||!(value.opt("csrf") instanceof Boolean))throw new IOException();
             String target=value.getString("target"),method=value.getString("method");
-            byte[] body=value.isNull("body")?null:value.getString("body").getBytes(StandardCharsets.UTF_8);
+            Object payload=value.get("body");
+            if(payload!=JSONObject.NULL&&!(payload instanceof String))throw new IOException();
+            byte[] body=payload==JSONObject.NULL?null:((String)payload).getBytes(StandardCharsets.UTF_8);
             URI endpoint=NativeApiPolicy.request(origin,target,method,body,value.getBoolean("csrf"));
             Request request=new Request(id,target,method,endpoint.getRawPath(),body,reply,epoch);
             int size=body==null?0:body.length;
@@ -153,7 +158,8 @@ final class NativePrivateTransport {
             if(!Objects.equals(session,NativeApiPolicy.session(cookies.getCookie(origin+"/"))))throw new IOException();
             if(result.cookie==null){send(request.reply,request.id,result.value);finished();return;}
             NativeApiPolicy.CookieChange change=NativeApiPolicy.cookie(result.cookie);
-            cookies.setCookie(origin+"/",result.cookie,ok->{
+            NativeCookieGate.Lease lease=NativeCookieGate.begin();
+            try{cookies.setCookie(origin+"/",result.cookie,ok->{
                 try{
                     String expected=change.kind==NativeApiPolicy.Change.CLEAR?null:change.value;
                     if(!Boolean.TRUE.equals(ok)||!Objects.equals(expected,NativeApiPolicy.session(cookies.getCookie(origin+"/"))))throw new IOException();
@@ -161,8 +167,8 @@ final class NativePrivateTransport {
                     if(!closed&&epoch==request.epoch)send(request.reply,request.id,result.value);
                     else reject(request);
                 }catch(Exception rejected){reject(request);}
-                finally{finished();}
-            });
+                finally{lease.close();finished();}
+            });}catch(Exception rejected){lease.close();throw rejected;}
         }catch(Exception rejected){reject(request);finished();}
     }
     private void finished(){busy=false;authPending=false;if(!closed)pump();}

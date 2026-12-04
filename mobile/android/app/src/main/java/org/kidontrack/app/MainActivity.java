@@ -244,7 +244,7 @@ public class MainActivity extends Activity {
     }
 
     private void enrollPrivateCa(String address,boolean rotate){
-        if(!BuildConfig.KOT_SIGNED_SHELL||shellOpening||prefs.getBoolean("erasing",false))return;
+        if(!BuildConfig.KOT_SIGNED_SHELL||shellOpening||NativeCookieGate.busy()||prefs.getBoolean("erasing",false))return;
         final URI invitation;
         final String candidate;
         try{
@@ -277,7 +277,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     shellOpening=false;
                     if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)){dialog.dismiss();return;}
-                    if(enrolled==null||(rotate?(!candidate.equals(origin)||!privateMode()||privateTransport!=null&&!privateTransport.idle()):origin!=null)){
+                    if(enrolled==null||NativeCookieGate.busy()||(rotate?(!candidate.equals(origin)||!privateMode()||privateTransport!=null&&!privateTransport.idle()):origin!=null)){
                         dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
                     }
                     if(!prefs.edit().putString("origin",candidate).putString("private_ca_record",enrolled)
@@ -390,6 +390,7 @@ public class MainActivity extends Activity {
     private void openWeb(String url, VerifiedShellStore.LoadedShell shell) {
         final String shellOrigin=origin;
         final boolean nativeHttps=privateMode();
+        if(NativeCookieGate.busy())throw new IllegalStateException("Cookie write pending");
         if(nativeHttps&&shell==null)throw new IllegalStateException("Private HTTPS requires signed shell");
         web = new WebView(this);
         if(nativeHttps)privateTransport=new NativePrivateTransport(shellOrigin,restorePrivateCa());
@@ -612,7 +613,7 @@ public class MainActivity extends Activity {
 
     private void forgetServer() {
         // Do not race an asynchronous native CookieManager write with erase.
-        if(privateTransport!=null&&!privateTransport.idle()){
+        if(NativeCookieGate.busy()||privateTransport!=null&&!privateTransport.idle()){
             new AlertDialog.Builder(this).setMessage(connectionNotice()).setPositiveButton(android.R.string.ok,null).show();
             return;
         }
