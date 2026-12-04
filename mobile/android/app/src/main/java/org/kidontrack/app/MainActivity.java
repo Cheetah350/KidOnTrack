@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private boolean rendererLost;
     private boolean tlsFailed;
     private boolean shellOpening;
+    private NativeProfileMigration migration;
     private LanDiscovery discovery;
     private AlertDialog discoveryDialog;
 
@@ -227,12 +228,43 @@ public class MainActivity extends Activity {
         if(signed==previous)return true;
         // Never allow an older service worker to control a signed shell, or
         // silently switch a verified profile back to legacy network loading.
-        if(previous||origin!=null||prefs.getBoolean("erasing",false)||
-                new java.io.File(getApplicationInfo().dataDir,"app_webview").exists()){
+        if(previous||prefs.getBoolean("erasing",false)){
+            showShellFailure(true);return false;
+        }
+        if(origin!=null){
+            migrateProfile();
+            return false;
+        }
+        if(new java.io.File(getApplicationInfo().dataDir,"app_webview").exists()){
             showShellFailure(true);return false;
         }
         if(!prefs.edit().putBoolean("native_shell_profile",true).commit()){showShellFailure(true);return false;}
         return true;
+    }
+
+    private void migrateProfile(){
+        if(shellOpening||migration!=null)return;
+        if(!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)||
+                !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){showShellFailure(true);return;}
+        shellOpening=true;final String expectedOrigin=origin;
+        TextView loading=new TextView(this);loading.setText(R.string.app_name);setContentView(loading);
+        new Thread(()->{
+            boolean verified;
+            try{NativeShellWeb.load(this);verified=true;}catch(Exception rejected){verified=false;}
+            final boolean ready=verified;
+            runOnUiThread(()->{
+                shellOpening=false;
+                if(isFinishing()||isDestroyed()||!java.util.Objects.equals(expectedOrigin,origin)||prefs.getBoolean("erasing",false))return;
+                if(!ready){showShellFailure(true);return;}
+                migration=new NativeProfileMigration(this,expectedOrigin,success->{
+                    migration=null;
+                    if(isFinishing()||isDestroyed())return;
+                    if(!success||!prefs.edit().putBoolean("native_shell_profile",true).commit()){showShellFailure(true);return;}
+                    open(expectedOrigin+"/");
+                });
+                migration.start();
+            });
+        },"kot-profile-migration").start();
     }
 
     private void showShellFailure(boolean profileMismatch) {
@@ -246,6 +278,9 @@ public class MainActivity extends Activity {
             default: message.setText(profileMismatch?"Existing profile retained. Profile migration is required before opening this version.":"Signed interface unavailable. Retry without clearing data.");break;
         }
         root.addView(message);
+        if(profileMismatch&&BuildConfig.KOT_SIGNED_SHELL&&!prefs.getBoolean("native_shell_profile",false)&&origin!=null&&!prefs.getBoolean("erasing",false)){
+            Button retry=new Button(this);retry.setText(R.string.connect);retry.setOnClickListener(v->migrateProfile());root.addView(retry);
+        }
         if(!profileMismatch&&origin!=null){
             Button retry=new Button(this);retry.setText(R.string.connect);retry.setOnClickListener(v->open(origin+"/"));root.addView(retry);
             Button settings=new Button(this);settings.setText(R.string.device_settings);settings.setOnClickListener(v->showDeviceSettings());root.addView(settings);
@@ -283,6 +318,7 @@ public class MainActivity extends Activity {
         worker.setAllowFileAccess(false);
         worker.setAllowContentAccess(false);
         worker.setCacheMode(WebSettings.LOAD_DEFAULT);
+        worker.setBlockNetworkLoads(shell!=null);
         if(shell!=null)ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return NativeShellWeb.denied();}
         });
@@ -533,6 +569,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if(migration!=null){migration.cancel();migration=null;}
         closeWebView();
         super.onDestroy();
     }

@@ -21,6 +21,7 @@ node tests/timetable_geometry.cjs
 node tests/offline_queue_contracts.cjs
 node tests/api_session_guard.cjs
 node tests/native_transport_contracts.cjs
+node tests/profile_migration_contracts.cjs
 node tests/offline_structured.cjs
 node tests/web_shell.cjs
 node tests/web_shell_bounds.cjs
