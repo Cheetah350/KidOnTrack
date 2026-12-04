@@ -25,21 +25,34 @@ enum NativeProfileJournal {
         guard validID(value) else { throw Failure.invalid }
         return value
     }
+    private static func validOriginHash(_ value: String) -> Bool {
+        value.range(of: #"\A[a-f0-9]{64}\z"#, options: .regularExpression) != nil
+    }
+    private static func pendingRecord(_ root: URL) throws -> (origin: String, profile: String)? {
+        guard let value = try read(root.appendingPathComponent(pendingName), size: 101) else { return nil }
+        let fields = value.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard fields.count == 2, validOriginHash(fields[0]), validID(fields[1]) else { throw Failure.invalid }
+        return (fields[0], fields[1])
+    }
     static func pending(_ root: URL, originHash: String) throws -> String {
-        guard originHash.range(of: #"\A[a-f0-9]{64}\z"#, options: .regularExpression) != nil,
-              try marker(root) == nil else { throw Failure.invalid }
-        let url = root.appendingPathComponent(pendingName)
-        if let value = try read(url, size: 101) {
-            let fields = value.split(separator: "\n", omittingEmptySubsequences: false)
-            guard fields.count == 2, fields[0] == originHash, validID(String(fields[1])) else { throw Failure.invalid }
-            return String(fields[1])
+        guard validOriginHash(originHash), try marker(root) == nil else { throw Failure.invalid }
+        if let record = try pendingRecord(root) {
+            guard record.origin == originHash else { throw Failure.invalid }
+            return record.profile
         }
         let id = UUID().uuidString.lowercased()
-        try publish(originHash + "\n" + id, to: url)
+        try publish(originHash + "\n" + id, to: root.appendingPathComponent(pendingName))
         return id
     }
-    static func commit(_ root: URL, profile: String) throws {
+    static func commit(_ root: URL, profile: String, originHash: String? = nil) throws {
         guard validID(profile), try marker(root) == nil else { throw Failure.invalid }
+        let record = try pendingRecord(root)
+        if let originHash {
+            guard let record, record.origin == originHash, record.profile == profile else { throw Failure.invalid }
+        } else {
+            // Fresh setup must not publish over an interrupted legacy migration.
+            guard record == nil else { throw Failure.invalid }
+        }
         try publish(profile, to: root.appendingPathComponent(markerName))
     }
     /// Only known non-family preferences may cross origins without a live

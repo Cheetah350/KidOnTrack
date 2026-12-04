@@ -68,18 +68,20 @@ enum NativeShellRuntime {
         }
         guard !erasing else { throw NativeShellPolicy.Rejected.session }
         if !origin.isEmpty {
-            let id = try NativeProfileJournal.pending(root, originHash: digest(Data(origin.utf8)))
+            let originHash = digest(Data(origin.utf8))
+            let id = try NativeProfileJournal.pending(root, originHash: originHash)
             try await NativeProfileMigration.migrate(origin: origin, profile: id)
             guard UserDefaults.standard.string(forKey: "origin") == origin,
                   !UserDefaults.standard.bool(forKey: "erasing") else { throw NativeShellPolicy.Rejected.session }
-            try NativeProfileJournal.commit(root, profile: id)
+            try NativeProfileJournal.commit(root, profile: id, originHash: originHash)
             return id
         }
         guard try !NativeProfileJournal.hasPending(root) else { throw NativeShellPolicy.Rejected.session }
         let records: [WKWebsiteDataRecord] = await withCheckedContinuation { continuation in
             WKWebsiteDataStore.default().fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { continuation.resume(returning: $0) }
         }
-        guard records.isEmpty else { throw NativeShellPolicy.Rejected.session }
+        guard records.isEmpty, (UserDefaults.standard.string(forKey: "origin") ?? "").isEmpty,
+              !UserDefaults.standard.bool(forKey: "erasing") else { throw NativeShellPolicy.Rejected.session }
         let id = UUID().uuidString.lowercased()
         try NativeProfileJournal.commit(root, profile: id)
         return id

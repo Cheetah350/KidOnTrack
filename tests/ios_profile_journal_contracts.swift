@@ -15,7 +15,11 @@ import Foundation
         check(try NativeProfileJournal.marker(root) == nil)
         check(try NativeProfileJournal.pending(root, originHash: hash) == id)
         reject { _ = try NativeProfileJournal.pending(root, originHash: other) }
-        try NativeProfileJournal.commit(root, profile: id)
+        reject { try NativeProfileJournal.commit(root, profile: UUID().uuidString.lowercased()) }
+        reject { try NativeProfileJournal.commit(root, profile: id) }
+        reject { try NativeProfileJournal.commit(root, profile: id, originHash: other) }
+        reject { try NativeProfileJournal.commit(root, profile: UUID().uuidString.lowercased(), originHash: hash) }
+        try NativeProfileJournal.commit(root, profile: id, originHash: hash)
         check(try NativeProfileJournal.marker(root) == id)
         reject { _ = try NativeProfileJournal.pending(root, originHash: hash) }
         reject { try NativeProfileJournal.commit(root, profile: UUID().uuidString.lowercased()) }
@@ -26,6 +30,19 @@ import Foundation
         try fm.removeItem(at: marker)
         try Data("bad".utf8).write(to: marker)
         reject { _ = try NativeProfileJournal.marker(root) }
+        // Fresh setup, missing/corrupt journal, and a migration journal whose
+        // profile or origin changed cannot publish the final marker.
+        let fresh = root.appendingPathComponent("fresh")
+        try fm.createDirectory(at: fresh, withIntermediateDirectories: false)
+        let freshID = UUID().uuidString.lowercased()
+        reject { try NativeProfileJournal.commit(fresh, profile: freshID, originHash: hash) }
+        let journal = fresh.appendingPathComponent("profile-migration-v1")
+        try Data((String(repeating: "z", count: 64) + "\n" + freshID).utf8).write(to: journal)
+        reject { try NativeProfileJournal.commit(fresh, profile: freshID) }
+        reject { try NativeProfileJournal.commit(fresh, profile: freshID, originHash: hash) }
+        try fm.removeItem(at: journal)
+        try NativeProfileJournal.commit(fresh, profile: freshID)
+        check(try NativeProfileJournal.marker(fresh) == freshID)
         // A logged-out/expired profile with only nonprivate preferences can
         // reopen login. All private or unrecognized state requires authentication.
         let local = ["kot-offline-generation": "generation-1", "kot-offline-change": "change-2",
@@ -45,6 +62,6 @@ import Foundation
             var changed = local; changed[key] = value
             check(!NativeProfileJournal.allowsSessionlessMigration(["local": changed, "state": NSNull()]))
         }
-        print("iOS migration journal: 11 contracts; sessionless migration: 14 contracts PASS")
+        print("iOS migration journal: 19 contracts; sessionless migration: 14 contracts PASS")
     }
 }

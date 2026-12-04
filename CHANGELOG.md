@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 iOS: bind migration journal finalization to the pending origin/profile; reject fresh setup over an incomplete migration and recheck configuration after the WebKit records query. 8 new Foundation checks passed; Apple runtime pending.
+
 - RC1 iOS: permit verified empty legacy profile to reach login with absent/expired session, preserve private profiles and reject other errors. 14 additional Foundation cases and existing migration contracts passed; Apple runtime pending.
 
 - RC1 cache integrity: deny encoded and alternate-path aliases to selected shell files; preserve ordinary optional online OCR/API routes. Expanded local lifecycle passed; browser acceptance pending.
