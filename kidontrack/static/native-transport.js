@@ -27,6 +27,24 @@ const KotNativeTransport=(()=>{
             catch(error){pending.delete(id);clearTimeout(timer);reject(error)}
         });
     }
+    const MAX_BYTES=16*1024*1024, CHUNK=16384;
+    function decodeNativeBody(encoded){
+        if(typeof encoded!=='string'||encoded.length>4*Math.ceil(MAX_BYTES/3)||encoded.length%4)throw TypeError('Invalid native response');
+        const padding=encoded.endsWith('==')?2:encoded.endsWith('=')?1:0;
+        const size=encoded.length/4*3-padding;
+        if(size<0||size>MAX_BYTES)throw TypeError('Invalid native response');
+        const bytes=new Uint8Array(size);
+        let offset=0;
+        for(let i=0;i<encoded.length;i+=CHUNK){
+            const part=encoded.slice(i,i+CHUNK),last=i+part.length===encoded.length;
+            if(!(last?/^[A-Za-z0-9+/]*={0,2}$/:/^[A-Za-z0-9+/]+$/).test(part))throw TypeError('Invalid native response');
+            const decoded=atob(part);
+            if(offset+decoded.length>size)throw TypeError('Invalid native response');
+            for(let j=0;j<decoded.length;j++)bytes[offset++]=decoded.charCodeAt(j);
+        }
+        if(offset!==size)throw TypeError('Invalid native response');
+        return bytes;
+    }
     async function fetchNative(target,options={}){
         if(typeof target!=='string'||!target.startsWith('/')||target.startsWith('//')||target.includes('#')||!bridge)throw TypeError('Native request unavailable');
         if(android&&!target.startsWith('/api/'))return browserFetch(target,options);
@@ -38,10 +56,10 @@ const KotNativeTransport=(()=>{
         try{
             const pending=call({kind:'fetch',target,method,csrf:headers.get('X-KidOnTrack')==='1',body:options.body??null});
             const result=signal?await Promise.race([pending,new Promise((_,reject)=>{stop=()=>reject(new DOMException('Aborted','AbortError'));signal.addEventListener('abort',stop,{once:true});if(signal.aborted)stop()})]):await pending;
-            if(!result||!Number.isInteger(result.status)||result.status<200||result.status>599||(result.status>=300&&result.status<400)||typeof result.body!=='string'||result.body.length>22369624||typeof result.type!=='string')throw TypeError('Native response unavailable');
-            const decoded=atob(result.body), bytes=Uint8Array.from(decoded,c=>c.charCodeAt(0));
+            if(!result||!Number.isInteger(result.status)||result.status<200||result.status>599||(result.status>=300&&result.status<400)||typeof result.type!=='string'||!result.type.length||result.type.length>256||!/^[ -~]+$/.test(result.type))throw TypeError('Native response unavailable');
             const empty=method==='HEAD'||[204,205].includes(result.status);
-            if(empty&&bytes.length)throw TypeError('Invalid native response');
+            if(empty&&result.body!=='')throw TypeError('Invalid native response');
+            const bytes=decodeNativeBody(result.body);
             return new Response(empty?null:bytes,{status:result.status,headers:{'Content-Type':result.type,'Cache-Control':'no-store'}});
         }finally{if(stop)signal.removeEventListener('abort',stop)}
     }

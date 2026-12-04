@@ -26,6 +26,17 @@ function make(enabled,handler){
     const rejected=make(true,async()=>({status:302,type:'text/plain',body:''}));await assert.rejects(rejected.window.fetch('/api/me'));
     const broken=make(true,async()=>({status:200,type:'text/plain',body:'!'}));await assert.rejects(broken.window.fetch('/api/me'));
     assert.equal(await native.transport.ready(),false);
+    // Real byte boundary: base64 length alone also admits MAX+1 and MAX+2.
+    const responseFor=(body,type='application/octet-stream')=>make(true,async()=>({status:200,type,body}));
+    const cap=16*1024*1024;
+    for(const n of [0,1,2,3,12287,12288,12289,cap]){
+        const input=Buffer.alloc(n,173),result=await responseFor(input.toString('base64')).window.fetch('/api/backup');
+        assert.deepEqual(Buffer.from(await result.arrayBuffer()),input);
+    }
+    for(const n of [cap+1,cap+2])await assert.rejects(responseFor(Buffer.alloc(n).toString('base64')).window.fetch('/api/backup'));
+    for(const body of ['YQ','Y Q=','YQ==\n','YQ==AAAA','====','AAAA=AAA'])await assert.rejects(responseFor(body).window.fetch('/api/me'));
+    for(const type of ['', 'a'.repeat(257),'text/plain\r\nSet-Cookie: x'])await assert.rejects(responseFor('',type).window.fetch('/api/me'));
+    await assert.rejects(make(true,async()=>({status:204,type:'text/plain',body:'YQ=='})).window.fetch('/api/me'));
     const androidCalls=[];
     const bridge={postMessage(text){
         const message=JSON.parse(text);androidCalls.push(message);

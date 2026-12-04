@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 P0 audit: guard administrative backup downloads against session changes; enforce decoded native response bounds with chunked Base64. 12 local guard cases and expanded native adapter suite passed; native download and streaming acceptance pending.
+
 - RC1 iOS migration: reject inconsistent queue/conflict IDs and occupied null state, detect changed local markers and recheck source/session before commit. 31 local Node checks passed; Apple runtime pending.
 
 - RC1 P0 native audit: require signed bytes for optional native OCR and explicit API request marker. 34 route JVM contracts passed; actual native OCR packaging and WebView acceptance remain blocking.
