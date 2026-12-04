@@ -81,8 +81,10 @@ const SHELL_CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worke
 async function verifiedAssetResponse(response,entry){
     const bytes=await checkResponse(response,entry);
     const path=entry.url.split('?')[0];
+    const types={js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',svg:'image/svg+xml',png:'image/png'};
+    const extension=path.split('.').pop();
     const mime=path==='/'?'text/html; charset=utf-8':path==='/manifest.webmanifest'?'application/manifest+json':
-        ({js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',svg:'image/svg+xml',png:'image/png'})[path.split('.').pop()]||'application/octet-stream';
+        Object.prototype.hasOwnProperty.call(types,extension)?types[extension]:'application/octet-stream';
     return new Response(bytes,{headers:{'Content-Type':mime,'Cache-Control':'no-store',
         'Content-Security-Policy':SHELL_CSP,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
 }
@@ -125,8 +127,7 @@ async function populateExactShell(name){
         for(let i=0;i<manifest.assets.length;i+=4){
             // Wait for every batch member before rollback, even when one fails.
             const results=await Promise.allSettled(manifest.assets.slice(i,i+4).map(async entry=>{
-                const item=await fetch(entry.url,options);
-                await checkResponse(item,entry,true);
+                const item=await verifiedAssetResponse(await fetch(entry.url,options),entry);
                 await cache.put(entry.url,item);
             }));
             if(results.some(x=>x.status==='rejected'))throw Error('Incomplete shell download');

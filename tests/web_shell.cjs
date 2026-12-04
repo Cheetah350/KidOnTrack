@@ -11,8 +11,16 @@ const cacheMap=new Map();
 const key=v=>typeof v==='string'?new URL(v,origin).href:v.url;
 class Cache {
   constructor(){this.entries=new Map()}
-  async match(v){return this.entries.get(key(v))?.clone()}
-  async put(v,response){this.entries.set(key(v),response.clone())}
+  // CacheStorage stores an independent byte snapshot; match never returns a
+  // tee of a Response retained by a previous request.
+  async match(v){
+    const stored=this.entries.get(key(v));
+    return stored&&new Response(stored.body,{status:stored.status,statusText:stored.statusText,headers:stored.headers});
+  }
+  async put(v,response){
+    const body=response.body===null?null:await response.arrayBuffer();
+    this.entries.set(key(v),{body,status:response.status,statusText:response.statusText,headers:[...response.headers]});
+  }
   async delete(v){return this.entries.delete(key(v))}
 }
 const caches={
@@ -55,6 +63,10 @@ function runtime(b,corrupt=false,offline=false,windows=[]){
   // The byte digest does not cover HTTP headers. Even a verified body
   // with corrupted metadata must retain the mandatory document policy.
   const stored=await caches.open(name(a));
+  const installed=await stored.match('/');
+  assert.equal(installed.headers.get('content-type'),'text/html; charset=utf-8');
+  assert.ok(installed.headers.get('content-security-policy').includes("frame-ancestors 'none'"));
+  assert.equal(await installed.text(),'a home');
   await stored.put('/',new Response('a home',{headers:{'Content-Type':'text/plain','Refresh':'0;url=https://bad.invalid'}}));
   const recovered=await runtime(a,false,true).request('/',{navigate:true});
   assert.equal(await recovered.text(),'a home');

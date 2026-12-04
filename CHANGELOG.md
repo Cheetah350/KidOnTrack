@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 stabilization: normalize verified headers on installation as well as repair, accurately model independent CacheStorage snapshots in the lifecycle harness, preserve all assertions and extend edge-case coverage. Both complete local Node suites passed; browser remains pending.
+
 - RC1 stabilization audit: restore mandatory HTTP security metadata for verified cached assets; propagate successful online child and calendar-import changes to offline windows. Local isolated route and response contracts passed; full integration pending.
 
 - RC1 stabilization: feature freeze, strict iOS signed-store marker/path checks, manual macOS store tests, dedicated V20→V21 migration/restore regression and current physical acceptance criteria. Targeted local syntax/Foundation evidence only; integrated/native tests pending.
