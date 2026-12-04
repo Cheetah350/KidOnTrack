@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 native audit: bound storage readiness, guard startup preferences and OAuth callback, reset iOS transport epoch across navigation and serialize authentication transitions. Node adapter contracts passed; real SDK/device validation pending.
+
 - RC1 iOS cross-origin migration candidate: verify signed shell first, copy known offline storage/session without deleting source, verify readback and commit durable profile marker last. 26 Node and 11 Foundation contracts passed; real WebKit migration remains pending.
 
 - RC1 Android cache-only profile migration candidate: native inert two-phase worker/cache cleanup and verification; retain cookie/IndexedDB/localStorage. Node synthetic contracts passed; real WebView acceptance pending.

@@ -158,7 +158,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     private let host: String
     private let session: URLSession
     private var cookie: NativeShellPolicy.Session?
-    private var active = true, storageReady = false, changing = false
+    private var active = true, storageReady = false, documentCommitted = false, changing = false
     private var epoch = 0, inFlight = 0
     private var tasks: [ObjectIdentifier: WKURLSchemeTask] = [:]
 
@@ -174,7 +174,9 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         super.init()
         Self.current?.detach(); Self.current = self
     }
-    func detach() { active = false; epoch += 1; tasks.removeAll(); session.invalidateAndCancel() }
+    func navigationStarted() { epoch += 1; storageReady = false; documentCommitted = false }
+    func navigationCommitted() { if active { documentCommitted = true } }
+    func detach() { active = false; navigationStarted(); tasks.removeAll(); session.invalidateAndCancel() }
     static func erase(profile: String, origin: String) throws {
         current?.detach(); current = nil
         try NativeShellVault.write(nil, profile: profile, origin: origin)
@@ -207,7 +209,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
-        guard allowed, message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+        guard allowed, documentCommitted, message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
               NativeShellPolicy.document(url, host: host), let body = message.body as? [String: Any],
               let kind = body["kind"] as? String else { replyHandler(nil, "Native request rejected"); return }
         if kind == "storageReady" { storageReady = true; replyHandler(true, nil); return }
@@ -240,7 +242,10 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         let url = try NativeShellPolicy.apiURL(origin: origin, target: target, method: method, body: payload, csrf: csrf)
         let path = url.path
         let auth = method == "POST" && ["/api/login", "/api/pairing/redeem", "/api/logout"].contains(path)
-        if auth { changing = true; epoch += 1 }
+        if auth {
+            guard inFlight == 0 else { throw NativeShellPolicy.Rejected.request }
+            changing = true; epoch += 1
+        }
         let revision = epoch, prior = cookie
         inFlight += 1
         defer { inFlight -= 1; if auth { changing = false } }

@@ -92,8 +92,8 @@ weekday=Array.from({length:7},(_,i)=>new Intl.DateTimeFormat(language,{weekday:"
 modeLabel={individual:tr("Individuelle"),shared:tr("Partagée"),rotation:tr("Alternance")};
 routeNames.planner=tr('Agenda');routeNames.extended=tr('family_tools');routeNames.catalog=tr('Catalogue');routeNames.devices=tr('Appareils');$('#logout').textContent=tr('Déconnexion');$('#theme').title=tr('Changer le thème');$('#theme').setAttribute('aria-label',tr('Changer le thème'));$('footer').textContent='KidOnTrack · v0.9RC1 · '+tr('Planifie. Prépare. N’oublie rien.');return true;}
 function browserName(){const ua=navigator.userAgent;return /iPad|iPhone/.test(ua)?'iOS / iPadOS':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'macOS':'Linux / Browser';}
-function theme(){document.documentElement.dataset.theme=localStorage.getItem('myroutine-theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
-theme(); $('#theme').onclick=()=>{localStorage.setItem('myroutine-theme',document.documentElement.dataset.theme==='dark'?'light':'dark');theme()};
+function theme(){let saved;try{saved=localStorage.getItem('myroutine-theme')}catch{}document.documentElement.dataset.theme=saved|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
+theme(); $('#theme').onclick=()=>{try{localStorage.setItem('myroutine-theme',document.documentElement.dataset.theme==='dark'?'light':'dark')}catch{}theme()};
 let toastTimer; function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4000)}
 function apiGeneration(){try{return localStorage.getItem('kot-offline-generation');}catch{return null;}}
 function apiGuard(){const owner=me,epoch=apiSessionEpoch,generation=apiGeneration();return ()=>{if(me!==owner||apiSessionEpoch!==epoch||apiGeneration()!==generation){const e=Error(tr('Session expirée'));e.stale=true;throw e;}};}

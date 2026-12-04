@@ -431,7 +431,11 @@ struct SecureWeb: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            if active { activeNavigation = navigation }
+            if active { activeNavigation = navigation; nativeTransport?.navigationStarted() }
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            if active, let navigation, navigation === activeNavigation { nativeTransport?.navigationCommitted() }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -455,6 +459,7 @@ struct SecureWeb: UIViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard active else { return }
             activeNavigation = nil
+            nativeTransport?.navigationStarted()
             failure.wrappedValue = .renderer
         }
 

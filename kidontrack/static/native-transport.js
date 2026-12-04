@@ -48,33 +48,40 @@ const KotNativeTransport=(()=>{
     window.fetch=fetchNative;
     let readiness;
     function ready(){
-        if(!readiness)readiness=(async()=>{
-            if(!bridge||!window.indexedDB||!crypto.getRandomValues)return false;
-            // Fail closed on a provider without storage support for custom
-            // origins. This tests live access, not reboot durability.
-            const random=crypto.getRandomValues(new Uint8Array(16));
-            const key='kot-native-probe-'+Array.from(random,n=>n.toString(16).padStart(2,'0')).join('');
-            let db;
-            try{
-                localStorage.setItem(key,key);
-                if(localStorage.getItem(key)!==key)return false;
-                db=await new Promise((resolve,reject)=>{
-                    const req=indexedDB.open('kot-native-storage-probe-v1',1);
-                    req.onupgradeneeded=()=>req.result.createObjectStore('probe');
-                    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Storage blocked'));
-                });
-                await new Promise((resolve,reject)=>{
-                    const tx=db.transaction('probe','readwrite'), store=tx.objectStore('probe');store.put(key,key);
-                    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
-                });
-                await new Promise((resolve,reject)=>{
-                    const tx=db.transaction('probe','readwrite'),store=tx.objectStore('probe'), req=store.get(key);
-                    req.onsuccess=()=>{if(req.result!==key){tx.abort();return}store.delete(key)};
-                    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
-                });
-                return await call({kind:'storageReady'})===true;
-            }catch{return false}finally{try{localStorage.removeItem(key)}catch{}db?.close()}
-        })();
+        if(!readiness){
+            let expired=false,timer;
+            const deadline=new Promise(resolve=>{timer=setTimeout(()=>{expired=true;resolve(false)},12000)});
+            const probe=(async()=>{
+                let key,db;
+                try{
+                    // Accessors themselves may throw SecurityError on an opaque origin.
+                    if(!bridge||!window.indexedDB||!crypto.getRandomValues)return false;
+                    const random=crypto.getRandomValues(new Uint8Array(16));
+                    key='kot-native-probe-'+Array.from(random,n=>n.toString(16).padStart(2,'0')).join('');
+                    localStorage.setItem(key,key);
+                    if(localStorage.getItem(key)!==key)return false;
+                    db=await new Promise((resolve,reject)=>{
+                        const req=indexedDB.open('kot-native-storage-probe-v1',1);
+                        req.onupgradeneeded=()=>req.result.createObjectStore('probe');
+                        req.onsuccess=()=>{if(expired){req.result.close();reject(Error('Storage timeout'))}else resolve(req.result)};
+                        req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Storage blocked'));
+                    });
+                    if(expired)return false;
+                    await new Promise((resolve,reject)=>{
+                        const tx=db.transaction('probe','readwrite'), store=tx.objectStore('probe');store.put(key,key);
+                        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+                    });
+                    if(expired)return false;
+                    await new Promise((resolve,reject)=>{
+                        const tx=db.transaction('probe','readwrite'),store=tx.objectStore('probe'), req=store.get(key);
+                        req.onsuccess=()=>{if(req.result!==key){tx.abort();return}store.delete(key)};
+                        tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+                    });
+                    return !expired&&await call({kind:'storageReady'})===true&&!expired;
+                }catch{return false}finally{try{if(key)localStorage.removeItem(key)}catch{}db?.close()}
+            })();
+            readiness=Promise.race([probe,deadline]).finally(()=>clearTimeout(timer));
+        }
         return readiness;
     }
     return {ready};

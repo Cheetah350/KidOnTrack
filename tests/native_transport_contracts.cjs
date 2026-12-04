@@ -5,7 +5,7 @@ const {webcrypto}=require('node:crypto');
 const original=()=>{};
 function make(enabled,handler){
     const window={__kotIOSNativeTransport:enabled,fetch:original,webkit:{messageHandlers:{kotTransport:{postMessage:handler}}}};
-    const ctx={window,Headers,Response,Uint8Array,atob,DOMException,crypto:webcrypto};
+    const ctx={window,Headers,Response,Uint8Array,atob,DOMException,crypto:webcrypto,setTimeout,clearTimeout};
     return {window,transport:vm.runInNewContext(source+'\nKotNativeTransport',ctx)};
 }
 (async()=>{
@@ -41,5 +41,29 @@ function make(enabled,handler){
     await assert.rejects(androidWindow.fetch('/api/failure'));
     await assert.rejects(androidWindow.fetch('https://elsewhere.invalid/api/me'));
     assert.equal(await androidTransport.ready(),false);
+    // Actual readiness contract, including an opaque-origin accessor and a
+    // hung storage provider. No native-ready acknowledgement on failure.
+    function storageFixture(mode){
+        const local=new Map(),values=new Map(),messages=[];
+        let closed=0,lateOpen;
+        const db={close(){closed++},createObjectStore(){},transaction(){
+            const tx={objectStore(){return {
+                put(v,k){values.set(k,v);queueMicrotask(()=>tx.oncomplete())},
+                get(k){const req={};queueMicrotask(()=>{req.result=values.get(k);req.onsuccess();queueMicrotask(()=>tx.oncomplete())});return req},
+                delete(k){values.delete(k)}
+            }},abort(){tx.onabort()}};return tx;
+        }};
+        const idb={open(){const req={result:db};lateOpen=()=>req.onsuccess();if(mode!=='hung')queueMicrotask(lateOpen);return req}};
+        const window={__kotIOSNativeTransport:true,fetch:original,webkit:{messageHandlers:{kotTransport:{postMessage:async m=>{messages.push(m.kind);return true}}}}};
+        Object.defineProperty(window,'indexedDB',{get(){if(mode==='opaque')throw Error('SecurityError');return idb}});
+        const localStorage={getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)};
+        const transport=vm.runInNewContext(source+'\nKotNativeTransport',{window,Headers,Response,Uint8Array,atob,DOMException,crypto:webcrypto,localStorage,indexedDB:idb,setTimeout:(fn,delay)=>setTimeout(fn,delay===12000?15:delay),clearTimeout});
+        return {transport,local,values,messages,closed:()=>closed,late:()=>lateOpen?.()};
+    }
+    const good=storageFixture('ok');assert.equal(await good.transport.ready(),true);assert.equal(await good.transport.ready(),true);
+    assert.deepEqual(good.messages,['storageReady']);assert.equal(good.local.size,0);assert.equal(good.values.size,0);assert.equal(good.closed(),1);
+    const opaque=storageFixture('opaque');assert.equal(await opaque.transport.ready(),false);assert.deepEqual(opaque.messages,[]);
+    const hung=storageFixture('hung');assert.equal(await hung.transport.ready(),false);hung.late();await new Promise(r=>setTimeout(r,5));
+    assert.deepEqual(hung.messages,[]);assert.equal(hung.local.size,0);assert.equal(hung.closed(),1);
     console.log('Native transport adapter contracts PASS (iOS and Android mocks; storage unavailable fails closed)');
 })().catch(error=>{console.error(error);process.exitCode=1});
