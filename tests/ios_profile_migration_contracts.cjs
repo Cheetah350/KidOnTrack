@@ -9,13 +9,15 @@ function reject(change){const f=copy(fixture);change(f);assert.throws(()=>api.va
 assert.deepEqual(JSON.parse(JSON.stringify(api.validate(raw).account)),{id:3,role:'child'});count++;
 assert.equal(api.validate('{"local":{},"state":null}').account,null);count++;
 reject(f=>f.local['admin-draft']='unexpected');reject(f=>f.state.generation='other');reject(f=>delete f.local['kot-offline-generation']);reject(f=>f.state.window.user_id=4);reject(f=>f.state.paired=false);reject(f=>f.state.user.scoped=true);reject(f=>f.state.user.role='parent');reject(f=>f.state.queue.push(f.state.queue[0]));reject(f=>f.state.local_revision=-1);reject(f=>f.state.conflicts=null);reject(f=>f.state.window.protocol=2);reject(f=>f.local['kot-offline-v2']=JSON.stringify({user:{id:4,role:'child'},queue:[],items:[],agenda:[],material:[]}));
+reject(f=>f.state.conflicts.push(f.state.queue[0]));
+reject(f=>f.local['kot-offline-v2']=JSON.stringify({user:{id:3,role:'child'},queue:[],items:[],agenda:[],material:[],legacy_conflicts:false}));
 assert.throws(()=>api.validate(' '.repeat(8*1024*1024+1)));count++;
 // Test the exact storage copy logic against an asynchronous IndexedDB double.
-function environment(local={},state=null){
-    const values=new Map(Object.entries(local));let dbState=copy(state),exists=state!==null;
+function environment(local={},state=null,{present=state!==null,onRead}={}){
+    const values=new Map(Object.entries(local));let dbState=copy(state),exists=present,hasRecord=present;
     const later=fn=>queueMicrotask(fn);
     const db={objectStoreNames:{length:1,contains:n=>n==='state'},close(){},createObjectStore(){},transaction(){
-        const tx={objectStore(){return {count(){const r={};later(()=>{r.result=dbState===null?0:1;r.onsuccess?.();later(()=>tx.oncomplete?.())});return r},get(){const r={};later(()=>r.result=dbState===null?undefined:copy(dbState));return r},add(v){dbState=copy(v);exists=true}}},abort(){later(()=>tx.onabort?.())}};return tx;
+        const tx={objectStore(){return {count(){const r={};later(()=>{r.result=hasRecord?1:0;r.onsuccess?.();later(()=>tx.oncomplete?.())});return r},get(){const r={};later(()=>{r.result=hasRecord?copy(dbState):undefined;onRead?.(values)});return r},add(v){dbState=copy(v);exists=true;hasRecord=true}}},abort(){later(()=>tx.onabort?.())}};return tx;
     }};
     const indexedDB={open(){const r={result:db,transaction:{abort(){r.aborted=true}}};later(()=>{if(!exists){r.onupgradeneeded?.();if(r.aborted){r.onerror?.();return}exists=true}r.onsuccess?.()});return r}};
     const localStorage={getItem:k=>values.has(k)?values.get(k):null,setItem:(k,v)=>values.set(k,v)};
@@ -31,5 +33,8 @@ function environment(local={},state=null){
     const partial=environment(fixture.local);await partial.api.restore(raw);assert.equal(await partial.api.snapshot(),raw);count++;
     const changed=copy(fixture);changed.state.queue[0].id='other';const different=environment(changed.local,changed.state);await assert.rejects(different.api.restore(raw));assert.equal(different.state().queue[0].id,'other');count+=2;
     const legacy=environment({'kot-offline-v1':'unknown'});await assert.rejects(legacy.api.snapshot());count++;
+    const corrupt=environment(fixture.local,null,{present:true});await assert.rejects(corrupt.api.snapshot());count++;
+    const concurrent=environment(fixture.local,fixture.state,{onRead:values=>values.set('kot-offline-change','changed-during-read')});await assert.rejects(concurrent.api.snapshot());count++;
+    const lateLegacy=environment(fixture.local,fixture.state,{onRead:values=>values.set('kot-offline-v1','unknown')});await assert.rejects(lateLegacy.api.snapshot());count++;
     console.log('iOS profile migration contracts: '+count+' PASS (IndexedDB double)');
 })().catch(e=>{console.error(e);process.exitCode=1});

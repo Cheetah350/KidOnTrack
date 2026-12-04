@@ -26,18 +26,23 @@ function validate(raw){
         if(!Array.isArray(items)||items.length>20000||items.some(x=>!x||typeof x.id!=='string'||!x.id||x.id.length>128))fail();
         if(new Set(items.map(x=>x.id)).size!==items.length)fail();
     }
+    function pending(queue,conflicts){
+        operations(queue);operations(conflicts);
+        const ids=new Set(queue.map(x=>x.id));
+        if(conflicts.some(x=>ids.has(x.id)))fail();
+    }
     if(value.state!==null){
         const s=value.state;
         if(!s||s.window?.protocol!==1||typeof s.generation!=='string'||!s.generation||s.generation!==value.local['kot-offline-generation']||!Number.isSafeInteger(s.local_revision)||s.local_revision<0)fail();
         user(s.user);if(s.window.user_id!==s.user.id)fail();
-        operations(s.queue);operations(s.conflicts);
+        pending(s.queue,s.conflicts);
         if(s.user.role==='parent'&&s.queue.length)fail();
         if(s.user.role==='child'&&s.paired!==true)fail();
     }
     if(Object.hasOwn(value.local,'kot-offline-v2')){
         const old=JSON.parse(value.local['kot-offline-v2']);user(old.user);
         if(old.user.role!=='child'||!Array.isArray(old.items)||!Array.isArray(old.agenda)||!Array.isArray(old.material))fail();
-        operations(old.queue);operations(old.legacy_conflicts||[]);
+        pending(old.queue,Object.hasOwn(old,'legacy_conflicts')?old.legacy_conflicts:[]);
     }
     return {value,account};
 }
@@ -53,14 +58,21 @@ async function readState(){
     const db=await openState(false);if(!db)return null;
     try{return await new Promise((resolve,reject)=>{
         const tx=db.transaction('state','readonly'),store=tx.objectStore('state'),count=store.count(),req=store.get('current');
-        tx.oncomplete=()=>{if(count.result>1||(count.result===1&&req.result===undefined))reject(Error('Unknown state'));else resolve(req.result??null)};
+        tx.oncomplete=()=>{if(count.result===0&&req.result===undefined)resolve(null);else if(count.result===1&&req.result&&typeof req.result==='object'&&!Array.isArray(req.result))resolve(req.result);else reject(Error('Unknown state'))};
         tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
     })}finally{db.close()}
 }
-async function snapshot(){
+function readLocal(){
     if(localStorage.getItem('kot-offline-v1')!==null)fail(); // unrecognized historical format: retain source
     const local={};for(const key of KEYS){const text=localStorage.getItem(key);if(text!==null)local[key]=text}
-    const raw=JSON.stringify({local,state:await readState()});validate(raw);return raw;
+    return local;
+}
+async function snapshot(){
+    const local=readLocal(),state=await readState();
+    // IndexedDB is asynchronous: do not pair its state with a generation or
+    // legacy queue changed while the transaction was running.
+    if(JSON.stringify(local)!==JSON.stringify(readLocal()))fail();
+    const raw=JSON.stringify({local,state});validate(raw);return raw;
 }
 async function restore(raw){
     const {value}=validate(raw),prior=JSON.parse(await snapshot());
@@ -113,7 +125,18 @@ async function restore(raw){
         guard raw == copied else { throw Failure.invalid }
         // Persist the session only after both storage checks; the caller commits
         // the profile marker last. The legacy cookie/store are retained.
-        try NativeShellVault.write(cookie, profile: profile, origin: origin)
+        // Recheck the retained source after the destination readback. A changed
+        // legacy queue must never be treated as an already migrated snapshot.
+        let sourceCheck = try await Page.open(url: source, rules: rules, legacy: true)
+        let latest: String
+        do { latest = try await sourceCheck.read() } catch { sourceCheck.close(); throw error }
+        sourceCheck.close()
+        guard latest == raw else { throw Failure.invalid }
+        let currentCookie = try await confirmedSession(origin: origin, account: account)
+        guard currentCookie.value == cookie.value,
+              UserDefaults.standard.string(forKey: "origin") == origin,
+              !UserDefaults.standard.bool(forKey: "erasing") else { throw Failure.invalid }
+        try NativeShellVault.write(currentCookie, profile: profile, origin: origin)
     }
 
     private static func networkBlocker() async throws -> WKContentRuleList {

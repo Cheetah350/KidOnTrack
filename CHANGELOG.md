@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 iOS migration: reject inconsistent queue/conflict IDs and occupied null state, detect changed local markers and recheck source/session before commit. 31 local Node checks passed; Apple runtime pending.
+
 - RC1 P0 native audit: require signed bytes for optional native OCR and explicit API request marker. 34 route JVM contracts passed; actual native OCR packaging and WebView acceptance remain blocking.
 
 - RC1 P0 Android audit: process-wide cookie-write lease and strict bridge fields. Local JVM lease contract passed; native acceptance pending.
