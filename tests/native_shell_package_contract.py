@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scripts import sign_web_bundle as signer
 from scripts.export_web_shell import export
+from kidontrack.web_bundle import bundle
 
 
 def main():
@@ -33,14 +34,24 @@ def main():
             identity=signer.manifest_for(static)['bundle_id']
             output=export(static,signer.sign(identity,key),public,pin,identity,work/label)
             packages.append(output);ids.append(identity)
+        # Also validate the exact candidate inventory using an ephemeral
+        # key. This is not a production release signature or deployment.
+        static=root/'kidontrack/static'
+        actual=signer.manifest_for(static)
+        if actual!=bundle()[0]:
+            raise RuntimeError('Signing and server bundle identities differ')
+        identity=actual['bundle_id']
+        package=export(static,signer.sign(identity,key),public,pin,identity,work/'release-shell')
         store=work/'store';store.mkdir();classes=work/'classes';classes.mkdir()
+        release_store=work/'release-store';release_store.mkdir()
         subprocess.run(['javac','--release','17','-cp',str(jar),'-d',str(classes),str(source/'ShellVerifier.java'),
                         str(source/'VerifiedShellStore.java'),str(root/'tests/VerifiedShellStoreContracts.java'),
-                        str(root/'tests/ShellVerifierContracts.java')],check=True,timeout=30)
+                        str(root/'tests/ShellVerifierContracts.java'),str(root/'tests/ActualShellContracts.java')],check=True,timeout=30)
         classpath=os.pathsep.join((str(classes),str(jar)))
         subprocess.run(['java','-cp',classpath,'ShellVerifierContracts'],check=True,timeout=30)
         raw=public.public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw).hex()
         subprocess.run(['java','-cp',classpath,'VerifiedShellStoreContracts',str(store),*map(str,packages),raw,pin,*ids],check=True,timeout=30)
+        subprocess.run(['java','-cp',classpath,'ActualShellContracts',str(release_store),str(package),raw,pin,identity],check=True,timeout=30)
 
 
 if __name__=='__main__':main()

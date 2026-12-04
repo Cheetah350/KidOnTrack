@@ -1,6 +1,6 @@
 # KidOnTrack v0.9RC1 — release notes
 
-**Active development note (2026-12-03):** current candidate uses SQLite V19, 34 languages, and a first-public-release policy without prior-distributed-server rollback. The original private artifact and historical CI links below are not current validation; no artifact has been replaced. Current-version restore, development migrations, verified web-shell recovery and all native gates remain mandatory.
+**Active development note (2026-12-04):** feature freeze; current candidate uses SQLite V21, 34 languages, and a first-public-release policy without prior-distributed-server rollback. The original private artifact and historical CI links below are not current validation; no artifact has been replaced. Current-version restore, development migrations, verified web-shell recovery and all native gates remain mandatory.
 
 **Active RC1 update:** 34 languages (four baseline and 30 beta) remain in development; only eight quarantined packs are removed. The original published artifact described below is unchanged and still includes all 42 until a replacement is approved.
 

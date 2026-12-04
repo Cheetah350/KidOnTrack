@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 stabilization: correct OAuth callback stylesheet version and require actual release-tree inventory/signature/export and JVM-store checks in existing manual validation. Synthetic Java contract passed; full-tree test pending.
+
 - RC1 stabilization: align signing/export URL grammar and reject redirected Android/iOS signed-store roots during reads and operations. Actual Python and JVM synthetic regression evidence; native SDK/device acceptance pending.
 
 - RC1 P0 stabilization: guard late API responses against account/session changes and protect the current offline queue from stale 401 responses. 14 targeted Node scenarios passed; browser acceptance pending.
