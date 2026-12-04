@@ -18,7 +18,7 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManagerFactory;
 
-/** An isolated trust context for a native health probe, not Chromium/WebView trust. */
+/** An isolated trust context for the native API, not Chromium/WebView trust. */
 final class NativePrivateCa {
     private final String origin;
     private final X509Certificate ca;
@@ -103,8 +103,14 @@ final class NativePrivateCa {
     }
 
     HttpsURLConnection openHealth() throws GeneralSecurityException, IOException {
+        return openApi("/api/health");
+    }
+
+    HttpsURLConnection openApi(String target) throws GeneralSecurityException, IOException {
         ca.checkValidity();
-        HttpsURLConnection connection=(HttpsURLConnection)URI.create(origin+"/api/health").toURL().openConnection(Proxy.NO_PROXY);
+        if(java.net.CookieHandler.getDefault()!=null)throw new GeneralSecurityException("Global cookie handler not allowed");
+        URI endpoint=NativeApiPolicy.endpoint(origin,target);
+        HttpsURLConnection connection=(HttpsURLConnection)endpoint.toURL().openConnection(Proxy.NO_PROXY);
         connection.setSSLSocketFactory(sockets);
         // Keep the platform HTTPS hostname verifier. No redirects, global CA
         // changes, custom hostname override, or WebView SSL exception handling.

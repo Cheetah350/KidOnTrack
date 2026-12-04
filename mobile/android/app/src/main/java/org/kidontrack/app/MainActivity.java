@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private boolean tlsFailed;
     private boolean shellOpening;
     private NativeProfileMigration migration;
+    private NativePrivateTransport privateTransport;
     private LanDiscovery discovery;
     private AlertDialog discoveryDialog;
 
@@ -131,6 +132,12 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(connect);
+        if(BuildConfig.KOT_SIGNED_SHELL){
+            Button privateCa=new Button(this);
+            privateCa.setText(privateCaText(0));
+            privateCa.setOnClickListener(v->{if(connect.isEnabled()&&origin==null)enrollPrivateCa(url.getText().toString(),false);});
+            root.addView(privateCa);
+        }
         Button find = new Button(this);
         find.setText(discoveryText(0));
         find.setOnClickListener(v -> {
@@ -181,13 +188,15 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
-    private static Verification verifyServer(URI invitation) {
+    private static Verification verifyServer(URI invitation) {return verifyServer(invitation,null);}
+
+    private static Verification verifyServer(URI invitation,NativePrivateCa trust) {
         HttpsURLConnection connection = null;
         try {
             // Do not send the invitation fragment or WebView cookies.
             // Retain platform hostname and certificate-chain validation.
             URI health = PrivateOrigin.health(invitation);
-            connection = (HttpsURLConnection) health.toURL().openConnection(Proxy.NO_PROXY);
+            connection = trust==null?(HttpsURLConnection)health.toURL().openConnection(Proxy.NO_PROXY):trust.openHealth();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
@@ -215,6 +224,74 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean privateMode(){return prefs.contains("private_ca_record")||prefs.contains("private_ca_pin");}
+
+    private NativePrivateCa restorePrivateCa(){
+        try{
+            String record=prefs.getString("private_ca_record",""),pin=prefs.getString("private_ca_pin","");
+            if(record.length()>88000)return null;
+            return NativePrivateCa.restore(origin,java.util.Base64.getDecoder().decode(record),pin);
+        }catch(Exception rejected){return null;} // preserve offline access, never downgrade TLS
+    }
+
+    private String privateCaText(int index){
+        switch(getResources().getConfiguration().getLocales().get(0).getLanguage()){
+            case "fr":return new String[]{"Autorité HTTPS privée","Demande au parent le certificat CA public (PEM) et vérifie son empreinte SHA-256 par un canal indépendant. Ne colle jamais de clé privée.","Empreinte SHA-256 (64 caractères hexadécimaux)","Certificat CA public (PEM)","Certificat ou serveur non vérifié. Aucun changement de confiance.","Renouveler l'autorité HTTPS privée"}[index];
+            case "nl":return new String[]{"Privé-HTTPS-certificaatautoriteit","Vraag een ouder om het publieke CA-certificaat (PEM) en controleer de SHA-256-vingerafdruk via een onafhankelijk kanaal. Plak nooit een privésleutel.","SHA-256-vingerafdruk (64 hexadecimale tekens)","Publiek CA-certificaat (PEM)","Certificaat of server niet geverifieerd. Vertrouwen ongewijzigd.","Privé-HTTPS-certificaatautoriteit vernieuwen"}[index];
+            case "de":return new String[]{"Private HTTPS-Zertifizierungsstelle","Bitte einen Elternteil um das öffentliche CA-Zertifikat (PEM) und prüfe den SHA-256-Fingerabdruck über einen unabhängigen Kanal. Niemals einen privaten Schlüssel einfügen.","SHA-256-Fingerabdruck (64 Hexzeichen)","Öffentliches CA-Zertifikat (PEM)","Zertifikat oder Server nicht verifiziert. Vertrauen unverändert.","Private HTTPS-Zertifizierungsstelle erneuern"}[index];
+            default:return new String[]{"Private HTTPS authority","Ask a parent for the public CA certificate (PEM) and verify its SHA-256 fingerprint through an independent channel. Never paste a private key.","SHA-256 fingerprint (64 hexadecimal characters)","Public CA certificate (PEM)","Certificate or server not verified. Trust unchanged.","Renew private HTTPS authority"}[index];
+        }
+    }
+
+    private void enrollPrivateCa(String address,boolean rotate){
+        if(!BuildConfig.KOT_SIGNED_SHELL||shellOpening||prefs.getBoolean("erasing",false))return;
+        final URI invitation;
+        final String candidate;
+        try{
+            invitation=PrivateOrigin.invitation(address);
+            candidate=PrivateOrigin.from(invitation);
+            if(rotate&&(!privateMode()||!candidate.equals(origin)))return;
+            if(!rotate&&origin!=null)return;
+        }catch(IllegalArgumentException ex){new AlertDialog.Builder(this).setMessage(R.string.bad_invitation).setPositiveButton(android.R.string.ok,null).show();return;}
+        LinearLayout form=layout(16);
+        TextView notice=new TextView(this);notice.setText(privateCaText(1));form.addView(notice);
+        EditText pin=new EditText(this);pin.setSingleLine(true);pin.setSaveEnabled(false);
+        pin.setHint(privateCaText(2));pin.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});form.addView(pin);
+        EditText pem=new EditText(this);pem.setSaveEnabled(false);pem.setHint(privateCaText(3));pem.setMinLines(4);
+        pem.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100000)});form.addView(pem);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(rotate?privateCaText(5):privateCaText(0))
+                .setView(form).setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create();
+        dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
+            if(shellOpening)return;
+            String fingerprint=pin.getText().toString().trim().toLowerCase(java.util.Locale.ROOT),certificate=pem.getText().toString();
+            shellOpening=true;dialog.setCancelable(false);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+            new Thread(()->{
+                String record=null;
+                try{
+                    NativePrivateCa verified=NativePrivateCa.enroll(candidate,NativeApiPolicy.pem(certificate),fingerprint);
+                    if(verifyServer(invitation,verified)==Verification.OK)
+                        record=java.util.Base64.getEncoder().encodeToString(verified.enrollmentRecord());
+                }catch(Exception rejected){}
+                final String enrolled=record;
+                runOnUiThread(()->{
+                    shellOpening=false;
+                    if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)){dialog.dismiss();return;}
+                    if(enrolled==null||(rotate?(!candidate.equals(origin)||!privateMode()||privateTransport!=null&&!privateTransport.idle()):origin!=null)){
+                        dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
+                    }
+                    if(!prefs.edit().putString("origin",candidate).putString("private_ca_record",enrolled)
+                            .putString("private_ca_pin",fingerprint).commit()){
+                        dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
+                    }
+                    closeWebView();origin=candidate;dialog.dismiss();
+                    open(rotate?origin+"/":invitation.toString());
+                });
+            },"kot-private-ca-enrollment").start();
+        }));
+        dialog.show();
+    }
+
     private boolean matchesOrigin(String url) {
         try {
             return origin != null && origin.equals(PrivateOrigin.from(URI.create(url)));
@@ -225,6 +302,7 @@ public class MainActivity extends Activity {
 
     private boolean prepareNativeProfile() {
         boolean signed=BuildConfig.KOT_SIGNED_SHELL, previous=prefs.getBoolean("native_shell_profile",false);
+        if(privateMode()&&!signed){showShellFailure(true);return false;}
         if(signed==previous)return true;
         // Never allow an older service worker to control a signed shell, or
         // silently switch a verified profile back to legacy network loading.
@@ -291,7 +369,8 @@ public class MainActivity extends Activity {
     private void open(String url) {
         if(!BuildConfig.KOT_SIGNED_SHELL){openWeb(url,null);return;}
         if(shellOpening)return;
-        if(!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)){showShellFailure(false);return;}
+        if(!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)||
+                (privateMode()&&!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))){showShellFailure(false);return;}
         shellOpening=true;
         final String expectedOrigin=origin;
         TextView loading=new TextView(this);loading.setText(R.string.app_name);setContentView(loading);
@@ -310,7 +389,11 @@ public class MainActivity extends Activity {
 
     private void openWeb(String url, VerifiedShellStore.LoadedShell shell) {
         final String shellOrigin=origin;
+        final boolean nativeHttps=privateMode();
+        if(nativeHttps&&shell==null)throw new IllegalStateException("Private HTTPS requires signed shell");
         web = new WebView(this);
+        if(nativeHttps)privateTransport=new NativePrivateTransport(shellOrigin,restorePrivateCa());
+        final NativePrivateTransport transport=privateTransport;
         failed = false;
         rendererLost = false;
         tlsFailed = false;
@@ -333,10 +416,16 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
-        if(shell!=null)WebViewCompat.addDocumentStartJavaScript(web,"Object.defineProperty(window,'__kotNativeVerifiedShell',{value:true});",Collections.singleton(shellOrigin));
+        if(shell!=null)WebViewCompat.addDocumentStartJavaScript(web,"Object.defineProperty(window,'__kotNativeVerifiedShell',{value:true});"+
+                (nativeHttps?"Object.defineProperty(window,'__kotAndroidNativeTransport',{value:true});":""),Collections.singleton(shellOrigin));
+        if(nativeHttps)WebViewCompat.addWebMessageListener(web,"KotTransport",Collections.singleton(shellOrigin),
+                (view,message,source,isMain,reply)->{
+                    if(view==web&&isMain&&!prefs.getBoolean("erasing",false)&&matchesOrigin(source.toString()))
+                        transport.receive(message.getData(),reply);
+                });
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
-                return shell==null?null:NativeShellWeb.intercept(shellOrigin,shell,request);
+                return shell==null?null:NativeShellWeb.intercept(shellOrigin,shell,request,nativeHttps);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if(shell!=null&&request.isForMainFrame())return NativeShellRoute.decide(shellOrigin,request.getUrl().toString(),request.getMethod(),true).kind!=NativeShellRoute.Kind.SIGNED;
@@ -345,6 +434,7 @@ public class MainActivity extends Activity {
 
             @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (view != web) return;
+                if(transport!=null)transport.navigationStarted();
                 if (!matchesOrigin(url)||(shell!=null&&NativeShellRoute.decide(shellOrigin,url,"GET",true).kind!=NativeShellRoute.Kind.SIGNED)) { view.stopLoading(); return; }
                 showFailure(false);
             }
@@ -364,7 +454,7 @@ public class MainActivity extends Activity {
                 // A gone renderer cannot be reused. Keep persistent storage
                 // and never replay a one-use invitation or clear the profile.
                 boolean current = view == web;
-                if (current) web = null;
+                if (current) {web = null;if(privateTransport!=null){privateTransport.close();privateTransport=null;}}
                 if (view.getParent() instanceof LinearLayout) ((LinearLayout) view.getParent()).removeView(view);
                 view.destroy();
                 if (current) {
@@ -495,10 +585,12 @@ public class MainActivity extends Activity {
 
     private void showDeviceSettings() {
         boolean enabled = NativeState.remindersEnabled(this);
-        String[] items = {getString(enabled ? R.string.disable_reminders : R.string.enable_reminders),
-                getString(R.string.forget_server)};
+        String reminders=getString(enabled ? R.string.disable_reminders : R.string.enable_reminders);
+        String[] items=privateMode()?new String[]{reminders,getString(R.string.forget_server),privateCaText(5)}
+                :new String[]{reminders,getString(R.string.forget_server)};
         new AlertDialog.Builder(this).setItems(items, (dialog, selected) -> {
             if (selected == 0) setReminders(!enabled);
+            else if(selected==2)enrollPrivateCa(origin+"/",true);
             else new AlertDialog.Builder(this).setMessage(R.string.confirm_forget)
                     .setPositiveButton(R.string.erase, (confirm, which) -> forgetServer())
                     .setNegativeButton(android.R.string.cancel, null).show();
@@ -519,6 +611,11 @@ public class MainActivity extends Activity {
     }
 
     private void forgetServer() {
+        // Do not race an asynchronous native CookieManager write with erase.
+        if(privateTransport!=null&&!privateTransport.idle()){
+            new AlertDialog.Builder(this).setMessage(connectionNotice()).setPositiveButton(android.R.string.ok,null).show();
+            return;
+        }
         if (!prefs.edit().putBoolean("erasing", true).commit()) {
             closeWebView();
             NativeState.clear(this);
@@ -549,6 +646,7 @@ public class MainActivity extends Activity {
     }
 
     private void closeWebView() {
+        if(privateTransport!=null){privateTransport.close();privateTransport=null;}
         if (web != null) {
             WebView closing = web;
             web = null;

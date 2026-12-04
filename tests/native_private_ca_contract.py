@@ -49,10 +49,11 @@ def main():
         directory = Path(tmp)
         fixtures(directory)
         subprocess.run(['javac', '--release', '17', '-d', str(directory),
-                        str(source/'PrivateOrigin.java'), str(source/'NativePrivateCa.java'),
-                        str(root/'tests/NativePrivateCaContracts.java')], check=True, timeout=30)
+                        str(source/'PrivateOrigin.java'), str(source/'NativePrivateCa.java'), str(source/'NativeApiPolicy.java'),
+                        str(root/'tests/NativePrivateCaContracts.java'), str(root/'tests/NativeApiPolicyContracts.java')], check=True, timeout=30)
         subprocess.run(['java', '-cp', str(directory), 'org.kidontrack.app.NativePrivateCaContracts', str(directory)],
                        check=True, timeout=40)
+        subprocess.run(['java','-cp',str(directory),'org.kidontrack.app.NativeApiPolicyContracts'],check=True,timeout=40)
 
 
 if __name__ == '__main__':

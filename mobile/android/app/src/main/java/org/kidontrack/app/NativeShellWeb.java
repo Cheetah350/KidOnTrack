@@ -49,12 +49,12 @@ final class NativeShellWeb {
         return new WebResourceResponse(type,encoding,status,status==200?"OK":status==403?"Forbidden":"Service Unavailable",headers,new ByteArrayInputStream(data));
     }
     static WebResourceResponse denied(){return response(403,"text/plain","Unavailable".getBytes(StandardCharsets.UTF_8));}
-    static WebResourceResponse intercept(String origin,VerifiedShellStore.LoadedShell shell,WebResourceRequest request){
+    static WebResourceResponse intercept(String origin,VerifiedShellStore.LoadedShell shell,WebResourceRequest request,boolean nativeHttps){
         String scheme=request.getUrl().getScheme();
         // QR images and local download blobs; CSP still governs document use.
         if(!request.isForMainFrame()&&("data".equals(scheme)||"blob".equals(scheme)))return null;
         NativeShellRoute route=NativeShellRoute.decide(origin,request.getUrl().toString(),request.getMethod(),request.isForMainFrame());
-        if(route.kind==NativeShellRoute.Kind.NETWORK)return null; // original browser TLS, no cookie bridge
+        if(route.kind==NativeShellRoute.Kind.NETWORK)return nativeHttps?denied():null; // never fall back to browser trust in private mode
         if(route.kind==NativeShellRoute.Kind.DENY)return denied();
         try{return response(200,mime(route.asset),shell.readAsset(route.asset));}
         catch(IOException rejected){return response(503,"text/plain","Verified resource unavailable".getBytes(StandardCharsets.UTF_8));}

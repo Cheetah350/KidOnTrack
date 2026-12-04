@@ -291,3 +291,5 @@
 - Add additive schema 4, scoped planning engine, dated custody rules, agenda and event material checklists.
 - Add colored planner UI and FR/NL/EN/DE labels; manual CSV and holiday import previews, individual statistics and ICS export.
 - Preserve legacy core and test migration/restore; see `docs/PARALLEL_ALPHA.md` for evidence, incomplete requirements and test restrictions.
+
+- RC1 Android private HTTPS enrollment candidate: explicit local CA and independently checked pin, same-origin scoped native API bridge, no SSL bypass, opt-in and fail closed. JVM input policy contracts pass; Android SDK/device acceptance pending.

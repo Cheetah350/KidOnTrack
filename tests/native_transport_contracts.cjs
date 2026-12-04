@@ -26,5 +26,20 @@ function make(enabled,handler){
     const rejected=make(true,async()=>({status:302,type:'text/plain',body:''}));await assert.rejects(rejected.window.fetch('/api/me'));
     const broken=make(true,async()=>({status:200,type:'text/plain',body:'!'}));await assert.rejects(broken.window.fetch('/api/me'));
     assert.equal(await native.transport.ready(),false);
-    console.log('Native transport adapter contracts PASS (storage unavailable fails closed)');
+    const androidCalls=[];
+    const bridge={postMessage(text){
+        const message=JSON.parse(text);androidCalls.push(message);
+        queueMicrotask(()=>bridge.onmessage({data:JSON.stringify(message.target==='/api/failure'?{id:message.id,error:'native failure'}:{id:message.id,result:{status:200,type:'application/json',body:Buffer.from('{"ok":true}').toString('base64')}})}));
+    }};
+    const androidWindow={__kotAndroidNativeTransport:true,KotTransport:bridge,fetch:async target=>new Response(target)};
+    const androidTransport=vm.runInNewContext(source+'\nKotNativeTransport',{window:androidWindow,Headers,Response,Uint8Array,atob,DOMException,crypto:webcrypto,setTimeout,clearTimeout});
+    assert.equal(await (await androidWindow.fetch('/static/locales/manifest.json')).text(),'/static/locales/manifest.json');
+    assert.equal(androidCalls.length,0);
+    const responses=await Promise.all([androidWindow.fetch('/api/me'),androidWindow.fetch('/api/options')]);
+    for(const response of responses)assert.deepEqual(await response.json(),{ok:true});
+    assert.equal(androidCalls.length,2);assert.notEqual(androidCalls[0].id,androidCalls[1].id);
+    await assert.rejects(androidWindow.fetch('/api/failure'));
+    await assert.rejects(androidWindow.fetch('https://elsewhere.invalid/api/me'));
+    assert.equal(await androidTransport.ready(),false);
+    console.log('Native transport adapter contracts PASS (iOS and Android mocks; storage unavailable fails closed)');
 })().catch(error=>{console.error(error);process.exitCode=1});

@@ -76,6 +76,12 @@ public class NativePrivateCaContracts {
         require(handshake(server,probe.getSSLSocketFactory(),"fixture.home.arpa"),"trusted chain and name");
         require(!handshake(server,probe.getSSLSocketFactory(),"wrong.home.arpa"),"hostname mismatch");
         require(!handshake(server,NativePrivateCa.enroll(good,other,pin(other)).openHealth().getSSLSocketFactory(),"fixture.home.arpa"),"wrong CA");
+        HttpsURLConnection api=trust.openApi("/api/me?day=2026-12-04");
+        require(api.getURL().toString().equals(good+"/api/me?day=2026-12-04"),"scoped API endpoint");
+        require(!api.getInstanceFollowRedirects()&&!api.getUseCaches(),"API redirects/cache denied");
+        reject(()->trust.openApi("/api/../static/app.js"),"API traversal");
+        reject(()->trust.openApi("https://elsewhere.invalid/api/me"),"foreign API");
+        api.disconnect();
         probe.disconnect();
         System.out.println("Native private CA and enrollment record: PASS (OpenJDK loopback TLS)");
     }

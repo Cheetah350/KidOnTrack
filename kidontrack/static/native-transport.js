@@ -1,13 +1,35 @@
 'use strict';
-// Only the signed iOS document receives the native transport flag at document
-// start. The normal PWA and same-origin Android/Windows fetch stay untouched.
+// Signed native documents opt in at document start. Other clients retain browser fetch.
 const KotNativeTransport=(()=>{
-    const enabled=window.__kotIOSNativeTransport===true;
+    const android=window.__kotAndroidNativeTransport===true;
+    const enabled=android||window.__kotIOSNativeTransport===true;
     if(!enabled)return {ready:async()=>true};
-    const bridge=window.webkit?.messageHandlers?.kotTransport;
-    const call=message=>bridge.postMessage(message);
+    const browserFetch=window.fetch.bind(window);
+    const bridge=android?window.KotTransport:window.webkit?.messageHandlers?.kotTransport;
+    let call=message=>bridge.postMessage(message);
+    if(android&&bridge){
+        let sequence=0;
+        const pending=new Map();
+        bridge.onmessage=event=>{
+            try{
+                const response=JSON.parse(event.data),request=pending.get(response.id);
+                if(!request)return;
+                pending.delete(response.id);clearTimeout(request.timer);
+                if(response.error)request.reject(TypeError('Native HTTPS unavailable'));else request.resolve(response.result);
+            }catch{}
+        };
+        call=message=>new Promise((resolve,reject)=>{
+            if(pending.size>=9){reject(TypeError('Native transport busy'));return}
+            const id=++sequence;
+            const timer=setTimeout(()=>{pending.delete(id);reject(TypeError('Native HTTPS timeout'))},45000);
+            pending.set(id,{resolve,reject,timer});
+            try{bridge.postMessage(JSON.stringify({...message,id}))}
+            catch(error){pending.delete(id);clearTimeout(timer);reject(error)}
+        });
+    }
     async function fetchNative(target,options={}){
         if(typeof target!=='string'||!target.startsWith('/')||target.startsWith('//')||target.includes('#')||!bridge)throw TypeError('Native request unavailable');
+        if(android&&!target.startsWith('/api/'))return browserFetch(target,options);
         const method=(options.method||'GET').toUpperCase(), headers=new Headers(options.headers);
         if(options.body!=null&&typeof options.body!=='string')throw TypeError('Native request body unsupported');
         const signal=options.signal;
