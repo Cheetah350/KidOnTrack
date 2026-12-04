@@ -30,6 +30,15 @@ struct ShellPackageMetadata {
         return path.hasPrefix("/static/") && path.dropFirst(8).split(separator: "/", omittingEmptySubsequences: false)
             .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
     }
+    // Shared by package parsing and cryptographic verification. This is the
+    // signer's static-tree mapping, not a local package filename.
+    static func physicalPath(_ url: String) -> String? {
+        guard safeURL(url) else { return nil }
+        let path = url.split(separator: "?", omittingEmptySubsequences: false)[0]
+        if path == "/" { return "index.html" }
+        if path == "/manifest.webmanifest" { return "manifest.webmanifest" }
+        return String(path.dropFirst(8))
+    }
     private static func decimal(_ s: String, digits: Int) -> Int? {
         guard !s.isEmpty, s.utf8.count <= digits, s == "0" || !s.hasPrefix("0"),
               s.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
@@ -44,11 +53,12 @@ struct ShellPackageMetadata {
               let signature = Data(base64Encoded: lines[3]), signature.count == 64,
               signature.base64EncodedString() == lines[3], let count = decimal(lines[5], digits: 3),
               (1...256).contains(count), lines.count == count + 7 else { throw Invalid.package }
-        var assets: [Asset] = [], seen = Set<String>(), total = 0
+        var assets: [Asset] = [], seen = Set<String>(), files = Set<String>(), total = 0
         for line in lines[6..<(6+count)] {
             let fields = line.components(separatedBy: " ")
             guard fields.count == 3, let size = decimal(fields[0], digits: 8), size <= maxBytes-total,
-                  hex64(fields[1]), safeURL(fields[2]), seen.insert(fields[2]).inserted else { throw Invalid.package }
+                  hex64(fields[1]), let file = physicalPath(fields[2]),
+                  seen.insert(fields[2]).inserted, files.insert(file).inserted else { throw Invalid.package }
             total += size
             assets.append(Asset(url: fields[2], bytes: size, sha256: fields[1]))
         }

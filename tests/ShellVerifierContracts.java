@@ -23,7 +23,30 @@ public class ShellVerifierContracts {
     }
     private static boolean check(List<ShellVerifier.Asset> assets,String sig,ShellVerifier.Source source){return verify(assets,WORKER,"kidontrack-web-shell-ed25519-v1",BUNDLE,KEY,sig,PUBLIC,KEY,BUNDLE,source);}
     private static void require(boolean value,String label){if(!value)throw new AssertionError(label);}
+    // These are independently signed, public-only protocol-1 vectors with
+    // correct bytes and pins but invalid duplicate physical paths.
+    private static void rejectPhysicalAliases(){
+        String pin="5744e7f96b1aa6d4953b66a15c188a063e3c0fa77a4321e0e954baf850e0ca50";
+        byte[] key=java.util.HexFormat.of().parseHex("104e64feab450d789bd2abee41c5bd3c9512c4bbd4d7b7a2790c15fc1a0d47a5");
+        String manifestHash="44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
+        List<List<ShellVerifier.Asset>> inventories=List.of(
+            List.of(ASSETS.get(0),new ShellVerifier.Asset("/static/index.html",4,ASSETS.get(0).sha256)),
+            List.of(ASSETS.get(0),ASSETS.get(1),new ShellVerifier.Asset("/static/app.js?v=2",6,ASSETS.get(1).sha256)),
+            List.of(ASSETS.get(0),new ShellVerifier.Asset("/manifest.webmanifest",2,manifestHash),new ShellVerifier.Asset("/static/manifest.webmanifest",2,manifestHash)));
+        String[] bundles={"ad232270e13fcc8bea4592772344b995138843c7b9c3fe4bdf6dd8b63d0d1724","fcdd90582eee7a0a89ee2c5b536038932d09b2c27406e177ad744626359d0043","f06aa5ea996c8a48bdd21f2a7a6c3ad8759ff6715efa04e06c971ec69fab78a3"};
+        String[] signatures={"c2t0tDBr7ozY6a2vus2TqbHDMzPahdxfmpKm5hnDpj/S59gSz93SBmkjuyrTlgPlKSZFA42zAl78eGxZFD2wAA==","NTh2jX/qg0SYVE9srURYPHTkyimUNg2bb0YS8J/VrWOFmlk6BK3Gso1s+GgnF+JRWzvNWEXCnxk+1i5ftjxBBw==","wEy48ArjIW9OsHC6SauGLEkvVnlBtd44d/QT3bD8uwhVaswhj7abebPXUdpOU2YB8j0YnrZU9x5CVbu9jP6JDw=="};
+        ShellVerifier.Source source=url->{switch(url){
+            case "/static/index.html":return data("home");
+            case "/static/app.js?v=2":return data("script");
+            case "/manifest.webmanifest":case "/static/manifest.webmanifest":return data("{}");
+            default:return GOOD.open(url);
+        }};
+        int accepted=0;
+        for(int i=0;i<bundles.length;i++)if(verify(inventories.get(i),WORKER,"kidontrack-web-shell-ed25519-v1",bundles[i],pin,signatures[i],key,pin,bundles[i],source))accepted++;
+        require(accepted==0,"accepted "+accepted+" independently signed physical aliases");
+    }
     public static void main(String[] args){
+        rejectPhysicalAliases();
         require(check(ASSETS,SIG,GOOD),"Python vector");
         require(!check(ASSETS,SIG,url->url.equals("/")?data("hack"):GOOD.open(url)),"modified root");
         require(!check(ASSETS,SIG,url->url.equals("/sw.js")?data("worker!\n"):GOOD.open(url)),"modified worker");
@@ -51,6 +74,6 @@ public class ShellVerifierContracts {
         require(check(ASSETS,SIG,GOOD),"valid without platform Ed25519");
         require(!check(ASSETS,"A"+SIG.substring(1),GOOD),"bad signature without platform Ed25519");
         require(Arrays.equals(before,java.security.Security.getProviders()),"no global provider mutation");
-        System.out.println("Shell verifier: 18 contracts PASS (including no platform Ed25519)");
+        System.out.println("Shell verifier: 21 contracts PASS (including no platform Ed25519)");
     }
 }

@@ -56,13 +56,21 @@ public final class ShellVerifier {
         return true;
     }
 
+    // Map exact public URLs to the signer's physical static-tree paths.
+    private static String physicalPath(String url) {
+        String path = url.split("\\?",2)[0];
+        if (path.equals("/")) return "index.html";
+        if (path.equals("/manifest.webmanifest")) return "manifest.webmanifest";
+        return path.substring(8);
+    }
+
     private static String identity(Asset[] assets, String workerHash) throws GeneralSecurityException {
         if (assets.length < 1 || assets.length > 256 || !hex64(workerHash)) throw new IllegalArgumentException();
-        Set<String> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>(), files = new HashSet<>();
         long total = 0;
         StringBuilder json = new StringBuilder("{\"assets\":[");
         for (Asset a : assets) {
-            if (a == null || !safeUrl(a.url) || !hex64(a.sha256) || a.bytes < 0 || a.bytes > LIMIT-total || !seen.add(a.url))
+            if (a == null || !safeUrl(a.url) || !hex64(a.sha256) || a.bytes < 0 || a.bytes > LIMIT-total || !seen.add(a.url) || !files.add(physicalPath(a.url)))
                 throw new IllegalArgumentException();
             total += a.bytes;
             if (seen.size() > 1) json.append(',');

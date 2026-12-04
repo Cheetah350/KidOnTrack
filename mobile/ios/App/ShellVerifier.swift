@@ -23,24 +23,12 @@ enum ShellVerifier {
         func digit(_ b: UInt8) -> UInt8 { b <= 57 ? b-48 : b-87 }
         return Data(stride(from: 0, to: 64, by: 2).map { digit(chars[$0])*16 + digit(chars[$0+1]) })
     }
-    private static func safeURL(_ url: String) -> Bool {
-        guard url.utf8.count <= 1024, url.hasPrefix("/"), !url.hasPrefix("//"),
-              url.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) ||
-                  (48...57).contains($0) || [95,46,47,63,61,38,45].contains(Int($0)) }) else { return false }
-        let parts = url.split(separator: "?", omittingEmptySubsequences: false)
-        guard parts.count <= 2, parts.count == 1 || !parts[1].isEmpty else { return false }
-        let path = parts[0]
-        if path == "/" || path == "/manifest.webmanifest" { return parts.count == 1 }
-        guard path.hasPrefix("/static/"), path.count > 8 else { return false }
-        return path.dropFirst(8).split(separator: "/", omittingEmptySubsequences: false)
-            .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
-    }
     private static func identity(_ assets: [Asset], workerHash: String) -> String? {
         guard (1...256).contains(assets.count), isHex(workerHash) else { return nil }
-        var total = 0, seen = Set<String>(), entries = [String]()
+        var total = 0, seen = Set<String>(), files = Set<String>(), entries = [String]()
         for asset in assets {
-            guard safeURL(asset.url), isHex(asset.sha256), asset.bytes >= 0,
-                  asset.bytes <= limit-total, seen.insert(asset.url).inserted else { return nil }
+            guard let file = ShellPackageMetadata.physicalPath(asset.url), isHex(asset.sha256), asset.bytes >= 0,
+                  asset.bytes <= limit-total, seen.insert(asset.url).inserted, files.insert(file).inserted else { return nil }
             total += asset.bytes
             entries.append("{\"bytes\":\(asset.bytes),\"sha256\":\"\(asset.sha256)\",\"url\":\"\(asset.url)\"}")
         }

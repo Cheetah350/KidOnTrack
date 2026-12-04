@@ -29,16 +29,25 @@ public static class ShellVerifier
             path[8..].Split('/').All(p => p.Length != 0 && p != "." && p != "..");
     }
 
+    // Same physical mapping as the Python signing manifest.
+    static string PhysicalPath(string url)
+    {
+        int query = url.IndexOf('?');
+        var path = query < 0 ? url : url[..query];
+        return path switch { "/" => "index.html", "/manifest.webmanifest" => "manifest.webmanifest", _ => path[8..] };
+    }
+
     static string? Identity(Asset[] assets, string workerHash)
     {
         if (assets.Length is < 1 or > 256 || !IsHex(workerHash)) return null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var files = new HashSet<string>(StringComparer.Ordinal);
         long total = 0;
         var json = new StringBuilder("{\"assets\":[");
         foreach (var a in assets)
         {
             if (a is null || !SafeUrl(a.Url) || !IsHex(a.Sha256) ||
-                a.Bytes < 0 || a.Bytes > Limit - total || !seen.Add(a.Url)) return null;
+                a.Bytes < 0 || a.Bytes > Limit - total || !seen.Add(a.Url) || !files.Add(PhysicalPath(a.Url))) return null;
             total += a.Bytes;
             if (seen.Count > 1) json.Append(',');
             json.Append("{\"bytes\":").Append(a.Bytes.ToString(CultureInfo.InvariantCulture))

@@ -24,6 +24,24 @@ Require(!Check(assets.Reverse().ToArray(),files,signature,bundle),"order");
 Require(!Check([assets[0],assets[0]],files,signature,bundle),"duplicate");
 Require(!Check(assets,files,"A"+signature[1..],bundle),"signature");
 Require(!Check(assets,files,signature,new string('0',64)),"pin");
+// Public-only protocol-1 vectors: correct signature and bytes, invalid physical aliases.
+const string aliasPin = "5744e7f96b1aa6d4953b66a15c188a063e3c0fa77a4321e0e954baf850e0ca50";
+byte[] aliasKey = Convert.FromHexString("104e64feab450d789bd2abee41c5bd3c9512c4bbd4d7b7a2790c15fc1a0d47a5");
+const string aliasManifestHash = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
+ShellVerifier.Asset[][] aliasInventories = [
+    [assets[0], new("/static/index.html",4,assets[0].Sha256)],
+    [assets[0],assets[1],new("/static/app.js?v=2",6,assets[1].Sha256)],
+    [assets[0],new("/manifest.webmanifest",2,aliasManifestHash),new("/static/manifest.webmanifest",2,aliasManifestHash)]];
+string[] aliasBundles = ["ad232270e13fcc8bea4592772344b995138843c7b9c3fe4bdf6dd8b63d0d1724","fcdd90582eee7a0a89ee2c5b536038932d09b2c27406e177ad744626359d0043","f06aa5ea996c8a48bdd21f2a7a6c3ad8759ff6715efa04e06c971ec69fab78a3"];
+string[] aliasSignatures = ["c2t0tDBr7ozY6a2vus2TqbHDMzPahdxfmpKm5hnDpj/S59gSz93SBmkjuyrTlgPlKSZFA42zAl78eGxZFD2wAA==","NTh2jX/qg0SYVE9srURYPHTkyimUNg2bb0YS8J/VrWOFmlk6BK3Gso1s+GgnF+JRWzvNWEXCnxk+1i5ftjxBBw==","wEy48ArjIW9OsHC6SauGLEkvVnlBtd44d/QT3bD8uwhVaswhj7abebPXUdpOU2YB8j0YnrZU9x5CVbu9jP6JDw=="];
+var aliasFiles = new Dictionary<string,string>(files) {
+    ["/static/index.html"]="home", ["/static/app.js?v=2"]="script",
+    ["/manifest.webmanifest"]="{}", ["/static/manifest.webmanifest"]="{}" };
+for(int i=0;i<aliasBundles.Length;i++)
+    Require(!ShellVerifier.Verify(aliasInventories[i],worker,"kidontrack-web-shell-ed25519-v1",
+        aliasBundles[i],aliasPin,aliasSignatures[i],aliasKey,aliasPin,aliasBundles[i],
+        url=>aliasFiles.TryGetValue(url,out var text)?new MemoryStream(Encoding.ASCII.GetBytes(text)):throw new IOException()),
+        "independently signed physical alias "+i);
 Console.WriteLine("Windows shell signature contracts: PASS");
 var origin = new Uri("https://family.home.arpa:8443/");
 void Route(string url, string method, bool document, NativeShellRoute.Kind action, string? asset=null)

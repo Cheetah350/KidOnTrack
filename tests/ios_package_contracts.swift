@@ -23,10 +23,19 @@ struct PackageContracts {
                           replace(6,root.replacingOccurrences(of:"4 ",with:"8388608 ")),
                           replace(6,root+"?x=1"),bytes(Array(lines.dropLast())),bytes(lines+["extra"]),
                           Data(repeating:32,count:512*1024+1),Data([255,0,10])] { reject(malformed) }
+        // Duplicate mapped paths are invalid even with distinct literal URLs.
+        let manifest = "2 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a /manifest.webmanifest"
+        let aliases = [
+            Array(lines.prefix(5)) + ["2",root,root+"static/index.html",""],
+            Array(lines.prefix(5)) + ["3",root,script,script.replacingOccurrences(of:"v=1",with:"v=2"),""],
+            Array(lines.prefix(5)) + ["3",root,manifest,manifest.replacingOccurrences(of:"/manifest.webmanifest",with:"/static/manifest.webmanifest"),""]
+        ]
+        let accepted = aliases.filter { (try? ShellPackageMetadata.parse(bytes($0))) != nil }.count
+        precondition(accepted == 0, "accepted \(accepted) duplicate physical paths")
         let generation=bundle+"-"+UUID().uuidString.lowercased()
         precondition(ShellPackageMetadata.generation(generation,bundle:bundle))
         precondition(!ShellPackageMetadata.generation(generation,bundle:pin))
         precondition(!ShellPackageMetadata.generation("../"+generation,bundle:bundle))
-        print("Swift native package grammar: 20 contracts PASS")
+        print("Swift native package grammar: 23 contracts PASS")
     }
 }
