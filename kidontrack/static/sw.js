@@ -66,12 +66,25 @@ async function checkResponse(response,entry,retain=false){
         const bytes=await boundedBody(retain?response.clone():response,entry.bytes);
         if(bytes.byteLength!==entry.bytes||hex(await crypto.subtle.digest('SHA-256',bytes))!==entry.sha256)
             throw Error('Shell integrity check failed');
+        return bytes;
     }catch(error){
         // Cancel the other tee branch as well on invalid input. Do not await
         // cancellation: CacheStorage/fetch implementations may defer it.
         if(response?.body&&!response.body.locked)void response.body.cancel().catch(()=>{});
         throw error;
     }
+}
+// Hashes authenticate bytes, not cached HTTP metadata. Serve verified public
+// shell assets with a fixed policy and MIME type, not attacker-controlled
+// Refresh, Location, Content-Type or missing CSP from CacheStorage.
+const SHELL_CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+async function verifiedAssetResponse(response,entry){
+    const bytes=await checkResponse(response,entry);
+    const path=entry.url.split('?')[0];
+    const mime=path==='/'?'text/html; charset=utf-8':path==='/manifest.webmanifest'?'application/manifest+json':
+        ({js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',json:'application/json',svg:'image/svg+xml',png:'image/png'})[path.split('.').pop()]||'application/octet-stream';
+    return new Response(bytes,{headers:{'Content-Type':mime,'Cache-Control':'no-store',
+        'Content-Security-Policy':SHELL_CSP,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
 }
 async function readMarker(response){
     if(response?.status!==200||response.redirected)return null;
@@ -218,14 +231,11 @@ self.addEventListener('fetch',event=>{
             const entry=manifest.assets.find(x=>x.url===u.pathname+u.search);
             if(entry){
                 try{
-                    const response=await cache.match(event.request);
-                    await checkResponse(response,entry,true);
-                    return response;
+                    return await verifiedAssetResponse(await cache.match(event.request),entry);
                 }catch{
                     // Repair only the exact pinned bytes. An updated server may
                     // serve different data under the same URL; reject it.
-                    const response=await fetch(entry.url,options);
-                    await checkResponse(response,entry,true);
+                    const response=await verifiedAssetResponse(await fetch(entry.url,options),entry);
                     await cache.put(entry.url,response.clone());
                     return response;
                 }

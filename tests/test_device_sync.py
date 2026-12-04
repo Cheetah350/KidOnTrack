@@ -143,3 +143,38 @@ def test_family_preview_does_not_invalidate_paired_devices(clients,monkeypatch):
     result=p.post(path,json={'event_ids':[event],'confirm':True,'revision':preview['revision']})
     assert result.status_code==200 and not result.json()['changed']
     assert pending() is None
+
+
+def test_online_child_changes_refresh_other_devices_and_parent(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');make_task(p,[uid])
+    first=pair(p,uid,monkeypatch);second=pair(p,uid,monkeypatch)
+    def pending(client):
+        return client.get(BASE+'/status').json()['request_id']
+    def settle(client,w):
+        assert client.post(BASE+'/ack',json={
+            'delivery_nonce':w['delivery_nonce'],'request_id':w['request_id']}).status_code==200
+        assert pending(client) is None
+    a=window(first);settle(first,a)
+    settle(second,window(second))
+    parent_window=p.post(BASE+'/parent-window')
+    assert parent_window.status_code==200,parent_window.text
+    settle(p,parent_window.json())
+    oid=a['tasks'][0]['id']
+    response=first.put('/api/occurrences/'+str(oid),json={'completed':True})
+    assert response.status_code==200,response.text
+    assert pending(first) and pending(second) and pending(p)
+    refreshed=window(second)
+    assert next(t for t in refreshed['tasks'] if t['id']==oid)['completed_at']
+    settle(second,refreshed)
+    # Snapshot acknowledgements and read-only routes must not invalidate again.
+    assert first.get('/api/occurrences').status_code==200
+    assert pending(second) is None
+    response=first.put('/api/occurrences/'+str(oid),json={'completed':False})
+    assert response.status_code==200,response.text
+    assert pending(second)
+    refreshed=window(second)
+    assert not next(t for t in refreshed['tasks'] if t['id']==oid)['completed_at']
+    settle(second,refreshed)
+    assert first.put('/api/occurrences/999999',json={'completed':True}).status_code==404
+    assert pending(second) is None
+

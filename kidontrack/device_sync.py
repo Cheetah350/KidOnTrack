@@ -1,5 +1,6 @@
 """Per-session synchronization requests and receipts, not an administrative replay queue."""
 import secrets
+import re
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from . import db
@@ -57,10 +58,25 @@ def invalidate_family():
         invalidate(c)
 
 
+def child_change(method,path,*,read_only=False):
+    # Only existing online child actions that affect a stored window. Never
+    # classify window delivery, acknowledgement or safe replay a second time.
+    if read_only:
+        return False
+    if method=='POST':
+        return path=='/api/personal' or bool(re.fullmatch(r'/api/rewards/[1-9][0-9]*/request',path))
+    if method=='PUT':
+        return path in ('/api/family/options','/api/preferences') or bool(re.fullmatch(
+            r'/api/(?:occurrences/[1-9][0-9]*|planner/packing/[1-9][0-9]*|family/steps/[1-9][0-9]*|reminders/ready/[1-9][0-9]*|family/(?:event|transfer)-checklists/[1-9][0-9]*/check)',path))
+    return False
+
+
 def administrative_change(method,path,*,read_only=False):
     # Only the successful route handler can set this flag, never request input.
     if read_only or method not in ('POST','PUT','PATCH','DELETE'):
         return False
+    if method=='POST' and re.fullmatch(r'/api/calendar/connections/[^/]+/apply',path):
+        return True
     return path.startswith(('/api/users','/api/routines','/api/tasks','/api/planner/',
         '/api/family/','/api/rewards','/api/calendar-sync/','/api/weather/','/api/integrations/',
         '/api/occurrences/','/api/personal','/api/reminders/ready/')) \

@@ -114,9 +114,11 @@ async def security(request:Request,call_next):
                     valid=False
             if not valid: return reject('Origine non autorisée',403)
     response=await call_next(request)
-    if 200<=response.status_code<300 and getattr(request.state,'role',None)=='parent':
-        from .device_sync import administrative_change,invalidate_family
-        if administrative_change(request.method,request.url.path, read_only=getattr(request.state,'family_read_only',False)):
+    role=getattr(request.state,'role',None)
+    if 200<=response.status_code<300 and role in ('parent','child'):
+        from .device_sync import administrative_change,child_change,invalidate_family
+        classifier=administrative_change if role=='parent' else child_change
+        if classifier(request.method,request.url.path, read_only=getattr(request.state,'family_read_only',False)):
             try: await run_in_threadpool(invalidate_family)
             except Exception: log.exception('Could not flag devices for refresh; periodic synchronization remains available')
     if request.method=='GET' and request.url.path=='/api/me' and response.status_code==200 and getattr(request.state,'paired',False) and SECURE:

@@ -6,7 +6,7 @@ const first=source.indexOf('const MAX_SHELL_BYTES='),last=source.indexOf('async 
 assert.ok(first>=0&&last>first);
 const hex=bytes=>Buffer.from(bytes).toString('hex');
 const PREFIX='kidontrack-shell-';
-const {boundedBody,readManifest,checkResponse,readMarker}=vm.runInNewContext(source.slice(first,last)+'\n({boundedBody,readManifest,checkResponse,readMarker})',{Response,Uint8Array,TextDecoder,crypto:webcrypto,hex,PREFIX});
+const {boundedBody,readManifest,checkResponse,readMarker,verifiedAssetResponse,SHELL_CSP}=vm.runInNewContext(source.slice(first,last)+'\n({boundedBody,readManifest,checkResponse,readMarker,verifiedAssetResponse,SHELL_CSP})',{Response,Uint8Array,TextDecoder,crypto:webcrypto,hex,PREFIX});
 const data=Buffer.from('abc'),entry={bytes:3,sha256:createHash('sha256').update(data).digest('hex')};
 (async()=>{
  const consumed=new Response(data);
@@ -34,5 +34,18 @@ const data=Buffer.from('abc'),entry={bytes:3,sha256:createHash('sha256').update(
  assert.equal(await readMarker(new Response(marker)),marker);
  for(const invalid of [null,new Response(marker+'\n'),new Response('x'.repeat(200000)),new Response(marker.toUpperCase()),new Response(marker,{status:206}),new Response(Uint8Array.from([0xff]))])
     assert.equal(await readMarker(invalid),null);
- console.log('Bounded shell response and selection marker: assertions PASS');
+ const body='verified fixture',verifiedEntry={bytes:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
+ for(const [url,mime] of [['/','text/html; charset=utf-8'],['/static/app.js?v=1','text/javascript; charset=utf-8'],['/static/style.css?v=1','text/css; charset=utf-8'],['/static/locales/en.json','application/json'],['/static/art.svg','image/svg+xml'],['/static/icon.png','image/png'],['/manifest.webmanifest','application/manifest+json'],['/static/unknown.bin','application/octet-stream']]){
+  const input=new Response(body,{headers:{'Content-Type':'text/plain','Refresh':'0;url=https://bad.invalid','Location':'https://bad.invalid','Content-Security-Policy':"default-src *",'Content-Encoding':'gzip'}});
+  const output=await verifiedAssetResponse(input,{...verifiedEntry,url});
+  assert.equal(await output.text(),body);assert.equal(output.headers.get('Content-Type'),mime);
+  assert.equal(output.headers.get('Content-Security-Policy'),SHELL_CSP);
+  assert.equal(output.headers.get('X-Content-Type-Options'),'nosniff');assert.equal(output.headers.get('X-Frame-Options'),'DENY');
+  assert.equal(output.headers.get('Referrer-Policy'),'no-referrer');assert.equal(output.headers.get('Cache-Control'),'no-store');
+  for(const name of ['Refresh','Location','Content-Encoding'])assert.equal(output.headers.get(name),null);
+  assert.equal(input.bodyUsed,true);
+ }
+ await assert.rejects(verifiedAssetResponse(new Response('tampered'),{...verifiedEntry,url:'/'}));
+ await assert.rejects(verifiedAssetResponse(new Response(body,{status:206}),{...verifiedEntry,url:'/'}));
+ console.log('Bounded shell response, selection marker and normalized verified asset metadata: assertions PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;});

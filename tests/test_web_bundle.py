@@ -22,6 +22,8 @@ def test_bundle_integrity_and_public_inventory(clients):
     assert worker.status_code==200
     assert worker.text.startswith('const BUNDLE_ID="'+manifest['bundle_id']+'";')
     assert 'no-store' in worker.headers['cache-control']
+    # The verified offline document must use the same policy as the live server.
+    assert 'const SHELL_CSP="'+clients.get('/').headers['content-security-policy']+'";' in worker.text
 
 
 @pytest.mark.parametrize('path',['/api/me','/api/backup','https://example.test/a','/static/../db.py','/static/../../.env'])

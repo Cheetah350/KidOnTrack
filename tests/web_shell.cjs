@@ -52,6 +52,16 @@ function runtime(b,corrupt=false,offline=false,windows=[]){
   const name=x=>'kidontrack-shell-'+x.manifest.bundle_id;
   const first=runtime(a);await first.fire('install');await first.fire('activate');
   assert.equal(await (await first.request('/')).text(),'a home');
+  // The byte digest does not cover HTTP headers. Even a verified body
+  // with corrupted metadata must retain the mandatory document policy.
+  const stored=await caches.open(name(a));
+  await stored.put('/',new Response('a home',{headers:{'Content-Type':'text/plain','Refresh':'0;url=https://bad.invalid'}}));
+  const recovered=await runtime(a,false,true).request('/',{navigate:true});
+  assert.equal(await recovered.text(),'a home');
+  assert.equal(recovered.headers.get('content-type'),'text/html; charset=utf-8');
+  assert.ok(recovered.headers.get('content-security-policy').includes("frame-ancestors 'none'"));
+  assert.equal(recovered.headers.get('refresh'),null);
+  assert.equal(recovered.headers.get('x-content-type-options'),'nosniff');
   // Exact verified bytes are sufficient even if the server is unreachable.
   await runtime(a,false,true).fire('install');
   assert.equal(await (await runtime(a,false,true).request('/')).text(),'a home');
