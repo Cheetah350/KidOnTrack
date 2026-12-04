@@ -4,7 +4,7 @@ import WebKit
 /// Copy the known offline contract between origins using inert native documents.
 /// No server HTML, web bridge, session credential or data erasure is involved.
 @MainActor enum NativeProfileMigration {
-    enum Failure: Error { case unavailable, invalid, timeout }
+    enum Failure: Error { case unavailable, invalid, timeout, noSession }
     static let storageScript = #"""
 // Executed in a native-owned inert document, never in the family web UI.
 // Arguments and results are data, not interpolated executable JavaScript.
@@ -113,7 +113,8 @@ async function restore(raw){
         let state = payload["state"] as? [String: Any]
         let legacy = try local["kot-offline-v2"].map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? nil
         let account = (state?["user"] as? [String: Any]) ?? (legacy?["user"] as? [String: Any])
-        let cookie = try await confirmedSession(origin: origin, account: account)
+        let allowSessionless = NativeProfileJournal.allowsSessionlessMigration(payload)
+        let cookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
         let target = try await Page.open(url: destination, rules: rules, legacy: false)
         do { try await target.restore(raw) } catch { target.close(); throw error }
         target.close()
@@ -132,8 +133,8 @@ async function restore(raw){
         do { latest = try await sourceCheck.read() } catch { sourceCheck.close(); throw error }
         sourceCheck.close()
         guard latest == raw else { throw Failure.invalid }
-        let currentCookie = try await confirmedSession(origin: origin, account: account)
-        guard currentCookie.value == cookie.value,
+        let currentCookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
+        guard currentCookie?.value == cookie?.value,
               UserDefaults.standard.string(forKey: "origin") == origin,
               !UserDefaults.standard.bool(forKey: "erasing") else { throw Failure.invalid }
         try NativeShellVault.write(currentCookie, profile: profile, origin: origin)
@@ -152,14 +153,20 @@ async function restore(raw){
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     }
+    private static func migrationSession(origin: String, account: [String: Any]?, allowSessionless: Bool) async throws -> NativeShellPolicy.Session? {
+        do { return try await confirmedSession(origin: origin, account: account) }
+        catch Failure.noSession where allowSessionless && account == nil { return nil }
+    }
     private static func confirmedSession(origin: String, account: [String: Any]?) async throws -> NativeShellPolicy.Session {
         guard let url = URL(string: origin + "/api/me"), let host = url.host else { throw Failure.invalid }
         let cookies: [HTTPCookie] = await withCheckedContinuation { continuation in
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
         }
         let matching = cookies.filter { $0.name == NativeShellPolicy.cookieName && $0.domain.lowercased() == host.lowercased() && $0.path == "/" }
+        if matching.isEmpty { throw Failure.noSession }
         guard matching.count == 1, let cookie = matching.first, cookie.isSecure, cookie.isHTTPOnly,
-              let expires = cookie.expiresDate, expires > Date(), NativeShellPolicy.Session.validToken(cookie.value) else { throw Failure.invalid }
+              let expires = cookie.expiresDate, NativeShellPolicy.Session.validToken(cookie.value) else { throw Failure.invalid }
+        guard expires > Date() else { throw Failure.noSession }
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
         config.urlCache = nil; config.timeoutIntervalForRequest = 8; config.timeoutIntervalForResource = 15; config.waitsForConnectivity = false
@@ -169,7 +176,9 @@ async function restore(raw){
         request.setValue(NativeShellPolicy.cookieName + "=" + cookie.value, forHTTPHeaderField: "Cookie")
         request.setValue("1", forHTTPHeaderField: "X-KidOnTrack")
         let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url else { throw Failure.invalid }
+        guard let http = response as? HTTPURLResponse, http.url == url else { throw Failure.invalid }
+        if http.statusCode == 401 { throw Failure.noSession }
+        guard http.statusCode == 200 else { throw Failure.invalid }
         var data = Data()
         for try await byte in bytes { guard data.count < 128 * 1024 else { throw Failure.invalid }; data.append(byte) }
         guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any], body["secure_cookie"] as? Bool == true,

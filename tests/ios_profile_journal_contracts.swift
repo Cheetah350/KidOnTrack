@@ -26,6 +26,25 @@ import Foundation
         try fm.removeItem(at: marker)
         try Data("bad".utf8).write(to: marker)
         reject { _ = try NativeProfileJournal.marker(root) }
-        print("iOS migration journal: 11 contracts PASS")
+        // A logged-out/expired profile with only nonprivate preferences can
+        // reopen login. All private or unrecognized state requires authentication.
+        let local = ["kot-offline-generation": "generation-1", "kot-offline-change": "change-2",
+                     "kidontrack-language": "fr", "myroutine-theme": "dark"]
+        let blank: [String: Any] = ["local": local, "state": NSNull()]
+        check(NativeProfileJournal.allowsSessionlessMigration(blank))
+        check(NativeProfileJournal.allowsSessionlessMigration(["local": ["kot-offline-generation": "generation-1"], "state": NSNull()]))
+        for invalid: [String: Any] in [
+            ["local": [:], "state": NSNull()], ["local": local],
+            ["local": local, "state": [:]], ["local": local, "state": ["queue": []]],
+            ["local": local, "state": false], ["local": local, "state": NSNull(), "other": true]
+        ] { check(!NativeProfileJournal.allowsSessionlessMigration(invalid)) }
+        for (key, value) in [("kot-offline-v2", "{}"), ("kot-offline-generation", ""),
+                             ("kot-offline-change", String(repeating: "a", count: 129)),
+                             ("myroutine-theme", "unknown"), ("kidontrack-language", "fr-BE"),
+                             ("unknown", "fixture")] {
+            var changed = local; changed[key] = value
+            check(!NativeProfileJournal.allowsSessionlessMigration(["local": changed, "state": NSNull()]))
+        }
+        print("iOS migration journal: 11 contracts; sessionless migration: 14 contracts PASS")
     }
 }

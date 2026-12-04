@@ -42,6 +42,21 @@ enum NativeProfileJournal {
         guard validID(profile), try marker(root) == nil else { throw Failure.invalid }
         try publish(profile, to: root.appendingPathComponent(markerName))
     }
+    /// Only known non-family preferences may cross origins without a live
+    /// session. A missing/opaque partition or any stored snapshot is not empty.
+    static func allowsSessionlessMigration(_ payload: [String: Any]) -> Bool {
+        guard Set(payload.keys) == ["local", "state"], payload["state"] is NSNull,
+              let local = payload["local"] as? [String: String],
+              Set(local.keys).isSubset(of: ["kot-offline-generation", "kot-offline-change", "kidontrack-language", "myroutine-theme"]),
+              let generation = local["kot-offline-generation"], validLocalMarker(generation) else { return false }
+        if let change = local["kot-offline-change"], !validLocalMarker(change) { return false }
+        if let language = local["kidontrack-language"], language.range(of: #"\A[a-z]{2}\z"#, options: .regularExpression) == nil { return false }
+        if let theme = local["myroutine-theme"], !["light", "dark"].contains(theme) { return false }
+        return true
+    }
+    private static func validLocalMarker(_ value: String) -> Bool {
+        value.range(of: #"\A[A-Za-z0-9_-]{1,128}\z"#, options: .regularExpression) != nil
+    }
     static func hasPending(_ root: URL) throws -> Bool {
         try read(root.appendingPathComponent(pendingName), size: 101) != nil
     }
