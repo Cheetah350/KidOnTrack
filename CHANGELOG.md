@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 iOS signed-native startup integration candidate: verified custom-scheme assets, scoped HTTPS transport, device-only session vault, runtime storage gate and manual signed fixture build. Foundation/Node contracts passed; Apple SDK and physical acceptance pending.
+
 - RC1 Windows native signed-shell startup integration candidate: link the verifier, exact WebView2 routing, profile-mode guard and manual fixture publish. C# and physical tests pending.
 
 - RC1 Android signed-native startup integration candidate: verified package loading and exact same-origin WebView routing, preserved browser HTTPS API transport, no automatic old-profile migration, manual signed fixture build and JVM contracts. 44 isolated JVM cases passed; SDK/device acceptance pending.

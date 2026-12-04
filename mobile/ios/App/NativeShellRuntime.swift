@@ -1,0 +1,269 @@
+import Foundation
+import CryptoKit
+import Security
+import WebKit
+
+/// Build-time authorization is part of the signed app, not family-server input.
+struct NativeShellAuthorization {
+    let key: Data
+    let pin: String
+    let bundle: String
+
+    static func read() throws -> NativeShellAuthorization? {
+        let values = ["KotShellKey", "KotShellPin", "KotShellBundle"].map { Bundle.main.object(forInfoDictionaryKey: $0) as? String ?? "" }
+        if values.allSatisfy({ $0.isEmpty }) { return nil }
+        guard values.allSatisfy(ShellPackageMetadata.hex64) else { throw NativeShellPolicy.Rejected.session }
+        let hex = Array(values[0].utf8)
+        func digit(_ b: UInt8) -> UInt8 { b < 58 ? b - 48 : b - 87 }
+        let key = Data(stride(from: 0, to: 64, by: 2).map { digit(hex[$0]) * 16 + digit(hex[$0+1]) })
+        guard NativeShellRuntime.digest(key) == values[1] else { throw NativeShellPolicy.Rejected.session }
+        return NativeShellAuthorization(key: key, pin: values[1], bundle: values[2])
+    }
+}
+
+enum NativeShellRuntime {
+    static func digest(_ bytes: Data) -> String { SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() }
+    static func host(_ origin: String) -> String {
+        let hash = digest(Data(origin.utf8))
+        return String(hash.prefix(32)) + "." + String(hash.suffix(32))
+    }
+    private static func ensureDirectory(_ url: URL) throws {
+        let fm = FileManager.default
+        do { try fm.createDirectory(at: url, withIntermediateDirectories: false) }
+        catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileWriteFileExistsError { }
+        let attrs = try fm.attributesOfItem(atPath: url.path)
+        guard attrs[.type] as? FileAttributeType == .typeDirectory else { throw NativeShellPolicy.Rejected.session }
+    }
+    static func localURL(origin: String, invitation: URL? = nil) -> URL? {
+        var parts = URLComponents()
+        parts.scheme = NativeShellPolicy.scheme
+        parts.host = host(origin)
+        parts.path = "/"
+        parts.fragment = invitation?.fragment
+        return parts.url
+    }
+    static func privateDirectory() throws -> URL {
+        let fm = FileManager.default
+        let support = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        var root = support.appendingPathComponent("NativeShell", isDirectory: true)
+        try ensureDirectory(root)
+        var values = URLResourceValues(); values.isExcludedFromBackup = true
+        try root.setResourceValues(values)
+        return root
+    }
+    /// A legacy profile is never automatically reused under a different origin.
+    /// Keep its cookies and queues intact until a separately reviewed migration.
+    @MainActor static func prepareProfile(signed: Bool, origin: String, erasing: Bool) async throws -> String? {
+        let fm = FileManager.default, root = try privateDirectory(), marker = root.appendingPathComponent("profile-v1")
+        do {
+            let attrs = try fm.attributesOfItem(atPath: marker.path)
+            guard signed, attrs[.type] as? FileAttributeType == .typeRegular,
+                  (attrs[.size] as? NSNumber)?.intValue == 36,
+                  let value = String(data: try Data(contentsOf: marker), encoding: .ascii),
+                  UUID(uuidString: value)?.uuidString.lowercased() == value else { throw NativeShellPolicy.Rejected.session }
+            return value
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError) { }
+        guard signed else { return nil }
+        guard origin.isEmpty, !erasing else { throw NativeShellPolicy.Rejected.session }
+        let records: [WKWebsiteDataRecord] = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().fetchDataRecords(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes()) { continuation.resume(returning: $0) }
+        }
+        guard records.isEmpty else { throw NativeShellPolicy.Rejected.session }
+        let id = UUID().uuidString.lowercased()
+        try Data(id.utf8).write(to: marker, options: .withoutOverwriting)
+        return id
+    }
+    static func load(_ pins: NativeShellAuthorization) throws -> VerifiedShellStore.LoadedShell {
+        let fm = FileManager.default, directory = try privateDirectory().appendingPathComponent("generations", isDirectory: true)
+        try ensureDirectory(directory)
+        let store = try VerifiedShellStore(privateDirectory: directory)
+        if let loaded = try? store.load(rawKey: pins.key, expectedKey: pins.pin, expectedBundle: pins.bundle) { return loaded }
+        let name: String
+        if let found = try? store.findVerifiedGeneration(rawKey: pins.key, expectedKey: pins.pin, expectedBundle: pins.bundle) { name = found }
+        else {
+            guard let entries = fm.enumerator(at: directory, includingPropertiesForKeys: [], options: [.skipsSubdirectoryDescendants]) else { throw NativeShellPolicy.Rejected.session }
+            var count = 0, matching = 0
+            for case let entry as URL in entries {
+                count += 1
+                if entry.lastPathComponent.hasPrefix(pins.bundle + "-") { matching += 1 }
+                guard count <= 60, matching < 4 else { throw NativeShellPolicy.Rejected.session }
+            }
+            guard let candidate = Bundle.main.resourceURL?.appendingPathComponent("kot-shell", isDirectory: true) else { throw NativeShellPolicy.Rejected.session }
+            name = try store.install(candidate, rawKey: pins.key, expectedKey: pins.pin, expectedBundle: pins.bundle)
+        }
+        try store.select(name, rawKey: pins.key, expectedKey: pins.pin, expectedBundle: pins.bundle)
+        return try store.load(rawKey: pins.key, expectedKey: pins.pin, expectedBundle: pins.bundle)
+    }
+}
+
+/// Separate native cookie vault. No token is returned through a JS bridge.
+enum NativeShellVault {
+    static func query(profile: String, origin: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "org.kidontrack.native-shell.session.v1",
+         kSecAttrAccount as String: profile + ":" + NativeShellRuntime.host(origin)]
+    }
+    static func read(profile: String, origin: String) throws -> NativeShellPolicy.Session? {
+        var q = query(profile: profile, origin: origin)
+        q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data, data.count <= 1024 else { throw NativeShellPolicy.Rejected.session }
+        let value = try JSONDecoder().decode(NativeShellPolicy.Session.self, from: data)
+        guard NativeShellPolicy.Session.validToken(value.value) else { throw NativeShellPolicy.Rejected.session }
+        return value.valid(at: Date()) ? value : nil
+    }
+    static func write(_ value: NativeShellPolicy.Session?, profile: String, origin: String) throws {
+        let q = query(profile: profile, origin: origin)
+        guard let value else {
+            let status = SecItemDelete(q as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else { throw NativeShellPolicy.Rejected.session }
+            return
+        }
+        let data = try JSONEncoder().encode(value)
+        let status = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound else { throw NativeShellPolicy.Rejected.session }
+        var insert = q
+        insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        insert[kSecValueData as String] = data
+        guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { throw NativeShellPolicy.Rejected.session }
+    }
+}
+
+private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
+/// Signed scheme handler and scoped HTTPS transport. Only the main frame of
+/// the verified local document may request API calls; native TLS stays default.
+@MainActor final class NativeShellWeb: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply {
+    private static weak var current: NativeShellWeb?
+    private let shell: VerifiedShellStore.LoadedShell
+    private let profile: String
+    private let origin: String
+    private let host: String
+    private let session: URLSession
+    private var cookie: NativeShellPolicy.Session?
+    private var active = true, storageReady = false, changing = false
+    private var epoch = 0, inFlight = 0
+    private var tasks: [ObjectIdentifier: WKURLSchemeTask] = [:]
+
+    init(shell: VerifiedShellStore.LoadedShell, profile: String, origin: String) throws {
+        self.shell = shell; self.profile = profile; self.origin = origin; self.host = NativeShellRuntime.host(origin)
+        self.cookie = try NativeShellVault.read(profile: profile, origin: origin)
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
+        config.urlCache = nil; config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 8; config.timeoutIntervalForResource = 20; config.waitsForConnectivity = false
+        config.httpMaximumConnectionsPerHost = 4
+        session = URLSession(configuration: config, delegate: NativeShellNoRedirect(), delegateQueue: nil)
+        super.init()
+        Self.current?.detach(); Self.current = self
+    }
+    func detach() { active = false; epoch += 1; tasks.removeAll(); session.invalidateAndCancel() }
+    static func erase(profile: String, origin: String) throws {
+        current?.detach(); current = nil
+        try NativeShellVault.write(nil, profile: profile, origin: origin)
+    }
+    private var allowed: Bool {
+        active && Self.current === self && !UserDefaults.standard.bool(forKey: "erasing") && UserDefaults.standard.string(forKey: "origin") == origin
+    }
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard allowed, let url = urlSchemeTask.request.url, urlSchemeTask.request.httpMethod == "GET",
+              let target = NativeShellPolicy.target(url, host: host), let asset = NativeShellPolicy.asset(target) else {
+            urlSchemeTask.didFailWithError(NativeShellPolicy.Rejected.request); return
+        }
+        let id = ObjectIdentifier(urlSchemeTask as AnyObject)
+        tasks[id] = urlSchemeTask
+        // Read verified bytes before giving anything to WebKit. All callbacks
+        // are serialized on the main actor; stop cannot race delivery.
+        Task { @MainActor in
+            guard let task = tasks.removeValue(forKey: id) else { return }
+            guard allowed else { task.didFailWithError(NativeShellPolicy.Rejected.request); return }
+            do {
+                let bytes = try shell.readAsset(asset)
+                guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+                    "Content-Type": NativeShellPolicy.mime(asset), "Cache-Control": "no-store", "Content-Security-Policy": NativeShellPolicy.csp,
+                    "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"]) else { throw NativeShellPolicy.Rejected.response }
+                task.didReceive(response); task.didReceive(bytes); task.didFinish()
+            } catch { task.didFailWithError(NativeShellPolicy.Rejected.response) }
+        }
+    }
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) { tasks.removeValue(forKey: ObjectIdentifier(urlSchemeTask as AnyObject)) }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard allowed, message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
+              NativeShellPolicy.document(url, host: host), let body = message.body as? [String: Any],
+              let kind = body["kind"] as? String else { replyHandler(nil, "Native request rejected"); return }
+        if kind == "storageReady" { storageReady = true; replyHandler(true, nil); return }
+        guard kind == "fetch", let target = body["target"] as? String, let method = body["method"] as? String,
+              let csrf = body["csrf"] as? Bool, target.utf8.count <= 16_384 else { replyHandler(nil, "Native request rejected"); return }
+        let payload: Data?
+        if let text = body["body"] as? String {
+            guard text.utf8.count <= NativeShellPolicy.maxRequest else { replyHandler(nil, "Native request rejected"); return }
+            payload = Data(text.utf8)
+        } else if body["body"] is NSNull || body["body"] == nil { payload = nil }
+        else { replyHandler(nil, "Native request rejected"); return }
+        if !target.hasPrefix("/api/") {
+            do {
+                guard method == "GET", payload == nil, let asset = NativeShellPolicy.asset(target) else { throw NativeShellPolicy.Rejected.request }
+                replyHandler(result(status: 200, type: NativeShellPolicy.mime(asset), data: try shell.readAsset(asset)), nil)
+            } catch { replyHandler(nil, "Verified resource unavailable") }
+            return
+        }
+        guard storageReady else { replyHandler(nil, "Native storage unavailable"); return }
+        Task { @MainActor in
+            do { replyHandler(try await fetch(target: target, method: method, payload: payload, csrf: csrf), nil) }
+            catch { replyHandler(nil, "Native HTTPS request unavailable") }
+        }
+    }
+    private func result(status: Int, type: String, data: Data) -> [String: Any] {
+        ["status": status, "type": type, "body": data.base64EncodedString()]
+    }
+    private func fetch(target: String, method: String, payload: Data?, csrf: Bool) async throws -> [String: Any] {
+        guard allowed, !changing, inFlight < 8 else { throw NativeShellPolicy.Rejected.request }
+        let url = try NativeShellPolicy.apiURL(origin: origin, target: target, method: method, body: payload, csrf: csrf)
+        let path = url.path
+        let auth = method == "POST" && ["/api/login", "/api/pairing/redeem", "/api/logout"].contains(path)
+        if auth { changing = true; epoch += 1 }
+        let revision = epoch, prior = cookie
+        inFlight += 1
+        defer { inFlight -= 1; if auth { changing = false } }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.httpMethod = method; request.httpBody = payload
+        request.setValue("1", forHTTPHeaderField: "X-KidOnTrack")
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        if payload != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        if let prior, prior.valid(at: Date()) { request.setValue(NativeShellPolicy.cookieName + "=" + prior.value, forHTTPHeaderField: "Cookie") }
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, http.url == url, (200...599).contains(http.statusCode),
+              !(300...399).contains(http.statusCode) else { throw NativeShellPolicy.Rejected.response }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < NativeShellPolicy.maxResponse else { throw NativeShellPolicy.Rejected.response }
+            data.append(byte)
+        }
+        guard allowed, revision == epoch else { throw NativeShellPolicy.Rejected.session }
+        let change = try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date())
+        switch change {
+        case .unchanged:
+            if auth && (200...299).contains(http.statusCode) { throw NativeShellPolicy.Rejected.session }
+        case .clear:
+            guard auth, path == "/api/logout", (200...299).contains(http.statusCode) else { throw NativeShellPolicy.Rejected.session }
+            do { try NativeShellVault.write(nil, profile: profile, origin: origin); cookie = nil }
+            catch { detach(); throw error }
+        case .replace(let value):
+            guard (200...299).contains(http.statusCode),
+                  (auth && path != "/api/logout") || (method == "GET" && path == "/api/me" && value.value == prior?.value) else { throw NativeShellPolicy.Rejected.session }
+            do { try NativeShellVault.write(value, profile: profile, origin: origin); cookie = value }
+            catch { detach(); throw error }
+        }
+        let type = http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+        guard type.utf8.count <= 128, type.utf8.allSatisfy({ (32...126).contains($0) }) else { throw NativeShellPolicy.Rejected.response }
+        return result(status: http.statusCode, type: type, data: data)
+    }
+}

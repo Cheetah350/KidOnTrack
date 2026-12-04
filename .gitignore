@@ -44,3 +44,6 @@ __pycache__/
 /windows/dist/
 /out/
 /dist/
+
+# Public signed package staged by the independent iOS release operator.
+/mobile/ios/kot-shell/

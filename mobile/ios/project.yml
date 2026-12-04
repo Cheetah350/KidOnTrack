@@ -12,15 +12,40 @@ targets:
   KidOnTrack:
     type: application
     platform: iOS
-    sources: [App, Shared]
+    sources:
+      - App
+      - Shared
+      - path: kot-shell
+        type: folder
+        buildPhase: resources
+        optional: true
+    preBuildScripts:
+      - name: Require independent signed-shell authorization
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          if [ -z "$KOT_SHELL_KEY_HEX$KOT_SHELL_KEY_SHA256$KOT_SHELL_BUNDLE_ID" ] && [ "$CONFIGURATION" != "Release" ]; then exit 0; fi
+          for pin in "$KOT_SHELL_KEY_HEX" "$KOT_SHELL_KEY_SHA256" "$KOT_SHELL_BUNDLE_ID"; do
+            test "$(printf %s "$pin" | wc -c | tr -d ' ')" = 64
+            printf '%s\n' "$pin" | grep -Eq '^[a-f0-9]{64}$'
+          done
+          test -f "$SRCROOT/kot-shell/manifest.kot"
+          test -f "$SRCROOT/kot-shell/worker.js"
+          test -d "$SRCROOT/kot-shell/assets"
     info:
       path: App/Info.plist
       properties:
+        KotShellKey: '$(KOT_SHELL_KEY_HEX)'
+        KotShellPin: '$(KOT_SHELL_KEY_SHA256)'
+        KotShellBundle: '$(KOT_SHELL_BUNDLE_ID)'
         NSBonjourServices: ["_kidontrack._tcp"]
         NSLocalNetworkUsageDescription: Connect to your family KidOnTrack server on the local network.
         UILaunchScreen: {}
     settings:
       base:
+        KOT_SHELL_KEY_HEX: ''
+        KOT_SHELL_KEY_SHA256: ''
+        KOT_SHELL_BUNDLE_ID: ''
         PRODUCT_BUNDLE_IDENTIFIER: org.kidontrack.app
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

@@ -1,0 +1,91 @@
+import Foundation
+
+/// Shared iOS route/cookie grammar. No network or WebKit dependency.
+enum NativeShellPolicy {
+    enum Rejected: Error { case request, response, session }
+    static let scheme = "kot-shell"
+    static let cookieName = "myroutine_session"
+    static let maxRequest = 7_100_000
+    static let maxResponse = 16 * 1024 * 1024
+    static let csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+
+    static func target(_ url: URL, host: String) -> String? {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false), c.scheme == scheme,
+              c.host == host, c.user == nil, c.password == nil, c.port == nil else { return nil }
+        let path = c.percentEncodedPath.isEmpty ? "/" : c.percentEncodedPath
+        return path + (c.percentEncodedQuery.map { "?" + $0 } ?? "")
+    }
+    static func document(_ url: URL, host: String) -> Bool {
+        guard let t = target(url, host: host) else { return false }
+        return t == "/" || t == "/calendar-oauth" || t.hasPrefix("/calendar-oauth?")
+    }
+    static func asset(_ target: String) -> String? {
+        if target == "/calendar-oauth" || target.hasPrefix("/calendar-oauth?") { return "/static/calendar-oauth.html" }
+        return ShellPackageMetadata.safeURL(target) ? target : nil
+    }
+    static func apiURL(origin: String, target: String, method: String, body: Data?, csrf: Bool) throws -> URL {
+        guard ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].contains(method),
+              target.utf8.count <= 16_384, target.hasPrefix("/api/"), !target.contains("#"),
+              !target.contains("\\"), target.utf8.allSatisfy({ (33...126).contains($0) }),
+              let base = URL(string: origin), PrivateOrigin.from(base) == origin,
+              let url = URL(string: origin + target), PrivateOrigin.from(url) == origin,
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw Rejected.request }
+        let path = String(target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
+        guard parts.percentEncodedPath == path, path.range(of: #"\A/api/[A-Za-z0-9._~/-]+\z"#, options: .regularExpression) != nil,
+              path.dropFirst(5).split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+              parts.percentEncodedFragment == nil else { throw Rejected.request }
+        if ["GET", "HEAD", "DELETE"].contains(method), body != nil { throw Rejected.request }
+        if !["GET", "HEAD"].contains(method), !csrf { throw Rejected.request }
+        if let body {
+            let limit = ["/api/family/import/preview", "/api/planner/import/confirm"].contains(path) ? maxRequest : 1_000_000
+            guard body.count <= limit, (try? JSONSerialization.jsonObject(with: body, options: [.fragmentsAllowed])) != nil else { throw Rejected.request }
+        }
+        return url
+    }
+    struct Session: Codable, Equatable {
+        let value: String
+        let expires: Date
+        static func validToken(_ value: String) -> Bool {
+            value.range(of: #"\A[A-Za-z0-9_-]{43,128}\z"#, options: .regularExpression) != nil
+        }
+        func valid(at now: Date) -> Bool { Self.validToken(value) && expires > now }
+    }
+    enum CookieChange: Equatable { case unchanged, clear, replace(Session) }
+    /// Accept only the server's one host-only HttpOnly/Secure/Strict cookie.
+    /// Never expose Set-Cookie or the bearer value to the document.
+    static func cookie(_ raw: String?, now: Date) throws -> CookieChange {
+        guard let raw else { return .unchanged }
+        guard raw.utf8.count <= 2048, raw.utf8.allSatisfy({ (32...126).contains($0) }) else { throw Rejected.session }
+        let fields = raw.split(separator: ";", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let first = fields.first, first.hasPrefix(cookieName + "=") else { throw Rejected.session }
+        var value = String(first.dropFirst(cookieName.count + 1))
+        if value == "\"\"" { value = "" }
+        var attrs: [String: String] = [:]
+        for field in fields.dropFirst() {
+            let pair = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            let key = pair[0].lowercased()
+            guard !key.isEmpty, attrs[key] == nil else { throw Rejected.session }
+            attrs[key] = pair.count == 2 ? String(pair[1]) : ""
+        }
+        guard attrs["domain"] == nil, attrs["path"] == "/", attrs["secure"] == "", attrs["httponly"] == "",
+              attrs["samesite"]?.lowercased() == "strict", let age = attrs["max-age"].flatMap(Int.init),
+              Set(attrs.keys).isSubset(of: ["path", "secure", "httponly", "samesite", "max-age", "expires"]) else { throw Rejected.session }
+        if age <= 0 { guard value.isEmpty || Session.validToken(value) else { throw Rejected.session }; return .clear }
+        guard age <= 10 * 366 * 86400, Session.validToken(value) else { throw Rejected.session }
+        return .replace(Session(value: value, expires: now.addingTimeInterval(Double(age))))
+    }
+    static func mime(_ target: String) -> String {
+        let path = target.components(separatedBy: "?")[0]
+        if path == "/" || path.hasSuffix(".html") { return "text/html; charset=utf-8" }
+        if path == "/manifest.webmanifest" { return "application/manifest+json" }
+        switch (path as NSString).pathExtension {
+        case "js", "mjs": return "text/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "json": return "application/json"
+        case "svg": return "image/svg+xml"
+        case "png": return "image/png"
+        case "txt": return "text/plain; charset=utf-8"
+        default: return "application/octet-stream"
+        }
+    }
+}

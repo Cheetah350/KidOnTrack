@@ -15,6 +15,10 @@ jobs:
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/Shared/Snapshot.swift tests/ios_contracts.swift -o "$RUNNER_TEMP/ios-contracts"
           "$RUNNER_TEMP/ios-contracts"
+      - name: Native origin, API and cookie policy
+        run: |
+          swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/NativeShellPolicy.swift tests/ios_native_policy_contracts.swift -o "$RUNNER_TEMP/ios-native-policy"
+          "$RUNNER_TEMP/ios-native-policy"
       - name: Verify signed shell and strict package grammar using Apple SDK
         run: |
           set -euo pipefail
@@ -48,3 +52,26 @@ jobs:
         with:
           name: ios-simulator-setup
           path: ${{ runner.temp }}/kot-ios-setup.png
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build signed native iOS fixture (ephemeral key, not production)
+        run: |
+          set -euo pipefail
+          python -m pip install -r requirements.txt -c requirements-validated.txt
+          pins=$(PYTHONPATH=. python tests/prepare_native_shell_fixture.py "$RUNNER_TEMP/kot-ios-assets")
+          key=$(printf '%s\n' "$pins" | sed -n '1p')
+          pin=$(printf '%s\n' "$pins" | sed -n '2p')
+          bundle=$(printf '%s\n' "$pins" | sed -n '3p')
+          test "$(printf '%s\n' "$pins" | wc -l | tr -d ' ')" = 3
+          cp -R "$RUNNER_TEMP/kot-ios-assets/kot-shell" mobile/ios/kot-shell
+          cd mobile/ios
+          xcodegen generate
+          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrack -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/kot-ios-signed" CODE_SIGNING_ALLOWED=NO "KOT_SHELL_KEY_HEX=$key" "KOT_SHELL_KEY_SHA256=$pin" "KOT_SHELL_BUNDLE_ID=$bundle" build
+          app="$RUNNER_TEMP/kot-ios-signed/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
+          test -d "$app/kot-shell/assets"
+          test -f "$app/kot-shell/manifest.kot"
+          test -f "$app/kot-shell/worker.js"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :KotShellKey' "$app/Info.plist")" = "$key"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :KotShellPin' "$app/Info.plist")" = "$pin"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :KotShellBundle' "$app/Info.plist")" = "$bundle"

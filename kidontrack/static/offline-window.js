@@ -6,12 +6,20 @@ const OfflineWindow=(()=>{
     const DB='kot-offline-window-v1', GEN='kot-offline-generation', CHANGE='kot-offline-change';
     const REPLAY_CONTRACT='safe-v1';
     let opening=null, state=null, generation=null, refreshing=false, flushing=false, syncing=false, weatherCandidate=null;
+    // Custom-scheme WebKit documents may not expose randomUUID, although
+    // getRandomValues is available. Preserve UUIDv4 format and entropy.
+    function randomOperationId(){
+        if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+        const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+        const h=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
+        return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+    }
     const revision=s=>Number.isSafeInteger(s?.local_revision)?s.local_revision:0;
     const valid=s=>s?.window?.protocol===1 && s.generation===generation;
     function marker(){
         try{
             let value=localStorage.getItem(GEN);
-            if(!value){value=crypto.randomUUID();localStorage.setItem(GEN,value);}
+            if(!value){value=randomOperationId();localStorage.setItem(GEN,value);}
             return value;
         }catch{return null;}
     }
@@ -58,7 +66,7 @@ const OfflineWindow=(()=>{
                 if(marker()===expected){
                     generation=expected;
                     if(!next||!state||revision(next)>=revision(state))state=next;
-                    if(changed)try{localStorage.setItem(CHANGE,crypto.randomUUID())}catch{}
+                    if(changed)try{localStorage.setItem(CHANGE,randomOperationId())}catch{}
                 }
                 resolve(state);
             };
@@ -87,7 +95,7 @@ const OfflineWindow=(()=>{
     function clear(){
         state=null;weatherCandidate=null;
         try{
-            generation=crypto.randomUUID();
+            generation=randomOperationId();
             localStorage.setItem(GEN,generation);
             edit(()=>null,generation).catch(()=>{});
         }catch{generation=null;}
@@ -288,7 +296,7 @@ const OfflineWindow=(()=>{
                     return checked?{...old,queue:old.queue.filter(x=>x.id!==queued.id)}:old;
                 }
                 if(checked)return old;
-                return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.undo_grant,
+                return {...old,queue:[...old.queue,{id:randomOperationId(),grant:row.undo_grant,
                     occurrence:row.id,day:row.day,title:row.title,undo:true,sent:false}]};
             }
             if(!row.grant||row.grant!==item.grant)throw Error('Invalid task');
@@ -300,7 +308,7 @@ const OfflineWindow=(()=>{
             if(queued||old.conflicts.some(x=>x.occurrence===row.id))return old;
             // Do not change the id or grant after transmission: ambiguous failures
             // are retried with exactly the same payload.
-            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.grant,
+            return {...old,queue:[...old.queue,{id:randomOperationId(),grant:row.grant,
                 occurrence:row.id,day:row.day,title:row.title,sent:false}]};
         },expected);
     }
@@ -327,7 +335,7 @@ const OfflineWindow=(()=>{
             }
             const rest=old.queue.filter(x=>x.occurrence!==row.id);
             if(!finish&&steps.every((v,i)=>v===original[i]))return {...old,queue:rest};
-            return {...old,queue:[...rest,{id:queued?.id||crypto.randomUUID(),grant:row.checklist_grant,
+            return {...old,queue:[...rest,{id:queued?.id||randomOperationId(),grant:row.checklist_grant,
                 occurrence:row.id,day:row.day,title:row.title,steps,finish,sent:false}]};
         },expected);
     }
@@ -353,7 +361,7 @@ const OfflineWindow=(()=>{
                 return old;
             }
             if(checked===material.checked||old.conflicts.some(x=>packingConflict(x,row,material)))return old;
-            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:material.grant,
+            return {...old,queue:[...old.queue,{id:randomOperationId(),grant:material.grant,
                 checked,event_id:row.id,item:material.name,day:row.day,title:row.title+' · '+material.name,sent:false}]};
         },expected);
     }
@@ -380,7 +388,7 @@ const OfflineWindow=(()=>{
                 return old;
             }
             if(checked===item.checked)return old;
-            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:item.grant,checked,
+            return {...old,queue:[...old.queue,{id:randomOperationId(),grant:item.grant,checked,
                 structured_kind:current.kind,structured_id:current.id,material_id:item.material_id,
                 day:current.day,title:current.title+' · '+item.name,sent:false}]};
         },expected);
@@ -399,7 +407,7 @@ const OfflineWindow=(()=>{
                 return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
             }
             if(state.day!==civilDay(old.window.timezone))throw Error('Not today');
-            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:state.grant,
+            return {...old,queue:[...old.queue,{id:randomOperationId(),grant:state.grant,
                 ready_anchor:state.anchor,event_id:row.id,event_day:row.day,day:state.day,
                 title:row.title,sent:false}]};
         },expected);
@@ -417,7 +425,7 @@ const OfflineWindow=(()=>{
                 return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
             }
             if(rewardProgress(old,row,civilDay(old.window.timezone))<row.target)throw Error('Milestone not yet reached');
-            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant,
+            return {...old,queue:[...old.queue,{id:randomOperationId(),grant,
                 reward_id:row.id,title:row.title,day:civilDay(old.window.timezone),sent:false}]};
         });
     }
@@ -431,7 +439,7 @@ const OfflineWindow=(()=>{
                 ||!/^\d{4}-\d{2}-\d{2}$/.test(draft.day)||draft.day<live||draft.day<old.window.first||draft.day>old.window.last
                 ||(draft.due_time!==null&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(draft.due_time)))throw Error('Invalid personal task');
             if(old.queue.filter(x=>x.personal).length>=30)throw Error('Too many pending personal tasks');
-            return {...old,queue:[...old.queue,{id:crypto.randomUUID(),grant:row.personal_grant,
+            return {...old,queue:[...old.queue,{id:randomOperationId(),grant:row.personal_grant,
                 personal:{title,day:draft.day,due_time:draft.due_time},title,day:draft.day,sent:false}]};
         });
     }

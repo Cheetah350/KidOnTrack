@@ -62,7 +62,7 @@ enum PrivateOrigin {
 }
 
 enum NativeWebFailure: Equatable {
-    case connection, tls, http, renderer
+    case connection, tls, http, renderer, nativeShell, profile
 
     static func classify(_ error: Error) -> NativeWebFailure? {
         let value = error as NSError

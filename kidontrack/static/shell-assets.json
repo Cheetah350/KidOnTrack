@@ -117,5 +117,6 @@
   "/static/locales/tr.json",
   "/static/calendar-oauth.html",
   "/static/calendar-oauth.js",
-  "/static/icons/LICENSE.txt"
+  "/static/icons/LICENSE.txt",
+  "/static/native-transport.js"
 ]

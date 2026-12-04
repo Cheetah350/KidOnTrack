@@ -26,12 +26,26 @@ struct RootView: View {
     @State private var confirmReset = false
     @State private var failure: NativeWebFailure?
     @State private var retry = 0
+    @State private var runtimeReady = false
+    @State private var runtimePreparing = false
+    @State private var runtimeFailure: NativeWebFailure?
+    @State private var signedShell: VerifiedShellStore.LoadedShell?
+    @State private var signedProfile: String?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack {
-            if erasing {
+            if !runtimeReady {
+                if let runtimeFailure {
+                    Text(failureNotice(runtimeFailure)).padding()
+                    Button("Connect") { prepareRuntime() }.buttonStyle(.bordered)
+                } else { ProgressView("KidOnTrack") }
+            } else if erasing {
                 ProgressView("Erasing local data…")
+                if let failure {
+                    Text(failureNotice(failure))
+                    Button("Connect") { reset() }.buttonStyle(.bordered)
+                }
             } else if origin.isEmpty {
                 setupView
             } else {
@@ -53,8 +67,9 @@ struct RootView: View {
                             .buttonStyle(.bordered)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if let url = initial ?? URL(string: origin + "/") {
-                    SecureWeb(url: url, origin: origin, retry: retry, failure: $failure)
+                if let url = (retry == 0 ? initial : nil) ?? URL(string: origin + "/") {
+                    SecureWeb(url: url, origin: origin, retry: retry, shell: signedShell, profile: signedProfile, failure: $failure)
+                        .id(signedShell == nil ? 0 : retry)
                 }
             }
         }
@@ -63,16 +78,33 @@ struct RootView: View {
                             isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Erase", role: .destructive) { reset() }
         }
-        .onAppear {
-            if erasing { reset() }
-            else if !origin.isEmpty { refreshNativeSummary() }
-        }
+        .onAppear { prepareRuntime() }
         .onChange(of: scenePhase) { phase in
             if phase != .active { discovery.cancel() }
-            if phase == .active && !erasing && !origin.isEmpty {
+            if phase == .active && runtimeReady && !erasing && !origin.isEmpty {
                 refreshNativeSummary()
                 if failure == .connection || failure == .http { retry += 1 }
             }
+        }
+    }
+
+    private func prepareRuntime() {
+        guard !runtimeReady, !runtimePreparing else { return }
+        runtimePreparing = true
+        runtimeFailure = nil
+        Task { @MainActor in
+            defer { runtimePreparing = false }
+            do {
+                let pins = try NativeShellAuthorization.read()
+                do { signedProfile = try await NativeShellRuntime.prepareProfile(signed: pins != nil, origin: origin, erasing: erasing) }
+                catch { runtimeFailure = .profile; return }
+                if let pins {
+                    signedShell = try await Task.detached(priority: .userInitiated) { try NativeShellRuntime.load(pins) }.value
+                }
+                runtimeReady = true
+                if erasing { reset() }
+                else if !origin.isEmpty { refreshNativeSummary() }
+            } catch { runtimeFailure = .nativeShell }
         }
     }
 
@@ -99,6 +131,14 @@ struct RootView: View {
             case "nl": return "De interface is gestopt. Probeer opnieuw zonder lokale gegevens te wissen."
             case "de": return "Die Oberfläche wurde beendet. Versuche es erneut, ohne lokale Daten zu löschen."
             default: return "The interface stopped. Retry without clearing local data."
+            }
+        case .nativeShell, .profile:
+            let profile = failure == .profile
+            switch language {
+            case "fr": return profile ? "Profil existant conservé. Migration du profil requise." : "Interface signée indisponible. Réessaie sans effacer les données."
+            case "nl": return profile ? "Bestaand profiel behouden. Profilmigratie vereist." : "Ondertekende interface niet beschikbaar. Probeer opnieuw zonder gegevens te wissen."
+            case "de": return profile ? "Vorhandenes Profil bleibt erhalten. Profilmigration erforderlich." : "Signierte Oberfläche nicht verfügbar. Erneut versuchen, ohne Daten zu löschen."
+            default: return profile ? "Existing profile retained. Profile migration required." : "Signed interface unavailable. Retry without clearing data."
             }
         case .http, .connection: return connectionNotice
         }
@@ -243,10 +283,15 @@ struct RootView: View {
         erasing = true
         failure = nil
         initial = nil
+        retry = 0
         localNotifications = false
         Snapshot.clear()
         WidgetCenter.shared.reloadAllTimelines()
         LocalReminders.cancel()
+        if let signedProfile, !origin.isEmpty {
+            do { try NativeShellWeb.erase(profile: signedProfile, origin: origin) }
+            catch { failure = .nativeShell; return }
+        }
         WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                                                 modifiedSince: .distantPast) {
             DispatchQueue.main.async {
@@ -301,17 +346,36 @@ struct SecureWeb: UIViewRepresentable {
     let url: URL
     let origin: String
     let retry: Int
+    let shell: VerifiedShellStore.LoadedShell?
+    let profile: String?
     @Binding var failure: NativeWebFailure?
 
-    func makeCoordinator() -> Coordinator { Coordinator(origin: origin, retry: retry, failure: $failure) }
+    func makeCoordinator() -> Coordinator { Coordinator(origin: origin, retry: retry, nativeMode: shell != nil, failure: $failure) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.userContentController.add(context.coordinator, name: "kot")
+        var target = url
+        if let shell {
+            do {
+                guard let profile, let local = NativeShellRuntime.localURL(origin: origin, invitation: url) else { throw NativeShellPolicy.Rejected.session }
+                let native = try NativeShellWeb(shell: shell, profile: profile, origin: origin)
+                context.coordinator.nativeTransport = native
+                configuration.setURLSchemeHandler(native, forURLScheme: NativeShellPolicy.scheme)
+                configuration.userContentController.addScriptMessageHandler(native, contentWorld: .page, name: "kotTransport")
+                configuration.userContentController.addUserScript(WKUserScript(
+                    source: "Object.defineProperties(window,{__kotNativeVerifiedShell:{value:true},__kotIOSNativeTransport:{value:true}});",
+                    injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                target = local
+            } catch {
+                DispatchQueue.main.async { failure = .nativeShell }
+                return WKWebView(frame: .zero, configuration: configuration)
+            }
+        }
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
-        context.coordinator.activeNavigation = view.load(URLRequest(url: url))
+        context.coordinator.activeNavigation = view.load(URLRequest(url: target))
         return view
     }
 
@@ -319,7 +383,7 @@ struct SecureWeb: UIViewRepresentable {
         context.coordinator.failure = $failure
         if context.coordinator.lastRetry != retry {
             context.coordinator.lastRetry = retry
-            guard let root = URL(string: origin + "/") else { return }
+            guard let root = shell == nil ? URL(string: origin + "/") : NativeShellRuntime.localURL(origin: origin) else { return }
             // Never replay an invitation or bypass normal HTTPS validation.
             context.coordinator.activeNavigation = uiView.load(URLRequest(url: root))
         }
@@ -329,11 +393,14 @@ struct SecureWeb: UIViewRepresentable {
         coordinator.detach()
         uiView.navigationDelegate = nil
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "kot")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "kotTransport", contentWorld: .page)
         uiView.stopLoading()
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         private let origin: String
+        private let nativeMode: Bool
+        var nativeTransport: NativeShellWeb?
         var lastRetry: Int
         var failure: Binding<NativeWebFailure?>
         var activeNavigation: WKNavigation?
@@ -347,12 +414,19 @@ struct SecureWeb: UIViewRepresentable {
         func detach() {
             detached = true
             activeNavigation = nil
+            nativeTransport?.detach()
+            nativeTransport = nil
         }
 
-        init(origin: String, retry: Int, failure: Binding<NativeWebFailure?>) {
+        init(origin: String, retry: Int, nativeMode: Bool, failure: Binding<NativeWebFailure?>) {
             self.origin = origin
+            self.nativeMode = nativeMode
             self.lastRetry = retry
             self.failure = failure
+        }
+
+        private func allows(_ url: URL) -> Bool {
+            nativeMode ? NativeShellPolicy.document(url, host: NativeShellRuntime.host(origin)) : PrivateOrigin.from(url) == origin
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -397,7 +471,7 @@ struct SecureWeb: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard active, let url = action.request.url, PrivateOrigin.from(url) == origin,
+            guard active, let url = action.request.url, allows(url),
                   action.targetFrame?.isMainFrame == true else {
                 decisionHandler(.cancel)
                 return
@@ -408,7 +482,7 @@ struct SecureWeb: UIViewRepresentable {
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
             guard active, message.frameInfo.isMainFrame,
-                  let url = message.frameInfo.request.url, PrivateOrigin.from(url) == origin,
+                  let url = message.frameInfo.request.url, allows(url),
                   let body = message.body as? [String: Any], let type = body["type"] as? String else {
                 return
             }
