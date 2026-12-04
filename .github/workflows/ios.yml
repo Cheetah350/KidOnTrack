@@ -22,6 +22,8 @@ jobs:
           "$RUNNER_TEMP/ios-shell"
           swiftc mobile/ios/App/ShellPackageMetadata.swift tests/ios_package_contracts.swift -o "$RUNNER_TEMP/ios-package"
           "$RUNNER_TEMP/ios-package"
+          swiftc mobile/ios/App/ShellVerifier.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/VerifiedShellStore.swift tests/ios_store_contracts.swift -o "$RUNNER_TEMP/ios-store"
+          "$RUNNER_TEMP/ios-store"
       - name: Build unsigned application and embedded WidgetKit extension
         working-directory: mobile/ios
         run: |

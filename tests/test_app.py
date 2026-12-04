@@ -401,3 +401,72 @@ def test_v19_to_v20_policies_preserve_existing_data_and_restore(clients,tmp_path
         assert c.execute('SELECT COUNT(*) FROM transfer_rules WHERE child_id=?',(uid,)).fetchone()[0]==1
         assert c.execute('SELECT COUNT(*) FROM annual_policies WHERE child_id=? AND enabled=0',(uid,)).fetchone()[0]==1
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
+
+def test_v20_to_v21_migration_and_restore_preserve_history_and_checks(clients,tmp_path,monkeypatch):
+    from kidontrack import cli, custody_history, planner
+    from datetime import datetime, time, timezone
+    import sys
+    p=clients;uid=create_child(p,'Migration21')
+    base='/api/family/structured-packing'
+    item=p.post(base+'/materials',json={'name':'Bottle','category':'Sport'}).json()
+    model=p.post(base+'/models',json={'name':'Camp','lines':[
+        {'material_id':item['id'],'material_revision':item['revision'],'quantity':2}]}).json()
+    day=date.fromisoformat(db.today())+timedelta(days=2)
+    at=planner.local(day,time(12),db.TZ).astimezone(timezone.utc).isoformat(timespec='microseconds')
+    homes=[p.post('/api/planner/homes',json={'child_id':uid,'name':name}).json()['id'] for name in ('A','B')]
+    event={'child_id':uid,'title':'Training','kind':'activity','repeat':{'start':day.isoformat()},
+           'start_time':'12:00','end_time':'13:00','end_day_offset':0}
+    response=p.post('/api/planner/series',json=event);assert response.status_code==200,response.text
+    eid=response.json()['id']
+    rule={'child_id':uid,'home_id':homes[0],'repeat':{'start':day.isoformat()},
+          'start_time':'07:00','end_time':'18:00','end_day_offset':0}
+    response=p.post('/api/planner/custody',json=rule);assert response.status_code==200,response.text
+    tables=('material_catalog','structured_packing_lines','event_checklist_lines','transfer_checklist_lines')
+    with db.tx(True) as c:
+        event_id=c.execute("""INSERT INTO event_checklists(event_id,child_id,day,at,title,event_revision,
+            model_id,model_revision,model_name,created,revision) VALUES(?,?,?,?,?,?,?,?,?,?,2)""",
+            (eid,uid,day.isoformat(),at,'Training','synthetic',model['id'],model['revision'],model['name'],at)).lastrowid
+        transfer_id=c.execute("""INSERT INTO transfer_checklists(child_id,at,from_home_id,to_home_id,from_name,to_name,
+            model_id,model_revision,model_name,created,context_revision,revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,2)""",
+            (uid,at,*homes,'A','B',model['id'],model['revision'],model['name'],at,0)).lastrowid
+        for table,sid in (('event',event_id),('transfer',transfer_id)):
+            c.execute(f"""INSERT INTO {table}_checklist_lines(checklist_id,material_id,position,name,category,quantity,checked)
+                VALUES(?,?,?,?,?,?,1)""",(sid,item['id'],0,item['name'],item['category'],2))
+            c.execute(f"""INSERT INTO {table}_checklist_history(checklist_id,material_id,checked,actor_id,changed,revision)
+                VALUES(?,?,1,?,?,2)""",(sid,item['id'],uid,at))
+        # Reconstruct a populated V20 fixture, removing every V21 addition.
+        for table in custody_history.TABLES:
+            for action in ('insert','update','delete'):
+                c.execute(f'DROP TRIGGER kot_history_{table}_{action}')
+        c.execute('DROP TRIGGER kot_history_event_owner')
+        c.execute('DROP TABLE custody_versions')
+        c.execute('DROP TABLE custody_history_meta')
+        for table in tables:c.execute(f'ALTER TABLE {table} DROP COLUMN usage')
+        c.execute('PRAGMA user_version=20')
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
+        original={table:[tuple(row) for row in c.execute(f'SELECT * FROM {table} ORDER BY rowid')]
+                  for table in (*tables,'event_checklist_history','transfer_checklist_history','homes','custody','events')}
+    db.init()
+    def verify(c):
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
+        for table,rows in original.items():
+            actual=[tuple(row) for row in c.execute(f'SELECT * FROM {table} ORDER BY rowid')]
+            assert actual==([row+('individual',) for row in rows] if table in tables else rows)
+        baseline=c.execute('SELECT baseline FROM custody_history_meta WHERE id=1').fetchone()[0]
+        versions=[tuple(row) for row in c.execute('SELECT * FROM custody_versions ORDER BY id')]
+        assert baseline and versions and all(row[5]==baseline for row in versions)
+        assert {row[2] for row in versions} >= {'homes','custody','events'}
+        result=custody_history.reconstruct(c,uid,datetime.fromisoformat(at),datetime.fromisoformat(baseline),planner)
+        assert result['home_id']==homes[0]
+        assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
+        return baseline,versions
+    with db.tx(snapshot=True) as c:expected=verify(c)
+    db.init()
+    with db.tx(snapshot=True) as c:assert verify(c)==expected
+    backup=tmp_path/'v21.sqlite3'
+    response=p.post('/api/backup');assert response.status_code==200,response.text
+    backup.write_bytes(response.content)
+    monkeypatch.setattr(sys,'argv',['cli','restore',str(backup)]);cli.main()
+    assert p.get('/api/me').status_code==401
+    with db.tx(snapshot=True) as c:assert verify(c)==expected

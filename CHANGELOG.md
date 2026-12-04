@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+- RC1 stabilization: feature freeze, strict iOS signed-store marker/path checks, manual macOS store tests, dedicated V20→V21 migration/restore regression and current physical acceptance criteria. Targeted local syntax/Foundation evidence only; integrated/native tests pending.
+
 - RC1 V21: transaction-stamped custody configuration history, explicit shared-trip grouping and immutable equipment-usage classification; additive migration and translation updates. Four isolated Python tests and 12,944 V8 assertions passed; full integration and native acceptance pending.
 
 - RC1 V20: signed structured offline lines and read-only parent projection; recurring directional transfer checklists/reminders and persistent annual holiday proposals; bounded native exact-generation discovery; 34 dictionary updates. Additive migration, isolated tests passed (3 Python, 12 V8 assertions); integrated/physical acceptance pending.

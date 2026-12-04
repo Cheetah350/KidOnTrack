@@ -15,12 +15,25 @@ final class VerifiedShellStore {
         root = privateDirectory.standardizedFileURL
     }
     private static func directory(_ url: URL) throws {
-        let values = try url.resourceValues(forKeys: [.isDirectoryKey,.isSymbolicLinkKey])
-        guard values.isDirectory == true, values.isSymbolicLink != true else { throw invalid }
+        let attributes = try fm.attributesOfItem(atPath:url.path)
+        guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw invalid }
     }
     private static func regular(_ url: URL) throws {
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey,.isSymbolicLinkKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true else { throw invalid }
+        let attributes = try fm.attributesOfItem(atPath:url.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular else { throw invalid }
+    }
+    private static func requireMarkerDestination(_ marker: URL) throws {
+        // fileExists follows a symlink and treats a dangling link as absent.
+        // Inspect the directory entry itself and reject anything non-regular.
+        do {
+            let attributes = try fm.attributesOfItem(atPath:marker.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+            (error.code == NSFileNoSuchFileError || error.code == NSFileReadNoSuchFileError) {
+            return
+        }
     }
     private static func read(_ url: URL, max: Int) throws -> Data {
         guard max >= 0, max <= ShellPackageMetadata.maxBytes else { throw invalid }
@@ -103,6 +116,7 @@ final class VerifiedShellStore {
     /// Install into a unique generation, without selecting or executing it.
     func install(_ candidate: URL, rawKey: Data, expectedKey: String, expectedBundle: String) throws -> String {
         lock.lock(); defer { lock.unlock() }
+        try Self.directory(root)
         let source = try Package(candidate)
         try source.verify(rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
         let stage = root.appendingPathComponent(".stage-"+UUID().uuidString,isDirectory:true)
@@ -123,13 +137,15 @@ final class VerifiedShellStore {
     /// replacement in the same private directory; power-loss acceptance pending.
     func select(_ name: String, rawKey: Data, expectedKey: String, expectedBundle: String) throws {
         lock.lock(); defer { lock.unlock() }
+        try Self.directory(root)
         try Package(generation(name,bundle:expectedBundle)).verify(rawKey:rawKey,expectedKey:expectedKey,expectedBundle:expectedBundle)
         let marker = root.appendingPathComponent("active")
-        if Self.fm.fileExists(atPath:marker.path) { try Self.regular(marker) }
+        try Self.requireMarkerDestination(marker)
         try Data((name+"\n").utf8).write(to:marker,options:.atomic)
     }
     func load(rawKey: Data, expectedKey: String, expectedBundle: String) throws -> LoadedShell {
         lock.lock(); defer { lock.unlock() }
+        try Self.directory(root)
         let raw = try Self.read(root.appendingPathComponent("active"),max:128)
         guard let marker = String(data:raw,encoding:.ascii), marker.hasSuffix("\n") else { throw Self.invalid }
         guard raw.count == 102 else { throw Self.invalid }
