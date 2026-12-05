@@ -1,5 +1,9 @@
 # Third-party notices
 
+**Post-Astra checkpoint (2026-12-05).** Five independent findings (A1/A3/A4 P1; A2/A5 P2) have correction candidates in four commits through `cdcd13c80b0d0ddff750eafa8ad78e2e6228318d`. 160 targeted local assertions pass (112 added); real npm vendoring, native SDK/physical acceptance and remaining RC1 gates still open. See [independent audit](docs/ASTRA-AUDIT-RC1.md) and [resolution/evidence](docs/ASTRA-AUDIT-RC1-RESOLUTION.md). No CI or release authorized.
+
+**OCR model notices (A4).** The four `@tesseract.js-data/*@1.0.0` integerized Best models are checked against the pinned [Naptha tessdata tree](https://github.com/naptha/tessdata/tree/806cd9adc8c6e8abc11c782db1818c990576bebc/4.0.0_best_int) and its [Tessdata Best submodule](https://github.com/tesseract-ocr/tessdata_best/tree/e9f15884bc503cf905c8a1dbbc9cb14458152628). The original Apache-2.0 texts are retained verbatim in `scripts/ocr/licenses/`; model-specific generated notices include provenance and exact SHA-256. npm wrapper MIT metadata does not establish model licensing. Actual vendoring, transitive notices and built artifact acceptance remain open.
+
 **Android development dependency (2026-12-03):** `org.bouncycastle:bcprov-jdk15to18:1.87` is declared in Gradle for lightweight Ed25519 verification. [Maven Central](https://central.sonatype.com/artifact/org.bouncycastle/bcprov-jdk15to18), [upstream MIT-style license](https://www.bouncycastle.org/about/license/). Retain exact JAR license/notice and audit embedded/transitive components before distribution. The exact dependency has not been restored or built; isolated JVM contracts used 1.80 only. No APK distribution authorized.
 
 

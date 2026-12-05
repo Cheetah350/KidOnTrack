@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+**Post-Astra checkpoint (2026-12-05).** Five independent findings (A1/A3/A4 P1; A2/A5 P2) have correction candidates in four commits through `cdcd13c80b0d0ddff750eafa8ad78e2e6228318d`. 160 targeted local assertions pass (112 added); real npm vendoring, native SDK/physical acceptance and remaining RC1 gates still open. See [independent audit](ASTRA-AUDIT-RC1.md) and [resolution/evidence](ASTRA-AUDIT-RC1-RESOLUTION.md). No CI or release authorized.
+
 **V21 continuation (2026-12-03):** reconstructible recorded custody configuration, explicit shared-trip reservations and immutable material-usage classification, 34 dictionary updates. Four isolated Python tests and 12,944 V8 assertions passed; full integration, migration/restore, physical and native acceptance remain open. See [the priority tracker](RC1-PRIORITY-TRACKER.md).
 
 **V20 continuation (2026-12-03):** stable-ID offline activity/transfer checks and read-only parent projection, recurring directional transfer policies/reminders, persistent annual holiday proposals with explicit confirmation, bounded pinned-generation recovery discovery on three native stores, and localized help. Additive migration and new integration contracts; actual isolated 3 Python tests and 12 V8 assertions passed. Integrated, native, physical and migration/restore acceptance pending. See [the eleven-priority tracker](RC1-PRIORITY-TRACKER.md).

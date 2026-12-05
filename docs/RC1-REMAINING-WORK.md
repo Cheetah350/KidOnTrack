@@ -1,5 +1,7 @@
 # RC1 — remaining work and presentation acceptance
 
+**Post-Astra checkpoint (2026-12-05).** Five independent findings (A1/A3/A4 P1; A2/A5 P2) have correction candidates in four commits through `cdcd13c80b0d0ddff750eafa8ad78e2e6228318d`. 160 targeted local assertions pass (112 added); real npm vendoring, native SDK/physical acceptance and remaining RC1 gates still open. See [independent audit](ASTRA-AUDIT-RC1.md) and [resolution/evidence](ASTRA-AUDIT-RC1-RESOLUTION.md). No CI or release authorized.
+
 ## Current pre-Astra checkpoint — 2026-12-05
 
 Code checkpoint: `2f19e633792e3aa0562c5ce540d30f12dcbbfbba`; differential baseline `84d35e5b4ba1b1371a93868ede12aa0fb6ca90dc`. This replaces the development-status interpretation of the earlier eight-point checkpoint below, not its historical evidence. RC1 is not release-approved.
