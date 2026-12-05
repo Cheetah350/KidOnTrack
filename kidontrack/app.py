@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.concurrency import run_in_threadpool
 from argon2.exceptions import VerificationError
-from . import db, __version__, backup_chunks, backup_export
+from . import db, __version__, backup_chunks, backup_export, backup_staging
 from .localization import Language
 
 STATIC=Path(__file__).parent/'static'
@@ -55,23 +55,26 @@ def tick():
 @asynccontextmanager
 async def lifespan(app):
     global DUMMY
-    db.init(); DUMMY=db.hash_password(secrets.token_urlsafe(24)); tick(); stop=threading.Event()
-    def loop():
-        last=db.today()
-        while not stop.wait(30):
-            try:
-                current=db.today()
-                if current!=last: tick(); last=current
-                from .reminders import tick as push_tick
-                push_tick()
-                from .family import refresh_due
-                refresh_due()
-                from .integrations import refresh_due as refresh_external
-                refresh_external()
-            except Exception: log.exception('Daily rollover failed')
-    t=threading.Thread(target=loop,daemon=True); t.start()
-    yield
-    stop.set(); t.join(2)
+    with backup_staging.lifetime(db.DB.parent):
+        db.init(); DUMMY=db.hash_password(secrets.token_urlsafe(24)); tick(); stop=threading.Event()
+        def loop():
+            last=db.today()
+            while not stop.wait(30):
+                try:
+                    current=db.today()
+                    if current!=last: tick(); last=current
+                    from .reminders import tick as push_tick
+                    push_tick()
+                    from .family import refresh_due
+                    refresh_due()
+                    from .integrations import refresh_due as refresh_external
+                    refresh_external()
+                except Exception: log.exception('Daily rollover failed')
+        t=threading.Thread(target=loop,daemon=True); t.start()
+        try:
+            yield
+        finally:
+            stop.set(); t.join(2)
 
 app=FastAPI(title='KidOnTrack',version=__version__,docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
 
@@ -394,9 +397,8 @@ def complete(id:int,b:Done,u=Depends(actor)):
             db.sync_pending(c)
     return {'ok':True}
 def build_backup():
-    # A private directory also contains any SQLite journal/WAL sidecars.
-    directory=Path(tempfile.mkdtemp(prefix='kidontrack-backup-'))
-    path=directory/'backup.sqlite3'
+    # Only the current server owns this private crash-recoverable namespace.
+    directory,path=backup_staging.new_snapshot(db.DB.parent,db.DB)
     try:
         db.backup_to(path)
         # Do not export active authentication sessions.
@@ -427,10 +429,24 @@ def authorized_backup(user_id,request):
         shutil.rmtree(directory)
         raise
 
+def backup_session_current(user_id,token_hash):
+    # Read-only, live identity/role/scope query; no request-state mutation,
+    # no cached authentication and no write transaction in the stream.
+    with db.tx() as c:
+        return c.execute("""SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
+            WHERE s.token_hash=? AND s.expires_at>? AND u.id=? AND u.active=1
+            AND u.role='parent' AND NOT EXISTS(
+                SELECT 1 FROM scoped_parents p WHERE p.parent_id=u.id)""",
+            (token_hash,db.now(),user_id)).fetchone() is not None
+
 def stream_backup(user_id,request):
     if request.headers.get('range') is not None:fail('Sauvegarde impossible',416)
-    try:return BACKUP_EXPORTS.response(lambda:authorized_backup(user_id,request),f'KidOnTrack-{db.today()}.sqlite3')
+    token_hash=db.digest(request.cookies[COOKIE])
+    try:return BACKUP_EXPORTS.response(lambda:authorized_backup(user_id,request),
+        f'KidOnTrack-{db.today()}.sqlite3',
+        authorize=lambda:backup_session_current(user_id,token_hash))
     except backup_export.ExportBusy:fail('Sauvegarde impossible',429)
+    except backup_staging.StagingSpaceError:fail('Sauvegarde impossible',507)
 
 @app.post('/api/backup')
 def backup(request:Request,u=Depends(parent)):
@@ -459,7 +475,8 @@ def native_backup_file(user_id,request):
     try:
         if path.stat().st_size>backup_chunks.MAX_SIZE:
             raise backup_chunks.BackupError(413)
-        file=tempfile.TemporaryFile(mode='w+b')
+        backup_staging.require_space(directory.parent,path.stat().st_size)
+        file=tempfile.TemporaryFile(mode='w+b',dir=directory.parent)
         with path.open('rb') as source:
             shutil.copyfileobj(source,file,length=backup_chunks.CHUNK_SIZE)
         backup_identity(user_id,request)
@@ -474,6 +491,7 @@ def native_backup_file(user_id,request):
 def native_backup_start(request:Request,u=Depends(parent)):
     try:return NATIVE_BACKUPS.start(u['id'],db.digest(request.cookies[COOKIE]),lambda:native_backup_file(u['id'],request))
     except backup_export.ExportBusy:fail('Sauvegarde impossible',429)
+    except backup_staging.StagingSpaceError:fail('Sauvegarde impossible',507)
     except backup_chunks.BackupError as e:fail('Sauvegarde impossible',e.status)
 
 @app.get('/api/backup/native/{ticket}/{offset}')

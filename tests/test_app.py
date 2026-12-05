@@ -238,9 +238,8 @@ def test_disable_legacy_password_keeps_paired_device(clients,monkeypatch):
 
 @pytest.mark.parametrize('stage',['copy','sanitize','response','success'])
 def test_web_backup_private_directory_cleanup(clients,tmp_path,monkeypatch,stage):
-    root=tmp_path/'exports'; root.mkdir()
-    original=tempfile.mkdtemp
-    monkeypatch.setattr(module.tempfile,'mkdtemp',lambda **kwargs: original(dir=root,**kwargs))
+    root=db.DB.parent/module.backup_staging.NAME
+    assert root.is_dir()
     def fail(*args,**kwargs): raise RuntimeError('synthetic backup failure')
     if stage=='copy': monkeypatch.setattr(db,'backup_to',fail)
     if stage=='sanitize': monkeypatch.setattr(db,'invalidate_credentials',fail)
@@ -250,7 +249,7 @@ def test_web_backup_private_directory_cleanup(clients,tmp_path,monkeypatch,stage
     else:
         with pytest.raises(RuntimeError,match='synthetic backup failure'):
             clients.post('/api/backup')
-    assert list(root.iterdir())==[]
+    assert {p.name for p in root.iterdir()}=={'.owner-lock'}
 
 
 def test_rotation_member_skips_unavailable_without_changing_phase():
@@ -588,3 +587,24 @@ def test_backup_rechecks_authorization_after_snapshot(clients,tmp_path,monkeypat
     assert r.status_code==401,r.text
     assert len(directories)==1 and not directories[0].exists()
     assert p.get('/api/me').status_code==401
+
+
+def test_backup_staging_space_rejected(clients,monkeypatch):
+    def full(*_args):
+        raise module.backup_staging.StagingSpaceError('synthetic full volume')
+    monkeypatch.setattr(module.backup_staging,'require_space',full)
+    for endpoint,kwargs in [('/api/backup',{}),('/api/backup/export',{'json':{'user_id':1}}),
+                            ('/api/backup/native/start',{})]:
+        assert clients.post(endpoint,**kwargs).status_code==507
+    assert not list((db.DB.parent/module.backup_staging.NAME).glob('snapshot-*'))
+
+
+def test_stream_live_authorization_query(clients):
+    p=clients
+    user_id=p.get('/api/me').json()['user']['id']
+    token_hash=db.digest(p.cookies.get(module.COOKIE))
+    assert module.backup_session_current(user_id,token_hash)
+    assert not module.backup_session_current(user_id+1,token_hash)
+    assert not module.backup_session_current(user_id,'unrelated')
+    assert p.post('/api/logout').status_code==200
+    assert not module.backup_session_current(user_id,token_hash)
