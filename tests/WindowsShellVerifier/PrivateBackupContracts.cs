@@ -36,7 +36,7 @@ internal static class PrivateBackupContracts
 
     internal static async Task Run()
     {
-        string root = Path.Combine(Path.GetTempPath(), "kot-backup-contract-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "kot backup é-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
