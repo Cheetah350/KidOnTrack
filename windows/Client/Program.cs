@@ -26,6 +26,7 @@ sealed class ClientWindow : Form
     readonly ToolStripStatusLabel status = new("Connect to your family server");
     Uri? origin;
     VerifiedShellStore.LoadedShell? verifiedShell;
+    NativeBackupExport? backup;
     bool erasing, failed, navigating, purging, connecting, restartRequired, rendererFailed, tlsFailed;
     ulong? activeNavigationId;
     bool initialized;
@@ -48,6 +49,7 @@ sealed class ClientWindow : Form
         refresh.Click += (_, _) => Retry(true);
         Activated += (_, _) => { if (failed && !restartRequired && !rendererFailed && !tlsFailed) Retry(false); };
         forget.Click += async (_, _) => await Forget();
+        FormClosed += (_, _) => backup?.Close();
         Shown += async (_, _) =>
         {
             bool legacy = false;
@@ -82,6 +84,8 @@ sealed class ClientWindow : Form
                         NativeShellBootstrap.CompleteProfileMigration(profile);
                     }
                     await NativeShellWeb.Attach(core, () => erasing ? null : origin, verifiedShell);
+                    backup = new NativeBackupExport(this, core, profile, () => erasing ? null : origin);
+                    core.Settings.IsWebMessageEnabled = true;
                 }
                 core.NavigationStarting += (_, e) =>
                 {
@@ -94,6 +98,7 @@ sealed class ClientWindow : Form
                         return;
                     }
                     if (!Allowed(e.Uri)) { e.Cancel = true; return; }
+                    backup?.NavigationStarting();
                     activeNavigationId = e.NavigationId;
                     navigating = true;
                 };
@@ -103,6 +108,7 @@ sealed class ClientWindow : Form
                 core.ProcessFailed += (_, e) =>
                 {
                     if (erasing || IsDisposed) return;
+                    backup?.NavigationStarting();
                     if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
                     {
                         restartRequired = true;
@@ -125,6 +131,7 @@ sealed class ClientWindow : Form
                         e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                     failed = !e.IsSuccess || e.HttpStatusCode >= 400;
                     tlsFailed = failed && IsTlsFailure(e.WebErrorStatus);
+                    if (!failed) backup?.NavigationCompleted();
                     status.Text = !failed ? "KidOnTrack" : ConnectionNotice(tlsFailed);
                 };
                 initialized = true;
@@ -354,6 +361,7 @@ sealed class ClientWindow : Form
         if (view.CoreWebView2 is null || purging) return;
         purging = true;
         erasing = true;
+        backup?.NavigationStarting();
         try
         {
             // Resume an interrupted purge on the next launch before opening

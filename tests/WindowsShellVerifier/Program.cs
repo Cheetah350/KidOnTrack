@@ -253,3 +253,5 @@ try
     Console.WriteLine("Windows shell store and native bootstrap contracts: PASS");
 }
 finally { Directory.Delete(work,recursive:true); }
+
+await NativeBackupContracts.Run();

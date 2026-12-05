@@ -9,10 +9,10 @@ async function run(appSource,transportSource){
     const ui=new Function('globalThis','bridge','handler','state','fetch','toast','URL','document',
         'let me=state.user,apiSessionEpoch=0,today="2026-12-05";const localStorage={getItem:()=>state.generation},tr=x=>x,AdminConnection={requireOnline:async()=>{}},KotNativeTransport=bridge,setTimeout=fn=>fn();async function sessionExpired(){state.locked++;state.generation="revoked";apiSessionEpoch++;me=null;}'+frag+
         'return {downloadBackup};');
-    for(const mode of ['ios','android','private','web']){
+    for(const mode of ['ios','android','private','windows','web']){
         for(const status of ['saved','cancelled','failed','unauthorized','stale']){
             const state={user:{id:4,role:'parent'},generation:'g',locked:0,calls:[],notices:[],downloads:[]};
-            const flags=mode==='ios'?{__kotIOSNativeTransport:true}:mode==='android'?{__kotAndroidBackup:true}:mode==='private'?{__kotAndroidNativeTransport:true}:{};
+            const flags=mode==='ios'?{__kotIOSNativeTransport:true}:mode==='android'?{__kotAndroidBackup:true}:mode==='private'?{__kotAndroidNativeTransport:true}:mode==='windows'?{__kotWindowsBackup:true}:{};
             const bridge={exportBackup:async id=>{state.calls.push(['native',id]);if(status==='stale')state.generation='other';return status}};
             const fetch=async(p)=>{state.calls.push(['fetch',p]);if(status==='stale')state.generation='other';
                 return {status:status==='unauthorized'?401:status==='failed'?503:200,ok:['saved','cancelled','stale'].includes(status),redirected:false,
@@ -56,6 +56,22 @@ async function run(appSource,transportSource){
         equal(calls,[{kind:'backupExport',userId:7}]);await rejects(()=>t.exportBackup(7));
         t.cancelBackup();equal(calls.at(-1),{kind:'cancelBackup'});reply('saved');equal(await request,'saved');passed++;
     }
+    {
+        const calls=[],listeners=new Set();
+        const bridge={postMessage(message){calls.push(message)},addEventListener(name,fn){equal(name,'message');listeners.add(fn)},removeEventListener(name,fn){equal(name,'message');listeners.delete(fn)}};
+        const emit=data=>{for(const fn of [...listeners])fn({data})};
+        const t=factory({__kotWindowsBackup:true,fetch:()=>{},chrome:{webview:bridge}});
+        const first=t.exportBackup(9);equal(calls,[{kind:'export',id:1,userId:9}]);
+        await rejects(()=>t.exportBackup(9));emit({kind:'other',id:1,status:'saved'});emit({kind:'kotBackup',id:99,status:'saved'});
+        equal(listeners.size,1);t.cancelBackup();equal(calls.at(-1),{kind:'cancel'});
+        emit({kind:'kotBackup',id:1,status:'cancelled'});equal(await first,'cancelled');equal(listeners.size,0);passed++;
+        const second=t.exportBackup(9);emit({kind:'kotBackup',id:1,status:'saved'});equal(listeners.size,1);
+        emit({kind:'kotBackup',id:2,status:'unauthorized'});equal(await second,'unauthorized');equal(listeners.size,0);passed++;
+        for(const id of [true,'9',0,-1,1.5,Number.MAX_SAFE_INTEGER+1]){await rejects(()=>t.exportBackup(id));passed++}
+        equal(calls.length,3);
+        bridge.postMessage=()=>{throw Error('closed')};await rejects(()=>t.exportBackup(9));equal(listeners.size,0);passed++;
+    }
+    await rejects(()=>factory({__kotWindowsBackup:true,fetch:()=>{}}).exportBackup(7));passed++;
     await rejects(()=>factory({fetch:()=>{}}).exportBackup(7));passed++;
     return passed;
 }

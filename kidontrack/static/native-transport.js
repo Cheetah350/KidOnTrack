@@ -3,6 +3,7 @@
 const KotNativeTransport=(()=>{
     const androidBackup=window.__kotAndroidBackup===true;
     const iosBackup=window.__kotIOSNativeTransport===true;
+    const windowsBackup=window.__kotWindowsBackup===true;
     let pendingBackup=null,backupSequence=0;
     async function exportBackup(userId){
         if(!Number.isSafeInteger(userId)||userId<1||pendingBackup)throw TypeError('Invalid native export');
@@ -12,6 +13,22 @@ const KotNativeTransport=(()=>{
             pendingBackup={};
             try{return await bridge.postMessage({kind:'backupExport',userId});}
             finally{pendingBackup=null;}
+        }
+        if(windowsBackup){
+            const bridge=window.chrome?.webview;
+            if(!bridge)throw TypeError('Native export unavailable');
+            const id=++backupSequence;
+            return new Promise((resolve,reject)=>{
+                const receive=event=>{
+                    const result=event.data;
+                    if(!pendingBackup||pendingBackup.id!==id||result?.kind!=='kotBackup'||result.id!==id)return;
+                    bridge.removeEventListener('message',receive);pendingBackup=null;
+                    resolve(result.status);
+                };
+                pendingBackup={id,resolve,reject};
+                try{bridge.addEventListener('message',receive);bridge.postMessage({kind:'export',id,userId});}
+                catch(error){bridge.removeEventListener('message',receive);pendingBackup=null;reject(error);}
+            });
         }
         if(!androidBackup||!window.KotBackup)throw TypeError('Native export unavailable');
         const bridge=window.KotBackup,id=++backupSequence;
@@ -32,6 +49,7 @@ const KotNativeTransport=(()=>{
         if(!pendingBackup)return;
         try{
             if(iosBackup)Promise.resolve(window.webkit?.messageHandlers?.kotTransport?.postMessage({kind:'cancelBackup'})).catch(()=>{});
+            else if(windowsBackup)window.chrome?.webview?.postMessage({kind:'cancel'});
             else window.KotBackup?.postMessage(JSON.stringify({kind:'cancel'}));
         }catch{}
     }

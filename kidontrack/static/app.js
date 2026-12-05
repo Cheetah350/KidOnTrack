@@ -156,7 +156,7 @@ async function downloadBackup(){
     if(me?.role!=='parent'||me.scoped)throw Error(tr('Sauvegarde impossible'));
     try{
         await AdminConnection.requireOnline();current();
-        if(globalThis.__kotIOSNativeTransport===true||globalThis.__kotAndroidBackup===true||globalThis.__kotAndroidNativeTransport===true){
+        if(globalThis.__kotIOSNativeTransport===true||globalThis.__kotAndroidBackup===true||globalThis.__kotAndroidNativeTransport===true||globalThis.__kotWindowsBackup===true){
             const result=await KotNativeTransport.exportBackup(me.id);current();
             if(result==='unauthorized'){await sessionExpired();throw Error(tr('Session expirée'));}
             if(result==='cancelled')return;

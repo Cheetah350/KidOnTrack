@@ -58,7 +58,7 @@ internal static class NativeShellWeb
     internal static async Task Attach(CoreWebView2 core, Func<Uri?> currentOrigin, VerifiedShellStore.LoadedShell shell)
     {
         await core.AddScriptToExecuteOnDocumentCreatedAsync(
-            "if(window===window.top)Object.defineProperty(window,'__kotNativeVerifiedShell',{value:true});");
+            "if(window===window.top){Object.defineProperty(window,'__kotNativeVerifiedShell',{value:true});Object.defineProperty(window,'__kotWindowsBackup',{value:true});}");
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         core.WebResourceRequested += (_, e) =>
         {
