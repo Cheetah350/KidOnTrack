@@ -209,27 +209,15 @@ internal sealed class NativeBackupExport
         await Check(j);
         if (Free(picker.SelectedPath) < NativeBackupFile.Reserve || size > Free(picker.SelectedPath) - NativeBackupFile.Reserve)
             throw new IOException("Insufficient destination space");
-        string name = "KidOnTrack-" + Guid.NewGuid().ToString("N");
-        string partial = Path.Combine(picker.SelectedPath, name + ".partial");
-        string target = Path.Combine(picker.SelectedPath, name + ".sqlite3");
-        bool owned = false;
-        try
-        {
-            file.Position = 0;
-            using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                NativeBackupFile.BufferSize, FileOptions.Asynchronous))
-            {
-                owned = true;
-                await NativeBackupFile.CopyAsync(file, output, size, token);
-                output.Flush(flushToDisk: true);
-            }
-            // No completed filename before a final live identity check.
-            await Check(j);
-            token.ThrowIfCancellationRequested();
-            File.Move(partial, target, overwrite: false);
-            owned = false;
-            return "saved";
-        }
-        finally { if (owned) File.Delete(partial); }
+        using var output = PrivateBackupFile.Create(picker.SelectedPath);
+        file.Position = 0;
+        await NativeBackupFile.CopyAsync(file, output.Stream, size, token);
+        output.Flush();
+        // The destination still has an exclusive private ACL and automatic
+        // deletion armed. No await between the final check and publication.
+        await Check(j);
+        token.ThrowIfCancellationRequested();
+        output.Publish(token);
+        return "saved";
     }
 }

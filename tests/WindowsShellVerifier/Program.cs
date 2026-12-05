@@ -1,6 +1,12 @@
 using System.Text;
 using KidOnTrack.Verification;
 
+if (args.Length == 3 && args[0] == "--backup-crash-fixture")
+{
+    PrivateBackupContracts.CrashFixture(args[1], args[2]);
+    return;
+}
+
 const string bundle = "b476e3f55362a03f42216050ee33e57cc80de6d18f889964dc79841c361955ff";
 const string pin = "68d4093162490397c65df1ded11cae45a90eeff1068e506b8dad85d4791666ef";
 const string worker = "2ab3fe48e0be235574537de757332090747cc0efab789600488bd65722f21486";
@@ -255,6 +261,7 @@ try
 finally { Directory.Delete(work,recursive:true); }
 
 await NativeBackupContracts.Run();
+if (OperatingSystem.IsWindows()) await PrivateBackupContracts.Run();
 
 foreach (string nativeKey in NativeText.Keys)
 {
