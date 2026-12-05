@@ -124,7 +124,8 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install synthetic contract dependencies
-        run: python -m pip install --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt
+        run: >-
+          python -m pip install --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
