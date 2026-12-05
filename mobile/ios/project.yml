@@ -19,6 +19,10 @@ targets:
         type: folder
         buildPhase: resources
         optional: true
+      - path: kot-ocr
+        type: folder
+        buildPhase: resources
+        optional: true
     preBuildScripts:
       - name: Require independent signed-shell authorization
         basedOnDependencyAnalysis: false

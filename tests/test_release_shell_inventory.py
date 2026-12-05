@@ -33,6 +33,8 @@ def test_release_inventory_and_oauth_styles():
     inventory=json.loads((ROOT/'shell-assets.json').read_text(encoding='utf-8'))
     urls=set(inventory)
     assert len(urls)==len(inventory)
+    assert '/static/ocr-index.kot' in urls
+    assert not any(url.startswith('/static/vendor/tesseract/') for url in urls)
     # One exact version per path prevents accidental mixed generations.
     assert len({url.split('?',1)[0] for url in urls})==len(urls)
     main=Assets((ROOT/'index.html').read_text(encoding='utf-8'))

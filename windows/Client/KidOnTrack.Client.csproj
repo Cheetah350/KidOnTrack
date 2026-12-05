@@ -23,6 +23,12 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+    <Content Include="$(KotShellAssets)/kot-ocr/**/*" Condition="'$(KotSignedShell)' == 'true'">
+      <Link>kot-ocr/%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <TargetPath>kot-ocr/%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
   <Target Name="RequireSignedShell" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(Configuration)' == 'Release' And '$(KotSignedShell)' != 'true'" Text="Release requires independently authorized signed shell inputs." />

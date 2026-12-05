@@ -15,6 +15,28 @@ bool Check(ShellVerifier.Asset[] a, Dictionary<string,string> f, string sig, str
         url=>f.TryGetValue(url,out var text)?new MemoryStream(Encoding.ASCII.GetBytes(text)):throw new IOException());
 void Require(bool value, string label) { if (!value) throw new Exception(label); }
 Require(Check(assets,files,signature,bundle),"Python vector");
+string[] ocrNames = ["tesseract.min.js", "worker.min.js", "pdf/pdf.min.mjs", "pdf/pdf.worker.min.mjs",
+    "core/tesseract-core.wasm", "core/tesseract-core.wasm.js", "licenses/dependency-lock.json",
+    "lang/eng.traineddata.gz", "lang/fra.traineddata.gz", "lang/nld.traineddata.gz", "lang/deu.traineddata.gz",
+    "licenses/tesseract.js.txt", "licenses/tesseract.js-core.txt", "licenses/pdfjs-dist.txt",
+    "licenses/@tesseract.js-data_eng.txt", "licenses/@tesseract.js-data_fra.txt", "licenses/@tesseract.js-data_nld.txt", "licenses/@tesseract.js-data_deu.txt"];
+const string ocrHash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+string ocrIndex = "KOT-OCR-INDEX-1\n18\n" + string.Concat(ocrNames.OrderBy(n => n, StringComparer.Ordinal).Select(n => $"5 {ocrHash} {n}\n"));
+const string ocrTarget = NativeOcrIndex.Prefix + "worker.min.js";
+byte[] OcrRead(string index, string path, string value) =>
+    NativeOcrIndex.Read(Encoding.ASCII.GetBytes(index), path, _ => new MemoryStream(Encoding.ASCII.GetBytes(value)));
+void RejectOcr(string index, string path = ocrTarget, string value = "hello")
+{
+    try { OcrRead(index, path, value); } catch (IOException) { return; }
+    throw new Exception("accepted invalid OCR resource");
+}
+Require(Encoding.ASCII.GetString(OcrRead(ocrIndex, ocrTarget, "hello")) == "hello", "OCR verified bytes");
+foreach (string value in new[] {"jello","hell","helloo"}) RejectOcr(ocrIndex, ocrTarget, value);
+foreach (string path in new[] {ocrTarget+"?v=1",NativeOcrIndex.Prefix+"../worker.min.js","/static/worker.min.js",NativeOcrIndex.Prefix+"unknown.js"}) RejectOcr(ocrIndex,path);
+foreach (string invalid in new[] {"KOT-OCR-INDEX-1\n0\n",ocrIndex.Replace("worker.min.js\n","unknown.js\n"),ocrIndex.Replace("5 ","05 "),
+    ocrIndex.Replace("5 ","8388609 "),ocrIndex.Replace("5 ","8388608 "),ocrIndex.Replace("\n","\r\n"),ocrIndex+"\n",
+    ocrIndex.Replace("\n18\n","\n17\n"),ocrIndex.Replace("tesseract.min.js\n","worker.min.js\n")}) RejectOcr(invalid);
+Console.WriteLine("17 OCR index/verified byte contracts PASS");
 Require(!Check(assets,new(files){["/"]="hack"},signature,bundle),"changed root");
 Require(!Check(assets,new(files){["/sw.js"]="worker!\n"},signature,bundle),"changed worker");
 Require(!Check(assets,new(files){["/static/app.js?v=1"]="scriptx"},signature,bundle),"oversize");

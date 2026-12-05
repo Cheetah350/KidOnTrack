@@ -147,6 +147,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kot-oauth"
           javac --release 17 -d "$RUNNER_TEMP/kot-oauth" mobile/android/app/src/main/java/org/kidontrack/app/NativeOAuthRoute.java tests/NativeOAuthRouteContracts.java
           java -cp "$RUNNER_TEMP/kot-oauth" org.kidontrack.app.NativeOAuthRouteContracts
+          javac --release 17 -d "$RUNNER_TEMP/kot-oauth" mobile/android/app/src/main/java/org/kidontrack/app/NativeOcrIndex.java tests/NativeOcrIndexContracts.java
+          java -cp "$RUNNER_TEMP/kot-oauth" org.kidontrack.app.NativeOcrIndexContracts
       - name: Exact-provider native package and private TLS contracts
         run: |
           set -euo pipefail

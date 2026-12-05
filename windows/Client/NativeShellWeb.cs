@@ -81,7 +81,14 @@ internal static class NativeShellWeb
                 e.Response = Response(core, 403, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Unavailable"));
                 return;
             }
-            try { e.Response = Response(core, 200, Mime(route.Asset!), shell.ReadAsset(route.Asset!)); }
+            try {
+                string asset = route.Asset!;
+                byte[] data = asset.StartsWith(NativeOcrIndex.Prefix, StringComparison.Ordinal)
+                    ? NativeOcrIndex.Read(shell.ReadAsset(NativeOcrIndex.Index), asset,
+                        name => NativeOcrIndex.OpenPackFile(Path.Combine(AppContext.BaseDirectory, "kot-ocr"), name))
+                    : shell.ReadAsset(asset);
+                e.Response = Response(core, 200, Mime(asset), data);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 e.Response = Response(core, 503, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Verified resource unavailable"));

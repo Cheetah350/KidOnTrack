@@ -426,7 +426,7 @@ public class MainActivity extends Activity {
                 });
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
-                return shell==null?null:NativeShellWeb.intercept(shellOrigin,shell,request,nativeHttps);
+                return shell==null?null:NativeShellWeb.intercept(MainActivity.this,shellOrigin,shell,request,nativeHttps);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if(shell!=null&&view==web&&request.isForMainFrame()&&request.hasGesture()&&"GET".equals(request.getMethod())

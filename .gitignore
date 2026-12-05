@@ -47,3 +47,4 @@ __pycache__/
 
 # Public signed package staged by the independent iOS release operator.
 /mobile/ios/kot-shell/
+/mobile/ios/kot-ocr/

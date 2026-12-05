@@ -118,5 +118,6 @@
   "/static/calendar-oauth.html",
   "/static/calendar-oauth.js",
   "/static/icons/LICENSE.txt",
-  "/static/native-transport.js"
+  "/static/native-transport.js",
+  "/static/ocr-index.kot"
 ]

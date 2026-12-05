@@ -16,7 +16,7 @@ node --check kidontrack/static/family_experience.js
 node --check kidontrack/static/calendar_sync.js
 node --check kidontrack/static/calendar-oauth.js
 node --check kidontrack/static/manual_holidays.js
-python -m py_compile scripts/generate_locale_drafts.py scripts/apply_locale_drafts.py scripts/export_web_shell.py
+python -m py_compile scripts/generate_locale_drafts.py scripts/apply_locale_drafts.py scripts/export_web_shell.py scripts/prepare_ocr_pack.py
 node tests/timetable_geometry.cjs
 node tests/offline_queue_contracts.cjs
 node tests/api_session_guard.cjs

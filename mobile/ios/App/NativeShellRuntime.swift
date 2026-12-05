@@ -187,6 +187,30 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     private var allowed: Bool {
         active && Self.current === self && !UserDefaults.standard.bool(forKey: "erasing") && UserDefaults.standard.string(forKey: "origin") == origin
     }
+    private func verifiedAsset(_ asset: String) throws -> Data {
+        guard asset.hasPrefix(NativeOcrIndex.prefix) else { return try shell.readAsset(asset) }
+        return try NativeOcrIndex.read(shell.readAsset(NativeOcrIndex.index), target: asset, source: { name, size in
+            guard var path = Bundle.main.resourceURL?.appendingPathComponent("kot-ocr", isDirectory: true) else { throw NativeOcrIndex.Failure.invalid }
+            let fm = FileManager.default
+            guard try fm.attributesOfItem(atPath: path.path)[.type] as? FileAttributeType == .typeDirectory else { throw NativeOcrIndex.Failure.invalid }
+            let parts = name.split(separator: "/")
+            for (offset, part) in parts.enumerated() {
+                path = path.appendingPathComponent(String(part))
+                let attrs = try fm.attributesOfItem(atPath: path.path)
+                let expected: FileAttributeType = offset == parts.count - 1 ? .typeRegular : .typeDirectory
+                guard attrs[.type] as? FileAttributeType == expected else { throw NativeOcrIndex.Failure.invalid }
+            }
+            let file = try FileHandle(forReadingFrom: path)
+            defer { try? file.close() }
+            var data = Data()
+            while data.count <= size {
+                guard let next = try file.read(upToCount: min(65536, size + 1 - data.count)), !next.isEmpty else { break }
+                data.append(next)
+                if data.count > size { throw NativeOcrIndex.Failure.invalid }
+            }
+            return data
+        }, digest: NativeShellRuntime.digest)
+    }
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard allowed, let url = urlSchemeTask.request.url, urlSchemeTask.request.httpMethod == "GET",
               let target = NativeShellPolicy.target(url, host: host), let asset = NativeShellPolicy.asset(target) else {
@@ -200,7 +224,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             guard let task = tasks.removeValue(forKey: id) else { return }
             guard allowed else { task.didFailWithError(NativeShellPolicy.Rejected.request); return }
             do {
-                let bytes = try shell.readAsset(asset)
+                let bytes = try verifiedAsset(asset)
                 guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
                     "Content-Type": NativeShellPolicy.mime(asset), "Cache-Control": "no-store", "Content-Security-Policy": NativeShellPolicy.csp,
                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"]) else { throw NativeShellPolicy.Rejected.response }
@@ -220,7 +244,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         if !target.hasPrefix("/api/") {
             do {
                 guard method == "GET", payload == nil, let asset = NativeShellPolicy.asset(target) else { throw NativeShellPolicy.Rejected.request }
-                replyHandler(result(status: 200, type: NativeShellPolicy.mime(asset), data: try shell.readAsset(asset)), nil)
+                replyHandler(result(status: 200, type: NativeShellPolicy.mime(asset), data: try verifiedAsset(asset)), nil)
             } catch { replyHandler(nil, "Verified resource unavailable") }
             return
         }

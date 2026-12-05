@@ -50,7 +50,7 @@ final class NativeShellWeb {
         return new WebResourceResponse(type,encoding,status,status==200?"OK":status==403?"Forbidden":"Service Unavailable",headers,new ByteArrayInputStream(data));
     }
     static WebResourceResponse denied(){return response(403,"text/plain","Unavailable".getBytes(StandardCharsets.UTF_8));}
-    static WebResourceResponse intercept(String origin,VerifiedShellStore.LoadedShell shell,WebResourceRequest request,boolean nativeHttps){
+    static WebResourceResponse intercept(Context context,String origin,VerifiedShellStore.LoadedShell shell,WebResourceRequest request,boolean nativeHttps){
         String scheme=request.getUrl().getScheme();
         // QR images and local download blobs; CSP still governs document use.
         if(!request.isForMainFrame()&&("data".equals(scheme)||"blob".equals(scheme)))return null;
@@ -64,7 +64,13 @@ final class NativeShellWeb {
             return api?null:denied();
         }
         if(route.kind==NativeShellRoute.Kind.DENY)return denied();
-        try{return response(200,mime(route.asset),shell.readAsset(route.asset));}
+        try{
+            byte[] data=route.asset.startsWith(NativeOcrIndex.PREFIX)
+                ?NativeOcrIndex.read(shell.readAsset(NativeOcrIndex.INDEX),route.asset,
+                    name->context.getAssets().open("kot-ocr/"+name,AssetManager.ACCESS_STREAMING))
+                :shell.readAsset(route.asset);
+            return response(200,mime(route.asset),data);
+        }
         catch(IOException rejected){return response(503,"text/plain","Verified resource unavailable".getBytes(StandardCharsets.UTF_8));}
     }
 }
