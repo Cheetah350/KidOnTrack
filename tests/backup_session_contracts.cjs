@@ -5,7 +5,7 @@ const start=source.indexOf('function apiGeneration()'),end=source.indexOf('\n}',
 assert(start>=0&&end>start);
 const fragment=source.slice(start,end);
 const factory=new Function("assert",`let me={id:1,role:'parent'},apiSessionEpoch=0,generation='g',today='2026-12-05',calls=[],downloads=[],notices=[],revoked=[],preflight=async()=>{},handler=async()=>response();
-const tr=x=>x,localStorage={getItem:()=>generation},AdminConnection={requireOnline:()=>preflight()},toast=x=>notices.push(x);
+const tr=x=>x,localStorage={getItem:()=>generation},AdminConnection={requireOnline:()=>preflight()},toast=x=>notices.push(x);async function sessionExpired(){apiSessionEpoch++;me=null;generation='revoked'}
 const URL={createObjectURL:blob=>{assert.equal(blob,'synthetic');return 'blob:fixture'},revokeObjectURL:url=>revoked.push(url)};
 const document={createElement:tag=>({click(){assert.equal(tag,'a');downloads.push([this.href,this.download]);}})};
 const setTimeout=fn=>fn();

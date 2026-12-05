@@ -126,6 +126,7 @@ async function nativeBackup(current){
     let ticket;
     try{
         const start=await fetch('/api/backup/native/start',{...options,method:'POST'});current();
+        if(start.status===401){await sessionExpired();throw bad();}
         if(!start.ok||start.redirected)throw bad();
         const meta=await start.json();current();
         if(typeof meta?.ticket!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(meta.ticket))throw bad();
@@ -135,6 +136,7 @@ async function nativeBackup(current){
         for(let offset=0;offset<meta.size;offset+=meta.chunk_size){
             current();
             const r=await fetch('/api/backup/native/'+ticket+'/'+offset,options);current();
+            if(r.status===401){await sessionExpired();throw bad();}
             if(!r.ok||r.redirected||r.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')throw bad();
             const bytes=await r.arrayBuffer();current();
             if(bytes.byteLength!==Math.min(meta.chunk_size,meta.size-offset))throw bad();
@@ -154,14 +156,17 @@ async function downloadBackup(){
     if(me?.role!=='parent'||me.scoped)throw Error(tr('Sauvegarde impossible'));
     try{
         await AdminConnection.requireOnline();current();
-        let blob;
-        if(globalThis.__kotIOSNativeTransport===true||globalThis.__kotAndroidNativeTransport===true){
-            blob=await nativeBackup(current);current();
-        }else{
-            const r=await fetch('/api/backup',{method:'POST',headers:{'X-KidOnTrack':'1'},cache:'no-store',redirect:'error'});current();
-            if(!r.ok||r.redirected||r.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')throw Error(tr('Sauvegarde impossible'));
-            blob=await r.blob();current();
+        if(globalThis.__kotIOSNativeTransport===true||globalThis.__kotAndroidBackup===true||globalThis.__kotAndroidNativeTransport===true){
+            const result=await KotNativeTransport.exportBackup(me.id);current();
+            if(result==='unauthorized'){await sessionExpired();throw Error(tr('Session expirée'));}
+            if(result==='cancelled')return;
+            if(result!=='saved')throw Error(tr('Sauvegarde impossible'));
+            toast(tr('Sauvegarde téléchargée'));return;
         }
+        const r=await fetch('/api/backup',{method:'POST',headers:{'X-KidOnTrack':'1'},cache:'no-store',redirect:'error'});current();
+        if(r.status===401){await sessionExpired();throw Error(tr('Session expirée'));}
+        if(!r.ok||r.redirected||r.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')throw Error(tr('Sauvegarde impossible'));
+        const blob=await r.blob();current();
         const url=URL.createObjectURL(blob);
         try{const link=document.createElement('a');link.href=url;link.download=`KidOnTrack-${today}.sqlite3`;link.click();}
         finally{setTimeout(()=>URL.revokeObjectURL(url),2000);}
@@ -219,6 +224,7 @@ function bindRecoveryClear(){
 function loginView(){if(modal.open)modal.close();$('#header').hidden=true;main.innerHTML=`<section class="card login"><div class="brand"><img class="brand-logo" src="/static/icon-192.png" alt=""> KidOnTrack</div><div class="eyebrow">${tr("Ton espace personnel")}</div><h1>${tr("Connexion")}</h1><p class="muted">${tr("Retrouve tes tâches et organise ta journée.")}</p>${langSelect(language)}<form id="login"><div class="field"><label for="username">${tr("Identifiant")}</label><input id="username" name="username" autocomplete="username" required maxlength="40"></div><div class="field"><label for="password">${tr("Mot de passe")}</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"></div><p class="error" id="login-error"></p><button>${tr("Se connecter")}</button></form><button class="secondary pair-open" id="pair-open">${tr('Associer un appareil')}</button>${recoveryPrompt()}</section>`;bindRecoveryClear();$('#language').onchange=async e=>{await loadLanguage(e.target.value);loginView()};$('#pair-open').onclick=()=>pairView();$('#login').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{const v=await authenticate('/login',{...Object.fromEntries(new FormData(e.target)),device_name:browserName()});me=v.user;AdminConnection.confirm(me);paired=!!v.paired;await loadLanguage(me.language);await loadOptions();await applyCatalogOverrides();today=v.today;filter='';historyDay=today;tab='today';location.hash='today';await render();}catch(e){if($('#login-error'))$('#login-error').textContent=e.message;}finally{b.disabled=false;}};}
 function resetSession(preserve=false){
     apiSessionEpoch++;
+    KotNativeTransport.cancelBackup();
     if(!preserve)clearOffline();else offlineMode=false;
     OfflineParent.reset();
     sendNative({type:'clear'});

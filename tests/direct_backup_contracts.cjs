@@ -1,0 +1,67 @@
+'use strict';
+// Exact signed UI fragments and bridge adapter; storage/network/OS picker doubles.
+async function run(appSource,transportSource){
+    let passed=0;
+    const ok=(v,m)=>{if(!v)throw Error(m||'assertion')};
+    const equal=(a,b,m)=>ok(JSON.stringify(a)===JSON.stringify(b),m||'mismatch');
+    async function rejects(fn){let failed=false;try{await fn()}catch{failed=true}ok(failed,'expected refusal')}
+    const frag=appSource.slice(appSource.indexOf('function apiGeneration()'),appSource.indexOf('let authenticating=false;'));
+    const ui=new Function('globalThis','bridge','handler','state','fetch','toast','URL','document',
+        'let me=state.user,apiSessionEpoch=0,today="2026-12-05";const localStorage={getItem:()=>state.generation},tr=x=>x,AdminConnection={requireOnline:async()=>{}},KotNativeTransport=bridge,setTimeout=fn=>fn();async function sessionExpired(){state.locked++;state.generation="revoked";apiSessionEpoch++;me=null;}'+frag+
+        'return {downloadBackup};');
+    for(const mode of ['ios','android','private','web']){
+        for(const status of ['saved','cancelled','failed','unauthorized','stale']){
+            const state={user:{id:4,role:'parent'},generation:'g',locked:0,calls:[],notices:[],downloads:[]};
+            const flags=mode==='ios'?{__kotIOSNativeTransport:true}:mode==='android'?{__kotAndroidBackup:true}:mode==='private'?{__kotAndroidNativeTransport:true}:{};
+            const bridge={exportBackup:async id=>{state.calls.push(['native',id]);if(status==='stale')state.generation='other';return status}};
+            const fetch=async(p)=>{state.calls.push(['fetch',p]);if(status==='stale')state.generation='other';
+                return {status:status==='unauthorized'?401:status==='failed'?503:200,ok:['saved','cancelled','stale'].includes(status),redirected:false,
+                    headers:{get:()=> 'application/octet-stream'},blob:async()=> 'blob'};};
+            const x=ui(flags,bridge,null,state,fetch,m=>state.notices.push(m),{createObjectURL:()=> 'fixture',revokeObjectURL:()=>{}},
+                {createElement:()=>({click(){state.downloads.push(this.download)}})});
+            const success=status==='saved'||mode==='web'&&status==='cancelled';
+            if(success||status==='cancelled')await x.downloadBackup();else await rejects(()=>x.downloadBackup());
+            equal(state.calls,[[mode==='web'?'fetch':'native',mode==='web'?'/api/backup':4]],'wrong route or repeated dispatch');
+            equal(state.notices.length,success?1:0,'false success notice');
+            equal(state.downloads.length,mode==='web'&&success?1:0,'native leaked Blob');
+            equal(state.locked,status==='unauthorized'?1:0,'incorrect 401 barrier');
+            passed++;
+        }
+    }
+    // Real adapter logic; native request/reply transport is the double.
+    const factory=new Function('window',transportSource+'\nreturn KotNativeTransport;');
+    {
+        const calls=[];
+        const bridge={postMessage(text){calls.push(JSON.parse(text));}};
+        const w={__kotAndroidBackup:true,fetch:()=>{},KotBackup:bridge};
+        const t=factory(w),first=t.exportBackup(9);
+        equal(calls,[{kind:'export',id:1,userId:9}]);
+        await rejects(()=>t.exportBackup(9));
+        bridge.onmessage({data:JSON.stringify({id:99,status:'saved'})});
+        t.cancelBackup();equal(calls.at(-1),{kind:'cancel'});
+        bridge.onmessage({data:JSON.stringify({id:1,status:'cancelled'})});
+        equal(await first,'cancelled');passed++;
+        const second=t.exportBackup(9);bridge.onmessage({data:JSON.stringify({id:1,status:'saved'})});
+        bridge.onmessage({data:JSON.stringify({id:2,status:'unauthorized'})});
+        equal(await second,'unauthorized');passed++;
+        for(const id of [true,'9',0,-1,1.5,Number.MAX_SAFE_INTEGER+1]){await rejects(()=>t.exportBackup(id));passed++}
+        equal(calls.length,3);
+    }
+    {
+        const calls=[];let reply;
+        const w={__kotIOSNativeTransport:true,fetch:()=>{},webkit:{messageHandlers:{kotTransport:{
+            postMessage(message){calls.push(message);if(message.kind==='cancelBackup')return Promise.resolve(true);return new Promise(resolve=>reply=resolve);}
+        }}}};
+        const t=factory(w),request=t.exportBackup(7);
+        equal(calls,[{kind:'backupExport',userId:7}]);await rejects(()=>t.exportBackup(7));
+        t.cancelBackup();equal(calls.at(-1),{kind:'cancelBackup'});reply('saved');equal(await request,'saved');passed++;
+    }
+    await rejects(()=>factory({fetch:()=>{}}).exportBackup(7));passed++;
+    return passed;
+}
+module.exports=run;
+if(require.main===module){
+    const fs=require('node:fs'),path=require('node:path');
+    const read=p=>fs.readFileSync(path.join(__dirname,'..','kidontrack/static',p),'utf8');
+    run(read('app.js'),read('native-transport.js')).then(n=>console.log(n+' direct backup UI/bridge contracts passed')).catch(e=>{console.error(e);process.exitCode=1;});
+}

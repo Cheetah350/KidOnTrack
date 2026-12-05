@@ -24,6 +24,8 @@ enum NativeShellPolicy {
     }
     enum BridgeMessage: Equatable {
         case storageReady
+        case backupExport(userID: Int)
+        case cancelBackup
         case fetch(target: String, method: String, csrf: Bool, payload: Data?)
     }
     static func bridgeMessage(_ raw: Any) throws -> BridgeMessage {
@@ -31,6 +33,17 @@ enum NativeShellPolicy {
         if kind == "storageReady" {
             guard Set(fields.keys) == ["kind"] else { throw Rejected.request }
             return .storageReady
+        }
+        if kind == "cancelBackup" {
+            guard Set(fields.keys) == ["kind"] else { throw Rejected.request }
+            return .cancelBackup
+        }
+        if kind == "backupExport" {
+            guard Set(fields.keys) == ["kind", "userId"],
+                  let n = fields["userId"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+                  n.doubleValue.isFinite, n.doubleValue.rounded(.towardZero) == n.doubleValue,
+                  n.doubleValue >= 1, n.doubleValue <= 9_007_199_254_740_991 else { throw Rejected.request }
+            return .backupExport(userID: Int(n.doubleValue))
         }
         guard kind == "fetch", Set(fields.keys) == ["kind", "target", "method", "csrf", "body"],
               let target = fields["target"] as? String, target.utf8.count <= 16_384,

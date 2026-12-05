@@ -57,6 +57,15 @@ import Foundation
         check(state.canDispatch(state.epoch))
         let parse = NativeShellPolicy.bridgeMessage
         check(try parse(["kind":"storageReady"]) == .storageReady)
+        check(try parse(["kind":"backupExport","userId":1]) == .backupExport(userID:1))
+        check(try parse(["kind":"backupExport","userId":9_007_199_254_740_991 as Int]) == .backupExport(userID:9_007_199_254_740_991))
+        check(try parse(["kind":"cancelBackup"]) == .cancelBackup)
+        for value: Any in [true, false, 0, -1, 1.5, "1", NSNull(), 9_007_199_254_740_992 as Int] {
+            reject { _ = try parse(["kind":"backupExport","userId":value]) }; checks += 1
+        }
+        reject { _ = try parse(["kind":"backupExport","userId":1,"destination":"/tmp/forbidden"]) }; checks += 1
+        reject { _ = try parse(["kind":"backupExport"]) }; checks += 1
+        reject { _ = try parse(["kind":"cancelBackup","userId":1]) }; checks += 1
         let fetch: [String: Any] = ["kind":"fetch", "target":"/api/me", "method":"GET", "csrf":false, "body":NSNull()]
         check(try parse(fetch) == .fetch(target:"/api/me", method:"GET", csrf:false, payload:nil))
         var post = fetch

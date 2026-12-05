@@ -155,6 +155,10 @@ jobs:
           java -cp "$RUNNER_TEMP/kot-oauth" org.kidontrack.app.NativeResponsePolicyContracts
           javac --release 17 -d "$RUNNER_TEMP/kot-oauth" mobile/android/app/src/main/java/org/kidontrack/app/NativeResponsePolicy.java tests/NativeAuthResponseContracts.java
           java -cp "$RUNNER_TEMP/kot-oauth" org.kidontrack.app.NativeAuthResponseContracts
+          python -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('CREATE TABLE synthetic(payload BLOB)'); c.executemany('INSERT INTO synthetic VALUES(zeroblob(1048576))', [()]*66); c.commit(); c.close()" "$RUNNER_TEMP/kot-backup.sqlite3"
+          javac --release 17 -d "$RUNNER_TEMP/kot-oauth" mobile/android/app/src/main/java/org/kidontrack/app/NativeBackupFile.java tests/NativeBackupFileContracts.java
+          java -cp "$RUNNER_TEMP/kot-oauth" org.kidontrack.app.NativeBackupFileContracts "$RUNNER_TEMP/kot-backup.sqlite3"
+          rm -f "$RUNNER_TEMP/kot-backup.sqlite3"
       - name: Exact-provider native package and private TLS contracts
         run: |
           set -euo pipefail

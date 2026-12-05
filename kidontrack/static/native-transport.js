@@ -1,9 +1,43 @@
 'use strict';
 // Signed native documents opt in at document start. Other clients retain browser fetch.
 const KotNativeTransport=(()=>{
+    const androidBackup=window.__kotAndroidBackup===true;
+    const iosBackup=window.__kotIOSNativeTransport===true;
+    let pendingBackup=null,backupSequence=0;
+    async function exportBackup(userId){
+        if(!Number.isSafeInteger(userId)||userId<1||pendingBackup)throw TypeError('Invalid native export');
+        if(iosBackup){
+            const bridge=window.webkit?.messageHandlers?.kotTransport;
+            if(!bridge)throw TypeError('Native export unavailable');
+            pendingBackup={};
+            try{return await bridge.postMessage({kind:'backupExport',userId});}
+            finally{pendingBackup=null;}
+        }
+        if(!androidBackup||!window.KotBackup)throw TypeError('Native export unavailable');
+        const bridge=window.KotBackup,id=++backupSequence;
+        return new Promise((resolve,reject)=>{
+            pendingBackup={id,resolve,reject};
+            bridge.onmessage=event=>{
+                try{
+                    const result=JSON.parse(event.data),request=pendingBackup;
+                    if(!request||result.id!==request.id)return;
+                    pendingBackup=null;resolve(result.status);
+                }catch{}
+            };
+            try{bridge.postMessage(JSON.stringify({kind:'export',id,userId}));}
+            catch(error){pendingBackup=null;reject(error);}
+        });
+    }
+    function cancelBackup(){
+        if(!pendingBackup)return;
+        try{
+            if(iosBackup)Promise.resolve(window.webkit?.messageHandlers?.kotTransport?.postMessage({kind:'cancelBackup'})).catch(()=>{});
+            else window.KotBackup?.postMessage(JSON.stringify({kind:'cancel'}));
+        }catch{}
+    }
     const android=window.__kotAndroidNativeTransport===true;
     const enabled=android||window.__kotIOSNativeTransport===true;
-    if(!enabled)return {ready:async()=>true};
+    if(!enabled)return {ready:async()=>true,exportBackup,cancelBackup};
     const browserFetch=window.fetch.bind(window);
     const bridge=android?window.KotTransport:window.webkit?.messageHandlers?.kotTransport;
     let call=message=>bridge.postMessage(message);
@@ -102,5 +136,5 @@ const KotNativeTransport=(()=>{
         }
         return readiness;
     }
-    return {ready};
+    return {ready,exportBackup,cancelBackup};
 })();

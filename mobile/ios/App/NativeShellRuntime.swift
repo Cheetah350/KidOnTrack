@@ -187,6 +187,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     private var cookie: NativeShellPolicy.Session?
     private var active = true, changing = false
     private var documentState = NativeShellPolicy.DocumentState()
+    private let backup = NativeBackupExporter()
     private var inFlight = 0
     private var tasks: [ObjectIdentifier: WKURLSchemeTask] = [:]
 
@@ -202,7 +203,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         super.init()
         Self.current?.detach(); Self.current = self
     }
-    func navigationStarted() { documentState.navigationStarted() }
+    func navigationStarted() { documentState.navigationStarted(); backup.cancel() }
     func navigationCommitted() { if active { documentState.navigationCommitted() } }
     func detach() { active = false; navigationStarted(); tasks.removeAll(); session.invalidateAndCancel() }
     static func erase(profile: String, origin: String) throws {
@@ -263,6 +264,21 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
               NativeShellPolicy.document(url, host: host),
               let request = try? NativeShellPolicy.bridgeMessage(message.body) else { replyHandler(nil, "Native request rejected"); return }
         if request == .storageReady { documentState.markStorageReady(); replyHandler(true, nil); return }
+        if request == .cancelBackup { backup.cancel(); replyHandler(true, nil); return }
+        if case .backupExport(let userID) = request {
+            let epoch = documentState.epoch
+            guard NativeShellPolicy.target(url, host: host) == "/", !changing,
+                  documentState.canDispatch(epoch), let prior = cookie, prior.valid(at: Date()),
+                  let presenter = message.webView?.window?.rootViewController else {
+                replyHandler("failed", nil); return
+            }
+            backup.start(origin: origin, token: prior.value, userID: userID, presenter: presenter, current: { [weak self] in
+                guard let self else { return false }
+                return self.allowed && !self.changing && self.documentState.canDispatch(epoch) &&
+                    self.cookie?.value == prior.value && self.cookie?.valid(at: Date()) == true
+            }, reply: replyHandler)
+            return
+        }
         guard case let .fetch(target, method, csrf, payload) = request else { replyHandler(nil, "Native request rejected"); return }
         if !target.hasPrefix("/api/") {
             do {
@@ -301,7 +317,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         let auth = method == "POST" && ["/api/login", "/api/pairing/redeem", "/api/logout"].contains(path)
         if auth {
             guard inFlight == 0 else { throw NativeShellPolicy.Rejected.request }
-            changing = true; documentState.invalidateRequests()
+            changing = true; documentState.invalidateRequests(); backup.cancel()
         }
         let revision = documentState.epoch, prior = cookie
         inFlight += 1
@@ -321,6 +337,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             data.append(byte)
         }
         guard allowed, documentState.canDispatch(revision) else { throw NativeShellPolicy.Rejected.session }
+        if http.statusCode == 401 && !auth { backup.cancel() }
         let type = try NativeShellPolicy.responseType(method: method, status: http.statusCode, type: http.value(forHTTPHeaderField: "Content-Type"), bytes: data.count)
         let change = try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date())
         switch change {

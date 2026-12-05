@@ -59,11 +59,15 @@ public class MainActivity extends Activity {
     private boolean shellOpening;
     private NativeProfileMigration migration;
     private NativePrivateTransport privateTransport;
+    private NativeBackupExport backupExport;
+    private int nextBackupRequest=4812;
     private LanDiscovery discovery;
     private AlertDialog discoveryDialog;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if(state!=null)nextBackupRequest=Math.max(nextBackupRequest,state.getInt("nextBackupRequest",4812));
+        NativeBackupExport.cleanupAfterRestart(this);
         prefs = NativeState.prefs(this);
         origin = prefs.getString("origin", null);
         if (!prepareNativeProfile()) return;
@@ -393,8 +397,11 @@ public class MainActivity extends Activity {
         if(NativeCookieGate.busy())throw new IllegalStateException("Cookie write pending");
         if(nativeHttps&&shell==null)throw new IllegalStateException("Private HTTPS requires signed shell");
         web = new WebView(this);
-        if(nativeHttps)privateTransport=new NativePrivateTransport(shellOrigin,restorePrivateCa());
+        NativePrivateCa trust=nativeHttps?restorePrivateCa():null;
+        if(nativeHttps)privateTransport=new NativePrivateTransport(shellOrigin,trust);
         final NativePrivateTransport transport=privateTransport;
+        if(shell!=null)backupExport=new NativeBackupExport(this,shellOrigin,trust,nativeHttps);
+        final NativeBackupExport backup=backupExport;
         failed = false;
         rendererLost = false;
         tlsFailed = false;
@@ -417,8 +424,14 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
-        if(shell!=null)WebViewCompat.addDocumentStartJavaScript(web,"Object.defineProperty(window,'__kotNativeVerifiedShell',{value:true});"+
+        if(shell!=null)WebViewCompat.addDocumentStartJavaScript(web,"Object.defineProperty(window,'__kotNativeVerifiedShell',{value:true});Object.defineProperty(window,'__kotAndroidBackup',{value:true});"+
                 (nativeHttps?"Object.defineProperty(window,'__kotAndroidNativeTransport',{value:true});":""),Collections.singleton(shellOrigin));
+        if(backup!=null&&WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+            WebViewCompat.addWebMessageListener(web,"KotBackup",Collections.singleton(shellOrigin),
+                (view,message,source,isMain,reply)->{
+                    if(view==web&&isMain&&!prefs.getBoolean("erasing",false)&&matchesOrigin(source.toString()))
+                        backup.receive(message.getData(),reply);
+                });
         if(nativeHttps)WebViewCompat.addWebMessageListener(web,"KotTransport",Collections.singleton(shellOrigin),
                 (view,message,source,isMain,reply)->{
                     if(view==web&&isMain&&!prefs.getBoolean("erasing",false)&&matchesOrigin(source.toString()))
@@ -446,8 +459,18 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (view != web) return;
                 if(transport!=null)transport.navigationStarted();
+                if(backup!=null)backup.navigationStarted();
                 if (!matchesOrigin(url)||(shell!=null&&NativeShellRoute.decide(shellOrigin,url,"GET",true).kind!=NativeShellRoute.Kind.SIGNED)) { view.stopLoading(); return; }
                 showFailure(false);
+            }
+            @Override public void onPageCommitVisible(WebView view,String url){
+                if(view!=web||backup==null||!matchesOrigin(url))return;
+                try{
+                    URI page=URI.create(url);
+                    if("/".equals(page.getRawPath())&&page.getRawQuery()==null&&
+                        NativeShellRoute.decide(shellOrigin,url,"GET",true).kind==NativeShellRoute.Kind.SIGNED)
+                        backup.navigationCommitted();
+                }catch(IllegalArgumentException ignored){}
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (view == web && request.isForMainFrame()) {
@@ -465,7 +488,7 @@ public class MainActivity extends Activity {
                 // A gone renderer cannot be reused. Keep persistent storage
                 // and never replay a one-use invitation or clear the profile.
                 boolean current = view == web;
-                if (current) {web = null;if(privateTransport!=null){privateTransport.close();privateTransport=null;}}
+                if (current) {web = null;if(privateTransport!=null){privateTransport.close();privateTransport=null;}if(backupExport!=null){backupExport.close();backupExport=null;}}
                 if (view.getParent() instanceof LinearLayout) ((LinearLayout) view.getParent()).removeView(view);
                 view.destroy();
                 if (current) {
@@ -656,7 +679,23 @@ public class MainActivity extends Activity {
         }
     }
 
+    int allocateBackupRequest(){
+        if(nextBackupRequest>65534)throw new IllegalStateException("Backup request IDs exhausted");
+        return nextBackupRequest++;
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state){
+        state.putInt("nextBackupRequest",nextBackupRequest);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(backupExport!=null)backupExport.result(requestCode,resultCode,data);
+    }
+
     private void closeWebView() {
+        if(backupExport!=null){backupExport.close();backupExport=null;}
         if(privateTransport!=null){privateTransport.close();privateTransport=null;}
         if (web != null) {
             WebView closing = web;
