@@ -6,11 +6,11 @@
 
 **KidOnTrack v0.9RC1 — first release candidate** · Local-first family organizer
 
-> Release candidate in preparation. Final installation packages and platform acceptance are pending. Use synthetic data for testing until the release is validated.
+> **Development preview — not a stable release.** KidOnTrack v0.9RC1 is being prepared for its first release. Final platform acceptance, security validation and signed installation packages are pending. Use only synthetic data in an isolated test environment; do not rely on this candidate for real family schedules, reminders or backups.
 
-Development status: candidate code includes structured offline activity and transfer checks, recurring transfer policies and reminders, annual named-holiday proposals, recorded custody history, explicit shared-trip reservations and equipment usage categories. Integrated and native acceptance remain pending. See [RC1 priorities and acceptance](docs/RC1-PRIORITY-TRACKER.md).
+KidOnTrack is a self-hosted, AGPL-3.0-only project. The availability of source code does not mean that an installable release has been validated. The active candidate source is on [release/v0.9RC1](https://github.com/Cheetah350/KidOnTrack/tree/release/v0.9RC1). See [development status and remaining acceptance checks](docs/RC1-PRIORITY-TRACKER.md).
 
-Language support: 34 selectable languages (4 baseline, 30 beta). Everyday beta labels have received an additional editorial pass; sensitive unreviewed text falls back to English. Full linguistic and device validation is pending.
+Language support: 34 selectable languages (4 primary, 30 beta). Beta translations are partially reviewed, with English fallback for unreviewed sensitive text. Full linguistic and device validation is pending.
 
 ## A little help for everyday family life
 
@@ -64,19 +64,29 @@ Organize school timetables, holidays, appointments and activities in one calenda
 
 - **Daily routines:** repeatable checklists, personal tasks and shared chores.
 - **School and activities:** timetables, homework, equipment, holidays and departure reminders.
-- **Reusable packing lists:** prepare equipment templates and copy them into an activity before saving; existing checklists remain independent (release-candidate validation pending).
-- **Family calendar:** chronological overview across children, child filtering and overlapping event indicators; equipment progress (development source, integrated validation pending).
-- **Two households:** schedules and routines that can follow custody arrangements.
+- **Reusable packing lists:** catalogue equipment, define quantities and reusable templates, and prepare independent checklists for activities and transfers between homes. Recurring checklist policies and check history are included in the candidate source.
+- **Family calendar:** chronological overview across children, child filtering, overlapping event indicators, equipment progress and explicit shared-trip planning.
+- **Two households:** recurring custody schedules, exceptions, annual holiday proposals requiring parent confirmation, recorded custody history and routines adapted to each home.
 - **Motivation:** optional focus tools, personal goals and rewards.
 - **Your devices:** one responsive web interface for parents and children, on phones, tablets and computers; install it as a home-screen web app (PWA). Native Android, iOS and Windows clients use the same interface.
 - **Your family's space:** keep family data on your own local server, with no compulsory cloud account, ads or GPS tracking. Connect through trusted HTTPS on your family network.
 - **Your language:** 34 selectable interface languages, including four primary languages and 30 beta options.
 
+The features above describe the current candidate source, not a fully validated release. Platform and integration checks are still in progress.
+
 ## Your family, your devices, your data
 
 KidOnTrack is designed around a local server that manages the family's routines, accounts and calendar. Clients keep an authorized local copy of the planning and can synchronize when the server is available again. Daily actions and administration are separate: parents must be connected to the server to save administrative changes. No administrative drafts are stored or automatically sent.
 
-The 30-day rolling offline mode, deferred task and equipment checks, preparation and departure confirmations, personal-task creation, reward requests, read-only parent consultation and automatic synchronization are implemented in the development source and await integrated acceptance. Deferred actions are checked against server permissions and revisions; conflicts require review. The development source also supports undo of a child's own current-day completed individual, shared or rotating tasks when authorized by a refreshed planning snapshot, including applicable custody and checklist tasks. A new personal task can be checked before its first synchronization, with atomic server creation/completion if it is still the current day; integrated acceptance is pending. The offline planning also projects one-per-custody-period tasks and provisional personal milestones; reward requests are validated against actual server progress after synchronization. Rejected changes can be reviewed and discarded individually; expired planning does not silently hide pending work. A compatible server is required for deferred synchronization; pending changes are retained if the server does not support the current replay contract. Offline focus, an on-screen timer and device-local appearance settings work without deferred account changes; server reminder snooze requires connectivity. The optional Android private-build trust setup is documented in [Local HTTPS](docs/LOCAL-HTTPS.md); generic private CA enrollment is not yet validated. Optional temporary LAN discovery for compatible hosts is described in the local HTTPS guide; manual connection remains available. Native widget summaries have a household-day expiration; device notification delivery and full native offline startup still require physical validation. The server must be reachable to refresh the planning; an expired offline authorization requires reconnection. Remote synchronization is not guaranteed while a device is asleep. Native cold-start offline operation and local HTTPS onboarding are still being validated and developed. Native clients have source-level recovery paths for rendering failures without deliberately erasing local state; device acceptance is pending. Android and iOS local departure reminders include a bounded one-minute repeat in the development sources; physical delivery remains unvalidated. The verified web shell checks cached resources and repairs only matching versioned bytes; full offline startup on target devices remains pending. Private Android build resources are checked against the exact host and expected public CA fingerprint before compilation; the standard app retains platform trust.
+### Offline use and synchronization
+
+The candidate implements a rolling 30-day planning window, offline task and equipment checks, preparation and departure confirmations, personal tasks, reward requests and read-only parent consultation. Authorized daily actions can be synchronized automatically once the server is available. The server validates permissions, revisions and actual progress; conflicting actions require review. Supported same-day task undo and personal-task creation/completion are included in the candidate. Pending work is retained for review when authorization expires or a compatible server is unavailable; revoked profiles require reauthorization of the same account. Do not treat this as a guarantee against device or storage failure.
+
+The web interface verifies cached resources, and native client source includes independently signed web-shell startup and recovery paths. Full cold-start offline operation, cache-loss recovery, dynamic Android HTTPS enrollment, widget expiration and reminder delivery still require device acceptance. Local focus tools, a timer and appearance settings do not need deferred account writes. Background synchronization while a device sleeps is not guaranteed.
+
+### Privacy and backups
+
+Use trusted HTTPS and keep the server on a private network; no public WAN port is required. Parents with full permissions can export a sanitized SQLite backup while authenticated online. Direct, disk-backed native export candidates exist for Android, iOS and Windows; Windows currently requires a local NTFS destination. Exported databases are sensitive and are not encrypted by the export mechanism. Native file handling, interruption recovery and actual restoration still need validation; use synthetic data for these tests. See [local HTTPS](docs/LOCAL-HTTPS.md) and [installation guides](docs/INSTALL.md).
 
 Internet access is not intended to be required for everyday local use. Optional weather, external calendars and remote push notifications require their respective online services. Local reminders depend on device permissions and operating-system scheduling.
 
@@ -86,7 +96,7 @@ Internet access is not intended to be required for everyday local use. Optional 
 
 **Additional beta languages (30):** Română (`ro`), Slovenčina (`sk`), Slovenščina (`sl`), Svenska (`sv`), Eesti (`et`), Suomi (`fi`), Hrvatski (`hr`), Magyar (`hu`), Italiano (`it`), Latviešu (`lv`), Lietuvių (`lt`), Polski (`pl`), Português (`pt`), Malti (`mt`), Български (`bg`), Čeština (`cs`), Dansk (`da`), Ελληνικά (`el`), Español (`es`), Bosanski (`bs`), Català (`ca`), Lëtzebuergesch (`lb`), Македонски (`mk`), Українська (`uk`), Galego (`gl`), Norsk (`no`), Русский (`ru`), Shqip (`sq`), Српски (`sr`), Türkçe (`tr`).
 
-The interface contains 34 selectable language packs. The 30 beta packs are partly reviewed, may display English where translations are missing or unreliable, and are not fully validated by native speakers. Automated structural checks cover the web interface, built-in catalog and mobile resources; they do not establish translation accuracy.
+The interface contains 34 selectable language packs. The 30 beta packs are partly reviewed, may display English where translations are missing or unreliable, and are not fully validated by native speakers. Automated structural checks cover the web interface, built-in catalog and native resources; they do not establish translation accuracy. The Windows native client and server include an EN/FR/NL/DE message catalogue with English fallback for other system languages, pending native acceptance.
 
 [Language registry](kidontrack/static/locales/manifest.json) · [Localization status](docs/EUROPEAN-LOCALIZATION.md)
 
@@ -114,11 +124,17 @@ The installation guides describe the target setup. Do not treat development arch
 
 <p align="center"><img src="docs/branding/kidontrack-app-icon.jpg" width="100" alt="KidOnTrack mobile app icon"><br>KidOnTrack app icon</p>
 
-Once installed, create the children's accounts, send an invitation from the parent screen, and open KidOnTrack on each device. The family can then use it like a regular app.
+In an isolated test installation, create synthetic child accounts and test invitations, synchronization and recovery on each device. Do not use real accounts or family information until the release is validated.
 
 [Installation overview](docs/INSTALL.md) · [RC1 source](https://github.com/Cheetah350/KidOnTrack/tree/release/v0.9RC1) · [Native client information](mobile/README.md)
 
 <sub>RC1 is a release candidate, not a stable version. Screenshots illustrate the interface with example data; some screens are in English. Public distribution awaits final acceptance.</sub>
+
+## Validation before the first release
+
+The release candidate is undergoing integration, native-platform and independent security review. A passing isolated test does not certify the full application. Release gates include the pinned application test suite, native builds, physical offline and backup/restore acceptance, legacy NAS resource measurements, language review, dependency/license checks and publication privacy checks.
+
+For development testing, follow [the acceptance tracker](docs/RC1-PRIORITY-TRACKER.md) and [the development status](docs/DEVELOPMENT_STATUS.md). Do not include real child data, credentials, private network details or unsanitized logs in public bug reports.
 
 ## License
 
