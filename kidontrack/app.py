@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from argon2.exceptions import VerificationError
-from . import db, __version__
+from . import db, __version__, backup_chunks
 from .localization import Language
 
 STATIC=Path(__file__).parent/'static'
@@ -391,8 +391,7 @@ def complete(id:int,b:Done,u=Depends(actor)):
             db.clear_completion(c,id)
             db.sync_pending(c)
     return {'ok':True}
-@app.post('/api/backup')
-def backup(u=Depends(parent)):
+def build_backup():
     # A private directory also contains any SQLite journal/WAL sidecars.
     directory=Path(tempfile.mkdtemp(prefix='kidontrack-backup-'))
     path=directory/'backup.sqlite3'
@@ -403,10 +402,49 @@ def backup(u=Depends(parent)):
         try:
             c.execute('PRAGMA foreign_keys=ON'); db.invalidate_credentials(c); c.execute('DELETE FROM secret_store'); c.execute("UPDATE external_feeds SET enabled=0,url=''"); c.commit(); c.execute('PRAGMA journal_mode=DELETE'); c.execute('VACUUM')
         finally: c.close()
-        return FileResponse(path,filename=f'KidOnTrack-{db.today()}.sqlite3',media_type='application/octet-stream',background=BackgroundTask(shutil.rmtree,directory))
+        return directory,path
     except BaseException:
         shutil.rmtree(directory)
         raise
+
+@app.post('/api/backup')
+def backup(u=Depends(parent)):
+    directory,path=build_backup()
+    return FileResponse(path,filename=f'KidOnTrack-{db.today()}.sqlite3',media_type='application/octet-stream',background=BackgroundTask(shutil.rmtree,directory))
+
+NATIVE_BACKUPS=backup_chunks.BackupChunks()
+
+def native_backup_file():
+    directory,path=build_backup()
+    file=None
+    try:
+        if path.stat().st_size>backup_chunks.MAX_SIZE:
+            raise backup_chunks.BackupError(413)
+        file=tempfile.TemporaryFile(mode='w+b')
+        with path.open('rb') as source:
+            shutil.copyfileobj(source,file,length=backup_chunks.CHUNK_SIZE)
+        return file
+    except BaseException:
+        if file is not None:file.close()
+        raise
+    finally:
+        shutil.rmtree(directory)
+
+@app.post('/api/backup/native/start')
+def native_backup_start(request:Request,u=Depends(parent)):
+    try:return NATIVE_BACKUPS.start(u['id'],db.digest(request.cookies[COOKIE]),native_backup_file)
+    except backup_chunks.BackupError as e:fail('Sauvegarde impossible',e.status)
+
+@app.get('/api/backup/native/{ticket}/{offset}')
+def native_backup_read(ticket:str,offset:int,request:Request,u=Depends(parent)):
+    try:return Response(NATIVE_BACKUPS.read(u['id'],db.digest(request.cookies[COOKIE]),ticket,offset),media_type='application/octet-stream')
+    except backup_chunks.BackupError as e:fail('Sauvegarde impossible',e.status)
+
+@app.delete('/api/backup/native/{ticket}')
+def native_backup_finish(ticket:str,request:Request,u=Depends(parent)):
+    try:NATIVE_BACKUPS.finish(u['id'],db.digest(request.cookies[COOKIE]),ticket)
+    except backup_chunks.BackupError as e:fail('Sauvegarde impossible',e.status)
+    return {'ok':True}
 
 class Preferences(BaseModel):
     language:Language

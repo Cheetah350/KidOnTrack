@@ -116,14 +116,48 @@ async function api(path,method='GET',body){
     }
     let value;try{value=await r.json();}catch(e){current();throw e;}current();return value;
 }
+async function nativeBackup(current){
+    const headers={'X-KidOnTrack':'1'},options={headers,cache:'no-store',redirect:'error'};
+    const bad=()=>Error(tr('Sauvegarde impossible'));
+    let ticket;
+    try{
+        const start=await fetch('/api/backup/native/start',{...options,method:'POST'});current();
+        if(!start.ok||start.redirected)throw bad();
+        const meta=await start.json();current();
+        if(typeof meta?.ticket!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(meta.ticket))throw bad();
+        ticket=meta.ticket;
+        if(meta.chunk_size!==1048576||!Number.isSafeInteger(meta.size)||meta.size<1||meta.size>64*1048576)throw bad();
+        const parts=[];
+        for(let offset=0;offset<meta.size;offset+=meta.chunk_size){
+            current();
+            const r=await fetch('/api/backup/native/'+ticket+'/'+offset,options);current();
+            if(!r.ok||r.redirected||r.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')throw bad();
+            const bytes=await r.arrayBuffer();current();
+            if(bytes.byteLength!==Math.min(meta.chunk_size,meta.size-offset))throw bad();
+            parts.push(bytes);
+        }
+        current();return new Blob(parts,{type:'application/octet-stream'});
+    }finally{
+        if(ticket){
+            current();
+            try{await fetch('/api/backup/native/'+ticket,{...options,method:'DELETE'});}catch{/* server expires the anonymous file */}
+            current();
+        }
+    }
+}
 async function downloadBackup(){
     const current=apiGuard();
     if(me?.role!=='parent'||me.scoped)throw Error(tr('Sauvegarde impossible'));
     try{
         await AdminConnection.requireOnline();current();
-        const r=await fetch('/api/backup',{method:'POST',headers:{'X-KidOnTrack':'1'},cache:'no-store',redirect:'error'});current();
-        if(!r.ok||r.redirected||r.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')throw Error(tr('Sauvegarde impossible'));
-        const blob=await r.blob();current();
+        let blob;
+        if(globalThis.__kotIOSNativeTransport===true||globalThis.__kotAndroidNativeTransport===true){
+            blob=await nativeBackup(current);current();
+        }else{
+            const r=await fetch('/api/backup',{method:'POST',headers:{'X-KidOnTrack':'1'},cache:'no-store',redirect:'error'});current();
+            if(!r.ok||r.redirected||r.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/octet-stream')throw Error(tr('Sauvegarde impossible'));
+            blob=await r.blob();current();
+        }
         const url=URL.createObjectURL(blob);
         try{const link=document.createElement('a');link.href=url;link.download=`KidOnTrack-${today}.sqlite3`;link.click();}
         finally{setTimeout(()=>URL.revokeObjectURL(url),2000);}

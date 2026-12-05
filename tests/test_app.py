@@ -470,3 +470,30 @@ def test_v20_to_v21_migration_and_restore_preserve_history_and_checks(clients,tm
     monkeypatch.setattr(sys,'argv',['cli','restore',str(backup)]);cli.main()
     assert p.get('/api/me').status_code==401
     with db.tx(snapshot=True) as c:assert verify(c)==expected
+
+def test_native_backup_chunks_auth_and_restore(clients,tmp_path):
+    p=clients
+    a=create_child(p,'Alex');make_task(p,[a])
+    s=child('Alex')
+    assert s.post('/api/backup/native/start').status_code==403
+    r=p.post('/api/backup/native/start');assert r.status_code==200,r.text
+    meta=r.json();root='/api/backup/native/'+meta['ticket']
+    assert s.get(root+'/0').status_code==403
+    assert p.get(root+'/1').status_code==416
+    from fastapi.testclient import TestClient
+    other=TestClient(module.app,headers={'X-MyRoutine':'1'})
+    assert other.post('/api/login',json={'username':'admin','password':'parent-secret-123'}).status_code==200
+    assert other.get(root+'/0').status_code==404
+    assert other.delete(root).status_code==404
+    path=tmp_path/'native-copy.sqlite3'
+    with path.open('wb') as out:
+        for offset in range(0,meta['size'],meta['chunk_size']):
+            r=p.get(root+'/'+str(offset));assert r.status_code==200,r.text
+            assert len(r.content)==min(meta['chunk_size'],meta['size']-offset)
+            out.write(r.content)
+    assert p.delete(root).status_code==200
+    assert p.get(root+'/0').status_code==404
+    with sqlite3.connect(path) as c:
+        assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        assert c.execute('SELECT count(*) FROM sessions').fetchone()[0]==0
+        assert c.execute('SELECT count(*) FROM tasks').fetchone()[0]==1
