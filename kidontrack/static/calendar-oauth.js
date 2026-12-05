@@ -15,7 +15,14 @@
         const native=window.__kotIOSNativeTransport===true||window.__kotAndroidNativeTransport===true;
         if(!code||!state||(!native&&!window.isSecureContext)||(native&&!await KotNativeTransport.ready()))throw Error();
         const handoff=/^n_[A-Za-z0-9_-]{43}$/.test(state);
+        // Browser handoff receive is deliberately unauthenticated.
+        const generation=handoff?null:OfflineWindow.captureGeneration();
+        if(!handoff&&!generation)throw Error();
         const r=await fetch('/api/calendar/oauth/'+(handoff?'receive':'finish'),{method:'POST',headers:{'X-KidOnTrack':'1','Content-Type':'application/json'},body:JSON.stringify({code,state}),cache:'no-store'});
+        if(!handoff&&r.status===401){
+            try{await OfflineWindow.lockSession(generation)}catch{/* fallback marker or fail-closed callback */}
+            throw Error();
+        }
         if(!r.ok)throw Error();
         if(handoff){status.textContent=returned;document.querySelector('main a').hidden=true;return;}
         try{sessionStorage.setItem('kot-open-calendar','1')}catch{}

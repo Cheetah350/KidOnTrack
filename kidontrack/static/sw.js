@@ -284,4 +284,75 @@ self.addEventListener('fetch',event=>{
     })());
 });
 self.addEventListener('push',e=>{let v={};try{v=e.data.json()}catch{}e.waitUntil(self.registration.showNotification('KidOnTrack',{body:v.body||'KidOnTrack',icon:'/static/icon-192.png',tag:'kot-'+(v.job||'generic'),data:{job:v.job},actions:v.job?[{action:'snooze',title:v.snooze||'10 min'}]:[]}))});
-self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil((async()=>{if(e.action==='snooze'&&e.notification.data?.job){try{const r=await fetch('/api/reminders/snooze/'+Number(e.notification.data.job),{method:'POST',headers:{'X-KidOnTrack':'1','Content-Type':'application/json'},body:JSON.stringify({minutes:10})});if(r.ok)return}catch{}}const clientsList=await clients.matchAll({type:'window',includeUncontrolled:true});if(clientsList.length)await clientsList[0].focus();else await clients.openWindow('/')})())});
+// Bind a background 401 to the exact pre-request IDB generation. The
+// worker cannot read localStorage and must never manufacture an account.
+function workerRevocationBinding(raw){
+    const user=raw?.user;
+    if(!raw||typeof raw.generation!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(raw.generation)||
+        !Number.isSafeInteger(user?.id)||user.id<1||!['child','parent'].includes(user.role)||user.scoped||
+        raw.window?.protocol!==1||raw.window.user_id!==user.id||raw.window.expires_at==='1970-01-01T00:00:00Z'||
+        raw.revocation_marker!==undefined)return null;
+    return {generation:raw.generation,id:user.id,role:user.role};
+}
+function workerRevocationUUID(){
+    if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+    const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+    const h=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
+    return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+}
+async function workerRevocationState(binding=null){
+    if(!self.indexedDB)return null;
+    let db;
+    try{
+        db=await new Promise(resolve=>{
+            let done=false;
+            const finish=value=>{if(done){value?.close();return;}done=true;clearTimeout(timer);resolve(value);};
+            const timer=setTimeout(()=>finish(null),2000);
+            let request;
+            try{request=indexedDB.open('kot-offline-window-v1',1);}
+            catch{finish(null);return;}
+            request.onupgradeneeded=()=>request.transaction.abort();
+            request.onsuccess=()=>finish(request.result);
+            request.onerror=()=>finish(null);request.onblocked=()=>finish(null);
+        });
+        if(!db)return null;
+        return await new Promise(resolve=>{
+            const tx=db.transaction('state',binding?'readwrite':'readonly'),store=tx.objectStore('state'),req=store.get('current');
+            let result=null,done=false;
+            const finish=value=>{if(done)return;done=true;clearTimeout(timer);resolve(value);};
+            const timer=setTimeout(()=>{try{tx.abort()}catch{}finish(null)},2000);
+            req.onsuccess=()=>{
+                const current=workerRevocationBinding(req.result);
+                if(!binding){result=current;return;}
+                if(!current||current.generation!==binding.generation||current.id!==binding.id||current.role!==binding.role)return;
+                try{
+                    const marker='revoked:'+workerRevocationUUID()+':'+binding.generation;
+                    store.put({...req.result,revocation_marker:marker},'current');
+                    result=current;
+                }catch{tx.abort();}
+            };
+            tx.oncomplete=()=>finish(result);
+            tx.onerror=()=>finish(null);tx.onabort=()=>finish(null);
+        });
+    }catch{return null;}
+    finally{db?.close();}
+}
+self.addEventListener('notificationclick',e=>{
+    e.notification.close();
+    e.waitUntil((async()=>{
+        let revoked=null,check=false;
+        if(e.action==='snooze'&&e.notification.data?.job){
+            const binding=await workerRevocationState();
+            try{
+                const r=await fetch('/api/reminders/snooze/'+Number(e.notification.data.job),{method:'POST',
+                    headers:{'X-KidOnTrack':'1','Content-Type':'application/json'},body:JSON.stringify({minutes:10}),
+                    cache:'no-store',redirect:'error'});
+                if(r.ok)return;
+                if(r.status===401){check=true;if(binding)revoked=await workerRevocationState(binding);}
+            }catch{}
+        }
+        const clientsList=await clients.matchAll({type:'window',includeUncontrolled:true});
+        if(check)for(const client of clientsList)client.postMessage({kind:'kot-session-check',binding:revoked});
+        if(clientsList.length)await clientsList[0].focus();else await clients.openWindow('/');
+    })());
+});

@@ -32,7 +32,7 @@ const OfflineWindow=(()=>{
         return match&&match[1]!==match[2]?{raw,next:match[1],previous:match[2]}:null;
     }
     function isLocked(){return blocked||marker()?.startsWith('revoked:')===true;}
-    function recoveryFailure(){return Error(F('offline_storage_error'));}
+    function recoveryFailure(){return Error(typeof F==='function'?F('offline_storage_error'):'Local storage unavailable');}
     function ownerOf(user){
         if(!user||!Number.isSafeInteger(user.id)||user.id<1||!['child','parent'].includes(user.role)||user.scoped)throw recoveryFailure();
         return {id:user.id,role:user.role};
@@ -54,9 +54,14 @@ const OfflineWindow=(()=>{
     }
     function projectRevoked(raw,info){
         if(raw===null||raw===undefined)return {owner:null,next:null};
-        if(!raw||![info.previous,info.next].includes(raw.generation)||
-            (raw.revocation_marker!==undefined&&raw.revocation_marker!==info.raw))throw recoveryFailure();
-        if(Object.keys(raw).sort().join(',')==='generation,revocation_marker'&&raw.revocation_marker===info.raw)
+        if(!raw||![info.previous,info.next].includes(raw.generation))throw recoveryFailure();
+        // Two independent 401s may lock the same old generation with
+        // different proposed UUIDs (worker and foreground). Both barriers
+        // are valid only against that exact previous generation.
+        const durable=raw.revocation_marker===undefined?null:recoveryInfo(raw.revocation_marker);
+        if(raw.revocation_marker!==undefined&&(!durable||durable.previous!==info.previous||
+            raw.generation!==info.previous))throw recoveryFailure();
+        if(Object.keys(raw).sort().join(',')==='generation,revocation_marker'&&durable)
             return {owner:null,next:null};
         const owner=ownerOf(raw.user),w=raw.window;
         if(!w||w.protocol!==1||w.user_id!==owner.id||(w.role!==undefined&&w.role!==owner.role)||
@@ -103,13 +108,14 @@ const OfflineWindow=(()=>{
             tx.onabort=()=>reject(tx.error||recoveryFailure());
         });
     }
-    async function lockSession(){
+    async function lockSession(expected=undefined){
         const previous=marker();
+        if(expected!==undefined&&previous!==expected)return false;
         blocked=true;state=null;weatherCandidate=null;
-        if(previous?.startsWith('revoked:')){generation=previous;blocked=false;return;}
+        if(previous?.startsWith('revoked:')){generation=previous;blocked=false;return true;}
         const next=randomOperationId(),info=recoveryInfo('revoked:'+next+':'+previous);
         if(!info||!previous)throw recoveryFailure();
-        try{localStorage.setItem(GEN,info.raw);generation=info.raw;blocked=false;}
+        try{localStorage.setItem(GEN,info.raw);generation=info.raw;blocked=false;return true;}
         catch{
             // Quota/disabled localStorage: preserve the entire source with an
             // IndexedDB recovery marker. Reload will reinstate the barrier
@@ -211,6 +217,11 @@ const OfflineWindow=(()=>{
             const info=recoveryInfo(data.revocation_marker);
             if(info?.previous===expected){
                 try{localStorage.setItem(GEN,info.raw);generation=info.raw;blocked=false;}catch{}
+            }
+            // A worker may have persisted the lock while this renderer
+            // is still displaying a private snapshot.
+            if(typeof me!=='undefined'&&me&&typeof resetSession==='function'){
+                resetSession(true);loginView();
             }
             return;
         }
@@ -727,14 +738,14 @@ const OfflineWindow=(()=>{
                 conflicts:old.conflicts.filter(x=>x.id!==id)};
         },expected);
     }
-    window.addEventListener('storage',e=>{
+    if(typeof document==='undefined'||document.documentElement?.dataset?.kotOauthCallback!=='1')window.addEventListener('storage',e=>{
         if(e.key===GEN&&e.newValue!==generation){generation=e.newValue;state=null;location.reload();}
         if(e.key===CHANGE)void reloadState().then(()=>{
             if(offlineMode&&me?.role==='child'&&!document.hidden&&!document.activeElement?.closest('#off-personal,#off-look,#off-timer'))offlineWindowView();
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,isLocked,lockSession,recoveryOwner,recover,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,structuredConflict,structuredEditable,packStructured,localPresentation,setPresentation,focusItems,nativeExpiry,nativePayload};
+    return {load,clear,ensureAccount,get,isLocked,lockSession,captureGeneration:marker,recoveryOwner,recover,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,structuredConflict,structuredEditable,packStructured,localPresentation,setPresentation,focusItems,nativeExpiry,nativePayload};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -1041,6 +1052,8 @@ async function checkOfflineConnection(){
     }catch{/* Wi-Fi may be connected while the family server is powered off. */}
     finally{clearTimeout(timer);checkingOffline=false;}
 }
+// OAuth callback imports the storage barrier, not dashboard timers.
+if(document.documentElement?.dataset?.kotOauthCallback!=='1'){
 setInterval(checkOfflineConnection,30000);
 setInterval(updateOfflineTimer,1000);
 document.addEventListener('visibilitychange',checkOfflineConnection);
@@ -1056,3 +1069,4 @@ setInterval(()=>{
             main.dataset.offlineFresh!==String(OfflineWindow.fresh(saved.window))))offlineWindowView();
     }
 },15000);
+}

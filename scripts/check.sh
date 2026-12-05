@@ -21,6 +21,7 @@ node tests/timetable_geometry.cjs
 node tests/offline_queue_contracts.cjs
 node tests/api_session_guard.cjs
 node tests/revoked_profile_contracts.cjs
+node tests/secondary_revocation_contracts.cjs
 node tests/backup_session_contracts.cjs
 node tests/direct_backup_contracts.cjs
 node tests/native_backup_chunks.cjs
