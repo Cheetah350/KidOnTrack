@@ -1,143 +1,111 @@
 <p align="center"><img src="docs/branding/kidontrack-logo.jpg" width="520" alt="KidOnTrack — Plan. Prepare. Remember."></p>
-<p align="center">More independence for children. A little less to remember for parents.</p>
+
+<h3 align="center">More independence for children. A little less to remember for parents.</h3>
+
 <p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
+<p align="center"><a href="#a-day-with-kidontrack">For children</a> · <a href="#for-parents">For parents</a> · <a href="#getting-started">Getting started</a> · <a href="docs/GALLERY.md">Gallery</a></p>
 
-<p align="center"><a href="#a-day-with-kidontrack">Discover the app</a> · <a href="#for-parents">For parents</a> · <a href="#getting-started">Get started</a></p>
+KidOnTrack is a family organizer designed to help children and teenagers become more independent, while giving parents one place to manage everyday life. From morning routines and school timetables to sports, packing and shared custody, it brings the things a child needs to remember into a personal, easy-to-use space.
 
-**KidOnTrack v0.9RC1 — first release candidate** · Local-first family organizer
+**Free and open-source software · Self-hosted · Designed for offline use · 34 selectable languages**
 
-> **Development preview — not a stable release.** KidOnTrack v0.9RC1 is being prepared for its first release. Final platform acceptance, security validation and signed installation packages are pending. Use only synthetic data in an isolated test environment; do not rely on this candidate for real family schedules, reminders or backups.
-
-KidOnTrack is a self-hosted, AGPL-3.0-only project. The availability of source code does not mean that an installable release has been validated. The active candidate source is on [release/v0.9RC1](https://github.com/Cheetah350/KidOnTrack/tree/release/v0.9RC1). See [development status and remaining acceptance checks](docs/RC1-PRIORITY-TRACKER.md).
-
-Language support: 34 selectable languages (4 primary, 30 beta). Beta translations are partially reviewed, with English fallback for unreviewed sensitive text. Full linguistic and device validation is pending.
-
-## A little help for everyday family life
-
-Getting dressed, packing a schoolbag, remembering swimming kit, leaving on time… children have a lot to think about. KidOnTrack puts their routines, school and activities in one easy-to-read place, so they can learn to organize themselves at their own pace.
-
-It is designed for children and teenagers, their parents and caregivers — including families who share custody between two homes.
-
-<p align="center">
-  <img src="docs/screenshots/child-today.png" width="30%" alt="Child's daily checklist">
-  <img src="docs/screenshots/child-weather.png" width="30%" alt="Weather and next departure">
-  <img src="docs/screenshots/child-rewards.png" width="30%" alt="Personal progress and rewards">
-</p>
-<p align="center"><em>Today's tasks, getting ready to leave, and personal milestones.</em></p>
+> **v0.9RC1 — First release in preparation.** KidOnTrack is not yet ready for everyday family use. Final installation packages are not available.
 
 ## A day with KidOnTrack
 
-### A smoother morning
-Your child opens KidOnTrack and sees what needs to be done: breakfast, getting dressed, brushing teeth, packing the schoolbag. Each completed task can be ticked off. The optional weather display helps them choose what to wear.
+<p align="center">
+  <a href="docs/screenshots/child-today.png"><img src="docs/screenshots/child-today.png" width="30%" alt="Child's daily routines and next departure"></a>
+  <a href="docs/screenshots/child-weather.png"><img src="docs/screenshots/child-weather.png" width="30%" alt="Optional weather, preparation and daily checklist"></a>
+  <a href="docs/screenshots/child-rewards.png"><img src="docs/screenshots/child-rewards.png" width="30%" alt="Personal milestones and rewards"></a>
+</p>
+<p align="center"><em>My day · Getting ready · My achievements</em></p>
 
-| Know what's next | Prepare for tomorrow |
-|:---:|:---:|
-| <img src="docs/screenshots/child-weather.png" width="260" alt="Weather, departure time and daily tasks"> | <img src="docs/screenshots/child-offline.png" width="260" alt="Daily checklist, next lesson and equipment available offline"> |
-| See the next activity and when it's time to leave. | Remember lessons, equipment and the things to bring. |
+### Start the day with a clear plan
 
-### Build independence, one step at a time
-The focus mode, timer and personal goals help children tackle tasks in manageable steps. Families can choose whether to use rewards. Each child has their own progress — no leaderboard between siblings.
+Children see their own morning, after-school and evening routines. They check off tasks as they go, add personal tasks and see their progress. A focus mode and timer help them work through one step at a time. Optional local weather and clothing suggestions help them get ready.
 
-| Personal milestones | Use it your way |
-|:---:|:---:|
-| <img src="docs/screenshots/child-rewards.png" width="250" alt="Personal reward and progress screen"> | <img src="docs/screenshots/parent-mobile-dark.png" width="250" alt="Mobile dashboard in dark mode"> |
-| Celebrate their own achievements. | A light or dark interface on phones, tablets and computers. |
+### Be ready for school, sports and tomorrow
+
+See lessons, homework, exams and upcoming activities, with preparation and travel times. The next departure is visible, and the child can confirm that they are ready or have left. Tomorrow's view brings together upcoming activities and the equipment to pack.
+
+### Make progress at their own pace
+
+Encourage independence with optional personal goals and rewards, without ranking siblings. Children can request a reward when they reach a milestone, and parents can acknowledge their achievement.
 
 ## For parents
 
 ### One place to organize everyday life
-Create routines, repeat tasks automatically, assign household chores, add activities and see how the day is going. Every child has their own workspace.
 
-<img src="docs/screenshots/parent-dashboard.png" alt="Parent dashboard showing children's tasks and progress" width="100%">
+Create a separate space for each child. Set up repeating routines, individual or shared chores, alternating responsibilities, task templates, subtasks and reminders. See each child's progress without having to manage several disconnected lists.
 
-### School, sports, weekends and two homes
-Organize school timetables, holidays, appointments and activities in one calendar. Shared-custody families can set up separate homes, recurring custody arrangements and exceptions, so routines can follow the relevant household.
+<p align="center"><a href="docs/screenshots/parent-dashboard.png"><img src="docs/screenshots/parent-dashboard.png" width="100%" alt="Parent dashboard with daily progress"></a></p>
 
-| Family calendar | School timetable |
+| On the go | Encourage independence |
 |:---:|:---:|
-| <a href="docs/screenshots/parent-calendar.png"><img src="docs/screenshots/parent-calendar.png" width="440" alt="Family calendar with activities and planning"></a> | <a href="docs/screenshots/parent-timetable.png"><img src="docs/screenshots/parent-timetable.png" width="440" alt="Preview of imported timetable"></a> |
-| See upcoming days and activities. | Import school schedules and check them before saving. |
+| <a href="docs/screenshots/parent-mobile-dark.png"><img src="docs/screenshots/parent-mobile-dark.png" width="240" alt="Mobile parent dashboard with two children in dark mode"></a> | <a href="docs/screenshots/parent-rewards.png"><img src="docs/screenshots/parent-rewards.png" width="440" alt="Parent's personal reward management"></a> |
+| Check the family's day from a phone. | Manage optional milestones and rewards. |
 
-[Explore more screenshots](docs/GALLERY.md) · [See the complete feature list](docs/FEATURES.md)
+### A calendar for the whole family
 
-## Made for family life
+Bring school, sports, appointments, holidays and camps together. Switch between day, week, month and year, or view the family calendar across children. Filter by child or household, see overlapping activities, and explicitly plan shared journeys. Edit, cancel or restore an individual occurrence without rebuilding its recurring series.
 
-- **Daily routines:** repeatable checklists, personal tasks and shared chores.
-- **School and activities:** timetables, homework, equipment, holidays and departure reminders.
-- **Reusable packing lists:** catalogue equipment, define quantities and reusable templates, and prepare independent checklists for activities and transfers between homes. Recurring checklist policies and check history are included in the candidate source.
-- **Family calendar:** chronological overview across children, child filtering, overlapping event indicators, equipment progress and explicit shared-trip planning.
-- **Two households:** recurring custody schedules, exceptions, annual holiday proposals requiring parent confirmation, recorded custody history and routines adapted to each home.
-- **Motivation:** optional focus tools, personal goals and rewards.
-- **Your devices:** one responsive web interface for parents and children, on phones, tablets and computers; install it as a home-screen web app (PWA). Native Android, iOS and Windows clients use the same interface.
-- **Your family's space:** keep family data on your own local server, with no compulsory cloud account, ads or GPS tracking. Connect through trusted HTTPS on your family network.
-- **Your language:** 34 selectable interface languages, including four primary languages and 30 beta options.
+<p align="center"><a href="docs/screenshots/parent-calendar.png"><img src="docs/screenshots/parent-calendar.png" width="580" alt="Monthly calendar, activity details and equipment"></a></p>
 
-The features above describe the current candidate source, not a fully validated release. Platform and integration checks are still in progress.
+### All the right things in the bag
+
+Build reusable equipment lists for school, swimming, football, weekends and trips between homes. Organize items by quantity and whether they are individual or shareable. Prepare separate checklists for each activity or transfer, track what is packed and reuse templates rather than starting from scratch. Parents can authorize recurring checklist creation and consult its history.
+
+### One child, two homes
+
+KidOnTrack is designed for families with shared custody. Define separate households, recurring custody periods, school holidays, special exceptions and handovers. Adapt tasks and routines to the relevant home, prepare transfer checklists, and review custody history. Co-parents can have access limited to the children and households they are authorized to manage.
+
+### Import a school timetable
+
+Use local document and image recognition (OCR), or import structured timetable data. Review and correct recognized lessons before adding them to the child's calendar. Attach equipment to subjects and keep homework, exams and school holidays alongside other activities.
+
+| Document recognition | Review before importing |
+|:---:|:---:|
+| <a href="docs/screenshots/parent-ocr.png"><img src="docs/screenshots/parent-ocr.png" width="400" alt="Local recognition of a scanned document"></a> | <a href="docs/screenshots/parent-timetable.png"><img src="docs/screenshots/parent-timetable.png" width="400" alt="Review recognized lessons before confirming import"></a> |
+
+[Explore the screenshot gallery](docs/GALLERY.md) · [See the feature overview](docs/FEATURES.md)
 
 ## Your family, your devices, your data
 
-KidOnTrack is designed around a local server that manages the family's routines, accounts and calendar. Clients keep an authorized local copy of the planning and can synchronize when the server is available again. Daily actions and administration are separate: parents must be connected to the server to save administrative changes. No administrative drafts are stored or automatically sent.
+KidOnTrack runs on a server that you control, rather than requiring a hosted family account. A shared, responsive interface is designed for phones, tablets and computers, with light and dark themes. There are no ads, compulsory cloud services or GPS tracking.
 
-### Offline use and synchronization
+**Designed to work offline.** The app is designed around a rolling 30-day planning window. Authorized daily actions, including task completion and equipment checks, can be stored on the device and synchronized when the server is available again. Parents can consult cached planning, while administrative changes require an authenticated connection. Conflicting changes are kept for review rather than silently overwritten.
 
-The candidate implements a rolling 30-day planning window, offline task and equipment checks, preparation and departure confirmations, personal tasks, reward requests and read-only parent consultation. Authorized daily actions can be synchronized automatically once the server is available. The server validates permissions, revisions and actual progress; conflicting actions require review. Supported same-day task undo and personal-task creation/completion are included in the candidate. Pending work is retained for review when authorization expires or a compatible server is unavailable; revoked profiles require reauthorization of the same account. Do not treat this as a guarantee against device or storage failure.
-
-The web interface verifies cached resources, and native client source includes independently signed web-shell startup and recovery paths. Full cold-start offline operation, cache-loss recovery, dynamic Android HTTPS enrollment, widget expiration and reminder delivery still require device acceptance. Local focus tools, a timer and appearance settings do not need deferred account writes. Background synchronization while a device sleeps is not guaranteed.
-
-### Privacy and backups
-
-Use trusted HTTPS and keep the server on a private network; no public WAN port is required. Parents with full permissions can export a sanitized SQLite backup while authenticated online. Direct, disk-backed native export candidates exist for Android, iOS and Windows; Windows currently requires a local NTFS destination. Exported databases are sensitive and are not encrypted by the export mechanism. Native file handling, interruption recovery and actual restoration still need validation; use synthetic data for these tests. See [local HTTPS](docs/LOCAL-HTTPS.md) and [installation guides](docs/INSTALL.md).
-
-Internet access is not intended to be required for everyday local use. Optional weather, external calendars and remote push notifications require their respective online services. Local reminders depend on device permissions and operating-system scheduling.
+**Privacy by design.** Family accounts and data stay on your own server. Devices connect over trusted HTTPS. Parents with full permissions can export a backup; keep exported files secure, as the export is not itself encrypted. Optional weather, external calendars and remote push notifications use their respective online services. Local reminders and widgets depend on device capabilities and permissions.
 
 ## Available languages
 
-**Primary languages (4):** English (`en`), Français (`fr`), Nederlands (`nl`), Deutsch (`de`).
+**4 primary languages:** English (`en`), Français (`fr`), Nederlands (`nl`), Deutsch (`de`).
 
-**Additional beta languages (30):** Română (`ro`), Slovenčina (`sk`), Slovenščina (`sl`), Svenska (`sv`), Eesti (`et`), Suomi (`fi`), Hrvatski (`hr`), Magyar (`hu`), Italiano (`it`), Latviešu (`lv`), Lietuvių (`lt`), Polski (`pl`), Português (`pt`), Malti (`mt`), Български (`bg`), Čeština (`cs`), Dansk (`da`), Ελληνικά (`el`), Español (`es`), Bosanski (`bs`), Català (`ca`), Lëtzebuergesch (`lb`), Македонски (`mk`), Українська (`uk`), Galego (`gl`), Norsk (`no`), Русский (`ru`), Shqip (`sq`), Српски (`sr`), Türkçe (`tr`).
+**30 additional beta languages:** Română (`ro`), Slovenčina (`sk`), Slovenščina (`sl`), Svenska (`sv`), Eesti (`et`), Suomi (`fi`), Hrvatski (`hr`), Magyar (`hu`), Italiano (`it`), Latviešu (`lv`), Lietuvių (`lt`), Polski (`pl`), Português (`pt`), Malti (`mt`), Български (`bg`), Čeština (`cs`), Dansk (`da`), Ελληνικά (`el`), Español (`es`), Bosanski (`bs`), Català (`ca`), Lëtzebuergesch (`lb`), Македонски (`mk`), Українська (`uk`), Galego (`gl`), Norsk (`no`), Русский (`ru`), Shqip (`sq`), Српски (`sr`), Türkçe (`tr`).
 
-The interface contains 34 selectable language packs. The 30 beta packs are partly reviewed, may display English where translations are missing or unreliable, and are not fully validated by native speakers. Automated structural checks cover the web interface, built-in catalog and native resources; they do not establish translation accuracy. The Windows native client and server include an EN/FR/NL/DE message catalogue with English fallback for other system languages, pending native acceptance.
-
-[Language registry](kidontrack/static/locales/manifest.json) · [Localization status](docs/EUROPEAN-LOCALIZATION.md)
+Each family member can choose their interface language. Beta translations may fall back to English.
 
 ## Getting started
 
-Independent Windows installer source recipes: [Windows guide](docs/INSTALL-WINDOWS.md). Compiled and signed installers remain pending.
+<p align="center"><img src="docs/branding/kidontrack-app-icon.jpg" width="96" alt="KidOnTrack app icon"></p>
 
-Choose one local server for your family. The devices connect to it over your local network. No cloud hosting service is part of the supported installation scope.
+Choose one local server for your family and connect the children's and parents' devices to it. The first release is being prepared for the following platforms:
 
-| Server platform | Installation and status |
+| Server | Client |
 |---|---|
-| Synology NAS | [Docker / Container Manager guide](docs/INSTALL-SYNOLOGY.md). Legacy hardware acceptance pending. |
-| QNAP NAS | [Container Station guide](docs/INSTALL-QNAP.md). Device acceptance pending. |
-| Linux / Docker | [AMD64 installation guide](docs/INSTALL-DOCKER.md). Final release kit pending validation. |
-| Raspberry Pi 64-bit | [ARM64 guide](docs/INSTALL-PI.md). Physical Pi acceptance pending. |
-| Windows | Lightweight tray server with first-parent setup. Development builds; guided TLS generation/replacement and opt-in LAN discovery in source; device trust, physical discovery tests and final installer pending. |
+| Synology and QNAP NAS | Web browser / installable web app (PWA) |
+| Linux / Docker (AMD64) | Android |
+| Raspberry Pi 64-bit (ARM64) | iPhone / iPad (iOS) |
+| Windows PC | Windows PC / laptop |
 
-| Client | Access |
-|---|---|
-| Browser / PWA | Trusted HTTPS address; add to home screen in a compatible browser. |
-| Android and iOS | Hybrid native clients, with the shared web interface, widgets and local reminders. Development builds; signed public distribution pending. |
-| Windows laptop / PC | Independent WebView2 client for parents and children. Development builds; final installer pending. |
+The native clients share the web interface. Installation packages will be listed on the [release page](https://github.com/Cheetah350/KidOnTrack/releases) when the first release is ready.
 
-The installation guides describe the target setup. Do not treat development archives or unsigned builds as the final release. Installation packages will be listed on the [release page](https://github.com/Cheetah350/KidOnTrack/releases) after validation.
+[Installation overview](docs/INSTALL.md) · [Local HTTPS guide](docs/LOCAL-HTTPS.md) · [Native applications](mobile/README.md)
 
-<p align="center"><img src="docs/branding/kidontrack-app-icon.jpg" width="100" alt="KidOnTrack mobile app icon"><br>KidOnTrack app icon</p>
-
-In an isolated test installation, create synthetic child accounts and test invitations, synchronization and recovery on each device. Do not use real accounts or family information until the release is validated.
-
-[Installation overview](docs/INSTALL.md) · [RC1 source](https://github.com/Cheetah350/KidOnTrack/tree/release/v0.9RC1) · [Native client information](mobile/README.md)
-
-<sub>RC1 is a release candidate, not a stable version. Screenshots illustrate the interface with example data; some screens are in English. Public distribution awaits final acceptance.</sub>
-
-## Validation before the first release
-
-The release candidate is undergoing integration, native-platform and independent security review. A passing isolated test does not certify the full application. Release gates include the pinned application test suite, native builds, physical offline and backup/restore acceptance, legacy NAS resource measurements, language review, dependency/license checks and publication privacy checks.
-
-For development testing, follow [the acceptance tracker](docs/RC1-PRIORITY-TRACKER.md) and [the development status](docs/DEVELOPMENT_STATUS.md). Do not include real child data, credentials, private network details or unsanitized logs in public bug reports.
+<sub>All screenshots show example family accounts. Some views reflect earlier development layouts.</sub>
 
 ## License
 
-KidOnTrack is licensed under the [GNU Affero General Public License, version 3 (AGPL-3.0-only)](LICENSE). You may use, study, modify and redistribute the software under its terms. If users interact with a modified version over a network, the AGPL requires an offer of its Corresponding Source as specified in section 13. Third-party components retain their own licenses; see [third-party notices](THIRD-PARTY-NOTICES.md).
+KidOnTrack is licensed under the [GNU Affero General Public License, version 3 (AGPL-3.0-only)](LICENSE). You may use, study, modify and redistribute it under the license terms, including the Corresponding Source obligations for modified versions accessed over a network. Third-party components retain their own licenses; see [third-party notices](THIRD-PARTY-NOTICES.md).
 
-[Local HTTPS setup and certificate trust (development)](docs/LOCAL-HTTPS.md).
+[Project documentation](docs/TECHNICAL-OVERVIEW.md)
