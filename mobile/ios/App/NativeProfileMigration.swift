@@ -5,6 +5,10 @@ import WebKit
 /// No server HTML, web bridge, session credential or data erasure is involved.
 @MainActor enum NativeProfileMigration {
     enum Failure: Error { case unavailable, invalid, timeout, noSession }
+    enum Recovery {
+        case parent(username: String, password: String)
+        case invitation(String)
+    }
     static let storageScript = #"""
 // Executed in a native-owned inert document, never in the family web UI.
 // Arguments and results are data, not interpolated executable JavaScript.
@@ -74,27 +78,54 @@ async function snapshot(){
     if(JSON.stringify(local)!==JSON.stringify(readLocal()))fail();
     const raw=JSON.stringify({local,state});validate(raw);return raw;
 }
-async function restore(raw){
-    const {value}=validate(raw),prior=JSON.parse(await snapshot());
-    // Resume an interrupted copy, but never overwrite an unrelated target.
-    for(const [key,text] of Object.entries(prior.local))if(value.local[key]!==text)fail();
-    if(prior.state!==null&&JSON.stringify(prior.state)!==JSON.stringify(value.state))fail();
+// A newly authorized session cannot replay grants issued to the old one.
+function recoveryProjection(raw){
+    const {value,account}=validate(raw);
+    if(!account)fail();
+    if(value.state!==null){
+        const s=value.state;
+        value.state={generation:s.generation,local_revision:s.local_revision,user:account,paired:s.paired,
+            needsRefresh:true,queue:[],conflicts:[...s.conflicts,...s.queue],
+            window:{protocol:1,user_id:account.id,role:account.role,timezone:'UTC',
+                first:'1970-01-01',last:'1970-01-01',issued_at:'1970-01-01T00:00:00Z',
+                expires_at:'1970-01-01T00:00:00Z',tasks:[],events:[]}};
+    }
+    if(Object.hasOwn(value.local,'kot-offline-v2')){
+        const old=JSON.parse(value.local['kot-offline-v2']);
+        value.local['kot-offline-v2']=JSON.stringify({user:account,saved:0,items:[],agenda:[],material:[],
+            queue:[],legacy_conflicts:[...(old.legacy_conflicts||[]),...old.queue]});
+    }
+    const projected=JSON.stringify(value);validate(projected);return projected;
+}
+async function restore(raw,recovering=false){
+    const original=validate(raw).value,expected=recovering?recoveryProjection(raw):raw;
+    const {value}=validate(expected),prior=JSON.parse(await snapshot());
+    // Resume only an exact prior source or exact recovery projection. An
+    // unrelated target is never overwritten, even during interrupted recovery.
+    for(const [key,text] of Object.entries(prior.local))if(value.local[key]!==text&&(!recovering||original.local[key]!==text))fail();
+    const priorState=JSON.stringify(prior.state),nextState=JSON.stringify(value.state);
+    if(prior.state!==null&&priorState!==nextState&&(!recovering||priorState!==JSON.stringify(original.state)))fail();
     // Store generation first so a crash after the transaction cannot leave an
     // unreadable partial state. No application document is open yet.
     for(const key of KEYS)if(Object.hasOwn(value.local,key))localStorage.setItem(key,value.local[key]);
-    if(value.state!==null&&prior.state===null){
+    if(value.state!==null&&priorState!==nextState){
         const db=await openState(true);
         try{await new Promise((resolve,reject)=>{
             const tx=db.transaction('state','readwrite'),store=tx.objectStore('state'),req=store.count();
-            req.onsuccess=()=>{if(req.result!==0)tx.abort();else store.add(value.state,'current')};
+            req.onsuccess=()=>{
+                if(prior.state===null){if(req.result!==0)tx.abort();else store.add(value.state,'current');return;}
+                if(req.result!==1){tx.abort();return;}
+                const check=store.get('current');
+                check.onsuccess=()=>{if(JSON.stringify(check.result)!==priorState)tx.abort();else store.put(value.state,'current')};
+            };
             tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
         })}finally{db.close()}
     }
-    if(await snapshot()!==raw)fail();
+    if(await snapshot()!==expected)fail();
 }
 """#
 
-    static func migrate(origin: String, profile: String) async throws {
+    static func migrate(origin: String, profile: String, recovery: Recovery? = nil) async throws {
         guard let source = URL(string: origin + "/"), PrivateOrigin.from(source) == origin,
               let destination = NativeShellRuntime.localURL(origin: origin) else { throw Failure.invalid }
         let rules = try await networkBlocker()
@@ -114,16 +145,26 @@ async function restore(raw){
         let legacy = try local["kot-offline-v2"].map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? nil
         let account = (state?["user"] as? [String: Any]) ?? (legacy?["user"] as? [String: Any])
         let allowSessionless = NativeProfileJournal.allowsSessionlessMigration(payload)
-        let cookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
+        let cookie: NativeShellPolicy.Session?
+        let recovering: Bool
+        do {
+            cookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
+            recovering = false
+        } catch Failure.noSession {
+            guard let recovery, let account else { throw Failure.noSession }
+            cookie = try await recoverSession(origin: origin, account: account, recovery: recovery)
+            recovering = true
+        }
         let target = try await Page.open(url: destination, rules: rules, legacy: false)
-        do { try await target.restore(raw) } catch { target.close(); throw error }
+        let expected: String
+        do { expected = try await target.restore(raw, recovering: recovering) } catch { target.close(); throw error }
         target.close()
         // Recreate the renderer and read the complete copy, not its JS memory.
         let reopened = try await Page.open(url: destination, rules: rules, legacy: false)
         let copied: String
         do { copied = try await reopened.read() } catch { reopened.close(); throw error }
         reopened.close()
-        guard raw == copied else { throw Failure.invalid }
+        guard expected == copied else { throw Failure.invalid }
         // Persist the session only after both storage checks; the caller commits
         // the profile marker last. The legacy cookie/store are retained.
         // Recheck the retained source after the destination readback. A changed
@@ -133,7 +174,12 @@ async function restore(raw){
         do { latest = try await sourceCheck.read() } catch { sourceCheck.close(); throw error }
         sourceCheck.close()
         guard latest == raw else { throw Failure.invalid }
-        let currentCookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
+        let currentCookie: NativeShellPolicy.Session?
+        if recovering, let cookie {
+            currentCookie = try await checkSession(origin: origin, account: account, cookie: cookie)
+        } else {
+            currentCookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
+        }
         guard currentCookie?.value == cookie?.value,
               UserDefaults.standard.string(forKey: "origin") == origin,
               !UserDefaults.standard.bool(forKey: "erasing") else { throw Failure.invalid }
@@ -167,10 +213,54 @@ async function restore(raw){
         guard matching.count == 1, let cookie = matching.first, cookie.isSecure, cookie.isHTTPOnly,
               let expires = cookie.expiresDate, NativeShellPolicy.Session.validToken(cookie.value) else { throw Failure.invalid }
         guard expires > Date() else { throw Failure.noSession }
+        return try await checkSession(origin: origin, account: account,
+            cookie: NativeShellPolicy.Session(value: cookie.value, expires: expires))
+    }
+
+    private static func connection() -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
         config.urlCache = nil; config.timeoutIntervalForRequest = 8; config.timeoutIntervalForResource = 15; config.waitsForConnectivity = false
-        let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+    }
+
+    private static func recoverSession(origin: String, account: [String: Any], recovery: Recovery) async throws -> NativeShellPolicy.Session {
+        guard let identity = NativeBridgeValues.identity(account),
+              UserDefaults.standard.string(forKey: "origin") == origin,
+              !UserDefaults.standard.bool(forKey: "erasing") else { throw Failure.invalid }
+        var fields: [String: Any] = ["device_name": "iOS recovery", "recovery_user_id": identity.id]
+        let path: String
+        switch recovery {
+        case .parent(let username, let password):
+            guard identity.role == "parent", !username.isEmpty, username.utf8.count <= 160,
+                  !password.isEmpty, password.utf8.count <= 512 else { throw Failure.invalid }
+            fields["username"] = username; fields["password"] = password; path = "/api/login"
+        case .invitation(let token):
+            guard token.range(of: #"\A[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil else { throw Failure.invalid }
+            fields["token"] = token; path = "/api/pairing/redeem"
+        }
+        let payload = try JSONSerialization.data(withJSONObject: fields)
+        let url = try NativeShellPolicy.apiURL(origin: origin, target: path, method: "POST", body: payload, csrf: true)
+        let session = connection()
+        defer { session.invalidateAndCancel() }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.httpMethod = "POST"; request.httpBody = payload
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("1", forHTTPHeaderField: "X-KidOnTrack")
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, http.url == url, http.statusCode == 200,
+              case .replace(let cookie) = try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date()) else { throw Failure.invalid }
+        var data = Data()
+        for try await byte in bytes { guard data.count < 128 * 1024 else { throw Failure.invalid }; data.append(byte) }
+        guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let user = NativeBridgeValues.identity(body["user"]), user.id == identity.id, user.role == identity.role else { throw Failure.invalid }
+        return try await checkSession(origin: origin, account: account, cookie: cookie)
+    }
+
+    private static func checkSession(origin: String, account: [String: Any]?, cookie: NativeShellPolicy.Session) async throws -> NativeShellPolicy.Session {
+        guard cookie.valid(at: Date()), let url = URL(string: origin + "/api/me") else { throw Failure.noSession }
+        let session = connection()
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue(NativeShellPolicy.cookieName + "=" + cookie.value, forHTTPHeaderField: "Cookie")
@@ -184,7 +274,7 @@ async function restore(raw){
         guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               NativeBridgeValues.migrationAccount(body, expected: account) else { throw Failure.invalid }
         switch try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date()) {
-        case .unchanged: return NativeShellPolicy.Session(value: cookie.value, expires: expires)
+        case .unchanged: return cookie
         case .replace(let renewed) where renewed.value == cookie.value: return renewed
         default: throw Failure.invalid
         }
@@ -242,22 +332,25 @@ async function restore(raw){
             task.didReceive(response); task.didReceive(Data(html.utf8)); task.didFinish()
         }
         func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { }
-        private func run(_ mode: String, raw: String = "") async throws -> Any {
+        private func run(_ mode: String, raw: String = "", recovering: Bool = false) async throws -> Any {
             guard let view, evaluation == nil else { throw Failure.unavailable }
             let script = #"""
 if(window!==window.top||location.href!==expected||document.querySelector('meta[name=kot-migration]')?.content!==nonce)throw Error('Wrong document');
 if(legacy&&(location.origin!==expected.slice(0,-1)||self.origin!==location.origin))throw Error('Wrong origin');
 """# + "\n" + NativeProfileMigration.storageScript + "\n" + #"""
 if(mode==='read')return await snapshot();
-await restore(raw);return true;
+await restore(raw,recovering);return recovering?recoveryProjection(raw):raw;
 """#
             return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any, Error>) in
                 evaluation = continuation
                 DispatchQueue.main.asyncAfter(deadline: .now()+20) { self.finishEvaluation(.failure(Failure.timeout)) }
-                view.callAsyncJavaScript(script, arguments: ["expected":url.absoluteString,"nonce":nonce,"legacy":legacy,"mode":mode,"raw":raw], in: nil, in: .defaultClient) { result in self.finishEvaluation(result) }
+                view.callAsyncJavaScript(script, arguments: ["expected":url.absoluteString,"nonce":nonce,"legacy":legacy,"mode":mode,"raw":raw,"recovering":recovering], in: nil, in: .defaultClient) { result in self.finishEvaluation(result) }
             }
         }
         func read() async throws -> String { guard let raw = try await run("read") as? String else { throw Failure.invalid }; return raw }
-        func restore(_ raw: String) async throws { guard try await run("restore", raw: raw) as? Bool == true else { throw Failure.invalid } }
+        func restore(_ raw: String, recovering: Bool) async throws -> String {
+            guard let expected = try await run("restore", raw: raw, recovering: recovering) as? String else { throw Failure.invalid }
+            return expected
+        }
     }
 }

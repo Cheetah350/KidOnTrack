@@ -498,3 +498,20 @@ def test_native_backup_chunks_auth_and_restore(clients,tmp_path):
         assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
         assert c.execute('SELECT count(*) FROM sessions').fetchone()[0]==0
         assert c.execute('SELECT count(*) FROM tasks').fetchone()[0]==1
+
+
+def test_recovery_credentials_bound_to_existing_account(clients,monkeypatch):
+    p=clients; a=create_child(p,'Alex'); b=create_child(p,'Casey')
+    # Parent password may recover only the exact full parent.
+    other=TestClient(module.app,headers={'X-MyRoutine':'1'})
+    assert other.post('/api/login',json={'username':'admin','password':'parent-secret-123','recovery_user_id':a}).status_code==401
+    assert other.get('/api/me').status_code==401
+    assert other.post('/api/login',json={'username':'admin','password':'parent-secret-123','recovery_user_id':1}).status_code==200
+    monkeypatch.setattr(module,'SECURE',True);monkeypatch.setenv('MYROUTINE_ORIGIN','https://testserver')
+    invitation=p.post('/api/pairing',json={'user_id':a}).json()['token']
+    with TestClient(module.app,base_url='https://testserver',headers={'X-KidOnTrack':'1'}) as recovered:
+        assert recovered.post('/api/pairing/redeem',json={'token':invitation,'recovery_user_id':b}).status_code==400
+        assert recovered.get('/api/me').status_code==401
+        r=recovered.post('/api/pairing/redeem',json={'token':invitation,'recovery_user_id':a})
+        assert r.status_code==200,r.text
+        assert recovered.get('/api/me').json()['user']['id']==a

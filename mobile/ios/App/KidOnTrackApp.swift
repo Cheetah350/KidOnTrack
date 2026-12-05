@@ -30,6 +30,10 @@ struct RootView: View {
     @State private var runtimeReady = false
     @State private var runtimePreparing = false
     @State private var runtimeFailure: NativeWebFailure?
+    @State private var recoveryNeeded = false
+    @State private var recoveryUsername = ""
+    @State private var recoveryPassword = ""
+    @State private var recoveryInvitation = ""
     @State private var signedShell: VerifiedShellStore.LoadedShell?
     @State private var signedProfile: String?
     @Environment(\.scenePhase) private var scenePhase
@@ -39,7 +43,8 @@ struct RootView: View {
             if !runtimeReady {
                 if let runtimeFailure {
                     Text(failureNotice(runtimeFailure)).padding()
-                    Button("Connect") { prepareRuntime() }.buttonStyle(.bordered)
+                    Button("Connect") { prepareRuntime() }.buttonStyle(.bordered).disabled(runtimePreparing)
+                    if recoveryNeeded { ScrollView { recoveryView } }
                 } else { ProgressView("KidOnTrack") }
             } else if erasing {
                 ProgressView("Erasing local data…")
@@ -89,7 +94,37 @@ struct RootView: View {
         }
     }
 
-    private func prepareRuntime() {
+    private var recoveryView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(recoveryText(0)).font(.callout)
+            TextField(recoveryText(1), text: $recoveryInvitation)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder).privacySensitive()
+            Button(recoveryText(2)) {
+                let code = recoveryInvitation.trimmingCharacters(in: .whitespacesAndNewlines)
+                recoveryInvitation = ""
+                prepareRuntime(recovery: .invitation(code))
+            }.disabled(runtimePreparing || recoveryInvitation.isEmpty)
+            TextField(recoveryText(3), text: $recoveryUsername)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder).privacySensitive()
+            SecureField(recoveryText(4), text: $recoveryPassword).textFieldStyle(.roundedBorder).privacySensitive()
+            Button(recoveryText(5)) {
+                let recovery = NativeProfileMigration.Recovery.parent(username: recoveryUsername, password: recoveryPassword)
+                recoveryUsername = ""; recoveryPassword = ""
+                prepareRuntime(recovery: recovery)
+            }.disabled(runtimePreparing || recoveryUsername.isEmpty || recoveryPassword.isEmpty)
+        }.padding()
+    }
+
+    private func recoveryText(_ index: Int) -> String {
+        switch Bundle.main.preferredLocalizations.first?.split(separator: "-").first.map(String.init) {
+        case "fr": return ["Reconnecte le même compte. Les anciennes modifications resteront à vérifier, sans envoi automatique.","Nouveau code d’association","Réassocier le compte","Identifiant parent","Mot de passe parent","Reconnecter le parent"][index]
+        case "nl": return ["Verbind hetzelfde account opnieuw. Oude wijzigingen blijven ter controle bewaard en worden niet automatisch verzonden.","Nieuwe koppelcode","Account opnieuw koppelen","Gebruikersnaam ouder","Wachtwoord ouder","Ouder opnieuw verbinden"][index]
+        case "de": return ["Verbinde dasselbe Konto erneut. Alte Änderungen bleiben zur Prüfung erhalten und werden nicht automatisch gesendet.","Neuer Kopplungscode","Konto erneut koppeln","Benutzername Elternteil","Passwort Elternteil","Elternkonto erneut verbinden"][index]
+        default: return ["Reconnect the same account. Old changes remain for review and will not be sent automatically.","New pairing code","Pair account again","Parent username","Parent password","Reconnect parent"][index]
+        }
+    }
+
+    private func prepareRuntime(recovery: NativeProfileMigration.Recovery? = nil) {
         guard !runtimeReady, !runtimePreparing else { return }
         runtimePreparing = true
         runtimeFailure = nil
@@ -101,8 +136,16 @@ struct RootView: View {
                 if let pins {
                     signedShell = try await Task.detached(priority: .userInitiated) { try NativeShellRuntime.load(pins) }.value
                 }
-                do { signedProfile = try await NativeShellRuntime.prepareProfile(signed: pins != nil, origin: origin, erasing: erasing) }
+                do { signedProfile = try await NativeShellRuntime.prepareProfile(signed: pins != nil, origin: origin, erasing: erasing, recovery: recovery) }
+                catch NativeProfileMigration.Failure.noSession {
+                    recoveryNeeded = true
+                    // A known-invalid legacy session must not keep derived widget data visible.
+                    Snapshot.clear(); LocalReminders.cancel(); WidgetCenter.shared.reloadAllTimelines()
+                    runtimeFailure = .profile; return
+                }
                 catch { runtimeFailure = .profile; return }
+                recoveryNeeded = false
+                recoveryUsername = ""; recoveryPassword = ""; recoveryInvitation = ""
                 runtimeReady = true
                 if erasing { reset() }
                 else if !origin.isEmpty { refreshNativeSummary() }

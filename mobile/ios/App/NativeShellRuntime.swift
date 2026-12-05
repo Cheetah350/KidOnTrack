@@ -53,7 +53,7 @@ enum NativeShellRuntime {
     }
     @MainActor private static var profilePreparing = false
 
-    @MainActor static func prepareProfile(signed: Bool, origin: String, erasing: Bool) async throws -> String? {
+    @MainActor static func prepareProfile(signed: Bool, origin: String, erasing: Bool, recovery: NativeProfileMigration.Recovery? = nil) async throws -> String? {
         guard !profilePreparing else { throw NativeShellPolicy.Rejected.session }
         profilePreparing = true
         defer { profilePreparing = false }
@@ -70,7 +70,7 @@ enum NativeShellRuntime {
         if !origin.isEmpty {
             let originHash = digest(Data(origin.utf8))
             let id = try NativeProfileJournal.pending(root, originHash: originHash)
-            try await NativeProfileMigration.migrate(origin: origin, profile: id)
+            try await NativeProfileMigration.migrate(origin: origin, profile: id, recovery: recovery)
             guard UserDefaults.standard.string(forKey: "origin") == origin,
                   !UserDefaults.standard.bool(forKey: "erasing") else { throw NativeShellPolicy.Rejected.session }
             try NativeProfileJournal.commit(root, profile: id, originHash: originHash)

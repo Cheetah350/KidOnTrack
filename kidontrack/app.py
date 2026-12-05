@@ -150,6 +150,7 @@ def parent(u=Depends(actor)):
     return u
 
 class Login(BaseModel):
+    recovery_user_id:int|None=Field(default=None,ge=1,le=9007199254740991,strict=True)
     device_name:str=Field(default='Browser',min_length=1,max_length=80)
     username:str=Field(min_length=1,max_length=40); password:str=Field(min_length=1,max_length=128)
 class UserIn(BaseModel):
@@ -217,6 +218,8 @@ def login(body:Login,request:Request):
     with db.tx(True) as c:
         current=c.execute('SELECT * FROM users WHERE id=? AND active=1 AND password_login=1 AND password_hash=?',(u['id'],u['password_hash'])).fetchone()
         if not current: fail('Compte modifié',401)
+        if body.recovery_user_id is not None and (current['id']!=body.recovery_user_id or current['role']!='parent' or c.execute('SELECT 1 FROM scoped_parents WHERE parent_id=?',(current['id'],)).fetchone()):
+            fail('Identifiant ou mot de passe incorrect',401)
         old_token=request.cookies.get(COOKIE)
         if old_token and len(old_token)<=128:
             c.execute('DELETE FROM sessions WHERE token_hash=?',(db.digest(old_token),))
@@ -459,6 +462,7 @@ class SelfInvite(BaseModel):
     password:str=Field(min_length=12,max_length=128)
 
 class Redeem(BaseModel):
+    recovery_user_id:int|None=Field(default=None,ge=1,le=9007199254740991,strict=True)
     token:str=Field(pattern=r'^[A-Za-z0-9_-]{43}$')
     device_name:str=Field(default='Browser',min_length=1,max_length=80)
 
@@ -549,7 +553,7 @@ def redeem(b:Redeem,request:Request):
     token=secrets.token_urlsafe(32); days=PAIRED_COOKIE_DAYS; exp=PAIRED_EXP
     with db.tx(True) as c:
         u=c.execute("SELECT u.* FROM pairing_tokens p JOIN users u ON u.id=p.user_id JOIN users a ON a.id=p.created_by WHERE p.token_hash=? AND p.expires_at>? AND u.active=1 AND (u.role='child' OR (u.role='parent' AND p.created_by=u.id AND NOT EXISTS(SELECT 1 FROM scoped_parents WHERE parent_id=u.id))) AND a.active=1 AND a.role='parent'",(db.digest(b.token),db.now())).fetchone()
-        if not u: fail('Code expiré ou invalide',400)
+        if not u or (b.recovery_user_id is not None and u['id']!=b.recovery_user_id): fail('Code expiré ou invalide',400)
         if u['role']=='parent':
             days=30;exp=(datetime.now(timezone.utc)+timedelta(days=days)).isoformat(timespec='seconds')
         c.execute('DELETE FROM pairing_tokens WHERE token_hash=?',(db.digest(b.token),))
