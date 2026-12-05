@@ -1,5 +1,10 @@
 # Windows RC1 — independent installer development recipes
 
+## Native backup export candidate
+
+In the independently signed Windows client, an authenticated full parent may initiate online backup export and choose a protected local destination. The candidate streams to disk instead of building a JavaScript Blob, checks SQLite header/length, rechecks the same live identity before publication, and never overwrites an existing destination file. Exported SQLite data is not encrypted: use protected storage and restrict access. An interrupted or crashed export can leave an incomplete .partial file; never restore it or treat it as a valid backup. After confirming no export is running, the user may remove only the incomplete export they recognize. Cancellation, actual disk space, file publication, permissions, revocation and restoration must be validated on a synthetic Windows test profile. The native code and its console contracts have not yet been compiled or run with the Windows SDK; the browser path remains separate.
+
+
 **Source recipe only. No installer has been compiled, signed or validated on Windows in this tranche.** Use an isolated Windows test VM with synthetic profiles, not an existing family machine.
 
 ## Roles and prerequisites
