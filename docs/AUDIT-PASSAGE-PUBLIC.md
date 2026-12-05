@@ -64,3 +64,6 @@ F03 administrator checklist: restricted default GITHUB_TOKEN (contents/packages 
 
 
 Suivi du contrôle final : [CONTROLE-FINAL-SOURCES.md](CONTROLE-FINAL-SOURCES.md). Correctif F04 des ancres d'espacement poussé ; scan complet du nouveau HEAD encore requis. Les 17 journaux individuels disponibles ont été récupérés et soumis à une recherche ciblée de motifs sensibles, sans résultat ; quatre anciens runs sans job listé. Les réglages administratifs et les caches restent à confirmer. Aucun changement de visibilité.
+
+
+F04 clos : contrôle Gitleaks 8.30.0 communiqué par le propriétaire, 151 commits et arbre, 0/0, deux contrôles négatifs réussis, au SHA `2ef006e75632656fdf3bec9b8b2c1db6e02768cc`. Voir [preuve et limites du contrôle final](CONTROLE-FINAL-SOURCES.md#validation-f04-sur-le-dépôt-complet--5-décembre-2026). F03 reste à solder (confirmation administrative et caches) avant autorisation explicite de visibilité.
