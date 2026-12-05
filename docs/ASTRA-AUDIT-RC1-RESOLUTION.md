@@ -1,5 +1,7 @@
 # RC1 — response to independent Astra audit, 2026-12-05
 
+**Direct backup and secondary revocation continuation (2026-12-05).** Code checkpoint `9da90db37b38d35195a8faba2e4a78222b4050b5`: disk-backed authenticated direct export replaces the mobile Blob path (Android/iOS candidate), with no fixed 64 MiB direct ceiling; identity-bound secondary 401 handling. 109 new isolated passing cases/contracts, 44 previous targeted regressions and existing offline queue suite passed. See [remaining work and exact evidence](RC1-REMAINING-WORK.md#latest-continuation--direct-native-backups-and-secondary-revocation-2026-12-05). Native SDK, physical export/restore, Windows bounded export, actual worker storage and DS1513+ resource acceptance remain open. No CI dispatched or scope change.
+
 Original [independent report](ASTRA-AUDIT-RC1.md) preserved as supplied by the owner (audited HEAD `bef6388fb3f8d5e9e0e7e7a0e8ce2e30ef425029`). Local Codex report-only commit `91399c5` was not pushed; the file is imported independently, not represented as a merged Codex commit. Code checkpoint `cdcd13c80b0d0ddff750eafa8ad78e2e6228318d`. All five findings have correction candidates, none is claimed physically accepted. No CI dispatched, no deployment, no RC2 change.
 
 | ID / severity | Cause and correction location | Commit | Evidence and status |
