@@ -2,7 +2,7 @@ from pathlib import Path
 import json
 from xml.etree import ElementTree as ET
 from kidontrack.localization import LANGUAGES,message
-from test_app import clients,create_child,child
+from test_app import clients,create_child,child,make_task,items
 from kidontrack import db
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -64,15 +64,39 @@ def test_locale_safety_regressions_and_explicit_fallback():
     catalog=json.loads((static/'catalog.json').read_text())
     assert not {row['code'] for row in registry if row.get('fallback')=='en'}
     assert not LANGUAGES & QUARANTINED
+    review=json.loads((ROOT/'tests/fixtures/rc1-backup-editorial.json').read_text(encoding='utf-8'))
+    reviewed=review['values']
+    assert review['review_commit']=='c85420f4fba564a80395a78379aede3210664ece'
+    assert set(reviewed)=={row['code'] for row in registry if row['status']=='machine-draft'}
+    expected_keys=["Connexion au serveur indisponible. Réessaie lorsque le réseau revient.","Sauvegarde","Télécharger la sauvegarde","Sauvegarde impossible","Sauvegarde téléchargée","Révoquer","Révoquer cette session ?","Session expirée"]
+    assert all(set(values)==set(expected_keys) for values in reviewed.values())
+    previous=json.loads((ROOT/'tests/fixtures/rc1-prior-editorial.json').read_text(encoding='utf-8'))
+    assert previous['review_baseline']=='acac3cc65f1d86a707fdf8590652f123b561f9c9'
+    prior=previous['values']
+    assert set(prior)==set(reviewed)
+    for lang,values in prior.items():
+        assert not set(values)&set(reviewed[lang])
+        assert all(key in english and value!=english[key] for key,value in values.items())
+    assert sum(map(len,prior.values()))==116
     for row in registry:
         lang=row['code']
         data=json.loads((static/'locales'/f'{lang}.json').read_text())
         for key,value in data.items():
             assert not BAD_DRAFT.search(value),(lang,key)
-            if row['status']=='machine-draft' and key not in REVIEWED_KEYS and (
-                lang in QUARANTINED or SENSITIVE.search(key+' '+english[key])
-            ):
-                assert value==english[key],(lang,key)
+            if row['status']=='machine-draft':
+                # Exact language/key/value admission for this limited review;
+                # no broad exemption for all backup or authorization wording.
+                if key in reviewed[lang]:
+                    assert value==reviewed[lang][key],(lang,key)
+                elif key in prior[lang]:
+                    assert value==prior[lang][key],(lang,key)
+                elif key not in REVIEWED_KEYS and SENSITIVE.search(key+' '+english[key]):
+                    assert value==english[key],(lang,key)
+        if row['status']=='machine-draft':
+            for key in ('Télécharge une copie de la base de données. Elle contient des données privées et les empreintes des mots de passe. Conserve-la dans un emplacement protégé.',
+                        'offline_warning','offline_extended_warning','offline_tasks_readonly',
+                        'reward_confirm_grant','Calendar consent requires offline access','oauth_native_instructions'):
+                assert data[key]==english[key],(lang,key)
         assert data['Annuler']!=data['Supprimer'],lang
         for model in [*catalog['categories'].values(),*catalog['tasks'],*catalog['courses']]:
             label=model['labels'][lang]
@@ -191,6 +215,13 @@ def test_retired_preferences_only_fall_back_to_english(clients):
     p=clients;uid=create_child(p,'Alex');other=create_child(p,'Casey')
     alex=child('Alex');casey=child('Casey')
     assert casey.put('/api/preferences',json={'language':'es'}).status_code==200
+    task_id,_=make_task(p,[uid])
+    occurrence=items(alex)[0]
+    assert alex.put('/api/occurrences/'+str(occurrence['id']),json={'completed':True}).status_code==200
+    with db.tx(snapshot=True) as c:
+        identities=[tuple(r) for r in c.execute('SELECT id,username,name,role,password_hash FROM users ORDER BY id')]
+        task=tuple(c.execute('SELECT * FROM tasks WHERE id=?',(task_id,)).fetchone())
+        completion=tuple(c.execute('SELECT id,task_id,completed_at,completed_by FROM occurrences WHERE id=?',(occurrence['id'],)).fetchone())
     for code in sorted(QUARANTINED):
         assert alex.put('/api/preferences',json={'language':code}).status_code==422
         assert alex.get('/static/locales/'+code+'.json').status_code==404
@@ -203,7 +234,12 @@ def test_retired_preferences_only_fall_back_to_english(clients):
     with db.tx() as c:
         assert c.execute('SELECT name FROM users WHERE id=?',(uid,)).fetchone()[0]=='Alex'
         assert c.execute('SELECT name FROM users WHERE id=?',(other,)).fetchone()[0]=='Casey'
-        assert c.execute('PRAGMA user_version').fetchone()[0]==15
+        assert c.execute('PRAGMA user_version').fetchone()[0]==21
+        assert [tuple(r) for r in c.execute('SELECT id,username,name,role,password_hash FROM users ORDER BY id')]==identities
+        assert tuple(c.execute('SELECT * FROM tasks WHERE id=?',(task_id,)).fetchone())==task
+        assert tuple(c.execute('SELECT id,task_id,completed_at,completed_by FROM occurrences WHERE id=?',(occurrence['id'],)).fetchone())==completion
+        assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        assert not c.execute('PRAGMA foreign_key_check').fetchall()
 
 
 def test_inline_offline_and_recovery_inventory():

@@ -1,0 +1,306 @@
+{
+  "review_commit": "c85420f4fba564a80395a78379aede3210664ece",
+  "method": "AI-assisted targeted editorial review; not human validation",
+  "values": {
+    "bg": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Сървърът е недостъпен. Опитай отново, когато връзката бъде възстановена.",
+      "Sauvegarde": "Резервно копие",
+      "Télécharger la sauvegarde": "Изтегли резервното копие",
+      "Sauvegarde impossible": "Създаването на резервно копие е неуспешно",
+      "Sauvegarde téléchargée": "Резервното копие е изтеглено",
+      "Révoquer": "Отмени",
+      "Révoquer cette session ?": "Да се прекрати ли достъпът на тази сесия?",
+      "Session expirée": "Сесията е изтекла"
+    },
+    "bs": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Server nije dostupan. Pokušaj ponovo kada se veza uspostavi.",
+      "Sauvegarde": "Sigurnosna kopija",
+      "Télécharger la sauvegarde": "Preuzmi sigurnosnu kopiju",
+      "Sauvegarde impossible": "Izrada sigurnosne kopije nije uspjela",
+      "Sauvegarde téléchargée": "Sigurnosna kopija je preuzeta",
+      "Révoquer": "Opozovi",
+      "Révoquer cette session ?": "Opozvati ovu sesiju?",
+      "Session expirée": "Sesija je istekla"
+    },
+    "ca": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "El servidor no està disponible. Torna-ho a provar quan es restableixi la connexió.",
+      "Sauvegarde": "Còpia de seguretat",
+      "Télécharger la sauvegarde": "Descarrega la còpia de seguretat",
+      "Sauvegarde impossible": "No s’ha pogut crear la còpia de seguretat",
+      "Sauvegarde téléchargée": "Còpia de seguretat descarregada",
+      "Révoquer": "Revoca",
+      "Révoquer cette session ?": "Revocar aquesta sessió?",
+      "Session expirée": "La sessió ha caducat"
+    },
+    "cs": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Server není dostupný. Zkus to znovu po obnovení připojení.",
+      "Sauvegarde": "Záloha",
+      "Télécharger la sauvegarde": "Stáhnout zálohu",
+      "Sauvegarde impossible": "Zálohování se nezdařilo",
+      "Sauvegarde téléchargée": "Záloha byla stažena",
+      "Révoquer": "Odvolat",
+      "Révoquer cette session ?": "Odvolat tuto relaci?",
+      "Session expirée": "Platnost relace vypršela"
+    },
+    "da": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Serveren er ikke tilgængelig. Prøv igen, når forbindelsen er genoprettet.",
+      "Sauvegarde": "Sikkerhedskopi",
+      "Télécharger la sauvegarde": "Download sikkerhedskopien",
+      "Sauvegarde impossible": "Sikkerhedskopieringen mislykkedes",
+      "Sauvegarde téléchargée": "Sikkerhedskopien er downloadet",
+      "Révoquer": "Tilbagekald",
+      "Révoquer cette session ?": "Tilbagekalde denne session?",
+      "Session expirée": "Sessionen er udløbet"
+    },
+    "el": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Ο διακομιστής δεν είναι διαθέσιμος. Δοκίμασε ξανά όταν αποκατασταθεί η σύνδεση.",
+      "Sauvegarde": "Αντίγραφο ασφαλείας",
+      "Télécharger la sauvegarde": "Λήψη αντιγράφου ασφαλείας",
+      "Sauvegarde impossible": "Η δημιουργία αντιγράφου ασφαλείας απέτυχε",
+      "Sauvegarde téléchargée": "Το αντίγραφο ασφαλείας λήφθηκε",
+      "Révoquer": "Ανάκληση",
+      "Révoquer cette session ?": "Να ανακληθεί αυτή η συνεδρία;",
+      "Session expirée": "Η συνεδρία έληξε"
+    },
+    "es": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "El servidor no está disponible. Inténtalo de nuevo cuando se restablezca la conexión.",
+      "Sauvegarde": "Copia de seguridad",
+      "Télécharger la sauvegarde": "Descargar copia de seguridad",
+      "Sauvegarde impossible": "No se pudo crear la copia de seguridad",
+      "Sauvegarde téléchargée": "Copia de seguridad descargada",
+      "Révoquer": "Revocar",
+      "Révoquer cette session ?": "¿Revocar esta sesión?",
+      "Session expirée": "Sesión caducada"
+    },
+    "et": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Server pole kättesaadav. Proovi uuesti, kui ühendus on taastunud.",
+      "Sauvegarde": "Varukoopia",
+      "Télécharger la sauvegarde": "Laadi varukoopia alla",
+      "Sauvegarde impossible": "Varundamine ebaõnnestus",
+      "Sauvegarde téléchargée": "Varukoopia on alla laaditud",
+      "Révoquer": "Tühista",
+      "Révoquer cette session ?": "Tühistada see seanss?",
+      "Session expirée": "Seanss on aegunud"
+    },
+    "fi": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Palvelin ei ole tavoitettavissa. Yritä uudelleen, kun yhteys on palautunut.",
+      "Sauvegarde": "Varmuuskopio",
+      "Télécharger la sauvegarde": "Lataa varmuuskopio",
+      "Sauvegarde impossible": "Varmuuskopiointi epäonnistui",
+      "Sauvegarde téléchargée": "Varmuuskopio on ladattu",
+      "Révoquer": "Peruuta",
+      "Révoquer cette session ?": "Peruutetaanko tämä istunto?",
+      "Session expirée": "Istunto on vanhentunut"
+    },
+    "gl": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "O servidor non está dispoñible. Téntao de novo cando se restableza a conexión.",
+      "Sauvegarde": "Copia de seguranza",
+      "Télécharger la sauvegarde": "Descargar a copia de seguranza",
+      "Sauvegarde impossible": "Non se puido crear a copia de seguranza",
+      "Sauvegarde téléchargée": "Copia de seguranza descargada",
+      "Révoquer": "Revogar",
+      "Révoquer cette session ?": "Revogar esta sesión?",
+      "Session expirée": "A sesión caducou"
+    },
+    "hr": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Poslužitelj nije dostupan. Pokušaj ponovno kada se veza uspostavi.",
+      "Sauvegarde": "Sigurnosna kopija",
+      "Télécharger la sauvegarde": "Preuzmi sigurnosnu kopiju",
+      "Sauvegarde impossible": "Izrada sigurnosne kopije nije uspjela",
+      "Sauvegarde téléchargée": "Sigurnosna kopija je preuzeta",
+      "Révoquer": "Opozovi",
+      "Révoquer cette session ?": "Opozvati ovu sesiju?",
+      "Session expirée": "Sesija je istekla"
+    },
+    "hu": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "A kiszolgáló nem érhető el. Próbáld újra, ha helyreáll a kapcsolat.",
+      "Sauvegarde": "Biztonsági mentés",
+      "Télécharger la sauvegarde": "Biztonsági mentés letöltése",
+      "Sauvegarde impossible": "A biztonsági mentés sikertelen",
+      "Sauvegarde téléchargée": "A biztonsági mentés letöltve",
+      "Révoquer": "Visszavonás",
+      "Révoquer cette session ?": "Visszavonod ezt a munkamenetet?",
+      "Session expirée": "A munkamenet lejárt"
+    },
+    "it": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Il server non è raggiungibile. Riprova quando la connessione sarà ripristinata.",
+      "Sauvegarde": "Copia di sicurezza",
+      "Télécharger la sauvegarde": "Scarica la copia di sicurezza",
+      "Sauvegarde impossible": "Salvataggio della copia di sicurezza non riuscito",
+      "Sauvegarde téléchargée": "Copia di sicurezza scaricata",
+      "Révoquer": "Revoca",
+      "Révoquer cette session ?": "Revocare questa sessione?",
+      "Session expirée": "Sessione scaduta"
+    },
+    "lb": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "De Server ass net erreechbar. Probéier nach eng Kéier, wann d’Verbindung nees do ass.",
+      "Sauvegarde": "Sécherheetskopie",
+      "Télécharger la sauvegarde": "Sécherheetskopie eroflueden",
+      "Sauvegarde impossible": "Sécherheetskopie feelgeschloen",
+      "Sauvegarde téléchargée": "Sécherheetskopie erofgelueden",
+      "Révoquer": "Zeréckruffen",
+      "Révoquer cette session ?": "Dës Sessioun zeréckruffen?",
+      "Session expirée": "Sessioun ofgelaf"
+    },
+    "lt": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Serveris nepasiekiamas. Bandyk dar kartą, kai ryšys bus atkurtas.",
+      "Sauvegarde": "Atsarginė kopija",
+      "Télécharger la sauvegarde": "Atsisiųsti atsarginę kopiją",
+      "Sauvegarde impossible": "Nepavyko sukurti atsarginės kopijos",
+      "Sauvegarde téléchargée": "Atsarginė kopija atsisiųsta",
+      "Révoquer": "Atšaukti",
+      "Révoquer cette session ?": "Atšaukti šią sesiją?",
+      "Session expirée": "Sesija baigėsi"
+    },
+    "lv": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Serveris nav sasniedzams. Mēģini vēlreiz, kad savienojums ir atjaunots.",
+      "Sauvegarde": "Rezerves kopija",
+      "Télécharger la sauvegarde": "Lejupielādēt rezerves kopiju",
+      "Sauvegarde impossible": "Rezerves kopijas izveide neizdevās",
+      "Sauvegarde téléchargée": "Rezerves kopija lejupielādēta",
+      "Révoquer": "Atsaukt",
+      "Révoquer cette session ?": "Atsaukt šo sesiju?",
+      "Session expirée": "Sesijas derīguma termiņš ir beidzies"
+    },
+    "mk": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Серверот не е достапен. Обиди се повторно кога ќе се обнови врската.",
+      "Sauvegarde": "Резервна копија",
+      "Télécharger la sauvegarde": "Преземи ја резервната копија",
+      "Sauvegarde impossible": "Создавањето резервна копија не успеа",
+      "Sauvegarde téléchargée": "Резервната копија е преземена",
+      "Révoquer": "Отповикај",
+      "Révoquer cette session ?": "Да се отповика оваа сесија?",
+      "Session expirée": "Сесијата истече"
+    },
+    "mt": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Is-server mhux disponibbli. Erġa’ pprova meta terġa’ tiġi stabbilita l-konnessjoni.",
+      "Sauvegarde": "Kopja ta’ riżerva",
+      "Télécharger la sauvegarde": "Niżżel il-kopja ta’ riżerva",
+      "Sauvegarde impossible": "Il-ħolqien tal-kopja ta’ riżerva ma rnexxiex",
+      "Sauvegarde téléchargée": "Il-kopja ta’ riżerva tniżżlet",
+      "Révoquer": "Irrevoka",
+      "Révoquer cette session ?": "Tirrevoka din is-sessjoni?",
+      "Session expirée": "Is-sessjoni skadiet"
+    },
+    "no": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Serveren er ikke tilgjengelig. Prøv igjen når forbindelsen er gjenopprettet.",
+      "Sauvegarde": "Sikkerhetskopi",
+      "Télécharger la sauvegarde": "Last ned sikkerhetskopien",
+      "Sauvegarde impossible": "Sikkerhetskopieringen mislyktes",
+      "Sauvegarde téléchargée": "Sikkerhetskopien er lastet ned",
+      "Révoquer": "Tilbakekall",
+      "Révoquer cette session ?": "Tilbakekalle denne økten?",
+      "Session expirée": "Økten er utløpt"
+    },
+    "pl": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Serwer jest niedostępny. Spróbuj ponownie, gdy połączenie zostanie przywrócone.",
+      "Sauvegarde": "Kopia zapasowa",
+      "Télécharger la sauvegarde": "Pobierz kopię zapasową",
+      "Sauvegarde impossible": "Tworzenie kopii zapasowej nie powiodło się",
+      "Sauvegarde téléchargée": "Kopia zapasowa została pobrana",
+      "Révoquer": "Unieważnij",
+      "Révoquer cette session ?": "Unieważnić tę sesję?",
+      "Session expirée": "Sesja wygasła"
+    },
+    "pt": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "O servidor está indisponível. Tenta novamente quando a ligação for restabelecida.",
+      "Sauvegarde": "Cópia de segurança",
+      "Télécharger la sauvegarde": "Descarregar a cópia de segurança",
+      "Sauvegarde impossible": "Falha na cópia de segurança",
+      "Sauvegarde téléchargée": "Cópia de segurança descarregada",
+      "Révoquer": "Revogar",
+      "Révoquer cette session ?": "Revogar esta sessão?",
+      "Session expirée": "Sessão expirada"
+    },
+    "ro": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Serverul nu este disponibil. Încearcă din nou când se restabilește conexiunea.",
+      "Sauvegarde": "Copie de rezervă",
+      "Télécharger la sauvegarde": "Descarcă copia de rezervă",
+      "Sauvegarde impossible": "Crearea copiei de rezervă a eșuat",
+      "Sauvegarde téléchargée": "Copia de rezervă a fost descărcată",
+      "Révoquer": "Revocă",
+      "Révoquer cette session ?": "Revoci această sesiune?",
+      "Session expirée": "Sesiunea a expirat"
+    },
+    "ru": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Сервер недоступен. Попробуй ещё раз, когда соединение восстановится.",
+      "Sauvegarde": "Резервная копия",
+      "Télécharger la sauvegarde": "Скачать резервную копию",
+      "Sauvegarde impossible": "Не удалось создать резервную копию",
+      "Sauvegarde téléchargée": "Резервная копия скачана",
+      "Révoquer": "Отозвать",
+      "Révoquer cette session ?": "Отозвать этот сеанс?",
+      "Session expirée": "Срок действия сеанса истёк"
+    },
+    "sk": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Server nie je dostupný. Skús to znova po obnovení pripojenia.",
+      "Sauvegarde": "Záloha",
+      "Télécharger la sauvegarde": "Stiahnuť zálohu",
+      "Sauvegarde impossible": "Zálohovanie zlyhalo",
+      "Sauvegarde téléchargée": "Záloha bola stiahnutá",
+      "Révoquer": "Odvolať",
+      "Révoquer cette session ?": "Odvolať túto reláciu?",
+      "Session expirée": "Platnosť relácie vypršala"
+    },
+    "sl": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Strežnik ni dosegljiv. Poskusi znova, ko bo povezava obnovljena.",
+      "Sauvegarde": "Varnostna kopija",
+      "Télécharger la sauvegarde": "Prenesi varnostno kopijo",
+      "Sauvegarde impossible": "Varnostno kopiranje ni uspelo",
+      "Sauvegarde téléchargée": "Varnostna kopija je prenesena",
+      "Révoquer": "Prekliči",
+      "Révoquer cette session ?": "Prekliči to sejo?",
+      "Session expirée": "Seja je potekla"
+    },
+    "sq": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Serveri nuk është i disponueshëm. Provo përsëri kur të rikthehet lidhja.",
+      "Sauvegarde": "Kopje rezervë",
+      "Télécharger la sauvegarde": "Shkarko kopjen rezervë",
+      "Sauvegarde impossible": "Krijimi i kopjes rezervë dështoi",
+      "Sauvegarde téléchargée": "Kopja rezervë u shkarkua",
+      "Révoquer": "Revoko",
+      "Révoquer cette session ?": "Ta revokosh këtë sesion?",
+      "Session expirée": "Sesioni ka skaduar"
+    },
+    "sr": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Сервер није доступан. Покушај поново када се веза успостави.",
+      "Sauvegarde": "Резервна копија",
+      "Télécharger la sauvegarde": "Преузми резервну копију",
+      "Sauvegarde impossible": "Прављење резервне копије није успело",
+      "Sauvegarde téléchargée": "Резервна копија је преузета",
+      "Révoquer": "Опозови",
+      "Révoquer cette session ?": "Опозвати ову сесију?",
+      "Session expirée": "Сесија је истекла"
+    },
+    "sv": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Servern är inte tillgänglig. Försök igen när anslutningen är tillbaka.",
+      "Sauvegarde": "Säkerhetskopia",
+      "Télécharger la sauvegarde": "Ladda ner säkerhetskopian",
+      "Sauvegarde impossible": "Säkerhetskopieringen misslyckades",
+      "Sauvegarde téléchargée": "Säkerhetskopian har laddats ner",
+      "Révoquer": "Återkalla",
+      "Révoquer cette session ?": "Återkalla den här sessionen?",
+      "Session expirée": "Sessionen har upphört"
+    },
+    "tr": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Sunucuya ulaşılamıyor. Bağlantı yeniden kurulduğunda tekrar dene.",
+      "Sauvegarde": "Yedek",
+      "Télécharger la sauvegarde": "Yedeği indir",
+      "Sauvegarde impossible": "Yedekleme başarısız oldu",
+      "Sauvegarde téléchargée": "Yedek indirildi",
+      "Révoquer": "Oturumu iptal et",
+      "Révoquer cette session ?": "Bu oturum iptal edilsin mi?",
+      "Session expirée": "Oturumun süresi doldu"
+    },
+    "uk": {
+      "Connexion au serveur indisponible. Réessaie lorsque le réseau revient.": "Сервер недоступний. Спробуй ще раз, коли з’єднання відновиться.",
+      "Sauvegarde": "Резервна копія",
+      "Télécharger la sauvegarde": "Завантажити резервну копію",
+      "Sauvegarde impossible": "Не вдалося створити резервну копію",
+      "Sauvegarde téléchargée": "Резервну копію завантажено",
+      "Révoquer": "Відкликати",
+      "Révoquer cette session ?": "Відкликати цей сеанс?",
+      "Session expirée": "Термін дії сеансу минув"
+    }
+  }
+}

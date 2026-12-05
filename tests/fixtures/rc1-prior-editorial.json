@@ -1,0 +1,182 @@
+{
+  "review_baseline": "acac3cc65f1d86a707fdf8590652f123b561f9c9",
+  "method": "Targeted AI-assisted semantic review of explicitly selected existing help strings; not human validation",
+  "values": {
+    "bg": {
+      "conflicts": "Припокриващи се събития"
+    },
+    "bs": {
+      "conflicts": "Događaji koji se preklapaju"
+    },
+    "ca": {
+      "conflicts": "Esdeveniments superposats"
+    },
+    "cs": {
+      "conflicts": "Překrývající se události",
+      "transfer_online_only": "Spárovaná dětská zařízení mohou připravovat dnešní a zítřejší seznamy offline. Synchronizuj před začátkem aktivity nebo předání. Změněné nebo prošlé seznamy se hlásí jako konflikty.",
+      "transfer_stale": "Plán se změnil. Seznam je pouze ke čtení, dokud jej rodič nezkontroluje.",
+      "event_checklist_review": "Vyber až 20 viditelných budoucích výskytů aktivit během příštích 31 dnů rodinného kalendáře, včetně opakovaných a individuálně upravených aktivit. Zrušené výskyty jsou vyloučeny. Stávající seznamy se nenahrazují.",
+      "transfer_rule_help": "Vyber směr a šablonu pro skutečná nadcházející předání mezi domácnostmi. Seznamy se vytvářejí na příštích sedm kalendářních dnů při spuštění a denně. Změna péče nebo šablony vyžaduje nové schválení. Zrušené seznamy se automaticky neobnovují.",
+      "vacation_policy_help": "Uložená pravidla nabízejí budoucí prázdniny se stejným názvem a zdrojem kalendáře. Péče se nezmění bez nového náhledu a potvrzení. Archivace zachová potvrzené dohody.",
+      "transport_shared_help": "Stejný kód použij jen pro skutečně společnou cestu. Rodič, směr a přesný čas se musí shodovat. Ostatní překryvy zůstávají označené.",
+      "material_usage_help": "Klasifikuj vybavení bez slučování potvrzení seznamů. Potvrzené seznamy zachovají původní klasifikaci."
+    },
+    "da": {
+      "conflicts": "Overlappende begivenheder",
+      "transfer_online_only": "Tilknyttede børneenheder kan klargøre dagens og morgendagens tjeklister offline. Synkroniser før aktiviteten eller skiftet begynder. Ændrede eller udløbne tjeklister vises som konflikter.",
+      "transfer_stale": "Planen er ændret. Tjeklisten kan kun læses, indtil en forælder har gennemgået den.",
+      "event_checklist_review": "Vælg op til 20 synlige kommende aktiviteter inden for de næste 31 dage i familiekalenderen, herunder gentagne og individuelt ændrede aktiviteter. Annullerede aktiviteter udelades. Eksisterende tjeklister erstattes ikke.",
+      "transfer_rule_help": "Vælg en retning og en skabelon for faktiske kommende skift af hjem. De næste syv kalenderdage oprettes ved start og dagligt. Ændringer i bopælsordningen eller skabelonen kræver ny godkendelse. Annullerede tjeklister gendannes aldrig automatisk.",
+      "vacation_policy_help": "Gemte regler foreslår senere ferier med samme navn og kalenderkilde. Bopælsordningen ændres ikke uden ny forhåndsvisning og bekræftelse. Arkivering bevarer bekræftede ordninger.",
+      "transport_shared_help": "Brug kun samme kode for en faktisk fælles tur. Forælder, retning og præcise tider skal stemme overens. Andre overlap markeres stadig.",
+      "material_usage_help": "Klassificér udstyr uden at slå tjeklistegodkendelser sammen. Bekræftede lister beholder deres oprindelige klassifikation."
+    },
+    "el": {
+      "conflicts": "Επικαλυπτόμενα γεγονότα"
+    },
+    "es": {
+      "conflicts": "Eventos superpuestos",
+      "transfer_online_only": "Los dispositivos infantiles vinculados pueden preparar las listas de hoy y mañana sin conexión. Sincroniza antes de que comience la actividad o el cambio de hogar. Las listas modificadas o caducadas se señalan como conflictos.",
+      "transfer_stale": "El horario ha cambiado. Esta lista es de solo lectura hasta que un progenitor la revise.",
+      "event_checklist_review": "Selecciona hasta 20 ocurrencias de actividades futuras visibles en los próximos 31 días del calendario familiar, incluidas las recurrentes y las modificadas individualmente. Se excluyen las canceladas. Las listas existentes no se sustituyen.",
+      "transfer_rule_help": "Elige la dirección y el modelo para los próximos cambios de hogar efectivos. Se generan los próximos siete días naturales al iniciar y cada día. Un cambio de custodia o del modelo requiere una nueva autorización. Las listas canceladas no se recrean automáticamente.",
+      "vacation_policy_help": "Las reglas guardadas proponen vacaciones posteriores con el mismo nombre y fuente de calendario. No se modifica la custodia sin una nueva vista previa y confirmación. Al archivar se conservan los acuerdos confirmados.",
+      "transport_shared_help": "Usa el mismo código solo para un trayecto realmente compartido. Deben coincidir el progenitor, la dirección y las horas exactas. Se siguen señalando los demás solapamientos.",
+      "material_usage_help": "Clasifica el material sin fusionar las validaciones de las listas. Las listas confirmadas conservan su clasificación original.",
+      "structured_packing_refresh": "Al guardar se usan los nombres actuales del catálogo. Retira explícitamente los artículos no disponibles antes de guardar.",
+      "material_unavailable": "Artículo archivado o no disponible",
+      "material_restore": "Restaurar",
+      "material_catalog_limit": "Límite del catálogo alcanzado: 500 artículos activos y 100 modelos activos. Se conservan los elementos archivados.",
+      "transport_overlap": "Reservas de transporte superpuestas para el mismo progenitor; comprueba si se pueden compartir los trayectos.",
+      "series_packing_help": "Elige un modelo para generar listas para los próximos siete días naturales, al iniciar y cada día. Si cambia el modelo o la actividad, hace falta una nueva autorización. Las listas canceladas nunca se recrean automáticamente.",
+      "vacation_annual_help": "Elige hasta cinco periodos reales de vacaciones con el mismo nombre y fuente de calendario, en años distintos. Indica el día relativo y la hora local del traslado. Revisa cada reparto anual antes de confirmarlo."
+    },
+    "et": {
+      "conflicts": "Kattuvad sündmused"
+    },
+    "fi": {
+      "conflicts": "Päällekkäiset tapahtumat",
+      "transfer_stale": "Aikataulu on muuttunut. Tarkistuslista on vain luettavissa, kunnes vanhempi tarkistaa sen.",
+      "event_checklist_review": "Valitse enintään 20 näkyvää tulevaa toimintakertaa perhekalenterin seuraavien 31 päivän ajalta, myös toistuvat ja yksittäin muutetut kerrat. Peruutetut kerrat jätetään pois. Olemassa olevia listoja ei korvata."
+    },
+    "gl": {
+      "conflicts": "Eventos superpostos"
+    },
+    "hr": {
+      "conflicts": "Preklapanje događaja"
+    },
+    "hu": {
+      "conflicts": "Átfedő események"
+    },
+    "it": {
+      "conflicts": "Eventi sovrapposti",
+      "transfer_online_only": "I dispositivi associati dei bambini possono preparare le checklist di oggi e domani offline. Sincronizza prima dell’inizio dell’attività o del trasferimento. Le checklist modificate o scadute sono segnalate come conflitti.",
+      "transfer_stale": "La pianificazione è cambiata. Questa checklist è di sola lettura finché un genitore non la rivede.",
+      "event_checklist_review": "Seleziona fino a 20 occorrenze future visibili di attività nei prossimi 31 giorni del calendario familiare, comprese quelle ricorrenti e modificate singolarmente. Sono escluse quelle annullate. Le checklist esistenti non vengono sostituite.",
+      "transfer_rule_help": "Scegli una direzione e un modello per i prossimi trasferimenti effettivi tra abitazioni. I prossimi sette giorni di calendario vengono generati all’avvio e ogni giorno. Le modifiche all’affidamento o al modello richiedono una nuova autorizzazione. Le checklist annullate non vengono ricreate automaticamente.",
+      "vacation_policy_help": "Le regole salvate propongono vacanze future con lo stesso nome e la stessa fonte di calendario. L’affidamento non cambia senza una nuova anteprima e conferma. L’archiviazione conserva gli accordi confermati.",
+      "transport_shared_help": "Usa lo stesso codice solo per un viaggio effettivamente condiviso. Genitore, direzione e orari esatti devono coincidere. Le altre sovrapposizioni restano segnalate.",
+      "material_usage_help": "Classifica il materiale senza unire le spunte delle checklist. Le liste confermate mantengono la classificazione originale.",
+      "structured_packing_refresh": "Il salvataggio usa i nomi attuali del catalogo. Rimuovi esplicitamente gli articoli non disponibili prima di salvare.",
+      "material_unavailable": "Articolo archiviato o non disponibile",
+      "material_restore": "Ripristina",
+      "material_catalog_limit": "Limite del catalogo raggiunto: 500 articoli attivi e 100 modelli attivi. Gli elementi archiviati vengono conservati.",
+      "transport_overlap": "Prenotazioni di trasporto sovrapposte per lo stesso genitore: verifica se i tragitti possono essere condivisi.",
+      "series_packing_help": "Scegli un modello per generare checklist per i prossimi sette giorni di calendario, all’avvio e ogni giorno. Le modifiche al modello o all’attività richiedono una nuova autorizzazione. Le checklist annullate non vengono ricreate automaticamente.",
+      "vacation_annual_help": "Scegli fino a cinque periodi di vacanza reali con lo stesso nome e la stessa fonte di calendario, in anni diversi. Indica il giorno relativo e l’ora locale del trasferimento. Ogni ripartizione annuale viene mostrata prima della conferma."
+    },
+    "lb": {
+      "conflicts": "Evenementer, déi sech iwwerschneiden"
+    },
+    "lt": {
+      "conflicts": "Persidengiantys įvykiai"
+    },
+    "lv": {
+      "conflicts": "Notikumi, kas pārklājas"
+    },
+    "mk": {
+      "conflicts": "Настани што се преклопуваат"
+    },
+    "mt": {
+      "conflicts": "Avvenimenti li jikkoinċidu"
+    },
+    "no": {
+      "conflicts": "Overlappende hendelser",
+      "transfer_stale": "Planen er endret. Sjekklisten er skrivebeskyttet til en forelder har gjennomgått den.",
+      "event_checklist_review": "Velg opptil 20 synlige kommende aktiviteter i de neste 31 dagene i familiekalenderen, inkludert gjentakende og individuelt endrede forekomster. Avlyste forekomster utelates. Eksisterende sjekklister erstattes ikke."
+    },
+    "pl": {
+      "conflicts": "Nakładające się wydarzenia",
+      "transfer_online_only": "Sparowane urządzenia dzieci mogą przygotować dzisiejsze i jutrzejsze listy offline. Zsynchronizuj przed rozpoczęciem aktywności lub przekazania. Zmienione lub wygasłe listy są zgłaszane jako konflikty.",
+      "transfer_stale": "Harmonogram się zmienił. Ta lista jest tylko do odczytu, dopóki rodzic jej nie sprawdzi.",
+      "event_checklist_review": "Wybierz do 20 widocznych przyszłych wystąpień aktywności w najbliższych 31 dniach kalendarza rodzinnego, w tym cykliczne i indywidualnie zmienione. Anulowane wystąpienia są wykluczone. Istniejące listy nie są zastępowane.",
+      "transfer_rule_help": "Wybierz kierunek i szablon dla rzeczywistych nadchodzących zmian domu. Listy na najbliższe siedem dni kalendarzowych są tworzone przy uruchomieniu i codziennie. Zmiana zasad opieki lub szablonu wymaga ponownej zgody. Anulowane listy nigdy nie są automatycznie odtwarzane.",
+      "vacation_policy_help": "Zapisane reguły proponują przyszłe wakacje o tej samej nazwie i źródle kalendarza. Opieka nie zmieni się bez nowego podglądu i potwierdzenia. Archiwizacja zachowuje potwierdzone ustalenia.",
+      "transport_shared_help": "Używaj tego samego kodu wyłącznie dla rzeczywiście wspólnego przejazdu. Rodzic, kierunek i dokładne godziny muszą się zgadzać. Inne nakładające się przejazdy nadal są zgłaszane.",
+      "material_usage_help": "Klasyfikuj wyposażenie bez łączenia potwierdzeń list. Zatwierdzone listy zachowują pierwotną klasyfikację.",
+      "structured_packing_refresh": "Przy zapisie używane są aktualne nazwy z katalogu. Przed zapisem jawnie usuń niedostępne artykuły.",
+      "material_unavailable": "Artykuł zarchiwizowany lub niedostępny",
+      "material_restore": "Przywróć",
+      "material_catalog_limit": "Osiągnięto limit katalogu: 500 aktywnych artykułów i 100 aktywnych szablonów. Zarchiwizowane pozycje są zachowywane.",
+      "transport_overlap": "Nakładające się rezerwacje transportu tego samego rodzica; sprawdź, czy przejazdy można połączyć.",
+      "series_packing_help": "Wybierz szablon, aby tworzyć listy na najbliższe siedem dni kalendarzowych przy uruchomieniu i codziennie. Zmiana szablonu lub aktywności wymaga ponownej zgody. Anulowane listy nigdy nie są automatycznie odtwarzane.",
+      "vacation_annual_help": "Wybierz do pięciu rzeczywistych okresów wakacji o tej samej nazwie i źródle kalendarza w różnych latach. Określ dzień względny i lokalną godzinę przekazania. Podział dla każdego roku zostanie pokazany przed zatwierdzeniem."
+    },
+    "pt": {
+      "conflicts": "Eventos sobrepostos",
+      "transfer_online_only": "Os dispositivos associados das crianças podem preparar offline as listas de hoje e amanhã. Sincroniza antes do início da atividade ou da transferência. As listas alteradas ou expiradas são assinaladas como conflitos.",
+      "transfer_stale": "O horário mudou. Esta lista fica em modo de leitura até ser revista por um progenitor.",
+      "event_checklist_review": "Seleciona até 20 ocorrências de atividades futuras visíveis nos próximos 31 dias do calendário familiar, incluindo recorrentes e alteradas individualmente. As canceladas são excluídas. As listas existentes não são substituídas.",
+      "transfer_rule_help": "Escolhe a direção e o modelo para as próximas mudanças de casa efetivas. Os próximos sete dias de calendário são gerados no arranque e diariamente. Uma alteração da guarda ou do modelo exige nova autorização. As listas canceladas nunca são recriadas automaticamente.",
+      "vacation_policy_help": "As regras guardadas propõem férias posteriores com o mesmo nome e fonte de calendário. A guarda não muda sem nova pré-visualização e confirmação. O arquivo mantém os acordos confirmados.",
+      "transport_shared_help": "Usa o mesmo código apenas para uma viagem realmente partilhada. O progenitor, a direção e os horários exatos têm de coincidir. As outras sobreposições continuam a ser assinaladas.",
+      "material_usage_help": "Classifica o equipamento sem juntar as validações das listas. As listas confirmadas mantêm a classificação original.",
+      "structured_packing_refresh": "Ao guardar, são utilizados os nomes atuais do catálogo. Remove explicitamente os artigos indisponíveis antes de guardar.",
+      "material_unavailable": "Artigo arquivado ou indisponível",
+      "material_restore": "Restaurar",
+      "material_catalog_limit": "Limite do catálogo atingido: 500 artigos ativos e 100 modelos ativos. Os elementos arquivados são conservados.",
+      "transport_overlap": "Reservas de transporte sobrepostas para o mesmo progenitor; verifica se as viagens podem ser partilhadas.",
+      "series_packing_help": "Escolhe um modelo para gerar listas para os próximos sete dias de calendário, no arranque e diariamente. Uma alteração ao modelo ou à atividade exige nova autorização. As listas canceladas nunca são recriadas automaticamente.",
+      "vacation_annual_help": "Seleciona até cinco períodos reais de férias com o mesmo nome e fonte de calendário, em anos distintos. Indica o dia relativo e a hora local da transferência. A divisão de cada ano é apresentada antes da confirmação."
+    },
+    "ro": {
+      "conflicts": "Evenimente care se suprapun",
+      "transfer_online_only": "Dispozitivele asociate copiilor pot pregăti offline listele de astăzi și de mâine. Sincronizează înainte de începerea activității sau transferului. Listele modificate sau expirate sunt semnalate drept conflicte.",
+      "transfer_stale": "Programul s-a schimbat. Această listă este doar pentru citire până când un părinte o verifică.",
+      "event_checklist_review": "Selectează până la 20 de activități viitoare vizibile în următoarele 31 de zile din calendarul familiei, inclusiv cele recurente și modificate individual. Aparițiile anulate sunt excluse. Listele existente nu sunt înlocuite.",
+      "transfer_rule_help": "Alege direcția și modelul pentru următoarele transferuri efective între locuințe. Listele pentru următoarele șapte zile calendaristice se generează la pornire și zilnic. Modificarea programului de custodie sau a modelului necesită o nouă autorizare. Listele anulate nu sunt regenerate automat.",
+      "vacation_policy_help": "Regulile salvate propun vacanțe ulterioare cu același nume și aceeași sursă de calendar. Custodia nu se modifică fără o nouă previzualizare și confirmare. Arhivarea păstrează acordurile confirmate."
+    },
+    "ru": {
+      "conflicts": "Пересекающиеся события"
+    },
+    "sk": {
+      "conflicts": "Prekrývajúce sa udalosti"
+    },
+    "sl": {
+      "conflicts": "Prekrivajoči se dogodki"
+    },
+    "sq": {
+      "conflicts": "Ngjarje që mbivendosen"
+    },
+    "sr": {
+      "conflicts": "Догађаји који се преклапају"
+    },
+    "sv": {
+      "conflicts": "Överlappande händelser",
+      "transfer_online_only": "Kopplade barnenheter kan förbereda dagens och morgondagens checklistor offline. Synkronisera innan aktiviteten eller bytet börjar. Ändrade eller utgångna checklistor visas som konflikter.",
+      "transfer_stale": "Planeringen har ändrats. Checklistan är skrivskyddad tills en förälder har granskat den.",
+      "event_checklist_review": "Välj upp till 20 synliga kommande aktivitetstillfällen inom de närmaste 31 dagarna i familjekalendern, inklusive återkommande och individuellt ändrade aktiviteter. Inställda tillfällen utesluts. Befintliga checklistor ersätts inte.",
+      "transfer_rule_help": "Välj riktning och mall för kommande faktiska byten av hem. Checklistor för de närmaste sju kalenderdagarna skapas vid start och dagligen. Ändrad boendeplan eller mall kräver nytt godkännande. Avbrutna checklistor återskapas aldrig automatiskt.",
+      "vacation_policy_help": "Sparade regler föreslår senare lov med samma namn och kalenderkälla. Boendeplanen ändras inte utan ny förhandsgranskning och bekräftelse. Arkivering bevarar bekräftade överenskommelser.",
+      "transport_shared_help": "Använd samma kod endast för en verkligt gemensam resa. Förälder, riktning och exakta tider måste stämma överens. Andra överlappningar varnas fortfarande för.",
+      "material_usage_help": "Klassificera material utan att slå ihop checklistornas avprickningar. Bekräftade listor behåller sin ursprungliga klassificering."
+    },
+    "tr": {
+      "conflicts": "Çakışan etkinlikler"
+    },
+    "uk": {
+      "conflicts": "Події, що перекриваються"
+    }
+  }
+}

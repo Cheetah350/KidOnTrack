@@ -407,6 +407,7 @@ def test_v20_to_v21_migration_and_restore_preserve_history_and_checks(clients,tm
     from datetime import datetime, time, timezone
     import sys
     p=clients;uid=create_child(p,'Migration21')
+    retained_locale=create_child(p,'Locale21')
     base='/api/family/structured-packing'
     item=p.post(base+'/materials',json={'name':'Bottle','category':'Sport'}).json()
     model=p.post(base+'/models',json={'name':'Camp','lines':[
@@ -442,6 +443,8 @@ def test_v20_to_v21_migration_and_restore_preserve_history_and_checks(clients,tm
         c.execute('DROP TABLE custody_versions')
         c.execute('DROP TABLE custody_history_meta')
         for table in tables:c.execute(f'ALTER TABLE {table} DROP COLUMN usage')
+        c.execute('UPDATE users SET language=? WHERE id=?',('ga',uid))
+        c.execute('UPDATE users SET language=? WHERE id=?',('es',retained_locale))
         c.execute('PRAGMA user_version=20')
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
         original={table:[tuple(row) for row in c.execute(f'SELECT * FROM {table} ORDER BY rowid')]
@@ -449,6 +452,8 @@ def test_v20_to_v21_migration_and_restore_preserve_history_and_checks(clients,tm
     db.init()
     def verify(c):
         assert c.execute('PRAGMA user_version').fetchone()[0]==21
+        assert c.execute('SELECT language FROM users WHERE id=?',(uid,)).fetchone()[0]=='en'
+        assert c.execute('SELECT language FROM users WHERE id=?',(retained_locale,)).fetchone()[0]=='es'
         for table,rows in original.items():
             actual=[tuple(row) for row in c.execute(f'SELECT * FROM {table} ORDER BY rowid')]
             assert actual==([row+('individual',) for row in rows] if table in tables else rows)
