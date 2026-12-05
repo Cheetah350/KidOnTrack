@@ -1,4 +1,6 @@
-# Verbatim upstream licence bytes are verified by Git blob identity.
-# Do not convert these files on Windows checkouts, even with core.autocrlf.
+# Signed shell identities and pinned OCR provenance depend on exact Git bytes.
+# Do not convert these paths on Windows checkouts, even with core.autocrlf.
+/kidontrack/static/** -text
+/scripts/ocr/package-lock.json -text
 /scripts/ocr/licenses/naptha-tessdata.txt -text
 /scripts/ocr/licenses/tessdata-best.txt -text
