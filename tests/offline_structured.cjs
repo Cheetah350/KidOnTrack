@@ -2,14 +2,15 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../kidontrack/static/offline-window.js'),'utf8');
 const start=source.indexOf('    function structuredConflict('),end=source.indexOf('    async function confirmReady(',start);
-assert.ok(start>=0&&end>start);
+const uuidStart=source.indexOf('    function randomOperationId('),uuidEnd=source.indexOf('    const revision=',uuidStart);
+assert.ok(start>=0&&end>start&&uuidStart>=0&&uuidEnd>uuidStart);
 const dayPlus=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
-let saved,generation='g',me={id:1};
+let saved,generation='g',me={id:1},entropy=0;
 const clock=Date.parse('2026-12-03T08:00:00Z');
 const DateFixture=class extends Date{static now(){return clock;}};
 const ctx={dayPlus,Date:DateFixture,me,generation,fresh:()=>true,civilDay:()=> '2026-12-03',
-    crypto:{randomUUID:()=>String(saved.queue.length+1)},edit:async fn=>{saved=fn(saved);}};
-const {structuredEditable,structuredConflict,packStructured}=vm.runInNewContext(source.slice(start,end)+'\n({structuredEditable,structuredConflict,packStructured})',ctx);
+    crypto:{getRandomValues:b=>{b.fill(++entropy);return b;}},edit:async fn=>{saved=fn(saved);}};
+const {structuredEditable,structuredConflict,packStructured}=vm.runInNewContext(source.slice(uuidStart,uuidEnd)+source.slice(start,end)+'\n({structuredEditable,structuredConflict,packStructured})',ctx);
 const line={material_id:7,grant:'signed-a',checked:false},row={kind:'event',id:1,day:'2026-12-04',at:'2026-12-04T08:00:00Z',status:'active',title:'Trip',lines:[line]};
 const other={...row,kind:'transfer',lines:[{...line,grant:'signed-b'}]};
 saved={user:{id:1,role:'child'},window:{structured_checklists:[row,other]},queue:[],conflicts:[]};
@@ -20,6 +21,8 @@ saved={user:{id:1,role:'child'},window:{structured_checklists:[row,other]},queue
  await packStructured(row,line,true);assert.equal(saved.queue.length,1);
  assert.ok(structuredConflict(saved.queue[0],row,line));assert.equal(structuredConflict(saved.queue[0],other,other.lines[0]),false);
  await packStructured(other,other.lines[0],true);assert.equal(saved.queue.length,2);
+ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+ assert.ok(saved.queue.every(op=>uuid.test(op.id)));assert.notEqual(saved.queue[0].id,saved.queue[1].id);
  await packStructured(row,line,false);assert.equal(saved.queue.length,1);
  saved.queue[0].sent=true;
  await assert.rejects(packStructured(other,other.lines[0],false));
