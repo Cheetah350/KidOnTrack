@@ -1,5 +1,7 @@
 # RC1 — remaining work and presentation acceptance
 
+**Astra pre-release resolution candidate (2026-12-05).** Audit `bdc57a2`: 0 P0, 4 P1, 3 P2. Corrective checkpoint `8b79820874261648f899463eaffacfb57a7bd642`: all seven findings addressed in code/test candidates (private Windows destination, recoverable server staging, bounded live authorization, real ASGI/TCP cleanup, exact linguistic fixtures, schema-21 migration assertions and identity-bound Windows bridge expiry). 28 local Python backup/staging/network tests and 49 V8 backup contracts passed; 356 exact editorial pairs, 2254 sensitive fallbacks and 210 warning checks passed in V8. Pinned application suite and native Windows compilation/NTFS behavior remain unverified; no finding declared independently closed. Local NTFS-only destination safety restriction pending owner review. No change to eleven priorities, no CI dispatched. See [audit resolution and closure gates](ASTRA-AUDIT-PRERELEASE-RC1-RESOLUTION.md).
+
 ## Windows backup, regression and localization continuation (2026-12-05)
 
 Differential baseline `e2eab5eb0315d78e08e7ac576dc3d15a45a46d59`; code checkpoint `89137f48a028b5b047f48d5a18d175af3f15f901`. This is a targeted pre-Astra development checkpoint, not a release readiness or full coverage assertion.
