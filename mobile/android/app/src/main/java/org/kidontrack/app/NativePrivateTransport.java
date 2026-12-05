@@ -144,8 +144,7 @@ final class NativePrivateTransport {
                     }
                 }
             }
-            String type=c.getContentType();
-            if(type==null||type.length()>256||!type.matches("[ -~]+"))type="application/octet-stream";
+            String type=NativeResponsePolicy.type(request.method,status,c.getHeaderField("Content-Type"),bytes.size(),NativeApiPolicy.MAX_RESPONSE);
             JSONObject value=new JSONObject().put("status",status).put("type",type)
                     .put("body",Base64.getEncoder().encodeToString(bytes.toByteArray()));
             return new Result(value,cookie);

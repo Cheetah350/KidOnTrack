@@ -285,6 +285,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             data.append(byte)
         }
         guard allowed, documentState.canDispatch(revision) else { throw NativeShellPolicy.Rejected.session }
+        let type = try NativeShellPolicy.responseType(method: method, status: http.statusCode, type: http.value(forHTTPHeaderField: "Content-Type"), bytes: data.count)
         let change = try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date())
         switch change {
         case .unchanged:
@@ -299,8 +300,6 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             do { try NativeShellVault.write(value, profile: profile, origin: origin); cookie = value }
             catch { detach(); throw error }
         }
-        let type = http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
-        guard type.utf8.count <= 128, type.utf8.allSatisfy({ (32...126).contains($0) }) else { throw NativeShellPolicy.Rejected.response }
         return result(status: http.statusCode, type: type, data: data)
     }
 }

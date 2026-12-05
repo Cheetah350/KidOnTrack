@@ -109,6 +109,14 @@ enum NativeShellPolicy {
         guard age <= 10 * 366 * 86400, Session.validToken(value) else { throw Rejected.session }
         return .replace(Session(value: value, expires: now.addingTimeInterval(Double(age))))
     }
+    static func responseType(method: String, status: Int, type: String?, bytes: Int) throws -> String {
+        let value = type ?? "application/octet-stream"
+        guard (200...599).contains(status), !(300...399).contains(status),
+              (0...maxResponse).contains(bytes),
+              !(method == "HEAD" || status == 204 || status == 205) || bytes == 0,
+              (1...256).contains(value.utf8.count), value.utf8.allSatisfy({ (32...126).contains($0) }) else { throw Rejected.response }
+        return value
+    }
     static func mime(_ target: String) -> String {
         let path = target.components(separatedBy: "?")[0]
         if path == "/" || path.hasSuffix(".html") { return "text/html; charset=utf-8" }

@@ -75,6 +75,23 @@ import Foundation
             reject { _ = try parse(bad) }; checks += 1
         }
         reject { _ = try parse(["kind":"storageReady","extra":true]) }; checks += 1
+        let response = NativeShellPolicy.responseType
+        func acceptResponse(_ valid: Bool) { precondition(valid) }
+        acceptResponse(try response("GET", 200, nil, 1) == "application/octet-stream")
+        acceptResponse(try response("GET", 200, "application/json", NativeShellPolicy.maxResponse) == "application/json")
+        acceptResponse(try response("HEAD", 200, "text/plain", 0) == "text/plain")
+        acceptResponse(try response("GET", 204, nil, 0) == "application/octet-stream")
+        acceptResponse(try response("POST", 205, nil, 0) == "application/octet-stream")
+        acceptResponse(try response("GET", 400, String(repeating: "a", count: 256), 1).count == 256)
+        for (method, status, type, bytes): (String, Int, String?, Int) in [
+            ("GET", 199, nil, 0), ("GET", 302, nil, 0), ("GET", 600, nil, 0),
+            ("GET", 200, nil, -1), ("GET", 200, nil, NativeShellPolicy.maxResponse+1),
+            ("HEAD", 200, nil, 1), ("GET", 204, nil, 1), ("POST", 205, nil, 1),
+            ("GET", 200, "", 0), ("GET", 200, "text/é", 0), ("GET", 200, "a\n", 0),
+            ("GET", 200, String(repeating: "a", count: 257), 0)] {
+            reject { _ = try response(method, status, type, bytes) }
+        }
+        print("iOS native response admission: 18 contracts PASS")
         print("iOS document epoch and bridge grammar: \(checks) contracts PASS")
         print("iOS native origin, API and cookie contracts PASS")
     }
