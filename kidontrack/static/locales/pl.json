@@ -673,5 +673,7 @@
   "material_usage_shareable": "Współdzielone",
   "material_usage_mixed": "Mieszane klasyfikacje historyczne",
   "material_usage_help": "Klasyfikuj wyposażenie bez łączenia potwierdzeń list. Zatwierdzone listy zachowują pierwotną klasyfikację.",
-  "material_minimum": "Minimum dla jednego wystąpienia (nie łączny zapas):"
+  "material_minimum": "Minimum dla jednego wystąpienia (nie łączny zapas):",
+  "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
 }

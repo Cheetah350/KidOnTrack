@@ -12,7 +12,7 @@ from urllib.error import HTTPError,URLError
 from cryptography.fernet import Fernet,InvalidToken
 from fastapi import APIRouter,Depends,Request as WebRequest,HTTPException
 from pydantic import BaseModel,Field
-from . import db,planner
+from . import db,planner,calendar_oauth_handoff as handoff
 
 PROVIDERS={
  'google':{'auth':'https://accounts.google.com/o/oauth2/v2/auth','token':'https://oauth2.googleapis.com/token','api':'https://www.googleapis.com/calendar/v3',
@@ -57,13 +57,13 @@ def configured(provider):
 def session(request):
     return db.digest(request.cookies.get(COOKIE,''))
 
-def stash(store,value,ttl=600):
+def stash(store,value,ttl=600,prefix=''):
     with LOCK:
         now=time.monotonic()
         for k in list(store):
             if store[k][0]<now:store.pop(k,None)
         if len(store)>=64:planner.err('Too many pending calendar requests',429)
-        key=secrets.token_urlsafe(32)
+        key=prefix+secrets.token_urlsafe(32)
         store[key]=(now+ttl,value)
         return key
 
@@ -198,9 +198,12 @@ def remote_payload(provider,v,create_key=None):
 class Start(BaseModel):
     provider:Literal['google','outlook']
     name:str=Field(min_length=1,max_length=80)
+    native:bool=False
 class Finish(BaseModel):
     state:str=Field(min_length=20,max_length=100)
     code:str=Field(min_length=1,max_length=4096)
+class CompleteNative(BaseModel):
+    state:str=Field(pattern=r'^n_[A-Za-z0-9_-]{43}$')
 class Choice(BaseModel):
     child_id:int
     direction:Literal['push','pull']
@@ -241,20 +244,40 @@ def router(parent):
     def start(b:Start,request:WebRequest,u=Depends(parent)):
         cid,_,redirect,_=configured(b.provider)
         verifier=secrets.token_urlsafe(48)
-        state=stash(PENDING,{'owner':u['id'],'session':session(request),'provider':b.provider,'name':b.name.strip(),'verifier':verifier})
+        state=stash(PENDING,{'owner':u['id'],'session':session(request),'provider':b.provider,'name':b.name.strip(),'verifier':verifier,'native':b.native},prefix='n_' if b.native else '')
         challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
         params={'client_id':cid,'response_type':'code','redirect_uri':redirect,'scope':PROVIDERS[b.provider]['scope'],'state':state,'code_challenge':challenge,'code_challenge_method':'S256'}
         if b.provider=='google':params.update(access_type='offline',prompt='consent')
         else:params.update(response_mode='query',prompt='select_account')
-        return {'url':PROVIDERS[b.provider]['auth']+'?'+urlencode(params)}
+        return {'url':PROVIDERS[b.provider]['auth']+'?'+urlencode(params),**({'state':state} if b.native else {})}
+    @r.post('/oauth/receive')
+    def receive(b:Finish):
+        # Unauthenticated browser callback: bounded staging only, no token
+        # exchange or persistent mutation. The state is an opaque capability.
+        with LOCK:
+            if not handoff.stage(PENDING,b.state,b.code,time.monotonic()):
+                planner.err('Calendar authorization or preview expired',409)
+        return {'ok':True}
+    @r.post('/oauth/complete-native')
+    def complete_native(b:CompleteNative,request:WebRequest,u=Depends(parent)):
+        with LOCK:
+            v=handoff.take(PENDING,b.state,u['id'],session(request),time.monotonic())
+            if v is None:planner.err('Calendar authorization or preview expired',409)
+        return connect(v,v['code'],request,u)
     @r.post('/oauth/finish')
     def finish(b:Finish,request:WebRequest,u=Depends(parent)):
+        if handoff.native_state(b.state):planner.err('Calendar authorization or preview expired',409)
         v=consume(PENDING,b.state,u['id'],session(request))
+        return connect(v,b.code,request,u)
+    def connect(v,code,request,u):
         provider=v['provider'];cid,secret,redirect,_=configured(provider)
-        result=request_json(PROVIDERS[provider]['token'],method='POST',form={'client_id':cid,'client_secret':secret,'code':b.code,'redirect_uri':redirect,'grant_type':'authorization_code','code_verifier':v['verifier']})
+        result=request_json(PROVIDERS[provider]['token'],method='POST',form={'client_id':cid,'client_secret':secret,'code':code,'redirect_uri':redirect,'grant_type':'authorization_code','code_verifier':v['verifier']})
         value=normalized_tokens(result)
         id=secrets.token_hex(16)
         with db.tx(True) as c:
+            # Revocation or delegation during provider exchange must not persist credentials.
+            if not c.execute("SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.id=? AND u.active=1 AND u.role='parent' AND NOT EXISTS (SELECT 1 FROM scoped_parents p WHERE p.parent_id=u.id)",(session(request),db.now(),u['id'])).fetchone():
+                planner.err('Session expired',401)
             if c.execute('SELECT count(*) FROM calendar_connections WHERE owner_id=?',(u['id'],)).fetchone()[0]>=10:planner.err('Too many calendar connections',409)
             c.execute('INSERT INTO calendar_connections VALUES(?,?,?,?,?,?)',(id,u['id'],provider,v['name'] or provider,encode_secret(provider,value),db.now()))
         return {'id':id}

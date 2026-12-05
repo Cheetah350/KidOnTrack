@@ -673,5 +673,7 @@
   "material_usage_shareable": "Partageable",
   "material_usage_mixed": "Classifications historiques mixtes",
   "material_usage_help": "Classe le matériel sans fusionner les validations des checklists. Les listes confirmées conservent leur classification initiale.",
-  "material_minimum": "Minimum pour une occurrence (pas le stock total) :"
+  "material_minimum": "Minimum pour une occurrence (pas le stock total) :",
+  "oauth_native_instructions": "Ouvre le fournisseur dans ton navigateur. Après avoir donné ton accord, reviens dans KidOnTrack et sélectionne Enregistrer.",
+  "oauth_native_returned": "Autorisation reçue. Reviens dans l’application KidOnTrack et sélectionne Enregistrer."
 }

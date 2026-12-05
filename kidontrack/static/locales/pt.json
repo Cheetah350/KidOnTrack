@@ -673,5 +673,7 @@
   "material_usage_shareable": "Partilhável",
   "material_usage_mixed": "Classificações históricas mistas",
   "material_usage_help": "Classifica o equipamento sem juntar as validações das listas. As listas confirmadas mantêm a classificação original.",
-  "material_minimum": "Mínimo para uma ocorrência (não o stock total):"
+  "material_minimum": "Mínimo para uma ocorrência (não o stock total):",
+  "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
 }

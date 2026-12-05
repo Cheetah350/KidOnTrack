@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import UserNotifications
 import WebKit
 import WidgetKit
@@ -477,6 +478,13 @@ struct SecureWeb: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if active, nativeMode, action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+               action.targetFrame?.isMainFrame == true, action.request.httpMethod == "GET",
+               let url = action.request.url, NativeOAuthRoute.allows(origin: origin, url: url) {
+                decisionHandler(.cancel)
+                UIApplication.shared.open(url)
+                return
+            }
             guard active, let url = action.request.url, allows(url),
                   action.targetFrame?.isMainFrame == true else {
                 decisionHandler(.cancel)

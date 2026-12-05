@@ -673,5 +673,7 @@
   "material_usage_shareable": "Teilbar",
   "material_usage_mixed": "Gemischte historische Einstufungen",
   "material_usage_help": "Material einstufen, ohne Checklistenbestätigungen zusammenzuführen. Bestätigte Listen behalten ihre ursprüngliche Einstufung.",
-  "material_minimum": "Mindestbedarf eines Termins (kein Gesamtbestand):"
+  "material_minimum": "Mindestbedarf eines Termins (kein Gesamtbestand):",
+  "oauth_native_instructions": "Öffne den Anbieter im Browser. Kehre nach der Zustimmung zu KidOnTrack zurück und wähle Speichern.",
+  "oauth_native_returned": "Autorisierung erhalten. Kehre zur KidOnTrack-App zurück und wähle Speichern."
 }

@@ -85,6 +85,14 @@ sealed class ClientWindow : Form
                 }
                 core.NavigationStarting += (_, e) =>
                 {
+                    if (!erasing && verifiedShell is not null && origin is not null && e.IsUserInitiated &&
+                        NativeOAuthRoute.Allows(origin, e.Uri))
+                    {
+                        e.Cancel = true;
+                        try { Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true }); }
+                        catch (System.ComponentModel.Win32Exception) { }
+                        return;
+                    }
                     if (!Allowed(e.Uri)) { e.Cancel = true; return; }
                     activeNavigationId = e.NavigationId;
                     navigating = true;

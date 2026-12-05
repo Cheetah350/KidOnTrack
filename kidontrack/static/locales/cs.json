@@ -673,5 +673,7 @@
   "material_usage_shareable": "Sdílené",
   "material_usage_mixed": "Smíšené historické klasifikace",
   "material_usage_help": "Klasifikuj vybavení bez slučování potvrzení seznamů. Potvrzené seznamy zachovají původní klasifikaci.",
-  "material_minimum": "Minimum pro jeden výskyt (nikoli celková zásoba):"
+  "material_minimum": "Minimum pro jeden výskyt (nikoli celková zásoba):",
+  "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
 }

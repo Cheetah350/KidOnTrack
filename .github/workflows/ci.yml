@@ -142,6 +142,11 @@ jobs:
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           cd mobile/android
           gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: External OAuth authorization route policy
+        run: |
+          mkdir -p "$RUNNER_TEMP/kot-oauth"
+          javac --release 17 -d "$RUNNER_TEMP/kot-oauth" mobile/android/app/src/main/java/org/kidontrack/app/NativeOAuthRoute.java tests/NativeOAuthRouteContracts.java
+          java -cp "$RUNNER_TEMP/kot-oauth" org.kidontrack.app.NativeOAuthRouteContracts
       - name: Exact-provider native package and private TLS contracts
         run: |
           set -euo pipefail

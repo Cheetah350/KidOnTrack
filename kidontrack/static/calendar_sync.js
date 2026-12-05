@@ -7,8 +7,17 @@ async function showCalendarSync(el,childId){
         (!Object.values(data.available).some(Boolean)?'<p class="muted">'+esc(F('calendar_not_configured'))+'</p>':'')+
         data.connections.map(c=>'<div class="note"><strong>'+esc(c.name)+'</strong> · '+esc(c.provider)+'<div class="actions"><button data-cal-sync="'+esc(c.id)+'">'+esc(F('calendar_review'))+'</button><button class="secondary" data-cal-disconnect="'+esc(c.id)+'">'+esc(F('calendar_disconnect'))+'</button></div></div>').join('');
     el.querySelectorAll('[data-cal-connect]').forEach(x=>x.onclick=()=>showForm(F('calendar_connect'),extText('name',x.dataset.calConnect==='google'?'Google Calendar':'Outlook','text','required maxlength="80"'),async form=>{
-        const result=await calApi('/oauth/start','POST',{provider:x.dataset.calConnect,name:s(form,'name')});
-        location.assign(result.url);return false;
+        const current=apiGuard(),editor=$('#editor'),native=window.__kotNativeVerifiedShell===true;
+        const result=await calApi('/oauth/start','POST',{provider:x.dataset.calConnect,name:s(form,'name'),native});
+        current();if(!modal.open||$('#editor')!==editor||!editor.isConnected)return false;
+        if(!native){location.assign(result.url);return false;}
+        // No OAuth state or provider code is persisted as an administrative draft.
+        const url=new URL(result.url),state=result.state;
+        if(!/^n_[A-Za-z0-9_-]{43}$/.test(state)||url.searchParams.get('state')!==state||
+           !['https://accounts.google.com/o/oauth2/v2/auth','https://login.microsoftonline.com/common/oauth2/v2.0/authorize'].includes(url.origin+url.pathname))throw Error(F('oauth_failed'));
+        showForm(F('calendar_connect'),'<p>'+esc(F('oauth_native_instructions'))+'</p><p><a href="'+esc(url.href)+'">'+esc(F('calendar_connect'))+'</a></p>',async()=>{
+            current();await calApi('/oauth/complete-native','POST',{state});current();return true;
+        });return false;
     }));
     el.querySelectorAll('[data-cal-disconnect]').forEach(x=>x.onclick=async()=>{
         if(!confirm(F('calendar_disconnect_confirm')))return;

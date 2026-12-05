@@ -673,5 +673,7 @@
   "material_usage_shareable": "Condivisibile",
   "material_usage_mixed": "Classificazioni storiche miste",
   "material_usage_help": "Classifica il materiale senza unire le spunte delle checklist. Le liste confermate mantengono la classificazione originale.",
-  "material_minimum": "Minimo per una ricorrenza (non disponibilità totale):"
+  "material_minimum": "Minimo per una ricorrenza (non disponibilità totale):",
+  "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
 }

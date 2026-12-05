@@ -673,5 +673,7 @@
   "material_usage_shareable": "Deelbaar",
   "material_usage_mixed": "Gemengde historische classificaties",
   "material_usage_help": "Classificeer materiaal zonder checklistvalidaties samen te voegen. Bevestigde lijsten behouden hun oorspronkelijke classificatie.",
-  "material_minimum": "Minimum voor één gebeurtenis (niet de totale voorraad):"
+  "material_minimum": "Minimum voor één gebeurtenis (niet de totale voorraad):",
+  "oauth_native_instructions": "Open de aanbieder in je browser. Keer na toestemming terug naar KidOnTrack en kies Opslaan.",
+  "oauth_native_returned": "Autorisatie ontvangen. Keer terug naar de KidOnTrack-app en kies Opslaan."
 }

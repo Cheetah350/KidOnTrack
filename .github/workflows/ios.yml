@@ -19,6 +19,10 @@ jobs:
         run: |
           swiftc mobile/ios/App/NativeProfileJournal.swift tests/ios_profile_journal_contracts.swift -o "$RUNNER_TEMP/ios-profile-journal"
           "$RUNNER_TEMP/ios-profile-journal"
+      - name: External OAuth authorization route policy
+        run: |
+          swiftc mobile/ios/App/NativeOAuthRoute.swift tests/ios_oauth_route_contracts.swift -o "$RUNNER_TEMP/ios-oauth"
+          "$RUNNER_TEMP/ios-oauth"
       - name: Native origin, API and cookie policy
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/NativeShellPolicy.swift tests/ios_native_policy_contracts.swift -o "$RUNNER_TEMP/ios-native-policy"

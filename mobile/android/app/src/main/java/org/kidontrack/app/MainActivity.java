@@ -429,6 +429,16 @@ public class MainActivity extends Activity {
                 return shell==null?null:NativeShellWeb.intercept(shellOrigin,shell,request,nativeHttps);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if(shell!=null&&view==web&&request.isForMainFrame()&&request.hasGesture()&&"GET".equals(request.getMethod())
+                        &&!prefs.getBoolean("erasing",false)&&shellOrigin.equals(origin)
+                        &&NativeOAuthRoute.allows(shellOrigin,request.getUrl().toString())){
+                    try{
+                        android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_VIEW,request.getUrl());
+                        intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+                        startActivity(intent);
+                    }catch(android.content.ActivityNotFoundException ignored){}
+                    return true; // never render provider documents inside the signed shell
+                }
                 if(shell!=null&&request.isForMainFrame())return NativeShellRoute.decide(shellOrigin,request.getUrl().toString(),request.getMethod(),true).kind!=NativeShellRoute.Kind.SIGNED;
                 return !matchesOrigin(request.getUrl().toString());
             }

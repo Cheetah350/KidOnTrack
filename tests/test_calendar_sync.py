@@ -122,3 +122,40 @@ def test_microsoft_oauth_and_pull(clients,monkeypatch):
     r=p.post(path+'/apply',json={'ticket':r.json()['ticket']});assert r.status_code==200,r.text
     assert remote['subject']=='Reading edited' and any(method=='PATCH' for _,method in calls)
     assert p.post(path+'/preview',json={**choice,'calendar_id':'..'}).status_code==400
+
+def test_native_browser_handoff(clients,monkeypatch):
+    from fastapi.testclient import TestClient
+    from kidontrack import app as module
+    p=clients
+    for key,value in {'KOT_GOOGLE_CLIENT_ID':'synthetic-id','KOT_GOOGLE_CLIENT_SECRET':'synthetic-secret','KOT_CALENDAR_ENCRYPTION_KEY':Fernet.generate_key().decode(),'MYROUTINE_ORIGIN':'https://kot.example','MYROUTINE_SECURE_COOKIE':'true'}.items():
+        monkeypatch.setenv(key,value)
+    cs.PENDING.clear();cs.PREVIEWS.clear()
+    exchanges=[]
+    def exchange(url,**kw):
+        assert url==cs.PROVIDERS['google']['token']
+        assert kw['form']['code']=='synthetic-code' and kw['form']['code_verifier']
+        exchanges.append(url)
+        return {'access_token':'synthetic-access','refresh_token':'synthetic-refresh','expires_in':3600}
+    monkeypatch.setattr(cs,'request_json',exchange)
+    r=p.post('/api/calendar/oauth/start',json={'provider':'google','name':'Native fixture','native':True})
+    assert r.status_code==200,r.text
+    state=r.json()['state']
+    q=parse_qs(urlsplit(r.json()['url']).query)
+    assert q['state']==[state] and q['code_challenge_method']==['S256']
+    body={'state':state,'code':'synthetic-code'}
+    complete={'state':state}
+    assert p.post('/api/calendar/oauth/complete-native',json=complete).status_code==409
+    with TestClient(module.app,headers={'X-MyRoutine':'1'}) as external:
+        assert external.post('/api/calendar/oauth/finish',json=body).status_code==401
+        assert external.post('/api/calendar/oauth/receive',json=body).status_code==200
+        assert external.post('/api/calendar/oauth/receive',json=body).status_code==200
+        assert external.post('/api/calendar/oauth/receive',json={**body,'code':'different-code'}).status_code==409
+        assert external.post('/api/calendar/oauth/complete-native',json=complete).status_code==401
+        assert external.post('/api/login',json={'username':'admin','password':'parent-secret-123'}).status_code==200
+        assert external.post('/api/calendar/oauth/complete-native',json=complete).status_code==409
+    assert p.post('/api/calendar/oauth/finish',json=body).status_code==409
+    assert not exchanges
+    assert p.post('/api/calendar/oauth/complete-native',json=complete).status_code==200
+    assert len(exchanges)==1
+    assert p.post('/api/calendar/oauth/complete-native',json=complete).status_code==409
+    assert len(exchanges)==1

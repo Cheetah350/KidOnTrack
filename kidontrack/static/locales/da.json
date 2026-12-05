@@ -673,5 +673,7 @@
   "material_usage_shareable": "Kan deles",
   "material_usage_mixed": "Blandede historiske klassifikationer",
   "material_usage_help": "Klassificér udstyr uden at slå tjeklistegodkendelser sammen. Bekræftede lister beholder deres oprindelige klassifikation.",
-  "material_minimum": "Minimum for én aktivitet (ikke samlet beholdning):"
+  "material_minimum": "Minimum for én aktivitet (ikke samlet beholdning):",
+  "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
 }
