@@ -65,7 +65,15 @@ android {
 // A legacy network-only debug build remains available for development.
 // A release build cannot silently omit the independently authorized shell.
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
- doFirst { if (!kotSigned) throw new GradleException('Release requires signed native shell inputs') }
+ doFirst {
+   if (!kotSigned) throw new GradleException('Release requires signed native shell inputs')
+   def python = providers.gradleProperty('kotReleasePython').getOrElse('python3')
+   def verifier = new File(rootProject.projectDir, '../../scripts/check_native_release.py').canonicalFile
+   providers.exec {
+     commandLine python, verifier.absolutePath, '--assets', kotShellAssets,
+       '--key', kotShellKey, '--pin', kotShellPin, '--bundle', kotShellBundle
+   }.result.get().assertNormalExitValue()
+ }
 }
 dependencies {
  implementation 'androidx.webkit:webkit:1.13.0'

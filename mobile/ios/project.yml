@@ -36,6 +36,16 @@ targets:
           test -f "$SRCROOT/kot-shell/manifest.kot"
           test -f "$SRCROOT/kot-shell/worker.js"
           test -d "$SRCROOT/kot-shell/assets"
+          if [ "$CONFIGURATION" = "Release" ]; then
+            "${KOT_RELEASE_PYTHON:-python3}" "$SRCROOT/../../scripts/check_native_release.py" --assets "$SRCROOT" --key "$KOT_SHELL_KEY_HEX" --pin "$KOT_SHELL_KEY_SHA256" --bundle "$KOT_SHELL_BUNDLE_ID"
+          fi
+    postBuildScripts:
+      - name: Verify packaged Release resources
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          if [ "$CONFIGURATION" != "Release" ]; then exit 0; fi
+          "${KOT_RELEASE_PYTHON:-python3}" "$SRCROOT/../../scripts/check_native_release.py" --assets "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH" --key "$KOT_SHELL_KEY_HEX" --pin "$KOT_SHELL_KEY_SHA256" --bundle "$KOT_SHELL_BUNDLE_ID"
     info:
       path: App/Info.plist
       properties:

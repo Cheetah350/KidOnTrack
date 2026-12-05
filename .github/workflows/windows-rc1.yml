@@ -44,7 +44,7 @@ jobs:
         run: |
           $env:PYTHONPATH = "."
           $assets = Join-Path $env:RUNNER_TEMP "kot-signed-assets"
-          $pins = @(python tests/prepare_native_shell_fixture.py $assets)
+          $pins = @(python tests/prepare_native_shell_fixture.py $assets --ocr)
           if ($LASTEXITCODE -ne 0 -or $pins.Count -ne 3) { throw "Signed shell fixture preparation failed" }
           dotnet publish windows/Server/KidOnTrack.Server.csproj -c Release -r win-x64 --self-contained true -o out/server
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -6,7 +6,8 @@ import shutil
 import tempfile
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from scripts import prepare_ocr_pack as pack, sign_web_bundle as signer
+from scripts import prepare_ocr_pack as pack, sign_web_bundle as signer, check_native_release
+from cryptography.hazmat.primitives import serialization
 from scripts.export_web_shell import export
 
 ROOT = Path(__file__).resolve().parents[1] / 'kidontrack/static'
@@ -23,6 +24,8 @@ def main():
         identity = manifest['bundle_id']
         shell = export(root, signer.sign(identity, key), key.public_key(),
                        signer.fingerprint(key.public_key()), identity, base / 'kot-shell')
+        raw_key = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+        check_native_release.verify_release(base, raw_key, signer.fingerprint(key.public_key()), identity)
         signed_index = (shell / 'assets' / signer.digest(b'/static/ocr-index.kot')).read_bytes()
         assert signed_index == index
         lines = signed_index.decode('ascii').splitlines()
