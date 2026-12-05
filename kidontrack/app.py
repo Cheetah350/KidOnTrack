@@ -410,7 +410,11 @@ def build_backup():
 @app.post('/api/backup')
 def backup(u=Depends(parent)):
     directory,path=build_backup()
-    return FileResponse(path,filename=f'KidOnTrack-{db.today()}.sqlite3',media_type='application/octet-stream',background=BackgroundTask(shutil.rmtree,directory))
+    try:
+        return FileResponse(path,filename=f'KidOnTrack-{db.today()}.sqlite3',media_type='application/octet-stream',background=BackgroundTask(shutil.rmtree,directory))
+    except BaseException:
+        shutil.rmtree(directory)
+        raise
 
 NATIVE_BACKUPS=backup_chunks.BackupChunks()
 

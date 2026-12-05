@@ -236,7 +236,7 @@ def test_disable_legacy_password_keeps_paired_device(clients,monkeypatch):
     assert p.put('/api/users/'+str(uid),json=u).status_code==400
 
 
-@pytest.mark.parametrize('stage',['copy','sanitize','success'])
+@pytest.mark.parametrize('stage',['copy','sanitize','response','success'])
 def test_web_backup_private_directory_cleanup(clients,tmp_path,monkeypatch,stage):
     root=tmp_path/'exports'; root.mkdir()
     original=tempfile.mkdtemp
@@ -244,6 +244,7 @@ def test_web_backup_private_directory_cleanup(clients,tmp_path,monkeypatch,stage
     def fail(*args,**kwargs): raise RuntimeError('synthetic backup failure')
     if stage=='copy': monkeypatch.setattr(db,'backup_to',fail)
     if stage=='sanitize': monkeypatch.setattr(db,'invalidate_credentials',fail)
+    if stage=='response': monkeypatch.setattr(module,'FileResponse',fail)
     if stage=='success':
         assert clients.post('/api/backup').status_code==200
     else:
