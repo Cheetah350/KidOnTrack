@@ -515,3 +515,31 @@ def test_recovery_credentials_bound_to_existing_account(clients,monkeypatch):
         r=recovered.post('/api/pairing/redeem',json={'token':invitation,'recovery_user_id':a})
         assert r.status_code==200,r.text
         assert recovered.get('/api/me').json()['user']['id']==a
+
+
+def test_direct_native_backup_export_permissions_and_restore(clients,tmp_path):
+    p=clients
+    a=create_child(p,'Alex');make_task(p,[a])
+    s=child('Alex')
+    endpoint='/api/backup/export'
+    body={'user_id':1}
+    assert s.post(endpoint,json={'user_id':a}).status_code==403
+    assert s.post(endpoint+'/check',json={'user_id':a}).status_code==403
+    assert p.post(endpoint,json={'user_id':a}).status_code==401
+    assert p.post(endpoint+'/check',json={'user_id':a}).status_code==401
+    assert p.post(endpoint,json={'user_id':True}).status_code==422
+    assert p.post(endpoint,json=body,headers={'Range':'bytes=0-100'}).status_code==416
+    assert p.post(endpoint,json=body,headers={'X-MyRoutine':'0'}).status_code==403
+    r=p.post(endpoint,json=body);assert r.status_code==200,r.text
+    assert r.headers['content-type']=='application/octet-stream'
+    assert r.headers['cache-control']=='no-store'
+    assert int(r.headers['content-length'])==len(r.content)
+    path=tmp_path/'direct-native-copy.sqlite3';path.write_bytes(r.content)
+    with sqlite3.connect(path) as c:
+        assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+        assert c.execute('SELECT count(*) FROM sessions').fetchone()[0]==0
+        assert c.execute('SELECT count(*) FROM secret_store').fetchone()[0]==0
+        assert c.execute('SELECT count(*) FROM tasks').fetchone()[0]==1
+    assert p.post(endpoint+'/check',json=body).status_code==204
+    assert p.post('/api/logout').status_code==200
+    assert p.post(endpoint+'/check',json=body).status_code==401

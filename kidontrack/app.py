@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from argon2.exceptions import VerificationError
-from . import db, __version__, backup_chunks
+from . import db, __version__, backup_chunks, backup_export
 from .localization import Language
 
 STATIC=Path(__file__).parent/'static'
@@ -418,6 +418,38 @@ def backup(u=Depends(parent)):
     except BaseException:
         shutil.rmtree(directory)
         raise
+
+# Native disk-to-disk export. Keep the existing browser and older signed
+# clients' chunk contract intact. The UI identity is checked before work,
+# again before sending the snapshot, and again by the native exporter.
+BACKUP_EXPORTS=backup_export.ExportStore()
+
+class BackupExportRequest(BaseModel):
+    user_id:int=Field(ge=1,le=9007199254740991,strict=True)
+
+def backup_export_identity(body,request):
+    u=parent(actor(request))
+    if u['id']!=body.user_id:fail('Session expirée',401)
+
+@app.post('/api/backup/export')
+def export_backup(body:BackupExportRequest,request:Request,u=Depends(parent)):
+    if u['id']!=body.user_id:fail('Session expirée',401)
+    if request.headers.get('range') is not None:fail('Sauvegarde impossible',416)
+    def build():
+        directory,path=build_backup()
+        try:
+            backup_export_identity(body,request)
+            return directory,path
+        except BaseException:
+            shutil.rmtree(directory)
+            raise
+    try:return BACKUP_EXPORTS.response(build,f'KidOnTrack-{db.today()}.sqlite3')
+    except backup_export.ExportBusy:fail('Sauvegarde impossible',429)
+
+@app.post('/api/backup/export/check',status_code=204)
+def check_backup_export(body:BackupExportRequest,u=Depends(parent)):
+    if u['id']!=body.user_id:fail('Session expirée',401)
+    return Response(status_code=204)
 
 NATIVE_BACKUPS=backup_chunks.BackupChunks()
 
