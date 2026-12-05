@@ -29,7 +29,8 @@ async function run(appSource,transportSource){
         }
     }
     // Real adapter logic; native request/reply transport is the double.
-    const factory=new Function('window',transportSource+'\nreturn KotNativeTransport;');
+    const factory=new Function('window','setTimeout','clearTimeout',transportSource+'\nreturn KotNativeTransport;');
+    const entropy={getRandomValues:words=>{words.fill(0);return words}};
     {
         const calls=[];
         const bridge={postMessage(text){calls.push(JSON.parse(text));}};
@@ -60,16 +61,30 @@ async function run(appSource,transportSource){
         const calls=[],listeners=new Set();
         const bridge={postMessage(message){calls.push(message)},addEventListener(name,fn){equal(name,'message');listeners.add(fn)},removeEventListener(name,fn){equal(name,'message');listeners.delete(fn)}};
         const emit=data=>{for(const fn of [...listeners])fn({data})};
-        const t=factory({__kotWindowsBackup:true,fetch:()=>{},chrome:{webview:bridge}});
+        const timers=new Map();let sequence=0;
+        const setTimer=(fn,delay)=>{equal(delay,16*60*1000);timers.set(++sequence,fn);return sequence};
+        const clearTimer=id=>timers.delete(id);
+        const window={__kotWindowsBackup:true,fetch:()=>{},chrome:{webview:bridge},crypto:entropy};
+        const t=factory(window,setTimer,clearTimer);
         const first=t.exportBackup(9);equal(calls,[{kind:'export',id:1,userId:9}]);
         await rejects(()=>t.exportBackup(9));emit({kind:'other',id:1,status:'saved'});emit({kind:'kotBackup',id:99,status:'saved'});
-        equal(listeners.size,1);t.cancelBackup();equal(calls.at(-1),{kind:'cancel'});
-        emit({kind:'kotBackup',id:1,status:'cancelled'});equal(await first,'cancelled');equal(listeners.size,0);passed++;
+        equal(listeners.size,1);t.cancelBackup();equal(calls.at(-1),{kind:'cancel',id:1});
+        equal(await first,'cancelled');equal(listeners.size,0);equal(timers.size,0);passed++;
         const second=t.exportBackup(9);emit({kind:'kotBackup',id:1,status:'saved'});equal(listeners.size,1);
-        emit({kind:'kotBackup',id:2,status:'unauthorized'});equal(await second,'unauthorized');equal(listeners.size,0);passed++;
+        emit({kind:'kotBackup',id:2,status:'unauthorized'});equal(await second,'unauthorized');equal(listeners.size,0);equal(timers.size,0);passed++;
         for(const id of [true,'9',0,-1,1.5,Number.MAX_SAFE_INTEGER+1]){await rejects(()=>t.exportBackup(id));passed++}
         equal(calls.length,3);
-        bridge.postMessage=()=>{throw Error('closed')};await rejects(()=>t.exportBackup(9));equal(listeners.size,0);passed++;
+        const third=t.exportBackup(9),expired=[...timers.values()][0];
+        expired();equal(await third,'failed');equal(calls.at(-1),{kind:'cancel',id:3});equal(listeners.size,0);equal(timers.size,0);passed++;
+        const fourth=t.exportBackup(9);expired();emit({kind:'kotBackup',id:3,status:'saved'});equal(listeners.size,1);
+        emit({kind:'kotBackup',id:4,status:'saved'});equal(await fourth,'saved');equal(timers.size,0);passed++;
+        const fifth=t.exportBackup(9);emit({kind:'kotBackup',id:5,status:'invalid'});equal(await fifth,'failed');passed++;
+        const newWindow={...window,crypto:{getRandomValues:words=>{words.fill(123);return words}}};
+        const other=factory(newWindow,setTimer,clearTimer),fresh=other.exportBackup(9);
+        const freshId=calls.at(-1).id;ok(freshId>4095&&Number.isSafeInteger(freshId));
+        emit({kind:'kotBackup',id:1,status:'saved'});equal(listeners.size,1);
+        emit({kind:'kotBackup',id:freshId,status:'saved'});equal(await fresh,'saved');equal(timers.size,0);passed++;
+        bridge.postMessage=()=>{throw Error('closed')};await rejects(()=>t.exportBackup(9));equal(listeners.size,0);equal(timers.size,0);passed++;
     }
     await rejects(()=>factory({__kotWindowsBackup:true,fetch:()=>{}}).exportBackup(7));passed++;
     await rejects(()=>factory({fetch:()=>{}}).exportBackup(7));passed++;

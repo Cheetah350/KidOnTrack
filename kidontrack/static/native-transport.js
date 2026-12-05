@@ -4,7 +4,16 @@ const KotNativeTransport=(()=>{
     const androidBackup=window.__kotAndroidBackup===true;
     const iosBackup=window.__kotIOSNativeTransport===true;
     const windowsBackup=window.__kotWindowsBackup===true;
-    let pendingBackup=null,backupSequence=0;
+    let pendingBackup=null,backupSequence=0,windowsBase=null,windowsSequence=0;
+    function windowsId(){
+        // A fresh document cannot reuse an old document's reply/cancel IDs.
+        if(windowsBase===null){
+            const words=window.crypto.getRandomValues(new Uint32Array(2));
+            windowsBase=((words[0]&255)*4294967296+words[1])*4096;
+        }
+        if(windowsSequence>=4095)throw TypeError('Native export sequence exhausted');
+        return windowsBase+(++windowsSequence);
+    }
     async function exportBackup(userId){
         if(!Number.isSafeInteger(userId)||userId<1||pendingBackup)throw TypeError('Invalid native export');
         if(iosBackup){
@@ -17,17 +26,36 @@ const KotNativeTransport=(()=>{
         if(windowsBackup){
             const bridge=window.chrome?.webview;
             if(!bridge)throw TypeError('Native export unavailable');
-            const id=++backupSequence;
+            const id=windowsId();
             return new Promise((resolve,reject)=>{
-                const receive=event=>{
+                let timer;
+                const request={id,cancel:()=>abandon('cancelled')};
+                function finish(status,error){
+                    if(pendingBackup!==request)return;
+                    pendingBackup=null;
+                    clearTimeout(timer);
+                    try{bridge.removeEventListener('message',receive)}catch{}
+                    if(error)reject(error);else resolve(status);
+                }
+                function abandon(status){
+                    if(pendingBackup!==request)return;
+                    // Retire this exact request before sending cancel; even a
+                    // synchronous late success must not win the timeout.
+                    finish(status);
+                    try{bridge.postMessage({kind:'cancel',id})}catch{}
+                }
+                function receive(event){
                     const result=event.data;
-                    if(!pendingBackup||pendingBackup.id!==id||result?.kind!=='kotBackup'||result.id!==id)return;
-                    bridge.removeEventListener('message',receive);pendingBackup=null;
-                    resolve(result.status);
-                };
-                pendingBackup={id,resolve,reject};
-                try{bridge.addEventListener('message',receive);bridge.postMessage({kind:'export',id,userId});}
-                catch(error){bridge.removeEventListener('message',receive);pendingBackup=null;reject(error);}
+                    if(pendingBackup!==request||result?.kind!=='kotBackup'||result.id!==id)return;
+                    finish(['saved','cancelled','failed','unauthorized'].includes(result.status)?result.status:'failed');
+                }
+                pendingBackup=request;
+                try{
+                    bridge.addEventListener('message',receive);
+                    // Native deadline is 15 minutes; leave a bounded reply grace.
+                    timer=setTimeout(()=>abandon('failed'),16*60*1000);
+                    bridge.postMessage({kind:'export',id,userId});
+                }catch(error){finish('failed',error);}
             });
         }
         if(!androidBackup||!window.KotBackup)throw TypeError('Native export unavailable');
@@ -49,7 +77,7 @@ const KotNativeTransport=(()=>{
         if(!pendingBackup)return;
         try{
             if(iosBackup)Promise.resolve(window.webkit?.messageHandlers?.kotTransport?.postMessage({kind:'cancelBackup'})).catch(()=>{});
-            else if(windowsBackup)window.chrome?.webview?.postMessage({kind:'cancel'});
+            else if(windowsBackup)pendingBackup.cancel();
             else window.KotBackup?.postMessage(JSON.stringify({kind:'cancel'}));
         }catch{}
     }

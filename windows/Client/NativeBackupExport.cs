@@ -52,9 +52,9 @@ internal sealed class NativeBackupExport
     bool Current(Job j) => !closed && committed && !owner.IsDisposed && job == j && !j.Stop.IsCancellationRequested &&
         epoch == j.Epoch && origin() == j.Origin && Root(core.Source, j.Origin);
 
-    async Task<string?> ReadSession(Uri server)
+    async Task<string?> ReadSession(Uri server, CancellationToken cancellation)
     {
-        var cookies = (await core.CookieManager.GetCookiesAsync(server.AbsoluteUri)).Where(c => c.Name == Cookie).ToArray();
+        var cookies = (await core.CookieManager.GetCookiesAsync(server.AbsoluteUri).WaitAsync(cancellation)).Where(c => c.Name == Cookie).ToArray();
         if (cookies.Length == 0) return null;
         if (cookies.Length != 1) throw new IOException("Ambiguous session");
         var c = cookies[0];
@@ -68,7 +68,7 @@ internal sealed class NativeBackupExport
     async Task EnsureCurrent(Job j)
     {
         if (!Current(j)) throw new OperationCanceledException();
-        var session = await ReadSession(j.Origin);
+        var session = await ReadSession(j.Origin, j.Stop.Token);
         if (!Current(j) || session != j.Session) throw new OperationCanceledException();
     }
 
@@ -100,8 +100,15 @@ internal sealed class NativeBackupExport
             if (obj.ValueKind != JsonValueKind.Object) return;
             var fields = obj.EnumerateObject().Select(x => x.Name).ToArray();
             if (fields.Distinct(StringComparer.Ordinal).Count() != fields.Length) return;
-            if (fields.Length == 1 && obj.TryGetProperty("kind", out var cancel) && cancel.ValueKind == JsonValueKind.String &&
-                cancel.GetString() == "cancel") { job?.Stop.Cancel(); return; }
+            if (obj.TryGetProperty("kind", out var cancel) && cancel.ValueKind == JsonValueKind.String &&
+                cancel.GetString() == "cancel")
+            {
+                if (fields.Length == 2 && obj.TryGetProperty("id", out var target) &&
+                    target.ValueKind == JsonValueKind.Number && target.TryGetInt64(out long cancelId) &&
+                    job is { } running && running.Id == cancelId && running.Epoch == epoch)
+                    running.Stop.Cancel();
+                return;
+            }
             id = Positive(obj.GetProperty("id"));
             long userId = Positive(obj.GetProperty("userId"));
             if (fields.Length != 3 || obj.GetProperty("kind").GetString() != "export" || job is not null)
@@ -111,7 +118,7 @@ internal sealed class NativeBackupExport
             string result;
             try
             {
-                next.Session = await ReadSession(server);
+                next.Session = await ReadSession(server, next.Stop.Token);
                 if (!Current(next)) throw new OperationCanceledException();
                 if (next.Session is null) throw new Unauthorized();
                 result = await Export(next);
