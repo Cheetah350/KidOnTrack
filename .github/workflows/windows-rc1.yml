@@ -32,7 +32,7 @@ jobs:
           python -m pip freeze
       - name: Compile and execute signed shell storage contracts
         run: |
-          dotnet run --project tests/WindowsShellVerifier/WindowsShellVerifier.csproj
+          dotnet run --project tests/WindowsShellVerifier/WindowsShellVerifier.csproj -- --reparse
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare local OCR assets
         shell: bash

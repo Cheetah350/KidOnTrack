@@ -70,3 +70,51 @@ Cross-check: all 32 existing inclusive date pairs match the manually reconstruct
 ## Owner decisions (2026-12-05)
 
 The owner confirmed retention and public use of the two project-generated logo/icon illustrations and their derivatives; see [branding provenance](branding/README.md). No change to images, third-party notices, or the project licence. PUB-03 owner approval recorded; no claim of exclusive copyright or exhaustive trademark clearance. The owner confirmed that only independently usable factual school dates and short labels are to be distributed, never FWB PDFs, graphics or layouts. Preserve the existing offline calendar functionality. The previous cross-check and official-act references remain the evidence; complete direct verification of the normative sources and review of historical copies are still required before final publication clearance. The owner explicitly declines publication of the historical personal Git email; PUB-01 remains blocking until history and GitHub exposure are sanitized and checked. Do not write the actual email in tracked files.
+
+## F02 — verification of statutory date facts (2026-12-05)
+
+The full articles of the normative acts were retrieved via Refli's reproduction of Belgian legislation (not the school PDF layout). The authoritative references are:
+
+- A0: [28 February 2025, NUMAC 2025001959](https://refli.be/fr/lex/2025001959), Moniteur belge 12 March 2025, p.34353, art.3 (last day 3 July 2026).
+- A1: [17 October 2025, NUMAC 2025008011](https://refli.be/fr/lex/2025008011), Moniteur belge 29 October 2025, p.82507, arts.3–5; [Gallilex 53760](https://gallilex.cfwb.be/textes-normatifs/53760).
+- A2: [4 September 2026, NUMAC 2026006579](https://refli.be/fr/lex/2026006579), Moniteur belge 14 September 2026, p.49894, arts.3–5; [Gallilex 54173](https://gallilex.cfwb.be/textes-normatifs/54173).
+- A3: [4 September 2026, NUMAC 2026006583](https://refli.be/fr/lex/2026006583), Moniteur belge 14 September 2026, p.49896, arts.3–5; [Gallilex 54174](https://gallilex.cfwb.be/textes-normatifs/54174).
+
+Use art.4 of each act for compulsory schools, not the distinct academy calendar. The product treats the civil weekend following each multi-day Friday-ending break as part of the continuous family holiday interval, as in the ministry's [school calendar](https://www.enseignement.be/calendrier-scolaire). The 2027–28 winter break begins 27 December, not the academy's 25 December. The 2026 community celebration and 2028 Armistice fall on a weekend and are retained as civil commemorations, not extra weekdays off: their factual dates appear in art.5 and in the published calendars (also [WBE](https://www.wbe.be/vie-a-lecole/calendrier-scolaire/) for 2026). Summer is derived from the day after the last school day to the day before the next first school day (art.3), clipped to the existing coverage; no future dates extrapolated. The spring intervals already cover Ascension 2027 and 2029. Locally authorized school-specific exceptions are distinct from these defaults.
+
+| Existing civil start | Existing civil end | Normative reference / derivation |
+|---|---|---|
+| 2026-08-01 | 2026-08-23 | A0/A1 art.3 (clipped) |
+| 2026-09-27 | 2026-09-27 | A1 art.5 + WBE (Sunday) |
+| 2026-10-19 | 2026-11-01 | A1 art.4.1; Friday 2026-10-30 + weekend |
+| 2026-11-02 | 2026-11-02 | A1 art.4.2 |
+| 2026-11-11 | 2026-11-11 | A1 art.4.3 |
+| 2026-12-21 | 2027-01-03 | A1 art.4.4; Friday 2027-01-01 + weekend |
+| 2027-02-09 | 2027-02-09 | A1 art.4.5 |
+| 2027-02-22 | 2027-03-07 | A1 art.4.6; Friday 2027-03-05 + weekend |
+| 2027-03-29 | 2027-03-29 | A1 art.4.7 |
+| 2027-04-26 | 2027-05-09 | A1 art.4.8; Friday 2027-05-07 + weekend |
+| 2027-05-17 | 2027-05-17 | A1 art.4.9 |
+| 2027-07-03 | 2027-08-29 | A1/A2 art.3 |
+| 2027-09-27 | 2027-09-27 | A2 art.4.1 |
+| 2027-10-25 | 2027-11-07 | A2 art.4.2; Friday 2027-11-05 + weekend |
+| 2027-11-11 | 2027-11-11 | A2 art.4.3 |
+| 2027-12-27 | 2028-01-09 | A2 art.4.4; Friday 2028-01-07 + weekend |
+| 2028-02-28 | 2028-03-12 | A2 art.4.5; Friday 2028-03-10 + weekend |
+| 2028-04-17 | 2028-04-17 | A2 art.4.6 |
+| 2028-05-01 | 2028-05-14 | A2 art.4.7; Friday 2028-05-12 + weekend |
+| 2028-05-25 | 2028-05-25 | A2 art.4.8 |
+| 2028-06-05 | 2028-06-05 | A2 art.4.9 |
+| 2028-07-08 | 2028-08-27 | A2/A3 art.3 |
+| 2028-09-27 | 2028-09-27 | A3 art.4.1 |
+| 2028-10-23 | 2028-11-05 | A3 art.4.2; Friday 2028-11-03 + weekend |
+| 2028-11-11 | 2028-11-11 | A3 art.5.3 (Saturday) |
+| 2028-12-25 | 2029-01-07 | A3 art.4.3; Friday 2029-01-05 + weekend |
+| 2029-02-13 | 2029-02-13 | A3 art.4.4 |
+| 2029-02-26 | 2029-03-11 | A3 art.4.5; Friday 2029-03-09 + weekend |
+| 2029-04-02 | 2029-04-02 | A3 art.4.6 |
+| 2029-04-30 | 2029-05-13 | A3 art.4.7; Friday 2029-05-11 + weekend |
+| 2029-05-21 | 2029-05-21 | A3 art.4.8 |
+| 2029-07-07 | 2029-07-31 | A3 art.3 (clipped) |
+
+All 32 stored pairs were compared in order with the independently reconstructed ranges using a targeted JavaScript equality check; 32/32 match. No calendar data changed. The previous scan found no tracked original calendar PDF. Article XI.172 §2 of the Belgian Code of Economic Law ([2014 insertion act](https://etaamb.openjustice.be/fr/loi-du-19-avril-2014_n2014011298)) excludes official acts from copyright; these are factual dates derived independently from the normative texts, not a licensed copy of a protected website/database or graphical PDF. This resolves the requested documentary date-provenance check using a legal text reproduction; the official host pages themselves were not directly retrieved. It is not a blanket legal opinion or a grant of rights over other FWB materials. Preserve the existing functionality and no redistribution of the PDFs.

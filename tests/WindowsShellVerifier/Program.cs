@@ -214,6 +214,9 @@ try
         }
         finally { File.Delete(marker); }
         store.Select(second,nextKey,nextPin,nextBundle);
+        var afterReparse = store.Load(nextKey,nextPin,nextBundle);
+        Require(afterReparse.BundleId==nextBundle && Encoding.ASCII.GetString(afterReparse.ReadAsset("/"))=="next","reparse rejection preserves verified selection and bytes");
+        Console.WriteLine("Windows redirected candidate, asset and selection marker contracts: PASS");
     }
     string bootRoot=Path.Combine(work,"boot-store"),profile=Path.Combine(work,"profile");
     Directory.CreateDirectory(profile);
