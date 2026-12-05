@@ -1,5 +1,7 @@
 name: KidOnTrack
 options:
+  # Xcode folder references must exist even in an unsigned setup build.
+  preGenCommand: mkdir -p kot-shell kot-ocr
   deploymentTarget:
     iOS: '16.4'
 settings:

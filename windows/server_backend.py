@@ -174,9 +174,12 @@ def serve(directory):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info', 'prepare-renewal', 'replace-tls', 'announce-lan'])
+    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info', 'prepare-renewal', 'replace-tls', 'announce-lan', 'pdf-extract'])
     action = parser.parse_args().action
     try:
+        if action == 'pdf-extract':
+            from kidontrack.pdf_extract import main as extract_pdf
+            return extract_pdf()
         if action == 'prepare-tls':
             raw = sys.stdin.readline(4097)
             if len(raw) > 4096:

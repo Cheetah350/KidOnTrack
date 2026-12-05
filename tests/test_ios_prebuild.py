@@ -75,3 +75,17 @@ def test_full_pins_require_resources_and_release_verifier(build):
     for configuration in ('Debug', 'Release'):
         assert run(configuration, pins).returncode != 0
         assert not marker.exists()
+
+
+def test_generation_creates_empty_resources_without_overwriting_package(tmp_path):
+    shell = shutil.which('sh')
+    if shell is None:
+        pytest.skip('POSIX shell unavailable')
+    command = PROJECT.read_text().split('  preGenCommand: ', 1)[1].splitlines()[0]
+    subprocess.run([shell, '-ec', command], cwd=tmp_path, check=True, timeout=10)
+    for name in ('kot-shell', 'kot-ocr'):
+        assert (tmp_path / name).is_dir() and not list((tmp_path / name).iterdir())
+    manifest = tmp_path / 'kot-shell/manifest.kot'
+    manifest.write_bytes(b'fixture only')
+    subprocess.run([shell, '-ec', command], cwd=tmp_path, check=True, timeout=10)
+    assert manifest.read_bytes() == b'fixture only'

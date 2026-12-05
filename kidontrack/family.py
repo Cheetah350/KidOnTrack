@@ -316,7 +316,12 @@ def extract_text(raw,fmt):
         if not PDF_LOCK.acquire(blocking=False):
             raise HTTPException(503, 'Document processing busy')
         try:
-            result=subprocess.run([sys.executable,'-m','kidontrack.pdf_extract'],input=raw,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
+            if getattr(sys, 'frozen', False):
+                if sys.platform != 'win32':raise RuntimeError('Unsupported frozen PDF worker')
+                command=[sys.executable,'pdf-extract']
+            else:
+                command=[sys.executable,'-m','kidontrack.pdf_extract']
+            result=subprocess.run(command,input=raw,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
         finally:
             PDF_LOCK.release()
         return result.stdout.decode('utf-8')

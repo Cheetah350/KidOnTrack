@@ -1,5 +1,8 @@
 """Synthetic Windows CI check: actual frozen backend, certificate verified."""
+import base64
 import datetime
+import http.cookiejar
+import io
 import ipaddress
 import json
 import os
@@ -9,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -16,10 +20,80 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+
+def synthetic_pdf(pages=1, encrypted=False):
+    writer = PdfWriter()
+    font = DictionaryObject({
+        NameObject('/Type'): NameObject('/Font'), NameObject('/Subtype'): NameObject('/Type1'),
+        NameObject('/BaseFont'): NameObject('/Helvetica'), NameObject('/Encoding'): NameObject('/WinAnsiEncoding'),
+    })
+    font_ref = writer._add_object(font)
+    for _ in range(pages):
+        page = writer.add_blank_page(612, 792)
+        page[NameObject('/Resources')] = DictionaryObject({
+            NameObject('/Font'): DictionaryObject({NameObject('/F1'): font_ref}),
+        })
+        stream = DecodedStreamObject()
+        stream.set_data(b'BT /F1 20 Tf 50 700 Td <C9636F6C652073796E7468E97469717565> Tj ET')
+        page[NameObject('/Contents')] = writer._add_object(stream)
+    if encrypted:
+        writer.encrypt('fixture-only')
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def check_pdf_import(origin, context, config):
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),
+                                        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def post(path, value, status=200):
+        request = urllib.request.Request(origin + path, data=json.dumps(value).encode(),
+                                         headers={'Content-Type': 'application/json',
+                                                  'X-KidOnTrack': '1', 'Origin': origin})
+        try:
+            with opener.open(request, timeout=20) as response:
+                assert response.status == status
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            assert error.code == status, (path, error.code, status)
+            return json.load(error)
+
+    post('/api/login', {k: config[k] for k in ('username', 'password')})
+    uid = post('/api/users', {'username': 'fixture-child', 'name': 'Fixture child',
+                             'password': 'fixture-child-password'})['id']
+
+    def preview(raw, status=200):
+        return post('/api/family/import/preview', {'child_id': uid, 'format': 'pdf',
+                    'content': base64.b64encode(raw).decode()}, status)
+
+    valid = synthetic_pdf()
+    result = preview(valid)
+    assert result['text'].strip() == 'École synthétique' and result['requires_review'] and result['events'] == []
+    for rejected in (b'not a PDF', synthetic_pdf(31), synthetic_pdf(encrypted=True)):
+        preview(rejected, 400)
+    assert preview(valid)['text'].strip() == 'École synthétique'
+    print('Frozen HTTPS PDF import: valid UTF-8, malformed, page limit, encryption, recovery passed')
+
+
+def check_windows_worker_limits():
+    # Verify actual OS enforcement in a disposable source-mode child; the
+    # HTTPS test separately exercises the same limiter in the frozen worker.
+    allocation = "from kidontrack.pdf_extract import apply_limits, MEMORY_LIMIT; apply_limits(); bytearray(MEMORY_LIMIT * 2)"
+    result = subprocess.run([sys.executable, '-c', allocation], capture_output=True, timeout=15)
+    assert result.returncode != 0 and b'MemoryError' in result.stderr, result.stderr
+    spin = "from kidontrack.pdf_extract import apply_limits; apply_limits(); print('limited', flush=True)\nwhile True: pass"
+    result = subprocess.run([sys.executable, '-c', spin], capture_output=True, timeout=20)
+    assert result.returncode != 0 and b'limited' in result.stdout, result.stderr
+    print('Windows PDF worker native memory and CPU limits passed')
 
 
 def main():
     exe = str(Path(sys.argv[1]).resolve())
+    check_windows_worker_limits()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)
         env = dict(os.environ, LOCALAPPDATA=tmp)
@@ -58,6 +132,7 @@ def main():
                     time.sleep(.5)
             else:
                 raise RuntimeError('HTTPS smoke timed out')
+            check_pdf_import(origin, context, config)
         finally:
             if proc.poll() is None:
                 proc.stdin.write('stop\n')

@@ -64,6 +64,8 @@ jobs:
         run: |
           command -v xcodegen || brew install xcodegen
           xcodegen generate
+          test -d kot-shell && test -d kot-ocr
+          test ! -e kot-shell/manifest.kot
           xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrack -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/kot-ios" CODE_SIGNING_ALLOWED=NO build
       - name: Launch setup on an iPhone simulator
         run: |
@@ -96,6 +98,8 @@ jobs:
           pin=$(printf '%s\n' "$pins" | sed -n '2p')
           bundle=$(printf '%s\n' "$pins" | sed -n '3p')
           test "$(printf '%s\n' "$pins" | wc -l | tr -d ' ')" = 3
+          # Remove only the empty setup folder; never merge or overwrite a package.
+          rmdir mobile/ios/kot-shell
           cp -R "$RUNNER_TEMP/kot-ios-assets/kot-shell" mobile/ios/kot-shell
           cd mobile/ios
           xcodegen generate
