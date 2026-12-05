@@ -5,23 +5,30 @@ const fs=require('node:fs');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../kidontrack/static/app.js'),'utf8');
 const locale=source.slice(source.indexOf('let localeLoad='),source.indexOf('function browserName('));
-const api=source.slice(source.indexOf('async function api('),source.indexOf('function loginView('));
+const api=source.slice(source.indexOf('function apiGeneration()'),source.indexOf('async function nativeBackup('));
+const expiry=source.slice(source.indexOf('async function sessionExpired()'),source.indexOf('function recoveryPrompt()'));
 const response=(value,status=200)=>({ok:status>=200&&status<300,status,json:async()=>value});
 function harness(fetch){
     const stored=new Map(),nodes=new Map(),document={documentElement:{}};
     const $=key=>{if(!nodes.has(key))nodes.set(key,{setAttribute(){}});return nodes.get(key)};
-    const localStorage={setItem:(k,v)=>stored.set(k,v)};
+    const localStorage={getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v)};
     const env={fetch,$,localStorage,document,main:$('main'),esc:String,location:{reload(){}},stored,
         OfflineParent:{cached:()=>undefined},AdminConnection:{unavailable(){},async requireOnline(){}},
-        resetSession:()=>{env.reset++},loginView(){},reset:0};
+        OfflineWindow:{isLocked:()=>env.locked,async lockSession(){env.locked=true;env.locks++;}},
+        loginView(){env.logins++},reset:0,locks:0,logins:0,locked:false,queue:['pending']};
     const run=new Function('env',`
-        const {fetch,$,localStorage,document,main,esc,location,OfflineParent,AdminConnection,resetSession,loginView}=env;
+        const {fetch,$,localStorage,document,main,esc,location,OfflineParent,OfflineWindow,AdminConnection,loginView}=env;
+        let apiSessionEpoch=0;
+        function resetSession(preserve){apiSessionEpoch++;me=null;env.reset++;if(!preserve)env.queue=[];}
+        function toast(){throw Error('Unexpected storage failure');}
+        const F=k=>k;
         const LANGS={en:'English',fr:'Français',nl:'Nederlands',de:'Deutsch'};
         const DRAFT_LANGS=new Set(),ACTIVE_LANGS=new Set(['en','fr','nl','de','es']);
         let language='fr',dict={},routeNames,weekday,modeLabel,me=null;
         const tr=k=>Object.hasOwn(dict,k)?dict[k]:String(k);
         ${locale}
         ${api}
+        ${expiry}
         return {loadLanguage,localeRecoveryView,api,setMe:v=>me=v,state:()=>({language,dict,LANGS,DRAFT_LANGS,lang:document.documentElement.lang})};
     `)(env);
     return {env,...run};
@@ -61,8 +68,13 @@ async function run(){
     const gateway=harness(async()=>response({},status));
     for(const code of [502,503,504]){status=code;await assert.rejects(gateway.api('/me'),e=>e.status===code&&e.network===true)}
     status=503;await assert.rejects(gateway.api('/tasks','POST',{}),e=>e.status===503&&!e.network);
-    status=401;await assert.rejects(gateway.api('/me'),e=>e.status===401&&!e.network);assert.equal(gateway.env.reset,1);
+    status=401;gateway.setMe({id:1,role:'child'});
+    await assert.rejects(gateway.api('/me'),e=>e.status===401&&!e.network);assert.equal(gateway.env.reset,1);
+    assert.equal(gateway.env.locks,1);assert.equal(gateway.env.logins,1);assert.equal(gateway.env.locked,true);
+    assert.deepEqual(gateway.env.queue,['pending'],'revocation preserves pending intentions');
     status=403;await assert.rejects(gateway.api('/me'),e=>e.status===403&&!e.network);
+    assert.equal(gateway.env.locks,1);
+    await assert.rejects(gateway.api('/tasks'),e=>e.message==='Session expirée');
     console.log('Locale fallback, missing resources, retired locale, concurrent loading and read-only gateway recovery: PASS');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});
