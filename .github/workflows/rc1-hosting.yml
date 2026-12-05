@@ -1,14 +1,21 @@
 name: RC1 ARM64 local installation acceptance
 "on":
+  push:
+    branches:
+      - release/v0.9RC1
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   native-arm64:
+    if: github.ref == 'refs/heads/release/v0.9RC1'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Native ARM64 build using the exact runtime pins
@@ -58,7 +65,7 @@ jobs:
             sleep 1
           done
           docker exec kidontrack python -c 'from kidontrack import db; assert db.connect().execute("SELECT COUNT(*) FROM users").fetchone()[0]==1'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: kidontrack-rc1-arm64-install-kit
           path: ${{ runner.temp }}/KidOnTrack-RC1-refresh-arm64.zip

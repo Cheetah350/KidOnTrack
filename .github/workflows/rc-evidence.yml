@@ -1,14 +1,23 @@
 name: RC source evidence
 "on":
+  push:
+    branches:
+      - release/v0.9RC1
+    paths:
+      - '.github/workflows/rc-evidence.yml'
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   archive:
+    if: github.ref == 'refs/heads/release/v0.9RC1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -21,7 +30,7 @@ jobs:
           git archive --format=zip --prefix=KidOnTrack/ "$sha" > evidence/KidOnTrack-source.zip
           (cd evidence && sha256sum KidOnTrack-source.zip > SHA256SUMS)
           python3 scripts/audit_localization.py --output evidence/localization-audit.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: rc-source-evidence
