@@ -35,6 +35,8 @@ jobs:
           "$RUNNER_TEMP/ios-native-policy"
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/NativeShellPolicy.swift mobile/ios/App/NativeRecoveryRecord.swift tests/ios_recovery_record_contracts.swift -o "$RUNNER_TEMP/ios-recovery-record"
           "$RUNNER_TEMP/ios-recovery-record"
+          swiftc mobile/ios/App/NativeAuthResponse.swift tests/ios_auth_response_contracts.swift -o "$RUNNER_TEMP/ios-auth-response"
+          "$RUNNER_TEMP/ios-auth-response"
       - name: Verify signed shell and strict package grammar using Apple SDK
         run: |
           set -euo pipefail

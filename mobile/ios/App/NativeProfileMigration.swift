@@ -300,7 +300,9 @@ async function restore(raw,recovering=false){
               case .replace(let cookie) = try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date()) else { throw Failure.invalid }
         var data = Data()
         for try await byte in bytes { guard data.count < 128 * 1024 else { throw Failure.invalid }; data.append(byte) }
-        guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+        let verified = try NativeAuthResponse.canonical(path: path, status: http.statusCode,
+            type: http.value(forHTTPHeaderField: "Content-Type") ?? "", data: data)
+        guard let body = try JSONSerialization.jsonObject(with: verified) as? [String: Any],
               let user = NativeBridgeValues.identity(body["user"]), user.id == identity.id, user.role == identity.role else { throw Failure.invalid }
         // Persist immediately after the validated one-time exchange, before
         // the additional /me round trip or any IndexedDB work. This record is

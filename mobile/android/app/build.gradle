@@ -72,4 +72,5 @@ dependencies {
  // Lightweight Ed25519; no registration of the JCA provider. Exact APK acceptance pending.
  implementation 'org.bouncycastle:bcprov-jdk15to18:1.87'
  testImplementation 'junit:junit:4.13.2'
+ androidTestImplementation 'junit:junit:4.13.2'
 }

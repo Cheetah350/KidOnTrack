@@ -320,9 +320,15 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             guard auth, path == "/api/logout", (200...299).contains(http.statusCode) else { throw NativeShellPolicy.Rejected.session }
             do { try NativeShellVault.write(nil, profile: profile, origin: origin); cookie = nil }
             catch { detach(); throw error }
+            // The admitted successful deletion cookie is authoritative for
+            // logout, including a bodyless 204/205. The shared UI expects JSON.
+            return result(status: 200, type: "application/json", data: Data(#"{"ok":true}"#.utf8))
         case .replace(let value):
             guard (200...299).contains(http.statusCode),
                   (auth && path != "/api/logout") || (method == "GET" && path == "/api/me" && value.value == prior?.value) else { throw NativeShellPolicy.Rejected.session }
+            if auth {
+                data = try NativeAuthResponse.canonical(path: path, status: http.statusCode, type: type, data: data)
+            }
             do { try NativeShellVault.write(value, profile: profile, origin: origin); cookie = value }
             catch { detach(); throw error }
         }

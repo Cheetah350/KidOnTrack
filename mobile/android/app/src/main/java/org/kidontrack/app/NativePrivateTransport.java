@@ -145,8 +145,16 @@ final class NativePrivateTransport {
                 }
             }
             String type=NativeResponsePolicy.type(request.method,status,c.getHeaderField("Content-Type"),bytes.size(),NativeApiPolicy.MAX_RESPONSE);
+            byte[] body=bytes.toByteArray();
+            if(request.auth&&change.kind==NativeApiPolicy.Change.SET){
+                body=NativeAuthResponse.canonical(request.path,status,type,body);
+            }else if(request.auth&&change.kind==NativeApiPolicy.Change.CLEAR){
+                // The validated successful deletion cookie also covers
+                // bodyless logout; the shared UI consumes JSON.
+                status=200;type="application/json";body="{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            }
             JSONObject value=new JSONObject().put("status",status).put("type",type)
-                    .put("body",Base64.getEncoder().encodeToString(bytes.toByteArray()));
+                    .put("body",Base64.getEncoder().encodeToString(body));
             return new Result(value,cookie);
         }finally{c.disconnect();}
     }
