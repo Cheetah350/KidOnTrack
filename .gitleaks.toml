@@ -21,7 +21,7 @@ targetRules = ["generic-api-key"]
 description = "Public Ed25519 test-vector fingerprint"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^[ \t]*private static final String KEY="68d4093162490397c65df1ded11cae45a90eeff1068e506b8dad85d4791666ef";$''']
+regexes = ['''^\s*private static final String KEY="68d4093162490397c65df1ded11cae45a90eeff1068e506b8dad85d4791666ef";\s*$''']
 paths = ['''^(?:\./)?tests/ShellVerifierContracts\.java$''']
 
 # F04: independently reviewed synthetic fixture; exact rule, file and line.
@@ -30,5 +30,5 @@ targetRules = ["generic-api-key"]
 description = "Synthetic offline replay operation identifier"
 condition = "AND"
 regexTarget = "line"
-regexes = ['''^[ \t]*assert replay\(device,token,'custody-stale-001'\)=='conflict'$''']
+regexes = ['''^\s*assert replay\(device,token,'custody-stale-001'\)=='conflict'\s*$''']
 paths = ['''^(?:\./)?tests/test_offline_window\.py$''']
