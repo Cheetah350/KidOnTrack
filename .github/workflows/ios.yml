@@ -29,6 +29,8 @@ jobs:
           "$RUNNER_TEMP/ios-oauth"
           swiftc mobile/ios/App/NativeOcrIndex.swift tests/ios_ocr_index_contracts.swift -o "$RUNNER_TEMP/ios-ocr"
           "$RUNNER_TEMP/ios-ocr"
+          swiftc mobile/ios/App/NativeOcrIndex.swift mobile/ios/App/NativeOcrExecutor.swift tests/ios_ocr_executor_contracts.swift -o "$RUNNER_TEMP/ios-ocr-executor"
+          "$RUNNER_TEMP/ios-ocr-executor"
       - name: Native origin, API and cookie policy
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/NativeShellPolicy.swift tests/ios_native_policy_contracts.swift -o "$RUNNER_TEMP/ios-native-policy"

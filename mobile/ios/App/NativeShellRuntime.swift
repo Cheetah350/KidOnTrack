@@ -213,29 +213,14 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     private var allowed: Bool {
         active && Self.current === self && !UserDefaults.standard.bool(forKey: "erasing") && UserDefaults.standard.string(forKey: "origin") == origin
     }
-    private func verifiedAsset(_ asset: String) throws -> Data {
-        guard asset.hasPrefix(NativeOcrIndex.prefix) else { return try shell.readAsset(asset) }
-        return try NativeOcrIndex.read(shell.readAsset(NativeOcrIndex.index), target: asset, source: { name, size in
-            guard var path = Bundle.main.resourceURL?.appendingPathComponent("kot-ocr", isDirectory: true) else { throw NativeOcrIndex.Failure.invalid }
-            let fm = FileManager.default
-            guard try fm.attributesOfItem(atPath: path.path)[.type] as? FileAttributeType == .typeDirectory else { throw NativeOcrIndex.Failure.invalid }
-            let parts = name.split(separator: "/")
-            for (offset, part) in parts.enumerated() {
-                path = path.appendingPathComponent(String(part))
-                let attrs = try fm.attributesOfItem(atPath: path.path)
-                let expected: FileAttributeType = offset == parts.count - 1 ? .typeRegular : .typeDirectory
-                guard attrs[.type] as? FileAttributeType == expected else { throw NativeOcrIndex.Failure.invalid }
-            }
-            let file = try FileHandle(forReadingFrom: path)
-            defer { try? file.close() }
-            var data = Data()
-            while data.count <= size {
-                guard let next = try file.read(upToCount: min(65536, size + 1 - data.count)), !next.isEmpty else { break }
-                data.append(next)
-                if data.count > size { throw NativeOcrIndex.Failure.invalid }
-            }
-            return data
-        }, digest: NativeShellRuntime.digest)
+    private func verifiedOcr(_ asset: String, asBase64: Bool, isCurrent: () -> Bool) async throws -> NativeOcrExecutor.Output {
+        guard asset.hasPrefix(NativeOcrIndex.prefix), isCurrent(),
+              let root = Bundle.main.resourceURL?.appendingPathComponent("kot-ocr", isDirectory: true) else { throw NativeOcrIndex.Failure.invalid }
+        // Only the small index is verified on the UI actor; model/worker I/O,
+        // digest and optional base64 encoding use the bounded executor.
+        let index = try shell.readAsset(NativeOcrIndex.index)
+        return try await NativeOcrExecutor.read(index, target: asset, root: root, asBase64: asBase64,
+                                                isCurrent: isCurrent, digest: { NativeShellRuntime.digest($0) })
     }
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard allowed, let url = urlSchemeTask.request.url, urlSchemeTask.request.httpMethod == "GET",
@@ -244,18 +229,30 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         }
         let id = ObjectIdentifier(urlSchemeTask as AnyObject)
         tasks[id] = urlSchemeTask
-        // Read verified bytes before giving anything to WebKit. All callbacks
-        // are serialized on the main actor; stop cannot race delivery.
+        // Keep ownership through the asynchronous OCR read. A stop or
+        // detach removes the task; never call a stopped scheme task.
+        let epoch = documentState.epoch
         Task { @MainActor in
-            guard let task = tasks.removeValue(forKey: id) else { return }
-            guard allowed else { task.didFailWithError(NativeShellPolicy.Rejected.request); return }
+            guard let task = tasks[id] else { return }
             do {
-                let bytes = try verifiedAsset(asset)
+                guard allowed else { throw NativeShellPolicy.Rejected.request }
+                let bytes: Data
+                if asset.hasPrefix(NativeOcrIndex.prefix) {
+                    let output = try await verifiedOcr(asset, asBase64: false, isCurrent: {
+                        self.allowed && self.documentState.epoch == epoch && self.tasks[id] != nil
+                    })
+                    guard case .bytes(let verified) = output else { throw NativeShellPolicy.Rejected.response }
+                    bytes = verified
+                } else { bytes = try shell.readAsset(asset) }
+                guard allowed else { throw NativeShellPolicy.Rejected.request }
                 guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
                     "Content-Type": NativeShellPolicy.mime(asset), "Cache-Control": "no-store", "Content-Security-Policy": NativeShellPolicy.csp,
                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"]) else { throw NativeShellPolicy.Rejected.response }
+                guard tasks.removeValue(forKey: id) != nil else { return }
                 task.didReceive(response); task.didReceive(bytes); task.didFinish()
-            } catch { task.didFailWithError(NativeShellPolicy.Rejected.response) }
+            } catch {
+                if tasks.removeValue(forKey: id) != nil { task.didFailWithError(NativeShellPolicy.Rejected.response) }
+            }
         }
     }
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) { tasks.removeValue(forKey: ObjectIdentifier(urlSchemeTask as AnyObject)) }
@@ -270,7 +267,20 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         if !target.hasPrefix("/api/") {
             do {
                 guard method == "GET", payload == nil, let asset = NativeShellPolicy.asset(target) else { throw NativeShellPolicy.Rejected.request }
-                replyHandler(result(status: 200, type: NativeShellPolicy.mime(asset), data: try verifiedAsset(asset)), nil)
+                if asset.hasPrefix(NativeOcrIndex.prefix) {
+                    let epoch = documentState.epoch
+                    Task { @MainActor in
+                        do {
+                            let output = try await verifiedOcr(asset, asBase64: true, isCurrent: {
+                                self.allowed && self.documentState.committed && self.documentState.epoch == epoch
+                            })
+                            guard case .base64(let body) = output else { throw NativeShellPolicy.Rejected.response }
+                            replyHandler(["status": 200, "type": NativeShellPolicy.mime(asset), "body": body], nil)
+                        } catch { replyHandler(nil, "Verified resource unavailable") }
+                    }
+                } else {
+                    replyHandler(result(status: 200, type: NativeShellPolicy.mime(asset), data: try shell.readAsset(asset)), nil)
+                }
             } catch { replyHandler(nil, "Verified resource unavailable") }
             return
         }
