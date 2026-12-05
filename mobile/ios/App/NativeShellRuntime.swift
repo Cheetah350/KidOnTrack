@@ -60,6 +60,9 @@ enum NativeShellRuntime {
         let root = try privateDirectory()
         if let existing = try NativeProfileJournal.marker(root) {
             guard signed else { throw NativeShellPolicy.Rejected.session }
+            // A crash after marker publication but before cleanup is harmless;
+            // the provisional record is never an active shell credential.
+            if !origin.isEmpty { try NativeShellVault.writeRecovery(nil, profile: existing, origin: origin) }
             return existing
         }
         if !signed {
@@ -74,6 +77,7 @@ enum NativeShellRuntime {
             guard UserDefaults.standard.string(forKey: "origin") == origin,
                   !UserDefaults.standard.bool(forKey: "erasing") else { throw NativeShellPolicy.Rejected.session }
             try NativeProfileJournal.commit(root, profile: id, originHash: originHash)
+            try NativeShellVault.writeRecovery(nil, profile: id, origin: origin)
             return id
         }
         guard try !NativeProfileJournal.hasPending(root) else { throw NativeShellPolicy.Rejected.session }
@@ -111,30 +115,51 @@ enum NativeShellRuntime {
 
 /// Separate native cookie vault. No token is returned through a JS bridge.
 enum NativeShellVault {
-    static func query(profile: String, origin: String) -> [String: Any] {
+    private static func query(profile: String, origin: String, recovery: Bool = false) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "org.kidontrack.native-shell.session.v1",
+         kSecAttrService as String: recovery ? "org.kidontrack.native-shell.recovery.v1" : "org.kidontrack.native-shell.session.v1",
          kSecAttrAccount as String: profile + ":" + NativeShellRuntime.host(origin)]
     }
-    static func read(profile: String, origin: String) throws -> NativeShellPolicy.Session? {
-        var q = query(profile: profile, origin: origin)
+    private static func readData(profile: String, origin: String, recovery: Bool = false) throws -> Data? {
+        var q = query(profile: profile, origin: origin, recovery: recovery)
         q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data, data.count <= 1024 else { throw NativeShellPolicy.Rejected.session }
+        return data
+    }
+    static func read(profile: String, origin: String) throws -> NativeShellPolicy.Session? {
+        guard let data = try readData(profile: profile, origin: origin) else { return nil }
         let value = try JSONDecoder().decode(NativeShellPolicy.Session.self, from: data)
         guard NativeShellPolicy.Session.validToken(value.value) else { throw NativeShellPolicy.Rejected.session }
         return value.valid(at: Date()) ? value : nil
     }
+    static func readRecovery(profile: String, origin: String) throws -> NativeRecoveryRecord? {
+        guard let data = try readData(profile: profile, origin: origin, recovery: true) else { return nil }
+        let record = try JSONDecoder().decode(NativeRecoveryRecord.self, from: data)
+        guard record.validBinding(profile: profile, originHash: NativeShellRuntime.digest(Data(origin.utf8))) else {
+            throw NativeShellPolicy.Rejected.session
+        }
+        return record
+    }
+    static func writeRecovery(_ value: NativeRecoveryRecord?, profile: String, origin: String) throws {
+        if let value, !value.validBinding(profile: profile, originHash: NativeShellRuntime.digest(Data(origin.utf8))) {
+            throw NativeShellPolicy.Rejected.session
+        }
+        try writeData(value.map { try JSONEncoder().encode($0) }, profile: profile, origin: origin, recovery: true)
+    }
     static func write(_ value: NativeShellPolicy.Session?, profile: String, origin: String) throws {
-        let q = query(profile: profile, origin: origin)
-        guard let value else {
+        try writeData(value.map { try JSONEncoder().encode($0) }, profile: profile, origin: origin)
+    }
+    private static func writeData(_ data: Data?, profile: String, origin: String, recovery: Bool = false) throws {
+        let q = query(profile: profile, origin: origin, recovery: recovery)
+        guard let data else {
             let status = SecItemDelete(q as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw NativeShellPolicy.Rejected.session }
             return
         }
-        let data = try JSONEncoder().encode(value)
+        guard data.count <= 1024 else { throw NativeShellPolicy.Rejected.session }
         let status = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecSuccess { return }
         guard status == errSecItemNotFound else { throw NativeShellPolicy.Rejected.session }
@@ -182,6 +207,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     func detach() { active = false; navigationStarted(); tasks.removeAll(); session.invalidateAndCancel() }
     static func erase(profile: String, origin: String) throws {
         current?.detach(); current = nil
+        try NativeShellVault.writeRecovery(nil, profile: profile, origin: origin)
         try NativeShellVault.write(nil, profile: profile, origin: origin)
     }
     private var allowed: Bool {

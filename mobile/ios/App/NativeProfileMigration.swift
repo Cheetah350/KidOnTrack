@@ -26,12 +26,16 @@ function validate(raw){
         if(account&&(account.id!==u.id||account.role!==u.role))fail();
         account={id:u.id,role:u.role};
     }
-    function operations(items){
-        if(!Array.isArray(items)||items.length>20000||items.some(x=>!x||typeof x.id!=='string'||!x.id||x.id.length>128))fail();
+    function operations(items,limit){
+        if(!Array.isArray(items)||items.length>limit||items.some(x=>!x||typeof x.id!=='string'||!x.id||x.id.length>128))fail();
         if(new Set(items.map(x=>x.id)).size!==items.length)fail();
     }
     function pending(queue,conflicts){
-        operations(queue);operations(conflicts);
+        // A previously admitted source can contain 20k queued and 20k
+        // conflicting intentions. Recovery must admit their exact union,
+        // without enlarging the replay queue or the serialized byte limit.
+        operations(queue,20000);operations(conflicts,40000);
+        if(queue.length+conflicts.length>40000)fail();
         const ids=new Set(queue.map(x=>x.id));
         if(conflicts.some(x=>ids.has(x.id)))fail();
     }
@@ -147,13 +151,25 @@ async function restore(raw,recovering=false){
         let allowSessionless = NativeProfileJournal.allowsSessionlessMigration(payload)
         let cookie: NativeShellPolicy.Session?
         let recovering: Bool
-        do {
-            cookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
-            recovering = false
-        } catch Failure.noSession {
-            guard let recovery, let account else { throw Failure.noSession }
-            cookie = try await recoverSession(origin: origin, account: account, recovery: recovery)
+        // A pending recovery credential takes precedence over the old
+        // WebKit cookie: the destination may already contain the quarantine.
+        let staged = try NativeShellVault.readRecovery(profile: profile, origin: origin)
+        if let staged {
+            guard let account else {
+                try NativeShellVault.writeRecovery(nil, profile: profile, origin: origin)
+                throw Failure.invalid
+            }
+            cookie = try await resumeRecovery(origin: origin, profile: profile, account: account, staged: staged, recovery: recovery)
             recovering = true
+        } else {
+            do {
+                cookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
+                recovering = false
+            } catch Failure.noSession {
+                guard let account else { throw Failure.noSession }
+                cookie = try await resumeRecovery(origin: origin, profile: profile, account: account, staged: nil, recovery: recovery)
+                recovering = true
+            }
         }
         let target = try await Page.open(url: destination, rules: rules, legacy: false)
         let expected: String
@@ -176,7 +192,11 @@ async function restore(raw,recovering=false){
         guard latest == raw else { throw Failure.invalid }
         let currentCookie: NativeShellPolicy.Session?
         if recovering, let cookie {
-            currentCookie = try await checkSession(origin: origin, account: account, cookie: cookie)
+            do { currentCookie = try await checkSession(origin: origin, account: account, cookie: cookie) }
+            catch Failure.noSession {
+                try NativeShellVault.writeRecovery(nil, profile: profile, origin: origin)
+                throw Failure.noSession
+            }
         } else {
             currentCookie = try await migrationSession(origin: origin, account: account, allowSessionless: allowSessionless)
         }
@@ -224,7 +244,34 @@ async function restore(raw,recovering=false){
         return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
     }
 
-    private static func recoverSession(origin: String, account: [String: Any], recovery: Recovery) async throws -> NativeShellPolicy.Session {
+    private static func resumeRecovery(origin: String, profile: String, account: [String: Any],
+                                       staged: NativeRecoveryRecord?, recovery: Recovery?) async throws -> NativeShellPolicy.Session {
+        guard let identity = NativeBridgeValues.identity(account),
+              UserDefaults.standard.string(forKey: "origin") == origin,
+              !UserDefaults.standard.bool(forKey: "erasing") else { throw Failure.invalid }
+        if let staged {
+            guard staged.matches(profile: profile, originHash: NativeShellRuntime.digest(Data(origin.utf8)),
+                                 id: identity.id, role: identity.role) else {
+                try NativeShellVault.writeRecovery(nil, profile: profile, origin: origin)
+                throw Failure.invalid
+            }
+            do { return try await checkSession(origin: origin, account: account, cookie: staged.session) }
+            catch Failure.noSession {
+                // A proven expired/revoked credential cannot authorize a copy.
+                // Keep the source and any inert target; never reuse old grants.
+                try NativeShellVault.writeRecovery(nil, profile: profile, origin: origin)
+            }
+        }
+        guard let recovery else { throw Failure.noSession }
+        let cookie = try await recoverSession(origin: origin, profile: profile, account: account, recovery: recovery)
+        do { return try await checkSession(origin: origin, account: account, cookie: cookie) }
+        catch Failure.noSession {
+            try NativeShellVault.writeRecovery(nil, profile: profile, origin: origin)
+            throw Failure.noSession
+        }
+    }
+
+    private static func recoverSession(origin: String, profile: String, account: [String: Any], recovery: Recovery) async throws -> NativeShellPolicy.Session {
         guard let identity = NativeBridgeValues.identity(account),
               UserDefaults.standard.string(forKey: "origin") == origin,
               !UserDefaults.standard.bool(forKey: "erasing") else { throw Failure.invalid }
@@ -255,7 +302,15 @@ async function restore(raw,recovering=false){
         for try await byte in bytes { guard data.count < 128 * 1024 else { throw Failure.invalid }; data.append(byte) }
         guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let user = NativeBridgeValues.identity(body["user"]), user.id == identity.id, user.role == identity.role else { throw Failure.invalid }
-        return try await checkSession(origin: origin, account: account, cookie: cookie)
+        // Persist immediately after the validated one-time exchange, before
+        // the additional /me round trip or any IndexedDB work. This record is
+        // not the active shell vault and must be revalidated online on retry.
+        guard UserDefaults.standard.string(forKey: "origin") == origin,
+              !UserDefaults.standard.bool(forKey: "erasing") else { throw Failure.invalid }
+        let staged = NativeRecoveryRecord(profile: profile, originHash: NativeShellRuntime.digest(Data(origin.utf8)),
+                                          id: identity.id, role: identity.role, session: cookie)
+        try NativeShellVault.writeRecovery(staged, profile: profile, origin: origin)
+        return cookie
     }
 
     private static func checkSession(origin: String, account: [String: Any]?, cookie: NativeShellPolicy.Session) async throws -> NativeShellPolicy.Session {

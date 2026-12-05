@@ -58,5 +58,22 @@ function environment(local={},state=null,{present=state!==null,onRead}={}){
     const changedRecovery=environment(both.local,changed.state);await assert.rejects(changedRecovery.api.restore(bothRaw,true));count++;
     assert.equal(await source.api.snapshot(),raw);count++;
     assert.throws(()=>api.recoveryProjection('{"local":{},"state":null}'));count++;
+    // A2: preserve the entire previously valid union, including legacy v2.
+    for(const [queued,conflicts] of [[10000,10000],[10000,10001],[20000,20000]]){
+        const big=copy(fixture), ops=(prefix,n)=>Array.from({length:n},(_,i)=>({id:prefix+i}));
+        big.state.queue=ops('q',queued);big.state.conflicts=ops('c',conflicts);
+        big.local={'kot-offline-generation':big.state.generation,'kot-offline-v2':JSON.stringify({user:big.state.user,queue:ops('lq',queued),legacy_conflicts:ops('lc',conflicts),items:[],agenda:[],material:[]}), 'kidontrack-language':'fr'};
+        const input=JSON.stringify(big), expected=api.recoveryProjection(input), result=JSON.parse(expected);
+        assert.equal(result.state.queue.length,0);count++;
+        assert.deepEqual(result.state.conflicts,[...big.state.conflicts,...big.state.queue]);count++;
+        const legacyInput=JSON.parse(big.local['kot-offline-v2']), legacyResult=JSON.parse(result.local['kot-offline-v2']);
+        assert.deepEqual(legacyResult.legacy_conflicts,[...legacyInput.legacy_conflicts,...legacyInput.queue]);count++;
+        assert.equal(legacyResult.queue.length,0);count++;
+        assert.equal(api.recoveryProjection(expected),expected);count++;
+        const largeTarget=environment();await largeTarget.api.restore(input,true);
+        assert.equal(await largeTarget.api.snapshot(),expected);count++;
+    }
+    reject(f=>{f.state.queue=Array.from({length:20001},(_,i)=>({id:'q'+i}))});
+    reject(f=>{f.state.conflicts=Array.from({length:40000},(_,i)=>({id:'c'+i}))});
     console.log('iOS profile migration contracts: '+count+' PASS (IndexedDB double)');
 })().catch(e=>{console.error(e);process.exitCode=1});

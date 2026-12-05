@@ -33,6 +33,8 @@ jobs:
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/NativeShellPolicy.swift tests/ios_native_policy_contracts.swift -o "$RUNNER_TEMP/ios-native-policy"
           "$RUNNER_TEMP/ios-native-policy"
+          swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/App/ShellPackageMetadata.swift mobile/ios/App/NativeShellPolicy.swift mobile/ios/App/NativeRecoveryRecord.swift tests/ios_recovery_record_contracts.swift -o "$RUNNER_TEMP/ios-recovery-record"
+          "$RUNNER_TEMP/ios-recovery-record"
       - name: Verify signed shell and strict package grammar using Apple SDK
         run: |
           set -euo pipefail
