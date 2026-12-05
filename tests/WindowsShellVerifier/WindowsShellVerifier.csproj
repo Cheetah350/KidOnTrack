@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../windows/Verification/KidOnTrack.Verification.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../windows/Shared/NativeText.cs" Link="NativeText.cs" />
+    <EmbeddedResource Include="../../windows/Shared/native-text.json" LogicalName="KidOnTrack.NativeText.json" />
+  </ItemGroup>
 </Project>

@@ -255,3 +255,12 @@ try
 finally { Directory.Delete(work,recursive:true); }
 
 await NativeBackupContracts.Run();
+
+foreach (string nativeKey in NativeText.Keys)
+{
+    foreach (string code in new[] { "en", "fr", "nl", "de" })
+        Require(!string.IsNullOrWhiteSpace(NativeText.GetFor(nativeKey, code)), "native locale entry");
+    Require(NativeText.GetFor(nativeKey, "es") == NativeText.GetFor(nativeKey, "en"), "native English fallback");
+}
+Require(NativeText.GetFor("client_confirm_erase", "fr").Contains("non synchronisées"), "destructive warning");
+Console.WriteLine("Windows native locale resources and fallback contracts: PASS");

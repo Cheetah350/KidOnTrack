@@ -21,18 +21,18 @@ internal static class Program
 
 sealed class TrayHost : ApplicationContext
 {
-    readonly NotifyIcon icon = new() { Icon = SystemIcons.Application, Visible = true, Text = "KidOnTrack Server" };
+    readonly NotifyIcon icon = new() { Icon = SystemIcons.Application, Visible = true, Text = NativeText.Get("server_title") };
     readonly string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KidOnTrack", "Server");
-    readonly ToolStripMenuItem status = new("Stopped") { Enabled = false };
-    readonly ToolStripMenuItem start = new("Start");
-    readonly ToolStripMenuItem stop = new("Stop");
-    readonly ToolStripMenuItem open = new("Open KidOnTrack");
-    readonly ToolStripMenuItem setup = new("First setup");
-    readonly ToolStripMenuItem connection = new("Connection details");
-    readonly ToolStripMenuItem renew = new("Replace TLS certificate");
-    readonly ToolStripMenuItem announce = new("Discoverable for 2 minutes");
-    readonly ToolStripMenuItem autostart = new("Start with Windows");
-    readonly ToolStripMenuItem exit = new("Exit");
+    readonly ToolStripMenuItem status = new(NativeText.Get("server_stopped")) { Enabled = false };
+    readonly ToolStripMenuItem start = new(NativeText.Get("server_start"));
+    readonly ToolStripMenuItem stop = new(NativeText.Get("server_stop"));
+    readonly ToolStripMenuItem open = new(NativeText.Get("server_open"));
+    readonly ToolStripMenuItem setup = new(NativeText.Get("server_setup"));
+    readonly ToolStripMenuItem connection = new(NativeText.Get("server_connection"));
+    readonly ToolStripMenuItem renew = new(NativeText.Get("server_replace"));
+    readonly ToolStripMenuItem announce = new(NativeText.Get("server_announce"));
+    readonly ToolStripMenuItem autostart = new(NativeText.Get("server_autostart"));
+    readonly ToolStripMenuItem exit = new(NativeText.Get("server_exit"));
     readonly System.Windows.Forms.Timer monitor = new() { Interval = 3000 };
     static readonly HttpClient health = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2), MaxResponseContentBufferSize = 4096 };
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -67,13 +67,13 @@ sealed class TrayHost : ApplicationContext
     void Update()
     {
         bool running = backend is { HasExited: false };
-        status.Text = running ? (ready ? "Server ready — trusted HTTPS" : "Server process running — HTTPS not yet verified") : "Stopped";
+        status.Text = running ? (ready ? NativeText.Get("server_ready") : NativeText.Get("server_not_ready")) : NativeText.Get("server_stopped");
         setup.Enabled = !working && !File.Exists(ConfigPath) && !running;
         connection.Enabled = !working && File.Exists(ConfigPath);
         renew.Enabled = !working && !running && File.Exists(ConfigPath);
         bool advertising = announcer is { HasExited: false };
         announce.Enabled = !working && running;
-        announce.Text = advertising ? "Stop discovery announcement" : "Discoverable for 2 minutes";
+        announce.Text = advertising ? NativeText.Get("server_stop_announce") : NativeText.Get("server_announce");
         start.Enabled = !working && File.Exists(ConfigPath) && !running;
         stop.Enabled = !working && running;
         open.Enabled = !working && running && ready;
@@ -105,7 +105,7 @@ sealed class TrayHost : ApplicationContext
             else
                 key.SetValue(RunName, command, RegistryValueKind.String);
         }
-        catch { MessageBox.Show("Could not change the current user's startup preference."); }
+        catch { MessageBox.Show(NativeText.Get("server_autostart_failed")); }
         Update();
     }
 
@@ -224,14 +224,10 @@ sealed class TrayHost : ApplicationContext
         if (!data.SequenceEqual(cert.RawData) ||
             !string.Equals(Convert.ToHexString(SHA256.HashData(data)), expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException();
-        var message = "Public certificate SHA-256:\n" + expected + "\n\n"
-            + "Valid server certificate until " + info["expires"] + ".\n"
-            + "Verify this fingerprint on each device before trusting the issuer. "
-            + "Adding a root certificate can extend system trust; remove it when no longer needed. "
-            + "Never share the server private key. No certificate will be installed automatically.\n\nExport the public certificate?";
-        if (MessageBox.Show(owner, message, "KidOnTrack — certificate trust", MessageBoxButtons.YesNo,
+        var message = NativeText.Format("server_trust_warning", expected, info["expires"]);
+        if (MessageBox.Show(owner, message, NativeText.Get("server_trust_title"), MessageBoxButtons.YesNo,
             MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        using var picker = new SaveFileDialog { Filter = "Public certificate (*.cer)|*.cer",
+        using var picker = new SaveFileDialog { Filter = NativeText.Get("server_cert_filter"),
             FileName = "KidOnTrack-trust.cer", AddExtension = true, DefaultExt = "cer", OverwritePrompt = true };
         if (picker.ShowDialog(owner) != DialogResult.OK) return;
         if (!string.Equals(Path.GetExtension(picker.FileName), ".cer", StringComparison.OrdinalIgnoreCase))
@@ -249,18 +245,18 @@ sealed class TrayHost : ApplicationContext
         {
             var info = await BackendJson("identity-info");
             var url = info["origin"];
-            using var dialog = new Form { Text = "KidOnTrack — connection details", Width = 580, Height = 210,
+            using var dialog = new Form { Text = NativeText.Get("server_connection_title"), Width = 580, Height = 210,
                 StartPosition = FormStartPosition.CenterScreen };
             var box = new TextBox { Dock = DockStyle.Top, ReadOnly = true, Text = url };
-            var copy = new Button { Dock = DockStyle.Top, Text = "Copy HTTPS address", AutoSize = true };
+            var copy = new Button { Dock = DockStyle.Top, Text = NativeText.Get("server_copy_address"), AutoSize = true };
             copy.Click += (_, _) => { try { Clipboard.SetText(url); } catch { } };
-            var trust = new Button { Dock = DockStyle.Top, Text = "Verify / export public certificate",
+            var trust = new Button { Dock = DockStyle.Top, Text = NativeText.Get("server_export_cert"),
                 Enabled = info.ContainsKey("trust"), AutoSize = true };
-            trust.Click += (_, _) => { try { ExportTrust(info, dialog); } catch { MessageBox.Show(dialog,"Certificate export failed. Choose a new file."); } };
+            trust.Click += (_, _) => { try { ExportTrust(info, dialog); } catch { MessageBox.Show(dialog,NativeText.Get("server_export_failed")); } };
             dialog.Controls.Add(trust); dialog.Controls.Add(copy); dialog.Controls.Add(box);
             dialog.ShowDialog();
         }
-        catch { MessageBox.Show("Could not read the configured HTTPS identity."); }
+        catch { MessageBox.Show(NativeText.Get("server_identity_failed")); }
         finally { working = false; Update(); }
     }
 
@@ -270,38 +266,37 @@ sealed class TrayHost : ApplicationContext
         working = true; Update();
         try
         {
-            using var dialog = new Form { Text = "KidOnTrack — replace TLS certificate", Width = 680, Height = 290,
+            using var dialog = new Form { Text = NativeText.Get("server_replace_title"), Width = 680, Height = 290,
                 StartPosition = FormStartPosition.CenterScreen };
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2,
                 Padding = new Padding(12), AutoScroll = true };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var warning = new Label { Text = "The server is stopped. Its address, accounts and data will not change. "
-                + "A new issuer must be trusted on every device before reconnecting.", AutoSize = true, MaximumSize = new Size(620,0) };
+            var warning = new Label { Text = NativeText.Get("server_renew_warning"), AutoSize = true, MaximumSize = new Size(620,0) };
             layout.Controls.Add(warning); layout.SetColumnSpan(warning,2);
             var fields = new Dictionary<string,TextBox>();
             foreach (var name in new[] {"certificate","key"})
             {
                 var field = new TextBox { Dock = DockStyle.Top,
-                    PlaceholderText = name == "certificate" ? "New server certificate PEM" : "Matching private key PEM" };
+                    PlaceholderText = name == "certificate" ? NativeText.Get("server_new_cert") : NativeText.Get("server_matching_key") };
                 fields[name] = field; layout.Controls.Add(field);
-                var browse = new Button { Text = "Browse…", AutoSize = true };
+                var browse = new Button { Text = NativeText.Get("server_browse"), AutoSize = true };
                 browse.Click += (_, _) => {
-                    using var picker = new OpenFileDialog { Filter = "PEM files (*.pem)|*.pem|All files (*.*)|*.*", CheckFileExists = true };
+                    using var picker = new OpenFileDialog { Filter = NativeText.Get("server_pem_filter"), CheckFileExists = true };
                     if (picker.ShowDialog(dialog) == DialogResult.OK) field.Text = picker.FileName;
                 };
                 layout.Controls.Add(browse);
             }
-            var generate = new Button { Text = "Generate replacement identity", AutoSize = true };
+            var generate = new Button { Text = NativeText.Get("server_generate_replacement"), AutoSize = true };
             layout.Controls.Add(generate); layout.SetColumnSpan(generate,2);
-            var apply = new Button { Text = "Apply replacement", AutoSize = true, DialogResult = DialogResult.OK };
+            var apply = new Button { Text = NativeText.Get("server_apply_replacement"), AutoSize = true, DialogResult = DialogResult.OK };
             layout.Controls.Add(apply); layout.SetColumnSpan(apply,2);
             bool generating = false;
             dialog.FormClosing += (_, e) => { if (generating) e.Cancel = true; };
             generate.Click += async (_, _) =>
             {
                 if (generating || MessageBox.Show(dialog,
-                    "This generates a new public issuer. All devices must explicitly trust it; remove the old issuer when no longer needed. Continue?",
+                    NativeText.Get("server_new_issuer"),
                     "KidOnTrack",MessageBoxButtons.YesNo,MessageBoxIcon.Warning) != DialogResult.Yes) return;
                 generating = true; generate.Enabled = false; apply.Enabled = false;
                 try
@@ -309,52 +304,52 @@ sealed class TrayHost : ApplicationContext
                     var info = await BackendJson("prepare-renewal");
                     fields["certificate"].Text = info["certificate"]; fields["key"].Text = info["key"];
                     try { ExportTrust(info,dialog); }
-                    catch { MessageBox.Show(dialog,"Public certificate export failed; you can export it after applying."); }
+                    catch { MessageBox.Show(dialog,NativeText.Get("server_export_later")); }
                 }
-                catch { MessageBox.Show(dialog,"Unable to generate the replacement identity."); }
+                catch { MessageBox.Show(dialog,NativeText.Get("server_generation_failed")); }
                 finally { generating = false; generate.Enabled = true; apply.Enabled = true; }
             };
             dialog.Controls.Add(layout);
             if (dialog.ShowDialog() != DialogResult.OK) return;
-            if (MessageBox.Show("Apply the selected certificate and key? Keep the previous pair for rollback.",
+            if (MessageBox.Show(NativeText.Get("server_apply_confirm"),
                 "KidOnTrack",MessageBoxButtons.YesNo,MessageBoxIcon.Warning) != DialogResult.Yes) return;
             var result = await BackendJson("replace-tls",fields.ToDictionary(x=>x.Key,x=>x.Value.Text));
             var message = result["changed"] == "yes"
-                ? "Certificate replaced. Previous configuration saved at:\n"+result["previous_config"]
-                : "The selected paths are already configured.";
-            MessageBox.Show(message+"\nStart the server after configuring device trust.");
+                ? NativeText.Format("server_replaced", result["previous_config"])
+                : NativeText.Get("server_already_configured");
+            MessageBox.Show(message+NativeText.Get("server_start_after_trust"));
         }
-        catch { MessageBox.Show("Replacement refused. The existing configuration was not intentionally reset."); }
+        catch { MessageBox.Show(NativeText.Get("server_replace_refused")); }
         finally { working = false; Update(); }
     }
 
     async Task Setup()
     {
         if (working || File.Exists(ConfigPath)) return;
-        using var dialog = new Form { Text = "KidOnTrack — first setup", Width = 650, Height = 620, StartPosition = FormStartPosition.CenterScreen };
+        using var dialog = new Form { Text = NativeText.Get("server_setup_title"), Width = 650, Height = 620, StartPosition = FormStartPosition.CenterScreen };
         var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12), AutoScroll = true };
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var entries = new Dictionary<string, TextBox>();
         foreach (var field in new[] {
-            ("origin", "Trusted HTTPS address", "https://localhost:8443"),
-            ("bind", "Private bind IP", "127.0.0.1"),
-            ("certificate", "TLS certificate PEM path", ""),
-            ("key", "TLS private key PEM path", ""),
-            ("username", "Parent username", "admin"), ("name", "Parent name", "Parent"),
-            ("password", "Password (12+ characters)", ""), ("confirm", "Confirm password", "") })
+            ("origin", NativeText.Get("server_origin"), "https://localhost:8443"),
+            ("bind", NativeText.Get("server_bind"), "127.0.0.1"),
+            ("certificate", NativeText.Get("server_cert_path"), ""),
+            ("key", NativeText.Get("server_key_path"), ""),
+            ("username", NativeText.Get("server_parent_user"), "admin"), ("name", NativeText.Get("server_parent_name"), "Parent"),
+            ("password", NativeText.Get("server_password"), ""), ("confirm", NativeText.Get("server_confirm_password"), "") })
         {
             var box = new TextBox { Text = field.Item3, Dock = DockStyle.Top, UseSystemPasswordChar = field.Item1 is "password" or "confirm" };
             entries[field.Item1] = box;
-            grid.Controls.Add(new Label { Text = field.Item2, AutoSize = true });
+            grid.Controls.Add(new Label { Text = field.Item2, AutoSize = true, MaximumSize = new Size(170, 0) });
             if (field.Item1 is "certificate" or "key")
             {
                 var panel = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true };
                 panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
                 panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-                var browse = new Button { Text = "Browse…", AutoSize = true };
+                var browse = new Button { Text = NativeText.Get("server_browse"), AutoSize = true };
                 browse.Click += (_, _) => {
-                    using var picker = new OpenFileDialog { Filter = "PEM files (*.pem)|*.pem|All files (*.*)|*.*", CheckFileExists = true };
+                    using var picker = new OpenFileDialog { Filter = NativeText.Get("server_pem_filter"), CheckFileExists = true };
                     if (picker.ShowDialog(dialog) == DialogResult.OK) box.Text = picker.FileName;
                 };
                 panel.Controls.Add(box); panel.Controls.Add(browse); grid.Controls.Add(panel);
@@ -362,7 +357,7 @@ sealed class TrayHost : ApplicationContext
             else grid.Controls.Add(box);
         }
         var addresses = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
-        addresses.Items.Add("This computer only (loopback)");
+        addresses.Items.Add(NativeText.Get("server_loopback"));
         addresses.Items.AddRange(PrivateLanAddresses());
         addresses.SelectedIndex = 0;
         addresses.SelectedIndexChanged += (_, _) => {
@@ -370,21 +365,20 @@ sealed class TrayHost : ApplicationContext
             entries["bind"].Text = address;
             entries["origin"].Text = "https://" + (addresses.SelectedIndex <= 0 ? "localhost" : address) + ":8443";
         };
-        grid.Controls.Add(new Label { Text = "Choose local network", AutoSize = true });
+        grid.Controls.Add(new Label { Text = NativeText.Get("server_network"), AutoSize = true });
         grid.Controls.Add(addresses);
-        var warning = new Label { Text = "Select a local address and generate a local certificate or select existing PEM files. Trust must be configured on each client; no automatic trust, firewall or router changes are made.", AutoSize = true, MaximumSize = new Size(500, 0) };
+        var warning = new Label { Text = NativeText.Get("server_setup_warning"), AutoSize = true, MaximumSize = new Size(500, 0) };
         grid.Controls.Add(warning); grid.SetColumnSpan(warning, 2);
-        var prepare = new Button { Text = "Generate local certificate", AutoSize = true };
+        var prepare = new Button { Text = NativeText.Get("server_generate"), AutoSize = true };
         grid.Controls.Add(prepare); grid.SetColumnSpan(prepare, 2);
-        var confirm = new Button { Text = "Create first parent", DialogResult = DialogResult.OK, AutoSize = true };
+        var confirm = new Button { Text = NativeText.Get("server_create_parent"), DialogResult = DialogResult.OK, AutoSize = true };
         grid.Controls.Add(confirm); grid.SetColumnSpan(confirm, 2);
         bool preparing = false;
         dialog.FormClosing += (_, e) => { if (preparing) e.Cancel = true; };
         prepare.Click += async (_, _) =>
         {
             if (preparing || MessageBox.Show(dialog,
-                "Generate a new local server identity? Device trust must be configured explicitly. "
-                + "Keep the same server address; a new identity will require new device trust. No trust store is modified.",
+                NativeText.Get("server_generate_confirm"),
                 "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             preparing = true; confirm.Enabled = false; prepare.Enabled = false; addresses.Enabled = false;
             entries["origin"].Enabled = false; entries["bind"].Enabled = false;
@@ -395,9 +389,9 @@ sealed class TrayHost : ApplicationContext
                 entries["certificate"].Text = info["certificate"];
                 entries["key"].Text = info["key"];
                 try { ExportTrust(info, dialog); }
-                catch { MessageBox.Show(dialog, "Certificate generated; export failed. Retry from connection details after setup."); }
+                catch { MessageBox.Show(dialog, NativeText.Get("server_generated_export_failed")); }
             }
-            catch { MessageBox.Show(dialog, "Certificate generation refused. Check the private address and profile permissions."); }
+            catch { MessageBox.Show(dialog, NativeText.Get("server_generate_refused")); }
             finally {
                 preparing = false; confirm.Enabled = true; prepare.Enabled = true; addresses.Enabled = true;
                 entries["origin"].Enabled = true; entries["bind"].Enabled = true;
@@ -405,7 +399,7 @@ sealed class TrayHost : ApplicationContext
         };
         dialog.AcceptButton = confirm; dialog.Controls.Add(grid);
         if (dialog.ShowDialog() != DialogResult.OK) return;
-        if (entries["password"].Text != entries["confirm"].Text) { MessageBox.Show("Passwords do not match."); return; }
+        if (entries["password"].Text != entries["confirm"].Text) { MessageBox.Show(NativeText.Get("server_password_mismatch")); return; }
         working = true; Update();
         try
         {
@@ -418,7 +412,7 @@ sealed class TrayHost : ApplicationContext
             await process.WaitForExitAsync(timeout.Token);
             if (process.ExitCode != 0) throw new InvalidOperationException();
         }
-        catch { MessageBox.Show("Setup refused. Check the trusted certificate, private address and existing profile. Existing data was not reset."); }
+        catch { MessageBox.Show(NativeText.Get("server_setup_refused")); }
         finally { working = false; Update(); }
         if (File.Exists(ConfigPath)) await Start();
     }
@@ -427,8 +421,7 @@ sealed class TrayHost : ApplicationContext
     {
         if (working || backend is not { HasExited: false }) return;
         if (announcer is { HasExited: false }) { await StopAnnouncement(); Update(); return; }
-        if (MessageBox.Show("Show the server address on the local network for two minutes? "
-            + "No account, invitation or family information is advertised. Clients must still verify HTTPS.",
+        if (MessageBox.Show(NativeText.Get("server_announce_confirm"),
             "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
         working = true; Update();
         try
@@ -438,7 +431,7 @@ sealed class TrayHost : ApplicationContext
             await Task.Delay(750);
             if (announcer.HasExited) throw new InvalidOperationException();
         }
-        catch { MessageBox.Show("Discovery unavailable. Use the private IPv4 address or invitation link."); }
+        catch { MessageBox.Show(NativeText.Get("server_discovery_failed")); }
         finally { working = false; Update(); }
     }
 
@@ -473,7 +466,7 @@ sealed class TrayHost : ApplicationContext
             await Task.Delay(750);
             if (backend.HasExited) throw new InvalidOperationException();
         }
-        catch { MessageBox.Show("Unable to start KidOnTrack. Check the server configuration."); }
+        catch { MessageBox.Show(NativeText.Get("server_start_failed")); }
         finally { working = false; Update(); }
         await Probe();
     }
@@ -494,7 +487,7 @@ sealed class TrayHost : ApplicationContext
                 catch (OperationCanceledException) { if (!backend.HasExited) backend.Kill(entireProcessTree: true); }
             }
         }
-        catch { MessageBox.Show("Server shutdown needs verification."); }
+        catch { MessageBox.Show(NativeText.Get("server_stop_verify")); }
         finally { backend.Dispose(); backend = null; ready = false; working = false; Update(); }
     }
 
@@ -505,6 +498,6 @@ sealed class TrayHost : ApplicationContext
             if (!ready) throw new InvalidOperationException();
             Process.Start(new ProcessStartInfo(ConfiguredOrigin().AbsoluteUri) { UseShellExecute = true });
         }
-        catch { MessageBox.Show("Complete the HTTPS setup first."); }
+        catch { MessageBox.Show(NativeText.Get("server_https_first")); }
     }
 }

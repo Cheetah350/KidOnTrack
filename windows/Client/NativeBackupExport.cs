@@ -197,7 +197,7 @@ internal sealed class NativeBackupExport
             file.Flush(flushToDisk: true);
         }
         await Check(j);
-        using var picker = new FolderBrowserDialog();
+        using var picker = new FolderBrowserDialog { Description = NativeText.Get("client_backup_folder"), UseDescriptionForTitle = true };
         if (picker.ShowDialog(owner) != DialogResult.OK) return "cancelled";
         await Check(j);
         if (Free(picker.SelectedPath) < NativeBackupFile.Reserve || size > Free(picker.SelectedPath) - NativeBackupFile.Reserve)

@@ -8,4 +8,8 @@
     <AssemblyName>KidOnTrack.Server</AssemblyName>
     <Version>0.9.0-rc1</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/NativeText.cs" Link="NativeText.cs" />
+    <EmbeddedResource Include="../Shared/native-text.json" LogicalName="KidOnTrack.NativeText.json" />
+  </ItemGroup>
 </Project>

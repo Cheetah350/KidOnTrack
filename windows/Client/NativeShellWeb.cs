@@ -96,11 +96,5 @@ internal static class NativeShellWeb
         };
     }
 
-    internal static string Notice(bool profile) => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
-    {
-        "fr" => profile ? "Profil existant conservé. Migration du profil requise." : "Interface signée indisponible. Fermez puis rouvrez sans effacer les données.",
-        "nl" => profile ? "Bestaand profiel behouden. Profielmigratie vereist." : "Ondertekende interface niet beschikbaar. Sluit en heropen zonder gegevens te wissen.",
-        "de" => profile ? "Vorhandenes Profil bleibt erhalten. Profilmigration erforderlich." : "Signierte Oberfläche nicht verfügbar. Schließen und erneut öffnen, ohne Daten zu löschen.",
-        _ => profile ? "Existing profile retained. Profile migration required." : "Signed interface unavailable. Close and reopen without clearing data."
-    };
+    internal static string Notice(bool profile) => NativeText.Get(profile ? "client_profile_migration" : "client_shell_unavailable");
 }

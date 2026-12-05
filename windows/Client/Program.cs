@@ -23,7 +23,7 @@ sealed class ClientWindow : Form
 {
     readonly string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KidOnTrack", "Client");
     readonly WebView2 view = new() { Dock = DockStyle.Fill };
-    readonly ToolStripStatusLabel status = new("Connect to your family server");
+    readonly ToolStripStatusLabel status = new(NativeText.Get("client_connect_status"));
     Uri? origin;
     VerifiedShellStore.LoadedShell? verifiedShell;
     NativeBackupExport? backup;
@@ -39,9 +39,9 @@ sealed class ClientWindow : Form
     {
         Text = "KidOnTrack"; Width = 1100; Height = 760;
         var menu = new MenuStrip();
-        var connect = new ToolStripMenuItem("Connect");
-        var refresh = new ToolStripMenuItem("Refresh");
-        var forget = new ToolStripMenuItem("Forget this server");
+        var connect = new ToolStripMenuItem(NativeText.Get("client_connect"));
+        var refresh = new ToolStripMenuItem(NativeText.Get("client_refresh"));
+        var forget = new ToolStripMenuItem(NativeText.Get("client_forget"));
         menu.Items.AddRange([connect, refresh, forget]);
         var bar = new StatusStrip(); bar.Items.Add(status);
         Controls.Add(view); Controls.Add(bar); Controls.Add(menu); MainMenuStrip = menu;
@@ -144,7 +144,7 @@ sealed class ClientWindow : Form
                 else await Connect();
             }
             catch (NativeShellProfileException) { restartRequired = true; status.Text = NativeShellWeb.Notice(true); }
-            catch { restartRequired = true; status.Text = legacy ? "WebView2 runtime unavailable or initialization failed." : NativeShellWeb.Notice(false); }
+            catch { restartRequired = true; status.Text = legacy ? NativeText.Get("client_runtime_error") : NativeShellWeb.Notice(false); }
         };
     }
 
@@ -167,16 +167,7 @@ sealed class ClientWindow : Form
             && string.Equals(uri.GetLeftPart(UriPartial.Authority), origin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
     }
 
-    static string RecoveryNotice(bool restart)
-    {
-        return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
-        {
-            "fr" => restart ? "Fermez puis rouvrez le client. Les données locales sont conservées." : "L’interface s’est arrêtée. Réessayez sans effacer les données locales.",
-            "nl" => restart ? "Sluit de client en open hem opnieuw. Lokale gegevens blijven bewaard." : "De interface is gestopt. Probeer opnieuw zonder lokale gegevens te wissen.",
-            "de" => restart ? "Schließen und öffnen Sie den Client erneut. Lokale Daten bleiben erhalten." : "Die Oberfläche wurde beendet. Versuchen Sie es erneut, ohne lokale Daten zu löschen.",
-            _ => restart ? "Close and reopen the client. Local data is retained." : "The interface stopped. Retry without clearing local data."
-        };
-    }
+    static string RecoveryNotice(bool restart) => NativeText.Get(restart ? "client_restart" : "client_renderer_failed");
 
     static bool IsTlsFailure(CoreWebView2WebErrorStatus error) => error is
         CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect or
@@ -185,16 +176,7 @@ sealed class ClientWindow : Form
         CoreWebView2WebErrorStatus.CertificateRevoked or
         CoreWebView2WebErrorStatus.CertificateIsInvalid;
 
-    static string ConnectionNotice(bool tls)
-    {
-        return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
-        {
-            "fr" => tls ? "Certificat HTTPS non vérifié. Demandez à un parent de vérifier le serveur." : "Connexion ou interface indisponible. Réessayez sans effacer les données locales.",
-            "nl" => tls ? "HTTPS-certificaat niet geverifieerd. Vraag een ouder de server te controleren." : "Verbinding of interface niet beschikbaar. Probeer opnieuw zonder lokale gegevens te wissen.",
-            "de" => tls ? "HTTPS-Zertifikat nicht verifiziert. Bitte einen Elternteil, den Server zu prüfen." : "Verbindung oder Oberfläche nicht verfügbar. Versuche es erneut, ohne lokale Daten zu löschen.",
-            _ => tls ? "HTTPS certificate not verified. Ask a parent to check the server." : "Connection or interface unavailable. Retry without clearing local data."
-        };
-    }
+    static string ConnectionNotice(bool tls) => NativeText.Get(tls ? "client_tls_failed" : "client_connection_failed");
 
     void Retry(bool explicitRequest)
     {
@@ -295,44 +277,44 @@ sealed class ClientWindow : Form
     {
         if (restartRequired) { status.Text = RecoveryNotice(true); return; }
         if (!initialized || view.CoreWebView2 is null || erasing || connecting || File.Exists(EraseMarker)) return;
-        if (origin is not null) { status.Text = "Forget the current server before associating another one."; return; }
-        using var dialog = new Form { Text = "Associate KidOnTrack", Width = 570, Height = 360, StartPosition = FormStartPosition.CenterParent };
-        var box = new TextBox { Dock = DockStyle.Top, PlaceholderText = "HTTPS address or invitation link", Text = LocalServerSuggestion() };
-        var button = new Button { Text = "Connect", Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
-        var find = new Button { Dock = DockStyle.Top, Text = "Find local server", Enabled = File.Exists(DiscoveryPath) };
+        if (origin is not null) { status.Text = NativeText.Get("client_forget_first"); return; }
+        using var dialog = new Form { Text = NativeText.Get("client_associate"), Width = 570, Height = 360, StartPosition = FormStartPosition.CenterParent };
+        var box = new TextBox { Dock = DockStyle.Top, PlaceholderText = NativeText.Get("client_address"), Text = LocalServerSuggestion() };
+        var button = new Button { Text = NativeText.Get("client_connect"), Dock = DockStyle.Bottom, DialogResult = DialogResult.OK };
+        var find = new Button { Dock = DockStyle.Top, Text = NativeText.Get("client_find"), Enabled = File.Exists(DiscoveryPath) };
         var hints = new ListBox { Dock = DockStyle.Fill };
-        var note = new Label { Dock = DockStyle.Top, AutoSize = true, Text = "Discovery results are unverified addresses." };
+        var note = new Label { Dock = DockStyle.Top, AutoSize = true, MaximumSize = new Size(520, 0), Text = NativeText.Get("client_unverified") };
         using var cancel = new CancellationTokenSource();
         dialog.FormClosed += (_, _) => cancel.Cancel();
         hints.SelectedIndexChanged += (_, _) => { if (hints.SelectedItem is string choice) box.Text = choice; };
         find.Click += async (_, _) =>
         {
             find.Enabled = false; button.Enabled = false; hints.Items.Clear();
-            note.Text = "Searching for local servers…";
+            note.Text = NativeText.Get("client_searching");
             try
             {
                 var result = await Browse(cancel.Token);
                 if (dialog.IsDisposed || cancel.IsCancellationRequested) return;
                 hints.Items.AddRange(result);
-                note.Text = result.Length == 0 ? "No server found. Use its address or invitation link."
-                    : "Select an unverified address, then Connect.";
+                note.Text = result.Length == 0 ? NativeText.Get("client_none")
+                    : NativeText.Get("client_select");
             }
-            catch { if (!dialog.IsDisposed) note.Text = "Discovery unavailable. Enter the address manually."; }
+            catch { if (!dialog.IsDisposed) note.Text = NativeText.Get("client_discovery_failed"); }
             finally { if (!dialog.IsDisposed) { find.Enabled = true; button.Enabled = true; } }
         };
         dialog.Controls.Add(hints); dialog.Controls.Add(note); dialog.Controls.Add(find);
         dialog.Controls.Add(box); dialog.Controls.Add(button); dialog.AcceptButton = button;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var uri = Parse(box.Text);
-        if (uri is null) { status.Text = "Use a trusted HTTPS address or an invitation link."; return; }
+        if (uri is null) { status.Text = NativeText.Get("client_use_https"); return; }
         var candidate = new Uri(uri.GetLeftPart(UriPartial.Authority));
         connecting = true;
         try
         {
-            status.Text = "Checking the trusted KidOnTrack server…";
+            status.Text = NativeText.Get("client_checking");
             if (!await IsTrustedKidOnTrack(candidate))
             {
-                status.Text = "Server not verified. Check its address and certificate trust.";
+                status.Text = NativeText.Get("client_untrusted");
                 return;
             }
             if (erasing || origin is not null || IsDisposed) return;
@@ -344,7 +326,7 @@ sealed class ClientWindow : Form
             // The one-time invitation fragment is not persisted in the settings.
             view.CoreWebView2.Navigate(uri.AbsoluteUri);
         }
-        catch { status.Text = "Unable to save the association. Retry or clear local data."; }
+        catch { status.Text = NativeText.Get("client_association_failed"); }
         finally { connecting = false; }
     }
 
@@ -352,7 +334,7 @@ sealed class ClientWindow : Form
     {
         if (restartRequired) { status.Text = RecoveryNotice(true); return; }
         if (!initialized || view.CoreWebView2 is null || connecting) return;
-        if (MessageBox.Show(this, "Clear local data, including any unsynchronized changes?", "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        if (MessageBox.Show(this, NativeText.Get("client_confirm_erase"), "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         await EraseConfirmed();
     }
 
@@ -390,9 +372,9 @@ sealed class ClientWindow : Form
             if (File.Exists(AddressFile + ".tmp")) File.Delete(AddressFile + ".tmp");
             File.Delete(EraseMarker);
             origin = null; failed = false; navigating = false; erasing = false;
-            status.Text = "Local data cleared";
+            status.Text = NativeText.Get("client_erased");
         }
-        catch { status.Text = "Unable to clear local data. Do not associate a new account."; }
+        catch { status.Text = NativeText.Get("client_erase_failed"); }
         finally { purging = false; }
     }
 }

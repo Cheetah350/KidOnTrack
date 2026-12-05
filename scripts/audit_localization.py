@@ -136,6 +136,9 @@ def report():
         models.update({group+'/'+x['key']:x for x in data[group]})
     inline=inline_locales()
     inline['weather']=weather_locales()
+    native=read_json(ROOT/'windows/Shared/native-text.json')
+    if any(row.keys()!=PRIMARY for row in native.values()):raise ValueError('Windows native primary locales')
+    inline['windows_native']={code:{key:row[code] for key,row in native.items()} for code in PRIMARY}
     en={'web':read_json(STATIC/'locales/en.json'),'catalog':catalog('en',models),'android':android('en'),'ios':ios('en'),
         **{group:rows['en'] for group,rows in inline.items()}}
     results=[]

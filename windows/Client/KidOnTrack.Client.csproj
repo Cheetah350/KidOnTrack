@@ -42,4 +42,8 @@
   <Target Name="VerifyPublishedReleaseResources" AfterTargets="Publish" Condition="'$(Configuration)' == 'Release'">
     <Exec Command="&quot;$(KotReleasePython)&quot; &quot;$(MSBuildProjectDirectory)/../../scripts/check_native_release.py&quot; --assets &quot;$(PublishDir)/.&quot; --key &quot;$(KotShellKeyHex)&quot; --pin &quot;$(KotShellKeySha256)&quot; --bundle &quot;$(KotShellBundleId)&quot;" />
   </Target>
+  <ItemGroup>
+    <Compile Include="../Shared/NativeText.cs" Link="NativeText.cs" />
+    <EmbeddedResource Include="../Shared/native-text.json" LogicalName="KidOnTrack.NativeText.json" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,548 @@
+{
+  "client_connect_status": {
+    "en": "Connect to your family server",
+    "fr": "Connectez-vous au serveur familial",
+    "nl": "Maak verbinding met de gezinsserver",
+    "de": "Mit dem Familienserver verbinden"
+  },
+  "client_connect": {
+    "en": "Connect",
+    "fr": "Connexion",
+    "nl": "Verbinden",
+    "de": "Verbinden"
+  },
+  "client_refresh": {
+    "en": "Refresh",
+    "fr": "Actualiser",
+    "nl": "Vernieuwen",
+    "de": "Aktualisieren"
+  },
+  "client_forget": {
+    "en": "Forget this server",
+    "fr": "Oublier ce serveur",
+    "nl": "Deze server vergeten",
+    "de": "Diesen Server vergessen"
+  },
+  "client_runtime_error": {
+    "en": "WebView2 runtime unavailable or initialization failed.",
+    "fr": "WebView2 indisponible ou échec de l’initialisation.",
+    "nl": "WebView2 niet beschikbaar of initialisatie mislukt.",
+    "de": "WebView2 nicht verfügbar oder Initialisierung fehlgeschlagen."
+  },
+  "client_forget_first": {
+    "en": "Forget the current server before associating another one.",
+    "fr": "Oubliez le serveur actuel avant d’en associer un autre.",
+    "nl": "Vergeet de huidige server voordat u een andere koppelt.",
+    "de": "Vergessen Sie den aktuellen Server, bevor Sie einen anderen verbinden."
+  },
+  "client_associate": {
+    "en": "Associate KidOnTrack",
+    "fr": "Associer KidOnTrack",
+    "nl": "KidOnTrack koppelen",
+    "de": "KidOnTrack verbinden"
+  },
+  "client_address": {
+    "en": "HTTPS address or invitation link",
+    "fr": "Adresse HTTPS ou lien d’invitation",
+    "nl": "HTTPS-adres of uitnodigingslink",
+    "de": "HTTPS-Adresse oder Einladungslink"
+  },
+  "client_find": {
+    "en": "Find local server",
+    "fr": "Trouver le serveur local",
+    "nl": "Lokale server zoeken",
+    "de": "Lokalen Server suchen"
+  },
+  "client_unverified": {
+    "en": "Discovery results are unverified addresses.",
+    "fr": "Les adresses découvertes ne sont pas vérifiées.",
+    "nl": "Gevonden adressen zijn niet geverifieerd.",
+    "de": "Gefundene Adressen sind nicht verifiziert."
+  },
+  "client_searching": {
+    "en": "Searching for local servers…",
+    "fr": "Recherche des serveurs locaux…",
+    "nl": "Lokale servers zoeken…",
+    "de": "Lokale Server werden gesucht…"
+  },
+  "client_none": {
+    "en": "No server found. Use its address or invitation link.",
+    "fr": "Aucun serveur trouvé. Utilisez son adresse ou son lien d’invitation.",
+    "nl": "Geen server gevonden. Gebruik het adres of de uitnodigingslink.",
+    "de": "Kein Server gefunden. Verwenden Sie die Adresse oder den Einladungslink."
+  },
+  "client_select": {
+    "en": "Select an unverified address, then Connect.",
+    "fr": "Sélectionnez une adresse non vérifiée, puis connectez-vous.",
+    "nl": "Selecteer een niet-geverifieerd adres en kies Verbinden.",
+    "de": "Wählen Sie eine nicht verifizierte Adresse und dann Verbinden."
+  },
+  "client_discovery_failed": {
+    "en": "Discovery unavailable. Enter the address manually.",
+    "fr": "Découverte indisponible. Saisissez l’adresse manuellement.",
+    "nl": "Zoeken niet beschikbaar. Voer het adres handmatig in.",
+    "de": "Serversuche nicht verfügbar. Geben Sie die Adresse manuell ein."
+  },
+  "client_use_https": {
+    "en": "Use a trusted HTTPS address or an invitation link.",
+    "fr": "Utilisez une adresse HTTPS de confiance ou un lien d’invitation.",
+    "nl": "Gebruik een vertrouwd HTTPS-adres of een uitnodigingslink.",
+    "de": "Verwenden Sie eine vertrauenswürdige HTTPS-Adresse oder einen Einladungslink."
+  },
+  "client_checking": {
+    "en": "Checking the trusted KidOnTrack server…",
+    "fr": "Vérification du serveur KidOnTrack…",
+    "nl": "KidOnTrack-server controleren…",
+    "de": "KidOnTrack-Server wird geprüft…"
+  },
+  "client_untrusted": {
+    "en": "Server not verified. Check its address and certificate trust.",
+    "fr": "Serveur non vérifié. Contrôlez son adresse et la confiance du certificat.",
+    "nl": "Server niet geverifieerd. Controleer het adres en het certificaatvertrouwen.",
+    "de": "Server nicht verifiziert. Prüfen Sie Adresse und Zertifikatsvertrauen."
+  },
+  "client_association_failed": {
+    "en": "Unable to save the association. Retry or clear local data.",
+    "fr": "Impossible d’enregistrer l’association. Réessayez ou effacez les données locales.",
+    "nl": "Koppeling opslaan mislukt. Probeer opnieuw of wis de lokale gegevens.",
+    "de": "Verbindung konnte nicht gespeichert werden. Erneut versuchen oder lokale Daten löschen."
+  },
+  "client_confirm_erase": {
+    "en": "Clear local data, including any unsynchronized changes?",
+    "fr": "Effacer les données locales, y compris les modifications non synchronisées ?",
+    "nl": "Lokale gegevens wissen, inclusief niet-gesynchroniseerde wijzigingen?",
+    "de": "Lokale Daten einschließlich nicht synchronisierter Änderungen löschen?"
+  },
+  "client_erased": {
+    "en": "Local data cleared",
+    "fr": "Données locales effacées",
+    "nl": "Lokale gegevens gewist",
+    "de": "Lokale Daten gelöscht"
+  },
+  "client_erase_failed": {
+    "en": "Unable to clear local data. Do not associate a new account.",
+    "fr": "Impossible d’effacer les données locales. N’associez pas un nouveau compte.",
+    "nl": "Lokale gegevens wissen mislukt. Koppel geen nieuw account.",
+    "de": "Lokale Daten konnten nicht gelöscht werden. Kein neues Konto verbinden."
+  },
+  "server_title": {
+    "en": "KidOnTrack Server",
+    "fr": "Serveur KidOnTrack",
+    "nl": "KidOnTrack-server",
+    "de": "KidOnTrack-Server"
+  },
+  "server_stopped": {
+    "en": "Stopped",
+    "fr": "Arrêté",
+    "nl": "Gestopt",
+    "de": "Angehalten"
+  },
+  "server_start": {
+    "en": "Start",
+    "fr": "Démarrer",
+    "nl": "Starten",
+    "de": "Starten"
+  },
+  "server_stop": {
+    "en": "Stop",
+    "fr": "Arrêter",
+    "nl": "Stoppen",
+    "de": "Anhalten"
+  },
+  "server_open": {
+    "en": "Open KidOnTrack",
+    "fr": "Ouvrir KidOnTrack",
+    "nl": "KidOnTrack openen",
+    "de": "KidOnTrack öffnen"
+  },
+  "server_setup": {
+    "en": "First setup",
+    "fr": "Configuration initiale",
+    "nl": "Eerste configuratie",
+    "de": "Ersteinrichtung"
+  },
+  "server_connection": {
+    "en": "Connection details",
+    "fr": "Informations de connexion",
+    "nl": "Verbindingsgegevens",
+    "de": "Verbindungsdetails"
+  },
+  "server_replace": {
+    "en": "Replace TLS certificate",
+    "fr": "Remplacer le certificat TLS",
+    "nl": "TLS-certificaat vervangen",
+    "de": "TLS-Zertifikat ersetzen"
+  },
+  "server_announce": {
+    "en": "Discoverable for 2 minutes",
+    "fr": "Détectable pendant 2 minutes",
+    "nl": "2 minuten vindbaar",
+    "de": "2 Minuten auffindbar"
+  },
+  "server_autostart": {
+    "en": "Start with Windows",
+    "fr": "Démarrer avec Windows",
+    "nl": "Starten met Windows",
+    "de": "Mit Windows starten"
+  },
+  "server_exit": {
+    "en": "Exit",
+    "fr": "Quitter",
+    "nl": "Afsluiten",
+    "de": "Beenden"
+  },
+  "server_ready": {
+    "en": "Server ready — trusted HTTPS",
+    "fr": "Serveur prêt — HTTPS de confiance",
+    "nl": "Server gereed — vertrouwde HTTPS",
+    "de": "Server bereit — vertrauenswürdiges HTTPS"
+  },
+  "server_not_ready": {
+    "en": "Server process running — HTTPS not yet verified",
+    "fr": "Serveur en cours d’exécution — HTTPS non vérifié",
+    "nl": "Serverproces actief — HTTPS nog niet geverifieerd",
+    "de": "Serverprozess läuft — HTTPS noch nicht verifiziert"
+  },
+  "server_stop_announce": {
+    "en": "Stop discovery announcement",
+    "fr": "Arrêter l’annonce de découverte",
+    "nl": "Vindbaarheid stoppen",
+    "de": "Ankündigung beenden"
+  },
+  "server_autostart_failed": {
+    "en": "Could not change the current user's startup preference.",
+    "fr": "Impossible de modifier le démarrage automatique de l’utilisateur actuel.",
+    "nl": "Automatisch starten voor de huidige gebruiker kon niet worden gewijzigd.",
+    "de": "Autostart-Einstellung des aktuellen Benutzers konnte nicht geändert werden."
+  },
+  "server_trust_title": {
+    "en": "KidOnTrack — certificate trust",
+    "fr": "KidOnTrack — confiance du certificat",
+    "nl": "KidOnTrack — certificaatvertrouwen",
+    "de": "KidOnTrack — Zertifikatsvertrauen"
+  },
+  "server_cert_filter": {
+    "en": "Public certificate (*.cer)|*.cer",
+    "fr": "Certificat public (*.cer)|*.cer",
+    "nl": "Openbaar certificaat (*.cer)|*.cer",
+    "de": "Öffentliches Zertifikat (*.cer)|*.cer"
+  },
+  "server_connection_title": {
+    "en": "KidOnTrack — connection details",
+    "fr": "KidOnTrack — informations de connexion",
+    "nl": "KidOnTrack — verbindingsgegevens",
+    "de": "KidOnTrack — Verbindungsdetails"
+  },
+  "server_copy_address": {
+    "en": "Copy HTTPS address",
+    "fr": "Copier l’adresse HTTPS",
+    "nl": "HTTPS-adres kopiëren",
+    "de": "HTTPS-Adresse kopieren"
+  },
+  "server_export_cert": {
+    "en": "Verify / export public certificate",
+    "fr": "Vérifier / exporter le certificat public",
+    "nl": "Openbaar certificaat controleren/exporteren",
+    "de": "Öffentliches Zertifikat prüfen/exportieren"
+  },
+  "server_export_failed": {
+    "en": "Certificate export failed. Choose a new file.",
+    "fr": "Échec de l’export du certificat. Choisissez un nouveau fichier.",
+    "nl": "Certificaat exporteren mislukt. Kies een nieuw bestand.",
+    "de": "Zertifikatsexport fehlgeschlagen. Wählen Sie eine neue Datei."
+  },
+  "server_identity_failed": {
+    "en": "Could not read the configured HTTPS identity.",
+    "fr": "Impossible de lire l’identité HTTPS configurée.",
+    "nl": "De geconfigureerde HTTPS-identiteit kon niet worden gelezen.",
+    "de": "Die konfigurierte HTTPS-Identität konnte nicht gelesen werden."
+  },
+  "server_replace_title": {
+    "en": "KidOnTrack — replace TLS certificate",
+    "fr": "KidOnTrack — remplacer le certificat TLS",
+    "nl": "KidOnTrack — TLS-certificaat vervangen",
+    "de": "KidOnTrack — TLS-Zertifikat ersetzen"
+  },
+  "server_new_cert": {
+    "en": "New server certificate PEM",
+    "fr": "Nouveau certificat serveur PEM",
+    "nl": "Nieuw servercertificaat (PEM)",
+    "de": "Neues Serverzertifikat (PEM)"
+  },
+  "server_matching_key": {
+    "en": "Matching private key PEM",
+    "fr": "Clé privée PEM correspondante",
+    "nl": "Bijbehorende privésleutel (PEM)",
+    "de": "Zugehöriger privater Schlüssel (PEM)"
+  },
+  "server_browse": {
+    "en": "Browse…",
+    "fr": "Parcourir…",
+    "nl": "Bladeren…",
+    "de": "Durchsuchen…"
+  },
+  "server_pem_filter": {
+    "en": "PEM files (*.pem)|*.pem|All files (*.*)|*.*",
+    "fr": "Fichiers PEM (*.pem)|*.pem|Tous les fichiers (*.*)|*.*",
+    "nl": "PEM-bestanden (*.pem)|*.pem|Alle bestanden (*.*)|*.*",
+    "de": "PEM-Dateien (*.pem)|*.pem|Alle Dateien (*.*)|*.*"
+  },
+  "server_generate_replacement": {
+    "en": "Generate replacement identity",
+    "fr": "Générer une nouvelle identité",
+    "nl": "Nieuwe identiteit genereren",
+    "de": "Neue Identität erzeugen"
+  },
+  "server_apply_replacement": {
+    "en": "Apply replacement",
+    "fr": "Appliquer le remplacement",
+    "nl": "Vervanging toepassen",
+    "de": "Ersatz anwenden"
+  },
+  "server_new_issuer": {
+    "en": "This generates a new public issuer. All devices must explicitly trust it; remove the old issuer when no longer needed. Continue?",
+    "fr": "Un nouvel émetteur de certificat sera généré. Tous les appareils devront lui faire explicitement confiance ; retirez l’ancien émetteur lorsqu’il ne sera plus nécessaire. Continuer ?",
+    "nl": "Er wordt een nieuwe certificaatuitgever gegenereerd. Alle apparaten moeten deze expliciet vertrouwen; verwijder de oude uitgever zodra die niet meer nodig is. Doorgaan?",
+    "de": "Eine neue Zertifizierungsstelle wird erzeugt. Alle Geräte müssen ihr ausdrücklich vertrauen; entfernen Sie die alte, wenn sie nicht mehr benötigt wird. Fortfahren?"
+  },
+  "server_export_later": {
+    "en": "Public certificate export failed; you can export it after applying.",
+    "fr": "Échec de l’export du certificat public ; vous pourrez l’exporter après application.",
+    "nl": "Openbaar certificaat exporteren mislukt; dit kan na het toepassen.",
+    "de": "Export des öffentlichen Zertifikats fehlgeschlagen; er ist nach dem Anwenden möglich."
+  },
+  "server_generation_failed": {
+    "en": "Unable to generate the replacement identity.",
+    "fr": "Impossible de générer la nouvelle identité.",
+    "nl": "De nieuwe identiteit kon niet worden gegenereerd.",
+    "de": "Die neue Identität konnte nicht erzeugt werden."
+  },
+  "server_apply_confirm": {
+    "en": "Apply the selected certificate and key? Keep the previous pair for rollback.",
+    "fr": "Appliquer le certificat et la clé sélectionnés ? Conservez la paire précédente pour un retour arrière.",
+    "nl": "Het gekozen certificaat en de sleutel toepassen? Bewaar het vorige paar om terug te kunnen gaan.",
+    "de": "Ausgewähltes Zertifikat und Schlüssel anwenden? Bewahren Sie das vorherige Paar für eine Rückkehr auf."
+  },
+  "server_already_configured": {
+    "en": "The selected paths are already configured.",
+    "fr": "Les chemins sélectionnés sont déjà configurés.",
+    "nl": "De gekozen paden zijn al geconfigureerd.",
+    "de": "Die ausgewählten Pfade sind bereits konfiguriert."
+  },
+  "server_start_after_trust": {
+    "en": "\nStart the server after configuring device trust.",
+    "fr": "\nDémarrez le serveur après avoir configuré la confiance sur les appareils.",
+    "nl": "\nStart de server nadat het certificaatvertrouwen op de apparaten is ingesteld.",
+    "de": "\nStarten Sie den Server, nachdem das Zertifikatsvertrauen auf den Geräten eingerichtet ist."
+  },
+  "server_replace_refused": {
+    "en": "Replacement refused. The existing configuration was not intentionally reset.",
+    "fr": "Remplacement refusé. La configuration existante n’a pas été volontairement réinitialisée.",
+    "nl": "Vervanging geweigerd. De bestaande configuratie is niet opzettelijk gereset.",
+    "de": "Ersatz abgelehnt. Die bestehende Konfiguration wurde nicht absichtlich zurückgesetzt."
+  },
+  "server_setup_title": {
+    "en": "KidOnTrack — first setup",
+    "fr": "KidOnTrack — configuration initiale",
+    "nl": "KidOnTrack — eerste configuratie",
+    "de": "KidOnTrack — Ersteinrichtung"
+  },
+  "server_origin": {
+    "en": "Trusted HTTPS address",
+    "fr": "Adresse HTTPS de confiance",
+    "nl": "Vertrouwd HTTPS-adres",
+    "de": "Vertrauenswürdige HTTPS-Adresse"
+  },
+  "server_bind": {
+    "en": "Private bind IP",
+    "fr": "Adresse IP d’écoute privée",
+    "nl": "Privé-IP voor de serverbinding",
+    "de": "Private Bind-IP"
+  },
+  "server_cert_path": {
+    "en": "TLS certificate PEM path",
+    "fr": "Chemin du certificat TLS PEM",
+    "nl": "Pad naar TLS-certificaat (PEM)",
+    "de": "Pfad zum TLS-Zertifikat (PEM)"
+  },
+  "server_key_path": {
+    "en": "TLS private key PEM path",
+    "fr": "Chemin de la clé privée TLS PEM",
+    "nl": "Pad naar TLS-privésleutel (PEM)",
+    "de": "Pfad zum privaten TLS-Schlüssel (PEM)"
+  },
+  "server_parent_user": {
+    "en": "Parent username",
+    "fr": "Identifiant du parent",
+    "nl": "Gebruikersnaam ouder",
+    "de": "Benutzername des Elternteils"
+  },
+  "server_parent_name": {
+    "en": "Parent name",
+    "fr": "Nom du parent",
+    "nl": "Naam ouder",
+    "de": "Name des Elternteils"
+  },
+  "server_password": {
+    "en": "Password (12+ characters)",
+    "fr": "Mot de passe (12 caractères min.)",
+    "nl": "Wachtwoord (min. 12 tekens)",
+    "de": "Passwort (mind. 12 Zeichen)"
+  },
+  "server_confirm_password": {
+    "en": "Confirm password",
+    "fr": "Confirmer le mot de passe",
+    "nl": "Wachtwoord bevestigen",
+    "de": "Passwort bestätigen"
+  },
+  "server_loopback": {
+    "en": "This computer only (loopback)",
+    "fr": "Cet ordinateur uniquement (boucle locale)",
+    "nl": "Alleen deze computer (loopback)",
+    "de": "Nur dieser Computer (Loopback)"
+  },
+  "server_network": {
+    "en": "Choose local network",
+    "fr": "Choisir le réseau local",
+    "nl": "Lokaal netwerk kiezen",
+    "de": "Lokales Netzwerk wählen"
+  },
+  "server_setup_warning": {
+    "en": "Select a local address and generate a local certificate or select existing PEM files. Trust must be configured on each client; no automatic trust, firewall or router changes are made.",
+    "fr": "Sélectionnez une adresse locale et générez un certificat local ou choisissez des fichiers PEM existants. La confiance doit être configurée sur chaque client ; aucun changement automatique de confiance, de pare-feu ou de routeur.",
+    "nl": "Kies een lokaal adres en genereer een lokaal certificaat of kies bestaande PEM-bestanden. Vertrouwen moet op elke client worden ingesteld; er worden geen automatische wijzigingen aan vertrouwen, firewall of router aangebracht.",
+    "de": "Wählen Sie eine lokale Adresse und erzeugen Sie ein lokales Zertifikat oder wählen Sie vorhandene PEM-Dateien. Das Vertrauen muss auf jedem Client eingerichtet werden; Vertrauen, Firewall und Router werden nicht automatisch geändert."
+  },
+  "server_generate": {
+    "en": "Generate local certificate",
+    "fr": "Générer un certificat local",
+    "nl": "Lokaal certificaat genereren",
+    "de": "Lokales Zertifikat erzeugen"
+  },
+  "server_create_parent": {
+    "en": "Create first parent",
+    "fr": "Créer le premier parent",
+    "nl": "Eerste ouder aanmaken",
+    "de": "Ersten Elternteil anlegen"
+  },
+  "server_generated_export_failed": {
+    "en": "Certificate generated; export failed. Retry from connection details after setup.",
+    "fr": "Certificat généré ; échec de l’export. Réessayez depuis les informations de connexion après la configuration.",
+    "nl": "Certificaat gegenereerd; export mislukt. Probeer na de configuratie opnieuw via verbindingsgegevens.",
+    "de": "Zertifikat erzeugt; Export fehlgeschlagen. Nach der Einrichtung über die Verbindungsdetails erneut versuchen."
+  },
+  "server_generate_refused": {
+    "en": "Certificate generation refused. Check the private address and profile permissions.",
+    "fr": "Génération du certificat refusée. Vérifiez l’adresse privée et les droits du profil.",
+    "nl": "Certificaatgeneratie geweigerd. Controleer het privéadres en de profielrechten.",
+    "de": "Zertifikatserstellung abgelehnt. Prüfen Sie private Adresse und Profilberechtigungen."
+  },
+  "server_password_mismatch": {
+    "en": "Passwords do not match.",
+    "fr": "Les mots de passe ne correspondent pas.",
+    "nl": "Wachtwoorden komen niet overeen.",
+    "de": "Passwörter stimmen nicht überein."
+  },
+  "server_setup_refused": {
+    "en": "Setup refused. Check the trusted certificate, private address and existing profile. Existing data was not reset.",
+    "fr": "Configuration refusée. Vérifiez le certificat de confiance, l’adresse privée et le profil existant. Les données existantes n’ont pas été réinitialisées.",
+    "nl": "Configuratie geweigerd. Controleer het vertrouwde certificaat, het privéadres en het bestaande profiel. Bestaande gegevens zijn niet gereset.",
+    "de": "Einrichtung abgelehnt. Prüfen Sie vertrauenswürdiges Zertifikat, private Adresse und vorhandenes Profil. Bestehende Daten wurden nicht zurückgesetzt."
+  },
+  "server_discovery_failed": {
+    "en": "Discovery unavailable. Use the private IPv4 address or invitation link.",
+    "fr": "Découverte indisponible. Utilisez l’adresse IPv4 privée ou le lien d’invitation.",
+    "nl": "Zoeken niet beschikbaar. Gebruik het privé-IPv4-adres of de uitnodigingslink.",
+    "de": "Serversuche nicht verfügbar. Verwenden Sie die private IPv4-Adresse oder den Einladungslink."
+  },
+  "server_start_failed": {
+    "en": "Unable to start KidOnTrack. Check the server configuration.",
+    "fr": "Impossible de démarrer KidOnTrack. Vérifiez la configuration du serveur.",
+    "nl": "KidOnTrack starten mislukt. Controleer de serverconfiguratie.",
+    "de": "KidOnTrack konnte nicht gestartet werden. Prüfen Sie die Serverkonfiguration."
+  },
+  "server_stop_verify": {
+    "en": "Server shutdown needs verification.",
+    "fr": "L’arrêt du serveur doit être vérifié.",
+    "nl": "Het stoppen van de server moet worden gecontroleerd.",
+    "de": "Das Beenden des Servers muss überprüft werden."
+  },
+  "server_https_first": {
+    "en": "Complete the HTTPS setup first.",
+    "fr": "Terminez d’abord la configuration HTTPS.",
+    "nl": "Voltooi eerst de HTTPS-configuratie.",
+    "de": "Schließen Sie zuerst die HTTPS-Einrichtung ab."
+  },
+  "server_trust_warning": {
+    "en": "Public certificate SHA-256:\n{0}\n\nValid server certificate until {1}.\nVerify this fingerprint on each device before trusting the issuer. Adding a root certificate can extend system trust; remove it when no longer needed. Never share the server private key. No certificate will be installed automatically.\n\nExport the public certificate?",
+    "fr": "SHA-256 du certificat public :\n{0}\n\nCertificat serveur valide jusqu’au {1}.\nVérifiez cette empreinte sur chaque appareil avant de faire confiance à l’émetteur. L’ajout d’un certificat racine peut étendre la confiance du système ; retirez-le lorsqu’il n’est plus nécessaire. Ne partagez jamais la clé privée du serveur. Aucun certificat ne sera installé automatiquement.\n\nExporter le certificat public ?",
+    "nl": "SHA-256 van het openbare certificaat:\n{0}\n\nServercertificaat geldig tot {1}.\nControleer deze vingerafdruk op elk apparaat voordat u de uitgever vertrouwt. Het toevoegen van een rootcertificaat kan het systeemvertrouwen uitbreiden; verwijder het zodra het niet meer nodig is. Deel nooit de privésleutel van de server. Er wordt geen certificaat automatisch geïnstalleerd.\n\nOpenbaar certificaat exporteren?",
+    "de": "SHA-256 des öffentlichen Zertifikats:\n{0}\n\nServerzertifikat gültig bis {1}.\nPrüfen Sie diesen Fingerabdruck auf jedem Gerät, bevor Sie der Zertifizierungsstelle vertrauen. Ein Stammzertifikat kann das Systemvertrauen erweitern; entfernen Sie es, wenn es nicht mehr benötigt wird. Geben Sie niemals den privaten Serverschlüssel weiter. Kein Zertifikat wird automatisch installiert.\n\nÖffentliches Zertifikat exportieren?"
+  },
+  "server_renew_warning": {
+    "en": "The server is stopped. Its address, accounts and data will not change. A new issuer must be trusted on every device before reconnecting.",
+    "fr": "Le serveur est arrêté. Son adresse, ses comptes et ses données ne changeront pas. Le nouvel émetteur devra être approuvé sur chaque appareil avant la reconnexion.",
+    "nl": "De server is gestopt. Het adres, de accounts en gegevens veranderen niet. Een nieuwe uitgever moet op elk apparaat worden vertrouwd voordat opnieuw wordt verbonden.",
+    "de": "Der Server ist angehalten. Adresse, Konten und Daten bleiben unverändert. Einer neuen Zertifizierungsstelle muss vor dem erneuten Verbinden auf jedem Gerät vertraut werden."
+  },
+  "server_replaced": {
+    "en": "Certificate replaced. Previous configuration saved at:\n{0}",
+    "fr": "Certificat remplacé. Configuration précédente enregistrée dans :\n{0}",
+    "nl": "Certificaat vervangen. Vorige configuratie opgeslagen in:\n{0}",
+    "de": "Zertifikat ersetzt. Vorherige Konfiguration gespeichert unter:\n{0}"
+  },
+  "server_generate_confirm": {
+    "en": "Generate a new local server identity? Device trust must be configured explicitly. Keep the same server address; a new identity will require new device trust. No trust store is modified.",
+    "fr": "Générer une nouvelle identité locale du serveur ? La confiance des appareils doit être configurée explicitement. Conservez la même adresse serveur ; la nouvelle identité exigera une nouvelle configuration de confiance. Aucun magasin de certificats de confiance n’est modifié.",
+    "nl": "Een nieuwe lokale serveridentiteit genereren? Vertrouwen op apparaten moet expliciet worden ingesteld. Behoud hetzelfde serveradres; een nieuwe identiteit vereist nieuw vertrouwen. Geen vertrouwensarchief wordt gewijzigd.",
+    "de": "Neue lokale Serveridentität erzeugen? Das Vertrauen auf den Geräten muss ausdrücklich eingerichtet werden. Behalten Sie die Serveradresse bei; eine neue Identität erfordert neues Vertrauen. Kein Vertrauensspeicher wird geändert."
+  },
+  "server_announce_confirm": {
+    "en": "Show the server address on the local network for two minutes? No account, invitation or family information is advertised. Clients must still verify HTTPS.",
+    "fr": "Annoncer l’adresse du serveur sur le réseau local pendant deux minutes ? Aucun compte, invitation ou renseignement familial n’est annoncé. Les clients doivent toujours vérifier HTTPS.",
+    "nl": "Het serveradres twee minuten op het lokale netwerk aankondigen? Er worden geen account-, uitnodigings- of gezinsgegevens aangekondigd. Clients moeten HTTPS nog steeds verifiëren.",
+    "de": "Serveradresse zwei Minuten im lokalen Netzwerk ankündigen? Es werden keine Konto-, Einladungs- oder Familieninformationen angekündigt. Clients müssen HTTPS weiterhin prüfen."
+  },
+  "client_backup_folder": {
+    "en": "Choose a protected folder for the unencrypted database backup.",
+    "fr": "Choisissez un dossier protégé pour la sauvegarde non chiffrée de la base.",
+    "nl": "Kies een beveiligde map voor de onversleutelde databaseback-up.",
+    "de": "Wählen Sie einen geschützten Ordner für die unverschlüsselte Datenbanksicherung."
+  },
+  "client_restart": {
+    "en": "Close and reopen the client. Local data is retained.",
+    "fr": "Fermez puis rouvrez le client. Les données locales sont conservées.",
+    "nl": "Sluit de client en open hem opnieuw. Lokale gegevens blijven bewaard.",
+    "de": "Schließen und öffnen Sie den Client erneut. Lokale Daten bleiben erhalten."
+  },
+  "client_renderer_failed": {
+    "en": "The interface stopped. Retry without clearing local data.",
+    "fr": "L’interface s’est arrêtée. Réessayez sans effacer les données locales.",
+    "nl": "De interface is gestopt. Probeer opnieuw zonder lokale gegevens te wissen.",
+    "de": "Die Oberfläche wurde beendet. Versuchen Sie es erneut, ohne lokale Daten zu löschen."
+  },
+  "client_tls_failed": {
+    "en": "HTTPS certificate not verified. Ask a parent to check the server.",
+    "fr": "Certificat HTTPS non vérifié. Demandez à un parent de vérifier le serveur.",
+    "nl": "HTTPS-certificaat niet geverifieerd. Vraag een ouder de server te controleren.",
+    "de": "HTTPS-Zertifikat nicht verifiziert. Bitte einen Elternteil, den Server zu prüfen."
+  },
+  "client_connection_failed": {
+    "en": "Connection or interface unavailable. Retry without clearing local data.",
+    "fr": "Connexion ou interface indisponible. Réessayez sans effacer les données locales.",
+    "nl": "Verbinding of interface niet beschikbaar. Probeer opnieuw zonder lokale gegevens te wissen.",
+    "de": "Verbindung oder Oberfläche nicht verfügbar. Versuche es erneut, ohne lokale Daten zu löschen."
+  },
+  "client_profile_migration": {
+    "en": "Existing profile retained. Profile migration required.",
+    "fr": "Profil existant conservé. Migration du profil requise.",
+    "nl": "Bestaand profiel behouden. Profielmigratie vereist.",
+    "de": "Vorhandenes Profil bleibt erhalten. Profilmigration erforderlich."
+  },
+  "client_shell_unavailable": {
+    "en": "Signed interface unavailable. Close and reopen without clearing data.",
+    "fr": "Interface signée indisponible. Fermez puis rouvrez sans effacer les données.",
+    "nl": "Ondertekende interface niet beschikbaar. Sluit en heropen zonder gegevens te wissen.",
+    "de": "Signierte Oberfläche nicht verfügbar. Schließen und erneut öffnen, ohne Daten zu löschen."
+  }
+}
