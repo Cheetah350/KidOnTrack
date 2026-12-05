@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException
 from . import event_checklists as events, transfer_checklists as transfers
 from .checklist_history import _TABLES
+from .checklist_sql import QUERIES
 
 VERSIONS = {12: 'event', 13: 'transfer'}
 MAX_ROWS = 100
@@ -14,8 +15,7 @@ def effective(c,kind,row,planner,visible):
 
 
 def last_revision(c,kind,id,material):
-    log=_TABLES[kind][2]
-    return c.execute(f'SELECT COALESCE(MAX(revision),0) FROM {log} WHERE checklist_id=? AND material_id=?',
+    return c.execute(QUERIES[kind]['last_revision'],
                      (id,material)).fetchone()[0]
 
 
@@ -35,9 +35,8 @@ def snapshot(c,uid,first,last,now,zone,planner,visible,grant=None):
     start=transfers.stamp(now)
     out=[];count=0;line_count=0
     for version,kind in VERSIONS.items():
-        table,lines,_=_TABLES[kind]
-        rows=c.execute(f"""SELECT * FROM {table} WHERE child_id=? AND at>? AND at<?
-            AND cancelled=0 ORDER BY at,id LIMIT ?""",(uid,start,end,MAX_ROWS-count+1)).fetchall()
+        queries=QUERIES[kind]
+        rows=c.execute(queries['future_rows'],(uid,start,end,MAX_ROWS-count+1)).fetchall()
         count+=len(rows)
         if count>MAX_ROWS:
             raise HTTPException(413,'family_overlay_limit')
@@ -49,7 +48,7 @@ def snapshot(c,uid,first,last,now,zone,planner,visible,grant=None):
             title=row['title'] if kind=='event' else row['from_name']+' → '+row['to_name']
             item={'kind':kind,'id':row['id'],'day':day.isoformat(),'at':row['at'],'title':title,
                   'model_name':row['model_name'],'status':'active' if active else 'conflict','lines':[]}
-            for line in c.execute(f'SELECT * FROM {lines} WHERE checklist_id=? ORDER BY position',(row['id'],)):
+            for line in c.execute(queries['lines'],(row['id'],)):
                 line_count+=1
                 if line_count>MAX_LINES:
                     raise HTTPException(413,'family_overlay_limit')
@@ -77,16 +76,16 @@ def apply(c,version,capability,op,user,now,current,zone,planner,visible):
             return 'conflict'
     except (ValueError,TypeError):
         return 'conflict'
-    table,lines,log=_TABLES[kind]
+    queries=QUERIES[kind]
     uid=user['id']
     if not c.execute("SELECT 1 FROM users WHERE id=? AND active=1 AND role='child'",(uid,)).fetchone():
         return 'conflict'
-    row=c.execute(f'SELECT * FROM {table} WHERE id=? AND child_id=?',(id,uid)).fetchone()
+    row=c.execute(queries['row'],(id,uid)).fetchone()
     if row is None or row['cancelled'] or transfers.stamp(now)>=row['at']:
         return 'conflict'
     if datetime.fromisoformat(row['at']).astimezone(zone).date()!=day or day<current:
         return 'conflict'
-    line=c.execute(f'SELECT * FROM {lines} WHERE checklist_id=? AND material_id=?',(id,material)).fetchone()
+    line=c.execute(queries['line'],(id,material)).fetchone()
     if line is None or line_revision(row,line,last_revision(c,kind,id,material))!=revision:
         return 'conflict'
     if not effective(c,kind,row,planner,visible):
@@ -94,8 +93,8 @@ def apply(c,version,capability,op,user,now,current,zone,planner,visible):
     if day>current+timedelta(days=1):
         return 'not_due'
     if bool(line['checked'])!=op.checked:
-        c.execute(f'UPDATE {lines} SET checked=? WHERE checklist_id=? AND material_id=?',(int(op.checked),id,material))
-        c.execute(f'UPDATE {table} SET revision=revision+1 WHERE id=?',(id,))
-        c.execute(f'INSERT INTO {log}(checklist_id,material_id,checked,actor_id,changed,revision) VALUES(?,?,?,?,?,?)',
+        c.execute(queries['update_line'],(int(op.checked),id,material))
+        c.execute(queries['bump'],(id,))
+        c.execute(queries['append'],
                   (id,material,int(op.checked),uid,transfers.stamp(now),row['revision']+1))
     return 'applied'

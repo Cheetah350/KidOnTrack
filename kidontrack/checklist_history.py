@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Query
 
 from .material_catalog import PathId
+from .checklist_sql import QUERIES
 
 _TABLES = {
     'event': ('event_checklists','event_checklist_lines','event_checklist_history'),
@@ -14,11 +15,10 @@ PageSize = Annotated[int, Query(ge=1,le=50)]
 
 
 def history(c,kind,id,user,before_revision=None,limit=20):
-    # Table names only come from the fixed internal mapping, never a request.
-    parent,lines,log = _TABLES[kind]
+    queries = QUERIES[kind]
     if user.get('scoped') or user['role'] not in ('parent','child'):
         raise HTTPException(403,'Forbidden')
-    sql=f'SELECT id,created,revision FROM {parent} WHERE id=?'
+    sql=queries['header']
     args=[id]
     if user['role']=='child':
         sql+=' AND child_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND role=\'child\' AND active=1)'
@@ -29,9 +29,7 @@ def history(c,kind,id,user,before_revision=None,limit=20):
     # Exclusive immutable revision cursor: new actions do not shift old pages.
     # Read header and entries inside the caller's consistent read transaction.
     cursor=before_revision if before_revision is not None else row['revision']+1
-    entries=c.execute(f'''SELECT h.revision,h.changed,h.material_id,h.checked,l.name,l.quantity
-        FROM {log} h LEFT JOIN {lines} l ON l.checklist_id=h.checklist_id AND l.material_id=h.material_id
-        WHERE h.checklist_id=? AND h.revision<? ORDER BY h.revision DESC LIMIT ?''',(id,cursor,limit+1)).fetchall()
+    entries=c.execute(queries['history'],(id,cursor,limit+1)).fetchall()
     more=len(entries)>limit
     entries=entries[:limit]
     result=[]
@@ -63,8 +61,7 @@ ListCursor = Annotated[int | None, Query(ge=1,le=2**53-1)]
 
 
 def list_page(c,kind,uid,a,b,after_id,limit,render):
-    table,_,_ = _TABLES[kind]
-    query=f'SELECT * FROM {table} WHERE child_id=? AND at>=? AND at<?'
+    query=QUERIES[kind]['page']
     args=[uid,a,b]
     if after_id is not None:
         anchor=c.execute(query+' AND id=?',(*args,after_id)).fetchone()
@@ -84,7 +81,5 @@ def exact_retry(c,kind,row,body,actor_id):
     # receipt. Older revisions and different payloads remain conflicts.
     if row['revision']!=body.revision+1:
         return False
-    _,_,log=_TABLES[kind]
-    return c.execute(f'''SELECT 1 FROM {log} WHERE checklist_id=? AND revision=?
-        AND actor_id=? AND material_id=? AND checked=?''',
+    return c.execute(QUERIES[kind]['retry'],
         (row['id'],row['revision'],actor_id,body.material_id,int(body.checked))).fetchone() is not None

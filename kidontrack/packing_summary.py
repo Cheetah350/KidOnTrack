@@ -4,6 +4,7 @@ from datetime import timedelta
 from fastapi import HTTPException
 
 from . import event_checklists, transfer_checklists
+from .checklist_sql import QUERIES
 
 MAX_SNAPSHOTS = 100
 
@@ -37,9 +38,8 @@ def summary(c,uid,day,planner,visible,now,zone):
     b=transfer_checklists.stamp(planner.day_boundary(day+timedelta(days=1),zone))
     snapshots=[]
     count=0
-    for kind,table in (('event','event_checklists'),('transfer','transfer_checklists')):
-        # Table names are fixed literals, never taken from the request.
-        rows=c.execute(f"SELECT * FROM {table} WHERE child_id=? AND at>=? AND at<? AND at>? AND cancelled=0 ORDER BY at,id LIMIT ?",
+    for kind in ('event','transfer'):
+        rows=c.execute(QUERIES[kind]['summary'],
                        (uid,a,b,current,MAX_SNAPSHOTS-count+1)).fetchall()
         count+=len(rows)
         if count>MAX_SNAPSHOTS:

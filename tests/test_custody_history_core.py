@@ -69,3 +69,19 @@ def test_deletion_and_scope_bounds(fixture,monkeypatch):
     with pytest.raises(HTTPException) as exc:core.reconstruct(c,1,START,START,p)
     assert exc.value.status_code==413
     with pytest.raises(HTTPException):core.timestamp(datetime(2026,12,3))
+
+
+def test_sql_identifiers_closed_and_record_values_are_data(fixture):
+    c,p=fixture
+    hostile="x'); DROP TABLE homes; --"
+    with pytest.raises(KeyError):core.parts('homes',hostile)
+    with pytest.raises(KeyError):core.parts(hostile,'r')
+    with pytest.raises(TypeError):core.TABLES[hostile]=('id',)
+    c.execute('UPDATE homes SET name=? WHERE id=1',(hostile,))
+    later=START+timedelta(seconds=1);core.finalize(c,later);c.commit()
+    assert core.reconstruct(c,1,START,later,p)['name']==hostile
+    c.execute('INSERT INTO custody_versions(child_id,entity,row_id,day,recorded,data) VALUES(?,?,?,?,?,?)',
+              (1,hostile,999,'',core.timestamp(later),'{}'))
+    c.commit()
+    with pytest.raises(KeyError):core.reconstruct(c,1,START,later,p)
+    assert c.execute('SELECT name FROM homes WHERE id=1').fetchone()[0]==hostile

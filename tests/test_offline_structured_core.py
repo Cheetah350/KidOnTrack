@@ -73,3 +73,32 @@ def test_temporal_and_readonly_guards(fixture,monkeypatch):
     monkeypatch.setattr(core,'MAX_LINES',1)
     with pytest.raises(HTTPException) as error:snapshot()
     assert error.value.status_code==413
+
+
+def test_literal_queries_reject_identifier_injection_and_bind_values(fixture):
+    from kidontrack.checklist_sql import QUERIES
+    from kidontrack import checklist_history as history
+    c,_,_,_=fixture
+    hostile="1 OR 1=1 --"
+    for kind in ('event','transfer'):
+        assert c.execute(QUERIES[kind]['row'],(1,hostile)).fetchone() is None
+        assert c.execute(QUERIES[kind]['row'],(1,1)).fetchone()['child_id']==1
+        assert core.last_revision(c,kind,hostile,1)==0
+        assert history.list_page(c,kind,hostile,stamp(NOW),stamp(AT+timedelta(days=5)),None,20,dict)['items']==[]
+    with pytest.raises(KeyError):core.last_revision(c,hostile,1,1)
+    with pytest.raises(TypeError):QUERIES['event']['row']='SELECT 1'
+
+
+def test_summary_query_keeps_child_and_time_scope(fixture,monkeypatch):
+    from zoneinfo import ZoneInfo
+    from kidontrack import packing_summary as summary
+    c,_,_,_=fixture
+    planner=SimpleNamespace(require_child=lambda c,uid:None,day_boundary=lambda day,zone:datetime.combine(day,time.min,zone))
+    seen=[]
+    def view(c,row,*args):
+        seen.append((row['id'],row['child_id']))
+        return {'status':'active','lines':[]}
+    monkeypatch.setattr(summary.event_checklists,'view',view)
+    monkeypatch.setattr(summary.transfer_checklists,'view',view)
+    result=summary.summary(c,1,AT.date(),planner,None,NOW,ZoneInfo('UTC'))
+    assert seen==[(1,1),(1,1)] and result['groups']==[]

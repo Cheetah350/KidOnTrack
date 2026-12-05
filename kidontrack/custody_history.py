@@ -7,16 +7,29 @@ historical state is inferred before the baseline. Reads never mutate live data.
 import json
 import sqlite3
 from datetime import datetime, timezone, timedelta
+from types import MappingProxyType
 from fastapi import HTTPException
 
 # Only fixed internal identifiers are used to generate SQL.
-TABLES = {
+TABLES = MappingProxyType({
     'homes': ('id', 'child_id', 'name', 'color', 'archived'),
     'custody': ('id', 'child_id', 'home_id', 'data'),
     'events': ('id', 'child_id', 'data', 'archived'),
     'event_overrides': ('event_id', 'day', 'data'),
     'event_options': ('event_id', 'data'),
-}
+})
+_EVENT_CHILD_SQL = MappingProxyType({
+    'r': '(SELECT child_id FROM events WHERE id=r.event_id)',
+    'NEW': '(SELECT child_id FROM events WHERE id=NEW.event_id)',
+    'OLD': '(SELECT child_id FROM events WHERE id=OLD.event_id)',
+})
+_RESTORE_SQL = MappingProxyType({
+    'homes': 'INSERT INTO homes(id,child_id,name,color,archived) VALUES(?,?,?,?,?)',
+    'custody': 'INSERT INTO custody(id,child_id,home_id,data) VALUES(?,?,?,?)',
+    'events': 'INSERT INTO events(id,child_id,data,archived) VALUES(?,?,?,?)',
+    'event_overrides': 'INSERT INTO event_overrides(event_id,day,data) VALUES(?,?,?)',
+    'event_options': 'INSERT INTO event_options(event_id,data) VALUES(?,?)',
+})
 MAX_VERSIONS=20000
 MAX_ROWS=2000
 MAX_BYTES=4*1024*1024
@@ -30,8 +43,8 @@ def timestamp(at):
 
 def parts(table,prefix):
     cols=TABLES[table]
-    child=(prefix+'.child_id' if 'child_id' in cols else
-           f'(SELECT child_id FROM events WHERE id={prefix}.event_id)')
+    event_child=_EVENT_CHILD_SQL[prefix]  # Reject any identifier outside the three fixed aliases.
+    child=prefix+'.child_id' if 'child_id' in cols else event_child
     key=prefix+('.id' if 'id' in cols else '.event_id')
     day=prefix+'.day' if table=='event_overrides' else "''"
     # Only the school-closure option influences custody; avoid duplicating
@@ -59,13 +72,15 @@ def migrate(c):
     for table in TABLES:
         child,key,day,data=parts(table,'r')
         if baseline:
-            c.execute(f"""INSERT INTO custody_versions(child_id,entity,row_id,day,data)
-                SELECT {child},'{table}',{key},{day},{data} FROM {table} r""")
+            # Fixed schema/aliases above; no record value is interpolated into this migration SQL.
+            c.execute(f"INSERT INTO custody_versions(child_id,entity,row_id,day,data) "  # nosec B608
+                      f"SELECT {child},'{table}',{key},{day},{data} FROM {table} r")
         new=parts(table,'NEW');old=parts(table,'OLD')
         def write(p,deleted=False):
             child,key,day,data=p
-            return f"""INSERT INTO custody_versions(child_id,entity,row_id,day,data)
-                VALUES({child},'{table}',{key},{day},{'NULL' if deleted else data});"""
+            # Trigger SQL uses only the fixed table and internally generated NEW/OLD fragments.
+            return (f"INSERT INTO custody_versions(child_id,entity,row_id,day,data) "  # nosec B608
+                    f"VALUES({child},'{table}',{key},{day},{'NULL' if deleted else data});")
         c.execute(f"""CREATE TRIGGER IF NOT EXISTS kot_history_{table}_insert AFTER INSERT ON {table}
             BEGIN {write(new)} END""")
         # No-op writes do not grow the journal. The identity of a changed
@@ -140,7 +155,7 @@ def reconstruct(c,uid,at,as_of,planner):
             # The planner expects its original serialized JSON TEXT columns.
             if isinstance(row.get('data'),(dict,list)):
                 row['data']=json.dumps(row['data'],ensure_ascii=False)
-            scratch.execute(f"INSERT INTO {entity}({','.join(columns)}) VALUES({','.join('?' for _ in columns)})",
+            scratch.execute(_RESTORE_SQL[entity],
                             tuple(row[col] for col in columns))
         context=planner.context_at(scratch,uid,at.astimezone(timezone.utc))
     finally:

@@ -28,6 +28,10 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           set -eu
+          # Xcode may omit empty build settings from the script environment.
+          KOT_SHELL_KEY_HEX="${KOT_SHELL_KEY_HEX:-}"
+          KOT_SHELL_KEY_SHA256="${KOT_SHELL_KEY_SHA256:-}"
+          KOT_SHELL_BUNDLE_ID="${KOT_SHELL_BUNDLE_ID:-}"
           if [ -z "$KOT_SHELL_KEY_HEX$KOT_SHELL_KEY_SHA256$KOT_SHELL_BUNDLE_ID" ] && [ "$CONFIGURATION" != "Release" ]; then exit 0; fi
           for pin in "$KOT_SHELL_KEY_HEX" "$KOT_SHELL_KEY_SHA256" "$KOT_SHELL_BUNDLE_ID"; do
             test "$(printf %s "$pin" | wc -c | tr -d ' ')" = 64

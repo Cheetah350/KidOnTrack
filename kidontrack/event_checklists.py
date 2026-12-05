@@ -1,4 +1,5 @@
 """Independent, immutable material snapshots for visible future event occurrences."""
+import json
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,6 +19,21 @@ SELECT_SERIES = """SELECT e.id,e.child_id,e.data,u.name AS child_name
       AND (json_extract(e.data,'$.home_id') IS NULL OR EXISTS(
           SELECT 1 FROM homes h WHERE h.id=json_extract(e.data,'$.home_id')
           AND h.child_id=e.child_id AND h.archived=0))"""
+
+
+# Assemble only fixed query fragments once. The child list itself is bound
+# as JSON, so neither its contents nor its length can alter SQL syntax.
+_RECURRING_FILTER = """ AND e.child_id IN (SELECT value FROM json_each(?))
+        AND json_extract(e.data,'$.repeat.start')<=?
+        AND (json_extract(e.data,'$.repeat.until') IS NULL OR json_extract(e.data,'$.repeat.until')>=?)
+        AND (COALESCE(json_extract(e.data,'$.repeat.frequency'),'once')!='once' OR json_extract(e.data,'$.repeat.start')>=?)
+        ORDER BY e.id LIMIT ?"""
+_ONCE_FILTER = """ AND e.child_id IN (SELECT value FROM json_each(?))
+        AND json_extract(e.data,'$.repeat.start') BETWEEN ? AND ?
+        AND NOT EXISTS(SELECT 1 FROM event_checklists s WHERE s.event_id=e.id AND s.day=json_extract(e.data,'$.repeat.start') AND s.cancelled=0)
+        ORDER BY e.id LIMIT 501"""
+_RECURRING_CANDIDATES = SELECT_SERIES + _RECURRING_FILTER
+_ONCE_CANDIDATES = packing_batch.SELECT + _ONCE_FILTER
 
 
 def migrate(c):
@@ -147,12 +163,7 @@ def recurring_candidates(c,body,planner,visible,now,zone):
     end=planner.day_boundary(now.astimezone(zone).date()+timedelta(days=31),zone)
     first=(now-timedelta(days=1)).date().isoformat()
     last=(end+timedelta(days=1)).date().isoformat()
-    marks=','.join('?' for _ in body.child_ids)
-    rows=c.execute(SELECT_SERIES+f""" AND e.child_id IN ({marks})
-        AND json_extract(e.data,'$.repeat.start')<=?
-        AND (json_extract(e.data,'$.repeat.until') IS NULL OR json_extract(e.data,'$.repeat.until')>=?)
-        AND (COALESCE(json_extract(e.data,'$.repeat.frequency'),'once')!='once' OR json_extract(e.data,'$.repeat.start')>=?)
-        ORDER BY e.id LIMIT ?""",(*body.child_ids,last,first,first,MAX_CANDIDATES+1)).fetchall()
+    rows=c.execute(_RECURRING_CANDIDATES,(json.dumps(body.child_ids),last,first,first,MAX_CANDIDATES+1)).fetchall()
     if len(rows)>MAX_CANDIDATES:
         raise HTTPException(413,'family_overlay_limit')
     result=[]
@@ -177,13 +188,9 @@ def candidates(c,body,planner,visible,now,zone):
         planner.require_child(c,uid)
     if body.include_recurring:
         return recurring_candidates(c,body,planner,visible,now,zone)
-    marks = ','.join('?' for _ in body.child_ids)
     first = (now-timedelta(days=1)).date().isoformat()
     last = (now+timedelta(days=32)).date().isoformat()
-    rows = c.execute(packing_batch.SELECT + f''' AND e.child_id IN ({marks})
-        AND json_extract(e.data,'$.repeat.start') BETWEEN ? AND ?
-        AND NOT EXISTS(SELECT 1 FROM event_checklists s WHERE s.event_id=e.id AND s.day=json_extract(e.data,'$.repeat.start') AND s.cancelled=0)
-        ORDER BY e.id LIMIT 501''',(*body.child_ids,first,last)).fetchall()
+    rows = c.execute(_ONCE_CANDIDATES,(json.dumps(body.child_ids),first,last)).fetchall()
     if len(rows)>500:
         raise HTTPException(413,'family_overlay_limit')
     result = [item for row in rows if (item:=describe(c,row,planner,visible,now,zone))]
@@ -231,8 +238,10 @@ def insert_snapshot(c,item,model,now):
 
 
 def row_for(c,id,uid=None):
-    row = c.execute('SELECT * FROM event_checklists WHERE id=?'+(' AND child_id=?' if uid is not None else ''),
-                    (id,uid) if uid is not None else (id,)).fetchone()
+    if uid is None:
+        row = c.execute('SELECT * FROM event_checklists WHERE id=?',(id,)).fetchone()
+    else:
+        row = c.execute('SELECT * FROM event_checklists WHERE id=? AND child_id=?',(id,uid)).fetchone()
     if row is None:
         raise HTTPException(404,'Not found')
     return row
