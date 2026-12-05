@@ -20,6 +20,7 @@ python -m py_compile scripts/generate_locale_drafts.py scripts/apply_locale_draf
 node tests/timetable_geometry.cjs
 node tests/offline_queue_contracts.cjs
 node tests/api_session_guard.cjs
+node tests/revoked_profile_contracts.cjs
 node tests/backup_session_contracts.cjs
 node tests/native_backup_chunks.cjs
 node tests/native_transport_contracts.cjs

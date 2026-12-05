@@ -51,25 +51,25 @@ const AdminConnection=(()=>{
         if(!isParent())return false;
         const user=me;
         if(pending&&pending.user===user)return pending.promise;
-        const revision=++epoch;
+        const revision=++epoch,currentSession=apiGuard();
         const controller=new AbortController();
         const timer=setTimeout(()=>controller.abort(),4000);
         const promise=(async()=>{
             try{
                 const response=await fetch('/api/me',{cache:'no-store',credentials:'same-origin',headers:{'X-KidOnTrack':'1'},signal:controller.signal});
-                if(revision!==epoch||me!==user)return false;
-                if(response.status===401){resetSession();loginView();return false;}
+                currentSession();if(revision!==epoch||me!==user)return false;
+                if(response.status===401){await sessionExpired();return false;}
                 if(!response.ok)throw Error('Server unavailable');
                 const result=await response.json();
-                if(revision!==epoch||me!==user)return false;
+                currentSession();if(revision!==epoch||me!==user)return false;
                 if(result.user?.id!==user.id||result.user?.role!=='parent'||!!result.user.scoped!==!!user.scoped){
-                    resetSession();loginView();return false;
+                    await sessionExpired();return false;
                 }
                 confirm(user);
                 if(offlineMode){offlineMode=false;paired=!!result.paired;today=result.today;if(!modal.open)void render();void OfflineWindow.sync();}
                 return true;
-            }catch{
-                if(revision===epoch&&me===user){available=false;confirmedAt=0;apply();}
+            }catch(e){
+                if(!e.stale&&revision===epoch&&me===user){available=false;confirmedAt=0;apply();}
                 return false;
             }finally{
                 clearTimeout(timer);

@@ -15,11 +15,11 @@ async function legacy(){
         source.slice(source.indexOf('let legacySyncing=false;'),source.indexOf('function applyOptions(v)'));
     const user={id:1,role:'child'};
     let raw=null,otherWrite=null,failStorage=false,reply=null,current=null;
-    const env={localStorage:{getItem:()=>raw,setItem:(k,v)=>{if(failStorage)throw Error('quota');raw=v},removeItem:()=>{raw=null}},
-        OfflineWindow:{get:()=>current,fresh:()=>true},me:user,paired:true,
+    const env={localStorage:{getItem:k=>k==='kot-offline-v2'?raw:null,setItem:(k,v)=>{if(failStorage)throw Error('quota');raw=v},removeItem:()=>{raw=null}},
+        OfflineWindow:{get:()=>current,fresh:()=>true,isLocked:()=>false},me:user,paired:true,
         fam:async()=>{if(otherWrite!==null)raw=otherWrite;return reply},
         F:k=>k,esc:String,fmt:String,language:'en'};
-    const L=new Function('env',"const {localStorage,OfflineWindow,fam,F,esc,fmt,language}=env;let {me,paired}=env,offlineMode=false;const OFF='kot-offline-v2', OFFLINE_TTL=86400000;\n"+code+"\nreturn {snapshot,legacyRecord,syncOffline,retireLegacy,checkedLegacyReceipts,ensureLegacyAccount,legacyNotice,resolveLegacyConflict};")(env);
+    const L=new Function('env',"const {localStorage,OfflineWindow,fam,F,esc,fmt,language}=env;let {me,paired}=env,offlineMode=false;const OFF='kot-offline-v2', OFFLINE_TTL=86400000;const apiGeneration=()=> 'gen';\n"+code+"\nreturn {snapshot,legacyRecord,syncOffline,retireLegacy,checkedLegacyReceipts,ensureLegacyAccount,legacyNotice,resolveLegacyConflict};")(env);
     const a={id:'operation-a',occurrence:1,expected:null,expected_revision:'x',completed:true};
     const b={id:'operation-b',occurrence:2,expected:null,expected_revision:'y',completed:true};
     const original={saved:Date.now()-9*86400000,user,day:'2026-11-23',days:7,items:[{id:1,title:'First'},{id:2,title:'Second'}],agenda:[],material:[],queue:[a,b]};

@@ -40,8 +40,11 @@ function validate(raw){
         if(conflicts.some(x=>ids.has(x.id)))fail();
     }
     if(value.state!==null){
-        const s=value.state;
-        if(!s||s.window?.protocol!==1||typeof s.generation!=='string'||!s.generation||s.generation!==value.local['kot-offline-generation']||!Number.isSafeInteger(s.local_revision)||s.local_revision<0)fail();
+        const s=value.state,marker=value.local['kot-offline-generation'];
+        const lock=typeof marker==='string'&&/^revoked:([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}):([A-Za-z0-9_-]{1,128})$/.exec(marker);
+        const matching=!!s&&typeof marker==='string'&&(marker.startsWith('revoked:')?lock&&lock[1]!==lock[2]&&[lock[1],lock[2]].includes(s.generation):s.generation===marker);
+        if(!s||s.window?.protocol!==1||typeof s.generation!=='string'||!s.generation||!matching||!Number.isSafeInteger(s.local_revision)||s.local_revision<0)fail();
+        if(lock&&s.generation===lock[1]&&(s.queue?.length||s.window.expires_at!=='1970-01-01T00:00:00Z'||!Array.isArray(s.window.tasks)||s.window.tasks.length||!Array.isArray(s.window.events)||s.window.events.length))fail();
         user(s.user);if(s.window.user_id!==s.user.id)fail();
         pending(s.queue,s.conflicts);
         if(s.user.role==='parent'&&s.queue.length)fail();

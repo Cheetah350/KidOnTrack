@@ -20,15 +20,17 @@ function clearOffline(){clearLegacyOffline();OfflineWindow.clear();offlineMode=f
 
 // Legacy snapshots are read-only recovery data. Never create a new copy or
 // discard unsent operations just because their display window has expired.
+function readLegacyRecovery(strict=true){
+    if(strict&&localStorage.getItem('kot-offline-v1')!==null)throw Error('Unknown legacy cache');
+    const raw=localStorage.getItem(OFF);
+    if(raw===null)return null;
+    const value=JSON.parse(raw);
+    if(!Number.isSafeInteger(value?.user?.id)||value.user.id<1||value.user.role!=='child'||!Array.isArray(value.queue)
+        ||!Array.isArray(value.items)||!Array.isArray(value.agenda)||!Array.isArray(value.material))throw Error('Invalid legacy cache');
+    return {raw,value};
+}
 function legacyRecord(){
-    try{
-        const raw=localStorage.getItem(OFF);
-        if(!raw)return null;
-        const value=JSON.parse(raw);
-        if(!Number.isInteger(value?.user?.id)||value.user.role!=='child'||!Array.isArray(value.queue)
-            ||!Array.isArray(value.items)||!Array.isArray(value.agenda)||!Array.isArray(value.material))return null;
-        return {raw,value};
-    }catch{return null;}
+    try{return OfflineWindow.isLocked()?null:readLegacyRecovery(false);}catch{return null;}
 }
 function ensureLegacyAccount(user,isPaired){
     const old=legacyRecord()?.value;
@@ -110,7 +112,7 @@ function offlineView(){
 
 let legacySyncing=false;
 async function syncOffline(){
-    const user=me;
+    const user=me, generation=apiGeneration();
     if(legacySyncing||!user||user.role!=='child'||!paired)return;
     legacySyncing=true;
     try{
@@ -122,7 +124,7 @@ async function syncOffline(){
             const batch=record.value.queue.slice(0,100);
             const result=await fam('/offline/sync','POST',{ops:batch});
             const receipts=checkedLegacyReceipts(batch,result);
-            if(me!==user||!paired||localStorage.getItem(OFF)!==record.raw)return;
+            if(me!==user||!paired||OfflineWindow.isLocked()||apiGeneration()!==generation||localStorage.getItem(OFF)!==record.raw)return;
             const conflicts=batch.filter(op=>receipts.get(op.id)==='conflict').map(op=>({
                 id:op.id,day:record.value.day,completed:op.completed,title:record.value.items.find(x=>x.id===op.occurrence)?.title||String(op.occurrence)
             }));

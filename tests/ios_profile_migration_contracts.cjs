@@ -12,6 +12,21 @@ reject(f=>f.local['admin-draft']='unexpected');reject(f=>f.state.generation='oth
 reject(f=>f.state.conflicts.push(f.state.queue[0]));
 reject(f=>f.local['kot-offline-v2']=JSON.stringify({user:{id:3,role:'child'},queue:[],items:[],agenda:[],material:[],legacy_conflicts:false}));
 assert.throws(()=>api.validate(' '.repeat(8*1024*1024+1)));count++;
+// A 401 barrier may have been stored before migration to the signed profile.
+const proposed='12345678-1234-4abc-8abc-000000000001',locked=copy(fixture);
+locked.local['kot-offline-generation']='revoked:'+proposed+':'+fixture.state.generation;
+assert.deepEqual(api.validate(JSON.stringify(locked)).account,{id:3,role:'child'});count++;
+const lockedProjected=JSON.parse(api.recoveryProjection(JSON.stringify(locked)));
+assert.equal(lockedProjected.state.queue.length,0);count++;
+assert.equal(lockedProjected.local['kot-offline-generation'],locked.local['kot-offline-generation']);count++;
+lockedProjected.state.generation=proposed;
+assert.deepEqual(api.validate(JSON.stringify(lockedProjected)).account,{id:3,role:'child'});count++;
+const unsafe=copy(lockedProjected);unsafe.state.queue=[{id:'cannot-replay'}];
+assert.throws(()=>api.validate(JSON.stringify(unsafe)));count++;
+const unknown=copy(locked);unknown.state.generation='unrelated';
+assert.throws(()=>api.validate(JSON.stringify(unknown)));count++;
+const malformed=copy(locked);malformed.local['kot-offline-generation']='revoked:invalid';malformed.state.generation='revoked:invalid';
+assert.throws(()=>api.validate(JSON.stringify(malformed)));count++;
 // Test the exact storage copy logic against an asynchronous IndexedDB double.
 function environment(local={},state=null,{present=state!==null,onRead}={}){
     const values=new Map(Object.entries(local));let dbState=copy(state),exists=present,hasRecord=present;

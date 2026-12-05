@@ -61,7 +61,8 @@ enum NativeProfileJournal {
         guard Set(payload.keys) == ["local", "state"], payload["state"] is NSNull,
               let local = payload["local"] as? [String: String],
               Set(local.keys).isSubset(of: ["kot-offline-generation", "kot-offline-change", "kidontrack-language", "myroutine-theme"]),
-              let generation = local["kot-offline-generation"], validLocalMarker(generation) else { return false }
+              let generation = local["kot-offline-generation"],
+              validLocalMarker(generation) || generation.range(of: #"\Arevoked:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}:[A-Za-z0-9_-]{1,128}\z"#, options: .regularExpression) != nil else { return false }
         if let change = local["kot-offline-change"], !validLocalMarker(change) { return false }
         if let language = local["kidontrack-language"], language.range(of: #"\A[a-z]{2}\z"#, options: .regularExpression) == nil { return false }
         if let theme = local["myroutine-theme"], !["light", "dark"].contains(theme) { return false }
