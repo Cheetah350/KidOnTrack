@@ -118,3 +118,8 @@ Use art.4 of each act for compulsory schools, not the distinct academy calendar.
 | 2029-07-07 | 2029-07-31 | A3 art.3 (clipped) |
 
 All 32 stored pairs were compared in order with the independently reconstructed ranges using a targeted JavaScript equality check; 32/32 match. No calendar data changed. The previous scan found no tracked original calendar PDF. Article XI.172 §2 of the Belgian Code of Economic Law ([2014 insertion act](https://etaamb.openjustice.be/fr/loi-du-19-avril-2014_n2014011298)) excludes official acts from copyright; these are factual dates derived independently from the normative texts, not a licensed copy of a protected website/database or graphical PDF. This resolves the requested documentary date-provenance check using a legal text reproduction; the official host pages themselves were not directly retrieved. It is not a blanket legal opinion or a grant of rights over other FWB materials. Preserve the existing functionality and no redistribution of the PDFs.
+
+
+## Owner decision on residual exposure (2026-12-05)
+
+The owner explicitly accepts the residual risk that an obsolete GitHub commit object may still expose the personal email previously removed from the reachable history. F01 is accepted for the source-visibility decision, not technically erased. Preserve the sanitized history and private future commit identity; no further purge or history rewrite requested. This acceptance does not itself authorize a change of repository visibility or distribution of release packages.
