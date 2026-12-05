@@ -48,6 +48,8 @@ jobs:
           python -m pip install --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt -r requirements-dev.txt
       - name: Build local OCR assets
         run: bash scripts/vendor-ocr.sh
+      - name: Verify actual locked OCR release with ephemeral signature
+        run: PYTHONPATH=. python tests/ocr_vendor_release_contract.py
       - name: Browser smoke (synthetic accounts, temporary DB)
         run: |
           set -euo pipefail

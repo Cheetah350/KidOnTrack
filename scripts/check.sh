@@ -38,4 +38,5 @@ node tests/event_checklists.cjs
 node tests/checklist_history.cjs
 node tests/checklist_pagination.cjs
 node tests/locale_runtime.cjs
+node tests/ocr_model_provenance.cjs
 bash -n scripts/vendor-ocr.sh
