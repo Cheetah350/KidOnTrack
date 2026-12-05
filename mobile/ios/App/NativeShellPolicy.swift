@@ -119,6 +119,7 @@ enum NativeShellPolicy {
         case "json": return "application/json"
         case "svg": return "image/svg+xml"
         case "png": return "image/png"
+        case "wasm": return "application/wasm"
         case "txt": return "text/plain; charset=utf-8"
         default: return "application/octet-stream"
         }

@@ -41,6 +41,7 @@ internal static class NativeShellWeb
             ".json" => "application/json",
             ".svg" => "image/svg+xml",
             ".png" => "image/png",
+            ".wasm" => "application/wasm",
             ".txt" => "text/plain; charset=utf-8",
             _ => "application/octet-stream"
         };

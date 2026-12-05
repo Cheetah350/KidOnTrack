@@ -407,6 +407,7 @@ struct SecureWeb: UIViewRepresentable {
         var failure: Binding<NativeWebFailure?>
         var activeNavigation: WKNavigation?
         private var detached = false
+        private var summaryDocumentCommitted = false
 
         private var active: Bool {
             !detached && !UserDefaults.standard.bool(forKey: "erasing")
@@ -415,6 +416,7 @@ struct SecureWeb: UIViewRepresentable {
 
         func detach() {
             detached = true
+            summaryDocumentCommitted = false
             activeNavigation = nil
             nativeTransport?.detach()
             nativeTransport = nil
@@ -432,11 +434,11 @@ struct SecureWeb: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            if active { activeNavigation = navigation; nativeTransport?.navigationStarted() }
+            if active { summaryDocumentCommitted = false; activeNavigation = navigation; nativeTransport?.navigationStarted() }
         }
 
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-            if active, let navigation, navigation === activeNavigation { nativeTransport?.navigationCommitted() }
+            if active, let navigation, navigation === activeNavigation { summaryDocumentCommitted = true; nativeTransport?.navigationCommitted() }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -446,6 +448,7 @@ struct SecureWeb: UIViewRepresentable {
         private func failedNavigation(_ navigation: WKNavigation?, _ error: Error) {
             guard active, let navigation, navigation === activeNavigation,
                   let issue = NativeWebFailure.classify(error) else { return }
+            summaryDocumentCommitted = false
             failure.wrappedValue = issue
         }
 
@@ -460,6 +463,7 @@ struct SecureWeb: UIViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard active else { return }
             activeNavigation = nil
+            summaryDocumentCommitted = false
             nativeTransport?.navigationStarted()
             failure.wrappedValue = .renderer
         }
@@ -495,12 +499,12 @@ struct SecureWeb: UIViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
-            guard active, message.frameInfo.isMainFrame,
+            guard active, summaryDocumentCommitted, message.frameInfo.isMainFrame,
                   let url = message.frameInfo.request.url, allows(url),
                   let body = message.body as? [String: Any], let type = body["type"] as? String else {
                 return
             }
-            if type == "clear" {
+            if type == "clear", Set(body.keys) == ["type"] {
                 Snapshot.clear()
                 WidgetCenter.shared.reloadAllTimelines()
                 LocalReminders.cancel()
@@ -508,19 +512,8 @@ struct SecureWeb: UIViewRepresentable {
             }
 
             let now = Date().timeIntervalSince1970
-            guard type == "snapshot", let done = body["done"] as? Int,
-                  let total = body["total"] as? Int, let milliseconds = body["next"] as? Double else {
-                return
-            }
-            guard let until = body["valid_until"] as? Double else {
-                Snapshot.clear()
-                WidgetCenter.shared.reloadAllTimelines()
-                LocalReminders.cancel()
-                return
-            }
-            let snapshot = Snapshot(done: done, total: total, next: milliseconds / 1000,
-                                    saved: now, validUntil: until / 1000, language: body["language"] as? String)
-            guard snapshot.isFresh(at: now) else {
+            guard type == "snapshot" else { return }
+            guard let snapshot = NativeBridgeValues.snapshot(body, now: now) else {
                 Snapshot.clear()
                 WidgetCenter.shared.reloadAllTimelines()
                 LocalReminders.cancel()

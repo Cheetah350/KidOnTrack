@@ -37,6 +37,7 @@ final class NativeShellWeb {
         if(path.endsWith(".json"))return "application/json";
         if(path.endsWith(".svg"))return "image/svg+xml";
         if(path.endsWith(".png"))return "image/png";
+        if(path.endsWith(".wasm"))return "application/wasm";
         if(path.endsWith(".txt"))return "text/plain";
         return "application/octet-stream";
     }

@@ -181,13 +181,8 @@ async function restore(raw){
         guard http.statusCode == 200 else { throw Failure.invalid }
         var data = Data()
         for try await byte in bytes { guard data.count < 128 * 1024 else { throw Failure.invalid }; data.append(byte) }
-        guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any], body["secure_cookie"] as? Bool == true,
-              let user = body["user"] as? [String: Any], let id = user["id"] as? Int, id > 0,
-              let role = user["role"] as? String, ["child", "parent"].contains(role), user["scoped"] as? Bool != true else { throw Failure.invalid }
-        if let account {
-            guard account["id"] as? Int == id, account["role"] as? String == role,
-                  role != "child" || body["paired"] as? Bool == true else { throw Failure.invalid }
-        }
+        guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              NativeBridgeValues.migrationAccount(body, expected: account) else { throw Failure.invalid }
         switch try NativeShellPolicy.cookie(http.value(forHTTPHeaderField: "Set-Cookie"), now: Date()) {
         case .unchanged: return NativeShellPolicy.Session(value: cookie.value, expires: expires)
         case .replace(let renewed) where renewed.value == cookie.value: return renewed

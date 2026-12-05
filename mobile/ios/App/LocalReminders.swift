@@ -176,6 +176,9 @@ enum LocalReminders {
         guard let language, language.range(of: "^[a-z]{2}$", options: .regularExpression) != nil,
               let path = Bundle.main.path(forResource: language, ofType: "lproj"),
               let bundle = Bundle(path: path) else {
+            if let path = Bundle.main.path(forResource: "en", ofType: "lproj"), let english = Bundle(path: path) {
+                return english
+            }
             return .main
         }
         return bundle
