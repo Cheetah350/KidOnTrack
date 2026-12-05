@@ -1,4 +1,4 @@
-"""One direct, disk-backed backup export at a time (no bridge byte limit)."""
+"""Bounded snapshot construction and disk-backed HTTP backup exports."""
 import shutil
 import threading
 
@@ -7,6 +7,20 @@ from starlette.responses import FileResponse
 
 class ExportBusy(Exception):
     pass
+
+
+class BuildGate:
+    """One SQLite copy/sanitize/VACUUM across all backup transports."""
+    def __init__(self):
+        self._slot = threading.BoundedSemaphore(1)
+
+    def run(self, build):
+        if not self._slot.acquire(blocking=False):
+            raise ExportBusy()
+        try:
+            return build()
+        finally:
+            self._slot.release()
 
 
 class ExportStore:

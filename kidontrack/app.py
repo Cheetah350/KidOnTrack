@@ -12,7 +12,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
-from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from argon2.exceptions import VerificationError
 from . import db, __version__, backup_chunks, backup_export
@@ -410,41 +409,42 @@ def build_backup():
         shutil.rmtree(directory)
         raise
 
-@app.post('/api/backup')
-def backup(u=Depends(parent)):
-    directory,path=build_backup()
+# All transports share the expensive SQLite copy/sanitize/VACUUM gate.
+# Browser and native direct downloads additionally share one streaming slot.
+BACKUP_BUILDS=backup_export.BuildGate()
+BACKUP_EXPORTS=backup_export.ExportStore()
+
+def backup_identity(user_id,request):
+    u=parent(actor(request))
+    if u['id']!=user_id:fail('Session expirée',401)
+
+def authorized_backup(user_id,request):
+    directory,path=BACKUP_BUILDS.run(build_backup)
     try:
-        return FileResponse(path,filename=f'KidOnTrack-{db.today()}.sqlite3',media_type='application/octet-stream',background=BackgroundTask(shutil.rmtree,directory))
+        backup_identity(user_id,request)
+        return directory,path
     except BaseException:
         shutil.rmtree(directory)
         raise
 
-# Native disk-to-disk export. Keep the existing browser and older signed
-# clients' chunk contract intact. The UI identity is checked before work,
-# again before sending the snapshot, and again by the native exporter.
-BACKUP_EXPORTS=backup_export.ExportStore()
+def stream_backup(user_id,request):
+    if request.headers.get('range') is not None:fail('Sauvegarde impossible',416)
+    try:return BACKUP_EXPORTS.response(lambda:authorized_backup(user_id,request),f'KidOnTrack-{db.today()}.sqlite3')
+    except backup_export.ExportBusy:fail('Sauvegarde impossible',429)
 
+@app.post('/api/backup')
+def backup(request:Request,u=Depends(parent)):
+    return stream_backup(u['id'],request)
+
+# Native exporters supply their UI account explicitly and check authorization
+# once more before publishing the local file. Existing chunk API remains.
 class BackupExportRequest(BaseModel):
     user_id:int=Field(ge=1,le=9007199254740991,strict=True)
-
-def backup_export_identity(body,request):
-    u=parent(actor(request))
-    if u['id']!=body.user_id:fail('Session expirée',401)
 
 @app.post('/api/backup/export')
 def export_backup(body:BackupExportRequest,request:Request,u=Depends(parent)):
     if u['id']!=body.user_id:fail('Session expirée',401)
-    if request.headers.get('range') is not None:fail('Sauvegarde impossible',416)
-    def build():
-        directory,path=build_backup()
-        try:
-            backup_export_identity(body,request)
-            return directory,path
-        except BaseException:
-            shutil.rmtree(directory)
-            raise
-    try:return BACKUP_EXPORTS.response(build,f'KidOnTrack-{db.today()}.sqlite3')
-    except backup_export.ExportBusy:fail('Sauvegarde impossible',429)
+    return stream_backup(body.user_id,request)
 
 @app.post('/api/backup/export/check',status_code=204)
 def check_backup_export(body:BackupExportRequest,u=Depends(parent)):
@@ -453,8 +453,8 @@ def check_backup_export(body:BackupExportRequest,u=Depends(parent)):
 
 NATIVE_BACKUPS=backup_chunks.BackupChunks()
 
-def native_backup_file():
-    directory,path=build_backup()
+def native_backup_file(user_id,request):
+    directory,path=authorized_backup(user_id,request)
     file=None
     try:
         if path.stat().st_size>backup_chunks.MAX_SIZE:
@@ -462,6 +462,7 @@ def native_backup_file():
         file=tempfile.TemporaryFile(mode='w+b')
         with path.open('rb') as source:
             shutil.copyfileobj(source,file,length=backup_chunks.CHUNK_SIZE)
+        backup_identity(user_id,request)
         return file
     except BaseException:
         if file is not None:file.close()
@@ -471,7 +472,8 @@ def native_backup_file():
 
 @app.post('/api/backup/native/start')
 def native_backup_start(request:Request,u=Depends(parent)):
-    try:return NATIVE_BACKUPS.start(u['id'],db.digest(request.cookies[COOKIE]),native_backup_file)
+    try:return NATIVE_BACKUPS.start(u['id'],db.digest(request.cookies[COOKIE]),lambda:native_backup_file(u['id'],request))
+    except backup_export.ExportBusy:fail('Sauvegarde impossible',429)
     except backup_chunks.BackupError as e:fail('Sauvegarde impossible',e.status)
 
 @app.get('/api/backup/native/{ticket}/{offset}')

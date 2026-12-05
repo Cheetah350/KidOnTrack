@@ -95,3 +95,98 @@ def test_failed_send_cleans_and_releases(tmp_path, point):
 
     asyncio.run(response({'type': 'http', 'method': 'POST', 'headers': []}, None, discard))
     assert not root.exists()
+
+
+def test_shared_build_gate():
+    from kidontrack.backup_export import BuildGate
+    gate = BuildGate()
+
+    def concurrent():
+        with pytest.raises(ExportBusy):
+            gate.run(lambda: pytest.fail('must not build'))
+        return 'first'
+
+    assert gate.run(concurrent) == 'first'
+    with pytest.raises(RuntimeError):
+        gate.run(lambda: (_ for _ in ()).throw(RuntimeError('build failed')))
+    assert gate.run(lambda: 'next') == 'next'
+
+
+@pytest.mark.parametrize('point', ['success', 'headers', 'body', 'cancel'])
+def test_middleware_stream_cleanup(tmp_path, point):
+    from starlette.applications import Starlette
+    from starlette.middleware.base import BaseHTTPMiddleware
+    from starlette.routing import Route
+
+    store = ExportStore()
+    root = tmp_path / 'snapshot'
+    payload = b'fixture' * 32768
+
+    def build():
+        root.mkdir()
+        path = root / 'backup.sqlite3'
+        path.write_bytes(payload)
+        return root, path
+
+    async def endpoint(_request):
+        return store.response(build, 'KidOnTrack.sqlite3')
+
+    async def middleware(request, call_next):
+        response = await call_next(request)
+        response.headers['X-Fixture'] = '1'
+        return response
+
+    app = Starlette(routes=[Route('/backup', endpoint, methods=['POST'])])
+    app.add_middleware(BaseHTTPMiddleware, dispatch=middleware)
+    received = bytearray()
+    headers = None
+
+    async def invoke():
+        first = True
+
+        async def receive():
+            nonlocal first
+            if first:
+                first = False
+                return {'type': 'http.request', 'body': b'', 'more_body': False}
+            await asyncio.Event().wait()
+
+        async def send(message):
+            nonlocal headers
+            if message['type'] == 'http.response.start':
+                headers = dict(message['headers'])
+                if point == 'headers':
+                    raise OSError('synthetic middleware send failure')
+            elif message['type'] == 'http.response.body':
+                if point == 'body':
+                    raise OSError('synthetic middleware send failure')
+                if point == 'cancel':
+                    raise asyncio.CancelledError()
+                assert len(message['body']) <= 64 * 1024
+                received.extend(message['body'])
+
+        scope = {'type': 'http', 'method': 'POST', 'path': '/backup', 'root_path': '',
+                 'scheme': 'https', 'headers': [], 'query_string': b'',
+                 'asgi': {'version': '3.0', 'spec_version': '2.4'},
+                 'extensions': {'http.response.pathsend': {}}}
+        await app(scope, receive, send)
+
+    if point == 'success':
+        asyncio.run(invoke())
+        assert received == payload and headers[b'x-fixture'] == b'1'
+        assert int(headers[b'content-length']) == len(payload)
+    elif point == 'cancel':
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(invoke())
+    else:
+        with pytest.raises(OSError, match='synthetic middleware send failure'):
+            asyncio.run(invoke())
+    assert not root.exists()
+    # The next export must not be stranded by middleware cancellation.
+    response = store.response(build, 'KidOnTrack.sqlite3')
+
+    async def discard(_message):
+        pass
+
+    asyncio.run(response({'type': 'http', 'method': 'POST', 'headers': []}, None, discard))
+    assert not root.exists()

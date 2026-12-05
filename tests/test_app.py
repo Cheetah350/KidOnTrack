@@ -244,7 +244,7 @@ def test_web_backup_private_directory_cleanup(clients,tmp_path,monkeypatch,stage
     def fail(*args,**kwargs): raise RuntimeError('synthetic backup failure')
     if stage=='copy': monkeypatch.setattr(db,'backup_to',fail)
     if stage=='sanitize': monkeypatch.setattr(db,'invalidate_credentials',fail)
-    if stage=='response': monkeypatch.setattr(module,'FileResponse',fail)
+    if stage=='response': monkeypatch.setattr(module.backup_export,'OwnedBackupResponse',fail)
     if stage=='success':
         assert clients.post('/api/backup').status_code==200
     else:
@@ -543,3 +543,48 @@ def test_direct_native_backup_export_permissions_and_restore(clients,tmp_path):
     assert p.post(endpoint+'/check',json=body).status_code==204
     assert p.post('/api/logout').status_code==200
     assert p.post(endpoint+'/check',json=body).status_code==401
+
+
+def test_backup_transports_share_build_and_stream_limits(clients,tmp_path,monkeypatch):
+    p=clients
+    direct='/api/backup/export'
+    body={'user_id':1}
+    def must_not_build():
+        pytest.fail('competing backup must not start a SQLite copy')
+    with monkeypatch.context() as m:
+        m.setattr(module,'build_backup',must_not_build)
+        def while_building():
+            assert p.post('/api/backup').status_code==429
+            assert p.post(direct,json=body).status_code==429
+            assert p.post('/api/backup/native/start').status_code==429
+        module.BACKUP_BUILDS.run(while_building)
+        with module.BACKUP_EXPORTS._slot:
+            assert p.post('/api/backup').status_code==429
+            assert p.post(direct,json=body).status_code==429
+    assert p.post('/api/backup',headers={'Range':'bytes=0-100'}).status_code==416
+    for endpoint,kwargs in [('/api/backup',{}),(direct,{'json':body})]:
+        r=p.post(endpoint,**kwargs)
+        assert r.status_code==200,r.text
+        assert r.headers['accept-ranges']=='none'
+        assert int(r.headers['content-length'])==len(r.content)
+    r=p.post('/api/backup/native/start');assert r.status_code==200,r.text
+    assert p.delete('/api/backup/native/'+r.json()['ticket']).status_code==200
+
+
+@pytest.mark.parametrize('endpoint',['/api/backup','/api/backup/export','/api/backup/native/start'])
+def test_backup_rechecks_authorization_after_snapshot(clients,tmp_path,monkeypatch,endpoint):
+    p=clients
+    original=module.build_backup
+    directories=[]
+    def revoked_during_build():
+        directory,path=original()
+        directories.append(directory)
+        with db.tx(True) as c:
+            c.execute('DELETE FROM sessions')
+        return directory,path
+    monkeypatch.setattr(module,'build_backup',revoked_during_build)
+    kwargs={'json':{'user_id':1}} if endpoint.endswith('/export') else {}
+    r=p.post(endpoint,**kwargs)
+    assert r.status_code==401,r.text
+    assert len(directories)==1 and not directories[0].exists()
+    assert p.get('/api/me').status_code==401
