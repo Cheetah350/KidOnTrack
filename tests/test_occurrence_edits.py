@@ -115,7 +115,7 @@ def test_schema7_migration_preserves_occurrences(clients):
         c.execute('PRAGMA user_version=7')
     db.init();db.init()
     with db.tx() as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0] == 19
+        assert c.execute('PRAGMA user_version').fetchone()[0] == 21
         assert c.execute('SELECT count(*) FROM weather_homes').fetchone()[0] == 0
         assert c.execute('SELECT count(*) FROM weather_cache').fetchone()[0] == 0
         assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'

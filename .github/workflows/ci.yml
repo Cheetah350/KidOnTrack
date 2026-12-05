@@ -1,6 +1,12 @@
 name: KidOnTrack checks
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      upload_artifacts:
+        description: 'Store development artifacts (uses Actions storage quota)'
+        type: boolean
+        default: false
+        required: false
 permissions:
   contents: read
 jobs:
@@ -67,7 +73,7 @@ jobs:
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           python tests/browser_shell_lifecycle.py
       - name: Screenshots
-        if: always()
+        if: ${{ always() && inputs.upload_artifacts }}
         uses: actions/upload-artifact@v4
         with:
           name: browser-screenshots
@@ -99,15 +105,18 @@ jobs:
           python3 tests/container_load.py --container kot-ci --url http://127.0.0.1:18777 --report test-artifacts/container-load.json
           test "$(docker inspect -f '{{.State.OOMKilled}}' kot-ci)" = false
           test "$(docker inspect -f '{{.RestartCount}}' kot-ci)" = 0
-          docker save -o kidontrack-ci-amd64.tar kidontrack:ci
+      - name: Save development image archive
+        if: ${{ inputs.upload_artifacts }}
+        run: docker save -o kidontrack-ci-amd64.tar kidontrack:ci
       - name: Store container load report
-        if: always()
+        if: ${{ always() && inputs.upload_artifacts }}
         uses: actions/upload-artifact@v4
         with:
           name: container-load-report
           path: test-artifacts/container-load.json
           if-no-files-found: warn
       - name: Store image for review, not deployment
+        if: ${{ inputs.upload_artifacts }}
         uses: actions/upload-artifact@v4
         with:
           name: kidontrack-ci-amd64
@@ -167,10 +176,11 @@ jobs:
           test "${#jars[@]}" = 1
           PYTHONPATH=. python tests/native_shell_package_contract.py --bcprov "${jars[0]}"
           python tests/native_private_ca_contract.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: kidontrack-android-debug
-          path: mobile/android/app/build/outputs/apk/debug/*.apk
+      - name: Preserve unsigned debug APK for optional upload
+        if: ${{ inputs.upload_artifacts }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kot-unsigned-debug"
+          cp mobile/android/app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/kot-unsigned-debug/"
       - name: Build signed-shell debug fixture (ephemeral key, not production)
         run: |
           set -euo pipefail
@@ -182,6 +192,14 @@ jobs:
             -PkotShellAssets="$RUNNER_TEMP/kot-signed-assets" -PkotShellKeyHex="${pin[0]}" \
             -PkotShellKeySha256="${pin[1]}" -PkotShellBundleId="${pin[2]}"
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.upload_artifacts }}
+        with:
+          name: kidontrack-android-debug
+          path: ${{ runner.temp }}/kot-unsigned-debug/*.apk
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.upload_artifacts }}
         with:
           name: kidontrack-android-signed-shell-debug-fixture
           path: mobile/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 7

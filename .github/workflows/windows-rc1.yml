@@ -1,6 +1,12 @@
 name: Windows RC1 development builds
-"on":
+on:
   workflow_dispatch:
+    inputs:
+      upload_artifacts:
+        description: 'Store development artifacts (uses Actions storage quota)'
+        type: boolean
+        default: false
+        required: false
 permissions:
   contents: read
 jobs:
@@ -58,6 +64,7 @@ jobs:
       - name: Smoke packaged backend with synthetic HTTPS and fresh profile
         run: python windows/smoke_backend.py out/server/KidOnTrack.Backend/KidOnTrack.Backend.exe
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.upload_artifacts }}
         with:
           name: windows-rc1-unsigned-development-shell-fixture
           path: out/

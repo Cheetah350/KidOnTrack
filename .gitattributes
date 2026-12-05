@@ -1,0 +1,4 @@
+# Verbatim upstream licence bytes are verified by Git blob identity.
+# Do not convert these files on Windows checkouts, even with core.autocrlf.
+/scripts/ocr/licenses/naptha-tessdata.txt -text
+/scripts/ocr/licenses/tessdata-best.txt -text

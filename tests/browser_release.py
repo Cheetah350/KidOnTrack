@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+from tests.browser_wait import wait_for_predicate
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, EncodedStreamObject, NameObject, NumberObject
 
@@ -169,8 +170,8 @@ def run(browser, url, uid, token):
     parent.locator('#nav a[href="#today"]').click()
     dashboard(parent, french)
     print('Browser admin connectivity PASS: disabled save, no replay, explicit save after reconnect')
-    parent.wait_for_function("OfflineWindow.get()?.user?.role === 'parent'")
-    parent.wait_for_function('navigator.serviceWorker.controller !== null')
+    wait_for_predicate(parent, "OfflineWindow.get()?.user?.role === 'parent'")
+    wait_for_predicate(parent, 'navigator.serviceWorker.controller !== null')
     parent.context.set_offline(True)
     parent.reload()
     expect(parent.get_by_role('heading', name=french['offline'], exact=True)).to_be_visible()
@@ -227,10 +228,10 @@ def run(browser, url, uid, token):
         api(page, 'PUT', '/api/preferences', {'language': 'en'})
         page.reload()
     dashboard(alex, english, child=True)
-    alex.wait_for_function('navigator.serviceWorker.controller !== null')
-    alex.wait_for_function("OfflineWindow.get()?.window?.events?.some(e=>e.material.some(m=>m.name==='Calculator'))")
+    wait_for_predicate(alex, 'navigator.serviceWorker.controller !== null')
+    wait_for_predicate(alex, "OfflineWindow.get()?.window?.events?.some(e=>e.material.some(m=>m.name==='Calculator'))")
     assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
-    alex.wait_for_function("OfflineWindow.get()?.window?.tasks?.length > 0")
+    wait_for_predicate(alex, "OfflineWindow.get()?.window?.tasks?.length > 0")
     alex.context.set_offline(True)
     alex.reload()
     expect(alex.get_by_role('heading', name=english['offline'], exact=True)).to_be_visible()
@@ -245,20 +246,20 @@ def run(browser, url, uid, token):
     ready=alex.locator('label').filter(has_text='Departure fixture').locator('[data-off-ready]').first
     expect(ready).to_be_enabled()
     ready.check()
-    alex.wait_for_function("OfflineWindow.get()?.queue.some(x=>x.ready_anchor==='preparation')")
+    wait_for_predicate(alex, "OfflineWindow.get()?.queue.some(x=>x.ready_anchor==='preparation')")
     alex.reload()
     expect(ready).to_be_checked()
     ready.uncheck()
-    alex.wait_for_function("OfflineWindow.get()?.queue.length === 0")
+    wait_for_predicate(alex, "OfflineWindow.get()?.queue.length === 0")
     checkbox=alex.get_by_role('checkbox', name=labels['en'], exact=True)
     checkbox.check()
-    alex.wait_for_function('OfflineWindow.get()?.queue.length === 1')
+    wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 1')
     checkbox.uncheck()
-    alex.wait_for_function('OfflineWindow.get()?.queue.length === 0')
+    wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 0')
     alex.reload()
     expect(checkbox).not_to_be_checked()
     checkbox.check()
-    alex.wait_for_function('OfflineWindow.get()?.queue.length === 1')
+    wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 1')
     screenshot(alex, 'child-offline')
     # Fresh renderer/document, not merely reload. The same browser profile is
     # kept offline while the only child window closes; preserve the exact queue.
@@ -271,7 +272,7 @@ def run(browser, url, uid, token):
             if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
     alex.goto('/')
     expect(alex.get_by_role('heading', name=english['offline'], exact=True)).to_be_visible()
-    alex.wait_for_function("OfflineWindow.get()?.queue.length === 1")
+    wait_for_predicate(alex, "OfflineWindow.get()?.queue.length === 1")
     assert alex.evaluate("OfflineWindow.get().queue.map(x=>x.id)") == pending
     expect(alex.get_by_role('checkbox', name=labels['en'], exact=True)).to_be_checked()
     alex.context.set_offline(False)

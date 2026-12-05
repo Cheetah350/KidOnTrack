@@ -9,11 +9,12 @@ import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+from tests.browser_wait import wait_for_predicate
 from tests.browser_release import ROOT, seed_accounts, start_server, api, catalog, dashboard, screenshot
 
 REPORT={'locales':[], 'routes':[], 'sections':[], 'clicked':[], 'inventory':[], 'scenarios':[]}
 def idle(p):
-    p.wait_for_function("() => typeof me !== 'undefined' && me !== null && !busy && !pendingRender")
+    wait_for_predicate(p, "() => typeof me !== 'undefined' && me !== null && !busy && !pendingRender")
     assert not p.locator('main [data-action="refresh"]').count(),p.locator('main').inner_text()
 
 def click(p,selector,first=False):
