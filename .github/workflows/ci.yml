@@ -136,7 +136,7 @@ jobs:
   android:
     if: github.ref == 'refs/heads/release/v0.9RC1'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -200,9 +200,11 @@ jobs:
           readarray -t pin <<< "$pins"
           test "${#pin[@]}" = 3
           cd mobile/android
-          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest \
             -PkotShellAssets="$RUNNER_TEMP/kot-signed-assets" -PkotShellKeyHex="${pin[0]}" \
             -PkotShellKeySha256="${pin[1]}" -PkotShellBundleId="${pin[2]}"
+      - name: Real Android API 35 setup, strict auth and signed generation recovery
+        run: bash tests/android_emulator_acceptance.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ inputs.upload_artifacts }}
         with:

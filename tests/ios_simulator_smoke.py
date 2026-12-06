@@ -119,12 +119,13 @@ def diagnostics(device, pid):
         print(f'App log unavailable: {type(error).__name__}', flush=True)
 
 
-def main(device, app, screenshot):
+def main(device, app, screenshot, *, install=True):
     with (app / 'Info.plist').open('rb') as stream:
         executable = plistlib.load(stream)['CFBundleExecutable']
     if executable != 'KidOnTrack':
         raise ValueError('Unexpected executable name')
-    run('xcrun', 'simctl', 'install', device, str(app), timeout=180)
+    if install:
+        run('xcrun', 'simctl', 'install', device, str(app), timeout=180)
     container = run('xcrun', 'simctl', 'get_app_container', device, BUNDLE, 'app').stdout.strip()
     expected = Path(container) / executable
     if not expected.is_file():
@@ -160,6 +161,7 @@ def main(device, app, screenshot):
         except (OSError, subprocess.SubprocessError):
             pass
         raise
+    return pid
 
 
 if __name__ == '__main__':

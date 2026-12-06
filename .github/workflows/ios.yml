@@ -77,6 +77,7 @@ jobs:
           xcrun --sdk iphonesimulator --show-sdk-version
           xcrun simctl list devices available
           xcrun simctl bootstatus "$device" -b
+          printf 'KOT_IOS_DEVICE=%s\n' "$device" >> "$GITHUB_ENV"
           python3 tests/ios_simulator_smoke.py "$device" "$app" "$RUNNER_TEMP/kot-ios-setup.png"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -110,3 +111,13 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :KotShellKey' "$app/Info.plist")" = "$key"
           test "$(/usr/libexec/PlistBuddy -c 'Print :KotShellPin' "$app/Info.plist")" = "$pin"
           test "$(/usr/libexec/PlistBuddy -c 'Print :KotShellBundle' "$app/Info.plist")" = "$bundle"
+      - name: Exercise signed iOS setup and generation recovery (synthetic simulator)
+        run: |
+          python3 tests/ios_signed_startup.py "$KOT_IOS_DEVICE" "$RUNNER_TEMP/kot-ios-signed/Build/Products/Debug-iphonesimulator/KidOnTrack.app" "$RUNNER_TEMP/kot-ios-signed-proof"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ios-signed-fixture-setup-and-recovery
+          path: ${{ runner.temp }}/kot-ios-signed-proof/*.png
+          retention-days: 7
+          if-no-files-found: warn
