@@ -81,3 +81,32 @@ def test_fixture_dns_https_and_real_listener_shutdown(tmp_path):
             harness.assert_listener_stopped(port)
     assert socket.getaddrinfo is resolver
     harness.assert_listener_stopped(port)
+
+
+def test_trace_reports_structure_without_family_data(capsys):
+    from fastapi.testclient import TestClient
+    app = FastAPI()
+
+    @app.post('/api/offline/v1/window')
+    def window():
+        return {'role': 'child', 'replay_contract': 'safe-v1',
+                'issued_at': '2026-12-06T16:30:00+00:00', 'expires_at': '2027-01-05T16:30:00+00:00',
+                'tasks': [{'title': 'Q2 routine', 'grant': 'synthetic-do-not-log'}],
+                'user_id': 12345678, 'delivery_nonce': 'synthetic-secret'}
+
+    @app.get('/unrelated')
+    def unrelated():
+        return {'ok': True}
+
+    with TestClient(harness.trace_offline(app)) as client:
+        response = client.post('/api/offline/v1/window?token=synthetic-query', headers={'Cookie': 'synthetic-cookie'})
+        assert response.status_code == 200
+        assert response.json()['tasks'][0]['grant'] == 'synthetic-do-not-log'
+        assert client.get('/api/offline/v1/status').status_code == 404
+        assert client.get('/unrelated').status_code == 200
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert 'Q2 HTTP POST /api/offline/v1/window' in lines[0]
+    assert '"task_count": 1' in lines[0] and '"only_fixture_title": true' in lines[0]
+    assert '"status": 404' in lines[1]
+    assert not any('synthetic-' in line or '12345678' in line or 'Q2 routine' in line for line in lines)

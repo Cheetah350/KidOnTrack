@@ -156,7 +156,17 @@ function resolveLegacyConflict(id){
 }
 
 function applyOptions(v){extOptions=v;document.documentElement.dataset.palette=v.palette||'mint';document.documentElement.classList.toggle('large-text',!!v.large_text);document.documentElement.classList.toggle('no-animations',!v.animations);}
-async function loadOptions(){try{applyOptions(await fam('/options'));await syncOffline();await OfflineWindow.flush(me)}catch(e){if(e.network&&(OfflineWindow.get()||snapshot()))offlineView()}}
+async function loadOptions(){
+    const user=me;
+    try{
+        const options=await fam('/options');if(me!==user)return;
+        applyOptions(options);await syncOffline();if(me!==user)return;
+        await OfflineWindow.flush(user);
+    }catch(e){if(me!==user)return;if(e.network&&(OfflineWindow.get()||snapshot()))offlineView();}
+    // Initial offline readiness is essential, not a side effect of the optional
+    // agenda summary. The existing refresh guard preserves pending operations.
+    if(me===user&&!offlineMode&&user?.role==='child'&&paired)void OfflineWindow.refresh(user);
+}
 function soundDone(){if(!extOptions.sound)return;try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.setValueAtTime(660,c.currentTime);o.frequency.setValueAtTime(880,c.currentTime+.09);g.gain.setValueAtTime(.055,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.22);o.start();o.stop(c.currentTime+.25);o.onended=()=>c.close()}catch{}}
 async function setupPush(){
     if(window.__kotNativeVerifiedShell||!window.isSecureContext||!('PushManager' in window)||!('Notification' in window)||!('serviceWorker' in navigator)){

@@ -288,6 +288,36 @@ async function readiness(){
     assert(await good===true&&O.get().window.delivery_nonce==='new-delivery'&&ackCount===1,'fresh compatible snapshot accepted and acknowledged');
     assert(O.localPresentation(O.get()).focus&&O.localPresentation(O.get()).appearance.palette==='ocean','focus and cached account appearance survive refresh');
 }
+// The essential offline window must be requested after authentication even if
+// the optional dashboard/agenda or preferences cannot be loaded.
+async function initialWindow(){
+    const source=src('extended.js');
+    const fragment=source.slice(source.indexOf('async function loadOptions(){'),source.indexOf('function soundDone('));
+    const child={id:1,role:'child'},other={id:2,role:'child'};
+    for(const mode of ['normal','options-error','legacy-error','account-switch','offline','unpaired','parent']){
+        let me=mode==='parent'?{id:3,role:'parent'}:child,paired=mode!=='unpaired',offlineMode=false;
+        const calls=[];
+        const run=new Function('env',`let {me,paired,offlineMode}=env;const {fam,applyOptions,OfflineWindow,syncOffline,snapshot,offlineView}=env;
+            const switchAccount=()=>{me=env.other};const enterOffline=()=>{offlineMode=true};
+            ${fragment} return {loadOptions,switchAccount,enterOffline};`);
+        let session;
+        const env={me,paired,offlineMode,other,
+            fam:async()=>{
+                calls.push('options');
+                if(mode==='options-error')throw Error('preferences unavailable');
+                if(mode==='offline')throw Object.assign(Error('offline'),{network:true});
+                if(mode==='account-switch')session.switchAccount();
+                return {};
+            },applyOptions(){},syncOffline:async()=>{calls.push('legacy');if(mode==='legacy-error')throw Error('legacy unavailable')},
+            OfflineWindow:{get:()=>mode==='offline'?{}:null,flush:async()=>calls.push('flush'),refresh:async user=>{assert(user===child,'refresh bound to the authenticated child');calls.push('refresh')}},
+            snapshot:()=>null,offlineView:()=>session.enterOffline()};
+        session=run(env);await session.loadOptions();
+        const expected=['normal','options-error','legacy-error'].includes(mode);
+        assert(calls.includes('refresh')===expected,'initial offline refresh: '+mode);
+        if(mode==='normal')assert(calls.join(',')==='options,legacy,flush,refresh','replay before refresh');
+        if(mode==='account-switch')assert(calls.join(',')==='options','no stale account bootstrap');
+    }
+}
 function reviewMarkup(){
     const source=src('offline-window.js');
     const fragment=source.slice(source.indexOf('const OFFLINE_WINDOW_NOTICE='),source.indexOf('function bindConflictReview('));
@@ -305,5 +335,5 @@ function reviewMarkup(){
     assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
 }
-async function run(){await legacy();await readiness();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry and weather contracts: PASS')}
+async function run(){await legacy();await readiness();await initialWindow();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, initial window and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});

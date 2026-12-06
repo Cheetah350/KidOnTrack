@@ -112,6 +112,71 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         return result.get();
     }
 
+    // Read-only, bounded diagnostics for the synthetic fixture. Do not dump
+    // WebView storage, URLs, credentials, grant strings or operation IDs.
+    private String diagnostics() {
+        try {
+            String value=evaluate("""
+                (()=>{try{
+                    const s=OfflineWindow.get(),w=s?.window,now=Date.now();
+                    return JSON.stringify({now,hidden:document.hidden,online:navigator.onLine,
+                        associated:typeof paired!=='undefined'&&paired===true,
+                        locked:OfflineWindow.isLocked(),stored:!!s,
+                        count:Array.isArray(w?.tasks)?w.tasks.length:null,
+                        onlyFixtureTitle:Array.isArray(w?.tasks)&&w.tasks.every(t=>t.title==='Q2 routine'),
+                        queue:Array.isArray(s?.queue)?s.queue.length:null,
+                        fresh:!!w&&OfflineWindow.fresh(w),
+                        issuedDeltaMs:w?Date.parse(w.issued_at)-now:null,
+                        expiryRemainingMs:w?Date.parse(w.expires_at)-now:null});
+                }catch(e){return JSON.stringify({probeFailed:true})}})()
+                """);
+            String memory=value!=null&&value.length()<=2048?value:"unavailable";
+            // Inspect the existing record without creating a database, changing
+            // its version or writing anything. Distinguish disk from renderer.
+            evaluate("""
+                (()=>{window.__kotQ2DiskSummary=null;
+                    if(typeof indexedDB.databases!=='function'){
+                        window.__kotQ2DiskSummary={unsupported:true};return true;
+                    }
+                    indexedDB.databases().then(dbs=>{
+                        if(!dbs.some(d=>d.name==='kot-offline-window-v1')){
+                            window.__kotQ2DiskSummary={database:false};return;
+                        }
+                        const req=indexedDB.open('kot-offline-window-v1');
+                        req.onupgradeneeded=()=>req.transaction.abort();
+                        req.onerror=req.onblocked=()=>{window.__kotQ2DiskSummary={readFailed:true}};
+                        req.onsuccess=()=>{
+                            const db=req.result;
+                            try{
+                                const tx=db.transaction('state','readonly');
+                                const read=tx.objectStore('state').get('current');
+                                read.onsuccess=()=>{
+                                    const raw=read.result,w=raw?.window;
+                                    window.__kotQ2DiskSummary={database:true,record:!!raw,
+                                        generationMatches:!!raw&&raw.generation===localStorage.getItem('kot-offline-generation'),
+                                        count:Array.isArray(w?.tasks)?w.tasks.length:null,
+                                        queue:Array.isArray(raw?.queue)?raw.queue.length:null,
+                                        revocationMarker:!!raw?.revocation_marker,
+                                        fresh:!!w&&OfflineWindow.fresh(w)};
+                                };
+                                tx.oncomplete=()=>db.close();
+                                tx.onerror=tx.onabort=()=>{db.close();window.__kotQ2DiskSummary={readFailed:true}};
+                            }catch(e){db.close();window.__kotQ2DiskSummary={readFailed:true}}
+                        };
+                    }).catch(()=>{window.__kotQ2DiskSummary={readFailed:true}});
+                    return true;
+                })()
+                """);
+            long end=SystemClock.elapsedRealtime()+5000;
+            while(SystemClock.elapsedRealtime()<end){
+                String disk=evaluate("window.__kotQ2DiskSummary===null?null:JSON.stringify(window.__kotQ2DiskSummary)");
+                if(disk!=null&&!disk.equals("null")&&disk.length()<=2048)return memory+" disk="+disk;
+                SystemClock.sleep(200);
+            }
+            return memory+" disk=unavailable";
+        } catch(Exception|AssertionError ignored) { return "unavailable"; }
+    }
+
     private void await(String label, String condition) throws Exception {
         long end = SystemClock.elapsedRealtime() + 90000;
         String script = "(()=>{try{return !!(" + condition + ")}catch(e){return false}})()";
@@ -119,7 +184,7 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             if ("true".equals(evaluate(script))) return;
             SystemClock.sleep(250);
         }
-        fail(label);
+        fail(label + " [Q2 diagnostics: " + diagnostics() + "]");
     }
 
     private String signedDocument() throws Exception {

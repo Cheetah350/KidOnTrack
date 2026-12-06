@@ -3,6 +3,7 @@
 Only synthetic data and a signed debug APK. No production trust or session injection.
 """
 from contextlib import contextmanager
+from datetime import datetime
 from http.cookiejar import CookieJar
 import json
 import os
@@ -63,6 +64,60 @@ def network(enabled):
     expected = '0' if enabled else '1'
     if adb('shell', 'settings', 'get', 'global', 'airplane_mode_on').stdout.strip() != expected:
         raise RuntimeError('Airplane mode state not confirmed')
+
+
+# Log only fixed route names, statuses and structural metadata from the
+# disposable synthetic fixture. Never print headers, cookies, tokens, grants,
+# query strings, family names or raw response bodies.
+TRACE_ROUTES = {('GET', '/api/me'), ('POST', '/api/pairing/redeem'),
+                ('GET', '/api/planner/agenda'), ('GET', '/api/offline/v1/status'),
+                ('POST', '/api/offline/v1/window'), ('POST', '/api/offline/v1/ack'),
+                ('POST', '/api/offline/v1/replay-safe-v1')}
+TRACE_LIMIT = 2_000_000
+
+
+def trace_offline(app):
+    async def traced(scope, receive, send):
+        route = (scope.get('method'), scope.get('path'))
+        if scope['type'] != 'http' or route not in TRACE_ROUTES:
+            return await app(scope, receive, send)
+        status = None
+        body = bytearray()
+        oversized = False
+        complete = False
+
+        async def observe(message):
+            nonlocal status, oversized, complete
+            await send(message)
+            if message['type'] == 'http.response.start':
+                status = message['status']
+            elif message['type'] == 'http.response.body':
+                if route == ('POST', '/api/offline/v1/window') and status == 200 and not oversized:
+                    chunk = message.get('body', b'')
+                    if len(body) + len(chunk) <= TRACE_LIMIT:
+                        body.extend(chunk)
+                    else:
+                        oversized = True
+                        body.clear()
+                complete = not message.get('more_body', False)
+        try:
+            await app(scope, receive, observe)
+        finally:
+            summary = {'status': status, 'complete': complete}
+            if route == ('POST', '/api/offline/v1/window') and status == 200 and complete:
+                try:
+                    if oversized:
+                        raise ValueError()
+                    window = json.loads(body)
+                    tasks = window['tasks']
+                    summary.update(task_count=len(tasks), only_fixture_title=all(t['title'] == 'Q2 routine' for t in tasks),
+                                   child_role=window['role'] == 'child', safe_contract=window['replay_contract'] == 'safe-v1',
+                                   issued_ms=int(datetime.fromisoformat(window['issued_at']).timestamp()*1000),
+                                   expires_ms=int(datetime.fromisoformat(window['expires_at']).timestamp()*1000))
+                except (ValueError, KeyError, TypeError, OverflowError):
+                    summary['invalid_window_summary'] = True
+            print('Q2 HTTP', *route, json.dumps(summary, sort_keys=True), flush=True)
+    return traced
 
 
 @contextmanager
@@ -164,7 +219,7 @@ def run():
                     assert c.execute('SELECT COUNT(*) FROM sync_ops WHERE user_id=? AND op_id=?', (uid, 'v1:' + op)).fetchone()[0] == 1
         try:
             adb('shell', 'settings', 'put', 'global', 'private_dns_mode', 'off')
-            with server(module.app, port, identity):
+            with server(trace_offline(module.app), port, identity):
                 api('POST', '/api/login', {'username': 'q2-parent', 'password': password})
                 uid = api('POST', '/api/users', {'username': 'q2-child', 'name': 'Synthetic child', 'password_login': False})['id']
                 other = api('POST', '/api/users', {'username': 'q2-other', 'name': 'Other child', 'password_login': False})['id']
@@ -191,7 +246,7 @@ def run():
             completed(uid, oid)
             op = json.loads(adb('shell', 'run-as', APP, 'cat', 'files/kot-q2-operation.json').stdout)
             assert re.fullmatch(r'[A-Za-z0-9_-]{16,128}', op)
-            with server(module.app, port, identity):
+            with server(trace_offline(module.app), port, identity):
                 network(True)
                 phase('reconnect')
                 completed(uid, oid, op)
