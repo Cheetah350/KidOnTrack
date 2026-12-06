@@ -221,3 +221,52 @@ def test_simulator_bad_pin_does_not_shutdown_or_create(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match='fingerprint mismatch'):
         with harness.simulator(template, dict(identity, sha256='0'*64)):
             pytest.fail('must not create')
+
+
+def test_ui_labels_cover_approved_locales():
+    root = Path(__file__).resolve().parents[1] / 'kidontrack/static/locales'
+    labels = harness.ui_labels(root)
+    assert set(labels) == {'Associer', 'offline_storage_error', 'Identifiant'}
+    for key, english, french in [('Associer', 'Pair', 'Associer'),
+                                 ('offline_storage_error', 'Local storage unavailable', 'Stockage local indisponible'),
+                                 ('Identifiant', 'Username', 'Identifiant')]:
+        assert english in labels[key]
+        assert french in labels[key]
+        assert 1 <= len(labels[key]) <= 34 and labels[key] == sorted(set(labels[key]))
+
+
+@pytest.mark.parametrize('bad', ['inventory', 'missing', 'empty', 'wrong-type'])
+def test_ui_labels_fail_closed_on_invalid_dictionary(tmp_path, bad):
+    root = Path(__file__).resolve().parents[1] / 'kidontrack/static/locales'
+    manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
+    for item in manifest['languages']:
+        (tmp_path / (item['code'] + '.json')).write_text(json.dumps({
+            'Associer': 'Pair', 'offline_storage_error': 'Storage unavailable', 'Identifiant': 'Username'}), encoding='utf-8')
+    if bad == 'inventory':
+        manifest['languages'].pop()
+    else:
+        code = manifest['languages'][0]['code']
+        file = tmp_path / (code + '.json')
+        value = json.loads(file.read_text())
+        if bad == 'missing':
+            del value['Associer']
+        elif bad == 'empty':
+            value['Associer'] = ' '
+        else:
+            value['Associer'] = 1
+        file.write_text(json.dumps(value))
+    (tmp_path / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+    with pytest.raises(ValueError):
+        harness.ui_labels(tmp_path)
+
+
+def test_ui_receipts_allow_only_fixed_stages_and_structural_diagnostics():
+    safe = ['Q2 UI: TLS preflight passed', 'Q2 UI: exact invitation entered',
+            'Q2 UI: connection submitted', 'Q2 UI: WebView created',
+            'Q2 UI: exact pairing form ready',
+            'Q2 UI: diagnostic setup=true, connect=false, web=false, alerts=1',
+            'Q2 UI: diagnostic fields=2, exact=1, buttons=1, storageError=0, login=0, alerts=0']
+    noise = ['Typed a synthetic invitation', 'Q2 UI: diagnostic token=synthetic-secret',
+             'Q2 UI: diagnostic fields=2, exact=1, buttons=1, storageError=0, login=0, alerts=0 token=synthetic-secret',
+             'Q2 UI: TLS preflight passed synthetic-secret', 'Q2 UI: diagnostic setup=maybe, connect=false, web=false, alerts=0']
+    assert harness.ui_receipts('\n'.join(noise + ['  '+line for line in safe] + noise)) == safe

@@ -5,12 +5,14 @@ import Foundation
 // its synthetic HTTPS listener and parent account; it never injects a session.
 final class AssociatedLifecycle: XCTestCase {
     @MainActor private func waitFor(_ label: String, timeout: TimeInterval = 90,
+                                    diagnostic: (() -> String)? = nil,
                                     _ condition: () -> Bool) async throws {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         repeat {
             if condition() { return }
             try await Task.sleep(nanoseconds: 300_000_000)
         } while ProcessInfo.processInfo.systemUptime < deadline
+        if let diagnostic { print("Q2 UI: diagnostic " + diagnostic()) }
         XCTFail(label)
         throw NSError(domain: "Q2UITest", code: 1)
     }
@@ -43,6 +45,14 @@ final class AssociatedLifecycle: XCTestCase {
         let nonce = try XCTUnwrap(env["KOT_Q2_NONCE"])
         XCTAssertNotNil(invitation.range(of: #"\Ahttps://127\.0\.0\.1:[0-9]{1,5}/#pair=[A-Za-z0-9_-]{43}\z"#, options: .regularExpression))
         XCTAssertNotNil(control.range(of: #"\Ahttps://127\.0\.0\.1:[0-9]{1,5}\z"#, options: .regularExpression))
+        let labelData = Data(try XCTUnwrap(env["KOT_Q2_UI_LABELS"]).utf8)
+        let labels = try JSONDecoder().decode([String: [String]].self, from: labelData)
+        let pairLabels = try XCTUnwrap(labels["Associer"])
+        let storageLabels = try XCTUnwrap(labels["offline_storage_error"])
+        let loginLabels = try XCTUnwrap(labels["Identifiant"])
+        XCTAssertTrue([pairLabels, storageLabels, loginLabels].allSatisfy { !$0.isEmpty && $0.count <= 34 })
+        let token = String(invitation.suffix(43))
+        let familyOrigin = String(invitation.dropLast(50)) // /#pair= + 43 characters
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 30
         config.timeoutIntervalForResource = 35
@@ -55,6 +65,20 @@ final class AssociatedLifecycle: XCTestCase {
             let (_, response) = try await session.data(for: request)
             XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, "Synthetic fixture phase: " + name)
         }
+        // This uses ordinary simulator TLS, not a trust delegate. It cannot
+        // create a session or prove the application's subsequent health probe.
+        do {
+            let healthURL = try XCTUnwrap(URL(string: familyOrigin + "/api/health"))
+            let (bytes, response) = try await session.data(from: healthURL)
+            let health = try JSONSerialization.jsonObject(with: bytes) as? [String: String]
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+            XCTAssertTrue(response.url == healthURL && health?["application"] == "KidOnTrack" && health?["status"] == "ok")
+        } catch {
+            // NSError code only: never print a URL or invitation.
+            XCTFail("Q2 TLS preflight failed (code=\((error as NSError).code))")
+            throw NSError(domain: "Q2UITest", code: 2)
+        }
+        print("Q2 UI: TLS preflight passed")
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         func stop() {
@@ -64,15 +88,55 @@ final class AssociatedLifecycle: XCTestCase {
         func launch() { app.launch(); XCTAssertEqual(app.state, .runningForeground) }
         defer { if app.state != .notRunning { app.terminate() } }
         launch()
-        let address = app.textFields["HTTPS address or invitation link"]
+        let address = app.textFields["kot-setup-address"]
         try await waitFor("Native connection form") { address.exists && address.isHittable }
         address.tap()
         address.typeText(invitation)
-        let connect = app.buttons["Connect"].firstMatch
-        if connect.isHittable { connect.tap() } else { address.typeText("\n") }
+        // An equality assertion with a boolean avoids printing the invitation.
+        XCTAssertTrue((address.value as? String) == invitation, "Native invitation input differs from fixture")
+        print("Q2 UI: exact invitation entered")
+        let connect = app.buttons["kot-setup-connect"]
+        let go = app.keyboards.buttons["Go"].firstMatch
+        if connect.isHittable && connect.isEnabled { connect.tap() }
+        else if go.isHittable && go.isEnabled { go.tap() }
+        else {
+            // The software keyboard may cover the button. Scroll the actual
+            // setup form, rather than assuming a newline submits the URL.
+            let scroll = app.scrollViews.firstMatch
+            if scroll.exists { scroll.swipeUp() }
+            try await waitFor("Native Connect action", timeout: 10) { connect.isHittable && connect.isEnabled }
+            connect.tap()
+        }
+        print("Q2 UI: connection submitted")
         let web = app.webViews.firstMatch
-        let pair = web.buttons["Pair"].firstMatch
-        try await waitFor("Real signed pairing form") { pair.exists && pair.isHittable }
+        let failures = ["invalid", "tls", "connection", "http", "nativeShell", "profile", "renderer"]
+        try await waitFor("Native connection transition", timeout: 30, diagnostic: {
+            "setup=\(address.exists), connect=\(connect.exists), web=\(web.exists), alerts=\(app.alerts.count)"
+        }) {
+            web.exists || failures.contains { app.staticTexts["kot-setup-" + $0].exists }
+        }
+        if !web.exists {
+            let issue = failures.first { app.staticTexts["kot-setup-" + $0].exists } ?? "unknown"
+            XCTFail("Q2 native setup failed: " + issue)
+            throw NSError(domain: "Q2UITest", code: 3)
+        }
+        print("Q2 UI: WebView created")
+        // The pre-login WebView can choose a different supported language
+        // from the native UI. Require the exact prefilled invitation, not
+        // merely any pairing button, and select only the translated action.
+        let pairs = web.buttons.matching(NSPredicate(format: "label IN %@", pairLabels))
+        let pair = pairs.firstMatch
+        try await waitFor("Real signed pairing form with exact invitation", diagnostic: {
+            let fields = web.textFields.allElementsBoundByIndex
+            let storage = web.staticTexts.matching(NSPredicate(format: "label IN %@", storageLabels)).count
+            let login = web.textFields.matching(NSPredicate(format: "label IN %@", loginLabels)).count
+            return "fields=\(fields.count), exact=\(fields.filter { ($0.value as? String) == token }.count), buttons=\(pairs.count), storageError=\(storage), login=\(login), alerts=\(app.alerts.count)"
+        }) {
+            let fields = web.textFields.allElementsBoundByIndex
+            return fields.filter { ($0.value as? String) == token }.count == 1 &&
+                pairs.count == 1 && pair.isEnabled && pair.isHittable
+        }
+        print("Q2 UI: exact pairing form ready")
         pair.tap()
         let online = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Complete", "Q2 routine")).firstMatch
         try await waitFor("Associated child dashboard") { online.exists && online.isEnabled }

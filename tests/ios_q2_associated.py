@@ -33,6 +33,30 @@ def require_runner(env, platform):
         raise RuntimeError('Disposable hosted iOS simulator required')
 
 
+def ui_labels(locales):
+    """Use the approved dictionaries, not assumed pre-login English labels."""
+    codes = [item['code'] for item in json.loads((locales / 'manifest.json').read_text(encoding='utf-8'))['languages']]
+    if len(codes) != 34 or len(set(codes)) != 34 or not all(re.fullmatch('[a-z]{2}', code) for code in codes):
+        raise ValueError('Unexpected active locale inventory')
+    keys = ('Associer', 'offline_storage_error', 'Identifiant')
+    values = {key: set() for key in keys}
+    for code in codes:
+        dictionary = json.loads((locales / (code + '.json')).read_text(encoding='utf-8'))
+        for key in keys:
+            label = dictionary.get(key)
+            if not isinstance(label, str) or not label.strip() or len(label) > 256:
+                raise ValueError('Invalid localized UI test label')
+            values[key].add(label)
+    return {key: sorted(labels) for key, labels in values.items()}
+
+
+UI_RECEIPT = re.compile(r'Q2 UI: (?:TLS preflight passed|exact invitation entered|connection submitted|WebView created|exact pairing form ready|diagnostic (?:setup=(?:true|false), connect=(?:true|false), web=(?:true|false), alerts=\d{1,5}|fields=\d{1,5}, exact=\d{1,5}, buttons=\d{1,5}, storageError=\d{1,5}, login=\d{1,5}, alerts=\d{1,5}))')
+
+
+def ui_receipts(output):
+    return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
+
+
 def configure_xctestrun(source, dest, values):
     """Edit only the standalone UI test runner environment, not the target app."""
     with source.open('rb') as stream:
@@ -242,13 +266,19 @@ def run(template, xctestrun):
                 controller.start()
                 fixture = family.prepare()
                 invitation = fixture['origin'] + '/#pair=' + fixture['token']
+                labels = ui_labels(Path(__file__).resolve().parents[1] / 'kidontrack/static/locales')
                 configure_xctestrun(xctestrun, configured, {'KOT_Q2_INVITATION': invitation,
-                    'KOT_Q2_CONTROL': origin, 'KOT_Q2_NONCE': nonce})
+                    'KOT_Q2_CONTROL': origin, 'KOT_Q2_NONCE': nonce,
+                    'KOT_Q2_UI_LABELS': json.dumps(labels, ensure_ascii=False)})
                 # No parallel clone: only this newly created simulator trusts the ephemeral issuer.
                 result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
                     '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
                     '-only-testing:'+TARGET+'/AssociatedLifecycle/testLifecycle', '-resultBundlePath', str(root/'associated.xcresult')],
                     text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+                # Preserve fixed, value-free stage receipts even when the last
+                # 60 XCTest lines are only repeated accessibility polling.
+                for line in ui_receipts(result.stdout):
+                    print(line, flush=True)
                 if result.returncode or not controller.finished:
                     tail = '\n'.join(result.stdout.splitlines()[-60:]).replace(invitation, '[fixture invitation]').replace(fixture['token'], '[fixture token]').replace(nonce, '[fixture nonce]')
                     print(tail[-12000:], flush=True)

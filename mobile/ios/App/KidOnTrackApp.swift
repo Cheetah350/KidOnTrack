@@ -215,6 +215,7 @@ struct RootView: View {
                 }
                 VStack(alignment: .leading, spacing: 16) {
                     TextField("HTTPS address or invitation link", text: $invitation)
+                        .accessibilityIdentifier("kot-setup-address")
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
@@ -226,12 +227,14 @@ struct RootView: View {
                         .disabled(checking)
                     if invalidInvitation {
                         Text("Enter a valid HTTPS address or invitation link.")
+                            .accessibilityIdentifier("kot-setup-invalid")
                             .font(.callout)
                             .foregroundStyle(.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let verificationFailure {
                         Text(failureNotice(verificationFailure)).font(.callout).foregroundStyle(.red)
+                            .accessibilityIdentifier("kot-setup-\(verificationFailure)")
                     }
                     if checking { ProgressView() }
                     Button(action: connect) {
@@ -239,6 +242,7 @@ struct RootView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
+                    .accessibilityIdentifier("kot-setup-connect")
                     .buttonStyle(.borderedProminent)
                     .tint(accent)
                     .disabled(checking || discovery.running)

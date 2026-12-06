@@ -156,3 +156,14 @@ def test_shell_recovery_preserves_original_faults_and_uses_real_restarts(monkeyp
     assert calls[4] == 'persistCorrupt'
     assert calls[6][0][-3:] == ('mv', harness.SHELL, harness.SHELL+'-q2-evicted')
     assert calls[7] == 'persistEvicted'
+
+
+def test_trace_reports_health_without_request_values(capsys):
+    from fastapi.testclient import TestClient
+    app = FastAPI()
+    @app.get('/api/health')
+    def health():
+        return {'application': 'KidOnTrack', 'status': 'ok', 'fixture': 'synthetic-private-value'}
+    with TestClient(harness.trace_offline(app)) as client:
+        assert client.get('/api/health?fixture=synthetic-query', headers={'X-Private': 'synthetic-header'}).status_code == 200
+    assert capsys.readouterr().out.strip() == 'Q2 HTTP GET /api/health {"complete": true, "status": 200}'
