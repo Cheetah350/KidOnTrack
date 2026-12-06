@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import plistlib
 import ssl
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, TimeoutExpired, CalledProcessError
 from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPSHandler, ProxyHandler, Request
 
@@ -154,7 +154,7 @@ def test_only_new_simulator_receives_ca_and_is_deleted(tmp_path, monkeypatch):
     def fake(*args, **kw):
         calls.append(args)
         if args[2] == 'list':
-            output = json.dumps({'devices': {runtime: [{'udid': template, 'deviceTypeIdentifier': kind}]}})
+            output = json.dumps({'devices': {runtime: [{'udid': template, 'deviceTypeIdentifier': kind, 'state': 'Shutdown'}]}})
         elif args[2] == 'create':
             output = created+'\n'
         else:
@@ -168,3 +168,56 @@ def test_only_new_simulator_receives_ca_and_is_deleted(tmp_path, monkeypatch):
     assert calls[-3:] == [('xcrun', 'simctl', 'keychain', created, 'add-root-cert', identity['trust']),
                          ('xcrun', 'simctl', 'shutdown', created), ('xcrun', 'simctl', 'delete', created)]
     assert all(template not in call for call in calls)
+
+
+@pytest.mark.parametrize('fault', ['once', 'twice', 'nonzero', 'body-timeout'])
+def test_simulator_root_timeout_replaces_only_disposable_device(tmp_path, monkeypatch, fault):
+    template = '12345678-1234-1234-1234-123456789abc'
+    created = ['12345678-1234-1234-1234-123456789ab'+suffix for suffix in 'de']
+    runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-18-5'
+    kind = 'com.apple.CoreSimulator.SimDeviceType.iPhone-16'
+    identity = generate(tmp_path/'issuer', 'https://127.0.0.1:12345', '127.0.0.1')
+    calls = []
+    def fake(*args, **kw):
+        calls.append(args[2:])
+        output = ''
+        if args[2] == 'list':
+            output = json.dumps({'devices': {runtime: [{'udid': template, 'deviceTypeIdentifier': kind, 'state': 'Booted'}]}})
+        elif args[2] == 'create':
+            output = created[sum(c[0] == 'create' for c in calls)-1]+'\n'
+        elif args[2] == 'keychain':
+            assert kw['timeout'] == 180
+            if fault == 'nonzero':
+                raise CalledProcessError(1, args)
+            if fault == 'twice' or (fault == 'once' and args[3] == created[0]):
+                raise TimeoutExpired(args, 180)
+        return CompletedProcess(args, 0, output, '')
+    monkeypatch.setattr(harness.smoke, 'run', fake)
+    if fault == 'once':
+        with harness.simulator(template, identity) as device:
+            assert device == created[1]
+    else:
+        with pytest.raises(CalledProcessError if fault == 'nonzero' else TimeoutExpired):
+            with harness.simulator(template, identity) as device:
+                assert fault == 'body-timeout' and device == created[0]
+                raise TimeoutExpired('XCTest', 900)
+    assert calls[1] == ('shutdown', template)
+    assert [c[1] for c in calls if c[0] == 'delete'] == (created if fault in ('once', 'twice') else created[:1])
+    assert not any(c[0] != 'shutdown' and template in c for c in calls)
+    if fault in ('once', 'twice'):
+        assert calls.index(('delete', created[0])) < next(i for i,c in enumerate(calls) if c[0] == 'bootstatus' and c[1] == created[1])
+
+
+
+def test_simulator_bad_pin_does_not_shutdown_or_create(tmp_path, monkeypatch):
+    template = '12345678-1234-1234-1234-123456789abc'
+    runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-18-5'
+    identity = generate(tmp_path/'issuer', 'https://127.0.0.1:12345', '127.0.0.1')
+    def fake(*args, **kw):
+        assert args[2] == 'list'
+        output = json.dumps({'devices': {runtime: [{'udid': template, 'deviceTypeIdentifier': 'com.apple.CoreSimulator.SimDeviceType.iPhone-16', 'state': 'Booted'}]}})
+        return CompletedProcess(args, 0, output, '')
+    monkeypatch.setattr(harness.smoke, 'run', fake)
+    with pytest.raises(RuntimeError, match='fingerprint mismatch'):
+        with harness.simulator(template, dict(identity, sha256='0'*64)):
+            pytest.fail('must not create')

@@ -64,23 +64,43 @@ def simulator(template, identity):
     kind = device['deviceTypeIdentifier']
     if not runtime.startswith('com.apple.CoreSimulator.SimRuntime.iOS-') or not kind.startswith('com.apple.CoreSimulator.SimDeviceType.iPhone-'):
         raise RuntimeError('Unexpected simulator runtime/type')
-    created = smoke.run('xcrun', 'simctl', 'create', 'KidOnTrack-Q2-disposable', kind, runtime, timeout=60).stdout.strip()
-    if not re.fullmatch(UUID, created.lower()) or created.lower() == template.lower():
-        raise RuntimeError('Invalid newly created simulator identity')
-    try:
-        smoke.run('xcrun', 'simctl', 'bootstatus', created, '-b', timeout=300)
-        from cryptography import x509
-        from cryptography.hazmat.primitives import hashes
-        ca = x509.load_der_x509_certificate(Path(identity['trust']).read_bytes())
-        if ca.fingerprint(hashes.SHA256()).hex() != identity['sha256']:
-            raise RuntimeError('Fixture CA fingerprint mismatch')
-        smoke.run('xcrun', 'simctl', 'keychain', created, 'add-root-cert', identity['trust'], timeout=60)
-        yield created
-    finally:
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    ca = x509.load_der_x509_certificate(Path(identity['trust']).read_bytes())
+    if ca.fingerprint(hashes.SHA256()).hex() != identity['sha256']:
+        raise RuntimeError('Fixture CA fingerprint mismatch')
+    # Q1 has completed. Stop its simulator without deleting or modifying its
+    # profile before booting the independent Q2 simulator.
+    if device.get('state') == 'Booted':
+        smoke.run('xcrun', 'simctl', 'shutdown', template, timeout=90)
+    elif device.get('state') != 'Shutdown':
+        raise RuntimeError('Template simulator not in a stable state')
+    attempted = {template.lower()}
+    for attempt in range(2):
+        created = smoke.run('xcrun', 'simctl', 'create', 'KidOnTrack-Q2-disposable', kind, runtime, timeout=60).stdout.strip()
+        if not re.fullmatch(UUID, created.lower()) or created.lower() in attempted:
+            raise RuntimeError('Invalid newly created simulator identity')
+        attempted.add(created.lower())
         try:
-            smoke.run('xcrun', 'simctl', 'shutdown', created, timeout=90, check=False)
+            smoke.run('xcrun', 'simctl', 'bootstatus', created, '-b', timeout=300)
+            try:
+                smoke.run('xcrun', 'simctl', 'keychain', created, 'add-root-cert', identity['trust'], timeout=180)
+            except subprocess.TimeoutExpired:
+                if attempt == 1:
+                    raise
+                # The timed-out mutation is ambiguous. Delete this disposable
+                # simulator before trying once on a fresh instance; never
+                # proceed with uncertain trust or reset the template keychain.
+                print('Simulator root installation timed out; replacing disposable simulator once', flush=True)
+                continue
+            print('iOS fixture CA installed on dedicated simulator', flush=True)
+            yield created
+            return
         finally:
-            smoke.run('xcrun', 'simctl', 'delete', created, timeout=90)
+            try:
+                smoke.run('xcrun', 'simctl', 'shutdown', created, timeout=90, check=False)
+            finally:
+                smoke.run('xcrun', 'simctl', 'delete', created, timeout=90)
 
 
 class Controller:

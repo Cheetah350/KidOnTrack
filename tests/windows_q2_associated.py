@@ -1,7 +1,8 @@
 """Disposable Windows hosted CI only: actual published ClientWindow + WebView2.
 
 The fixture imports only its own ephemeral constrained public CA into the
-runner's CurrentUser Root store and removes exactly that certificate afterwards.
+runner's LocalMachine Root store (noninteractive hosted administration)
+and removes exactly that certificate afterwards.
 """
 from contextlib import contextmanager
 import csv
@@ -30,26 +31,54 @@ def tool(name, *args, timeout=30, check=True):
     return subprocess.run([str(path), *args], text=True, capture_output=True, timeout=timeout, check=check)
 
 
+def root_store(action, identity):
+    require_runner(os.environ, sys.platform)
+    if action not in ('probe', 'add', 'remove'):
+        raise ValueError('Invalid synthetic trust operation')
+    path = Path(identity['trust']).resolve(strict=True)
+    if not path.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve(strict=True)):
+        raise RuntimeError('Fixture CA outside runner temp')
+    powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    script = Path(__file__).with_name('windows_q2_root.ps1').resolve(strict=True)
+    result = subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-File', str(script),
+                             '-Operation', action, '-CertificatePath', str(path),
+                             '-ExpectedSha256', identity['sha256']], text=True, capture_output=True,
+                            check=True, timeout=90)
+    receipt = result.stdout.strip()
+    if receipt not in ('present', 'absent'):
+        raise RuntimeError('Missing exact fixture root store receipt')
+    if (action == 'add' and receipt != 'present') or (action == 'remove' and receipt != 'absent'):
+        raise RuntimeError('Fixture root store operation not confirmed')
+    return receipt == 'present'
+
+
 @contextmanager
 def trusted_issuer(identity):
+    import ipaddress
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes
     cert = x509.load_der_x509_certificate(Path(identity['trust']).read_bytes())
     if cert.fingerprint(hashes.SHA256()).hex() != identity['sha256']:
         raise RuntimeError('Fixture issuer fingerprint mismatch')
-    thumbprint = cert.fingerprint(hashes.SHA1()).hex()
-    if tool('certutil', '-user', '-store', 'Root', thumbprint, check=False).returncode == 0:
+    basic = cert.extensions.get_extension_for_class(x509.BasicConstraints)
+    names = cert.extensions.get_extension_for_class(x509.NameConstraints)
+    if (cert.subject != cert.issuer or not basic.critical or not basic.value.ca or basic.value.path_length != 0
+            or not names.critical or names.value.excluded_subtrees is not None
+            or names.value.permitted_subtrees != [x509.IPAddress(ipaddress.ip_network('127.0.0.1/32'))]):
+        raise RuntimeError('Fixture issuer must be constrained to loopback')
+    if root_store('probe', identity):
         raise RuntimeError('Fixture CA unexpectedly present before test')
     try:
-        tool('certutil', '-user', '-f', '-addstore', 'Root', identity['trust'])
-        tool('certutil', '-user', '-store', 'Root', thumbprint)
+        if not root_store('add', identity) or not root_store('probe', identity):
+            raise RuntimeError('Fixture CA installation not confirmed')
+        print('Windows fixture CA installed and verified by SHA256', flush=True)
         yield cert
     finally:
-        # Never clear a store or remove any other certificate.
-        if tool('certutil', '-user', '-store', 'Root', thumbprint, check=False).returncode == 0:
-            tool('certutil', '-user', '-delstore', 'Root', thumbprint)
-        if tool('certutil', '-user', '-store', 'Root', thumbprint, check=False).returncode == 0:
+        # Also clean up after an ambiguous timeout during installation. Only
+        # the exact, previously absent fixture may be removed.
+        if root_store('remove', identity) or root_store('probe', identity):
             raise RuntimeError('Fixture CA cleanup failed')
+        print('Windows fixture CA removed and absence verified', flush=True)
 
 
 def phase(harness, fixture, name):

@@ -16,32 +16,99 @@ def test_refuse_non_hosted_runner(platform, change):
     harness.require_runner(env, 'win32')
 
 
-def test_trust_only_fixture_cert_and_cleanup_on_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize('fault', ['body', 'import-timeout', 'import-unconfirmed', 'probe-unconfirmed', 'none'])
+def test_trust_only_fixture_cert_and_cleanup_on_failure(tmp_path, monkeypatch, fault):
     identity = generate(tmp_path/'issuer', 'https://127.0.0.1:12345', '127.0.0.1')
     commands = []
     present = False
-    def fake(name, *args, **kw):
+    def fake(action, supplied):
         nonlocal present
-        commands.append((name, args))
-        if '-addstore' in args:
-            assert args == ('-user', '-f', '-addstore', 'Root', identity['trust'])
+        assert supplied == identity
+        commands.append(action)
+        if action == 'add':
             present = True
-        elif '-delstore' in args:
-            assert len(args[-1]) == 40
+            if fault == 'import-timeout':
+                raise subprocess.TimeoutExpired('fixture-import', 90)
+            if fault == 'import-unconfirmed':
+                return False
+        elif action == 'remove':
             present = False
-        return subprocess.CompletedProcess(args, 0 if present or '-delstore' in args else 1, '', '')
-    monkeypatch.setattr(harness, 'tool', fake)
-    with pytest.raises(ValueError, match='synthetic failure'):
+        elif fault == 'probe-unconfirmed' and commands == ['probe', 'add', 'probe']:
+            return False
+        return present
+    monkeypatch.setattr(harness, 'root_store', fake)
+    def run():
         with harness.trusted_issuer(identity):
             assert present
-            raise ValueError('synthetic failure')
+            if fault == 'body':
+                raise ValueError('synthetic failure')
+            assert fault == 'none'
+    if fault == 'none':
+        run()
+    else:
+        with pytest.raises((ValueError, RuntimeError, subprocess.TimeoutExpired)):
+            run()
     assert not present
-    assert len([1 for _, args in commands if '-addstore' in args]) == 1
-    assert len([1 for _, args in commands if '-delstore' in args]) == 1
-    assert all(args[0] == '-user' and 'Root' in args for _, args in commands)
-    with pytest.raises(RuntimeError, match='fingerprint mismatch'):
-        with harness.trusted_issuer(dict(identity, sha256='0'*64)):
-            pytest.fail('must not import')
+    expected = ['probe', 'add', 'remove', 'probe'] if fault in ('import-timeout', 'import-unconfirmed') else ['probe', 'add', 'probe', 'remove', 'probe']
+    assert commands == expected
+
+
+def test_trust_rejects_bad_pin_foreign_issuer_and_preexisting_root(tmp_path, monkeypatch):
+    identity = generate(tmp_path/'issuer', 'https://127.0.0.1:12345', '127.0.0.1')
+    foreign = generate(tmp_path/'foreign', 'https://fixture.home.arpa:12345', '127.0.0.1')
+    commands = []
+    def fake(action, supplied):
+        commands.append(action)
+        return True
+    monkeypatch.setattr(harness, 'root_store', fake)
+    for value, error in [(dict(identity, sha256='0'*64), 'fingerprint mismatch'),
+                         (foreign, 'constrained to loopback'), (identity, 'unexpectedly present')]:
+        with pytest.raises(RuntimeError, match=error):
+            with harness.trusted_issuer(value):
+                pytest.fail('must not import')
+    assert commands == ['probe']
+
+
+@pytest.mark.parametrize('action,output,valid', [('probe', 'absent', True), ('add', 'present', True),
+    ('remove', 'absent', True), ('add', 'absent', False), ('remove', 'present', False), ('probe', '', False)])
+def test_root_store_requires_noninteractive_exact_receipt(tmp_path, monkeypatch, action, output, valid):
+    identity = generate(tmp_path/'issuer', 'https://127.0.0.1:12345', '127.0.0.1')
+    monkeypatch.setattr(harness, 'require_runner', lambda *a: None)
+    monkeypatch.setenv('RUNNER_TEMP', str(tmp_path))
+    monkeypatch.setenv('SystemRoot', str(tmp_path/'Windows'))
+    def fake(args, **kw):
+        assert args[1:4] == ['-NoProfile', '-NonInteractive', '-File']
+        assert args[4].endswith('windows_q2_root.ps1')
+        assert args[5:] == ['-Operation', action, '-CertificatePath', identity['trust'], '-ExpectedSha256', identity['sha256']]
+        assert kw['check'] and kw['timeout'] == 90
+        return subprocess.CompletedProcess(args, 0, output+'\n', '')
+    monkeypatch.setattr(harness.subprocess, 'run', fake)
+    if valid:
+        assert harness.root_store(action, identity) == (output == 'present')
+    else:
+        with pytest.raises(RuntimeError, match='receipt|not confirmed'):
+            harness.root_store(action, identity)
+
+
+
+def test_root_store_refuses_certificate_outside_runner_temp(tmp_path, monkeypatch):
+    identity = generate(tmp_path/'issuer', 'https://127.0.0.1:12345', '127.0.0.1')
+    root = tmp_path/'runner'
+    root.mkdir()
+    monkeypatch.setattr(harness, 'require_runner', lambda *a: None)
+    monkeypatch.setenv('RUNNER_TEMP', str(root))
+    monkeypatch.setattr(harness.subprocess, 'run', lambda *a, **k: pytest.fail('must not launch PowerShell'))
+    with pytest.raises(RuntimeError, match='outside runner temp'):
+        harness.root_store('add', identity)
+
+
+def test_trust_cleanup_failure_is_not_success(tmp_path, monkeypatch):
+    identity = generate(tmp_path/'issuer', 'https://127.0.0.1:12345', '127.0.0.1')
+    results = iter([False, True, True, False, True])
+    monkeypatch.setattr(harness, 'root_store', lambda *a: next(results))
+    with pytest.raises(RuntimeError, match='cleanup failed'):
+        with harness.trusted_issuer(identity):
+            pass
 
 
 @pytest.mark.parametrize('result,code,valid', [('Windows associated phase passed: persist; browser=123\n', 0, True),
