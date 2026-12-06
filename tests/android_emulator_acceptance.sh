@@ -8,10 +8,11 @@ test -c /dev/kvm
 sudo chown "$(id -u):$(id -g)" /dev/kvm
 test -r /dev/kvm && test -w /dev/kvm
 sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
-printf 'no\n' | avdmanager create avd --force --name kot-qualification --package 'system-images;android-35;google_apis;x86_64'
+source tests/android_emulator_boot.sh
 export ANDROID_SERIAL=emulator-5554
 emulator="$ANDROID_HOME/emulator/emulator"
 "$emulator" -accel-check
+prepare_avd kot-qualification "$emulator"
 "$emulator" -avd kot-qualification -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/kot-emulator.log" 2>&1 &
 emulator_pid=$!
 cleanup() {
@@ -22,14 +23,8 @@ cleanup() {
   wait "$emulator_pid" 2>/dev/null || true
 }
 trap cleanup EXIT
-timeout 180 adb wait-for-device
-booted=false
-for _ in $(seq 1 60); do
-  kill -0 "$emulator_pid"
-  if [[ "$(timeout 8 adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then booted=true; break; fi
-  sleep 5
-done
-test "$booted" = true
+# Poll the emulator process and Android together; do not wait blindly for ADB.
+wait_for_emulator_boot "$emulator_pid" 480
 timeout 20 adb shell wm dismiss-keyguard
 adb shell getprop ro.build.version.sdk | tr -d '\r' | grep -x 35
 app=mobile/android/app/build/outputs/apk/debug/app-debug.apk
