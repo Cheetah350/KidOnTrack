@@ -16,11 +16,12 @@ prepare_avd kot-qualification "$emulator"
 "$emulator" -avd kot-qualification -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 2048 -cores 2 > "$RUNNER_TEMP/kot-emulator.log" 2>&1 &
 emulator_pid=$!
 cleanup() {
-  rc=$?
+  local rc=$?
   if (( rc != 0 )); then tail -n 100 "$RUNNER_TEMP/kot-emulator.log" || true; fi
-  timeout 20 adb emu kill || true
-  kill "$emulator_pid" 2>/dev/null || true
-  wait "$emulator_pid" 2>/dev/null || true
+  if ! stop_emulator "$emulator_pid"; then
+    if (( rc == 0 )); then rc=1; fi
+  fi
+  exit "$rc"
 }
 trap cleanup EXIT
 # Poll the emulator process and Android together; do not wait blindly for ADB.
@@ -32,7 +33,7 @@ test_apk=mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androi
 test -f "$app" && test -f "$test_apk"
 timeout 120 adb install "$app"
 timeout 120 adb install -t "$test_apk"
-timeout 240 adb shell am instrument -w -e kotSynthetic 1 \
+timeout 240 adb shell am instrument -w -r -e kotSynthetic 1 \
   -e class org.kidontrack.app.NativeAuthResponseDeviceTest,org.kidontrack.app.NativeSignedSetupDeviceTest \
   org.kidontrack.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/kot-android-instrumentation.txt"
 python3 tests/check_android_instrumentation.py "$RUNNER_TEMP/kot-android-instrumentation.txt" --count 4

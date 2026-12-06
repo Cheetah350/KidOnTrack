@@ -40,3 +40,26 @@ wait_for_emulator_boot() {
   echo "Android did not boot within ${limit}s" >&2
   return 1
 }
+
+# The emulator may acknowledge adb emu kill without exiting. Never wait for a
+# live child indefinitely, especially after a failed instrumentation run.
+stop_emulator() {
+  local pid=$1 signal i
+  timeout -k 5 20 adb emu kill || true
+  for signal in TERM KILL; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      wait "$pid" 2>/dev/null || true
+      return 0
+    fi
+    kill -s "$signal" "$pid" 2>/dev/null || true
+    for ((i=0; i<5; i++)); do
+      sleep 1
+      if ! kill -0 "$pid" 2>/dev/null; then
+        wait "$pid" 2>/dev/null || true
+        return 0
+      fi
+    done
+  done
+  echo 'Emulator did not exit after bounded shutdown' >&2
+  return 1
+}

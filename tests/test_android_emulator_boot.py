@@ -99,3 +99,40 @@ wait_for_emulator_boot 123 2
 ''')
     assert result.returncode != 0
     assert 'Android did not boot within 2s' in result.stderr
+
+
+@pytest.mark.parametrize('fault,expected_signals,expected_rc', [
+    ('already-exited', '', 0), ('term', 'TERM', 0), ('kill', 'TERM KILL', 0),
+    ('stubborn', 'TERM KILL', 1),
+])
+def test_bounded_emulator_cleanup(tmp_path, fault, expected_signals, expected_rc):
+    result = shell(tmp_path, r'''
+state=live
+signals=''
+if [[ "$FAULT" == already-exited ]]; then state=dead; fi
+timeout() { [[ "$*" == '-k 5 20 adb emu kill' ]] || return 9; echo adb-stop; return 124; }
+kill() {
+    if [[ "$1" == -0 ]]; then [[ "$state" == live ]]; return; fi
+    [[ "$1" == -s && "$3" == 123 ]] || return 9
+    signals="${signals:+$signals }$2"
+    if [[ "$FAULT" == term && "$2" == TERM || "$FAULT" == kill && "$2" == KILL ]]; then state=dead; fi
+    return 0
+}
+sleep() { :; }
+wait() { [[ "$state" == dead && "$1" == 123 ]] || { echo unsafe-wait; return 9; }; echo reaped; }
+rc=0
+stop_emulator 123 || rc=$?
+printf 'signals=%s\n' "$signals"
+exit "$rc"
+''', FAULT=fault)
+    assert result.returncode == expected_rc, result.stderr
+    assert 'adb-stop' in result.stdout
+    assert f'signals={expected_signals}\n' in result.stdout
+    assert 'unsafe-wait' not in result.stdout
+    assert ('reaped' in result.stdout) == (expected_rc == 0)
+
+
+def test_acceptance_requests_machine_readable_instrumentation():
+    script = HELPER.with_name('android_emulator_acceptance.sh').read_text()
+    assert 'adb shell am instrument -w -r ' in script
+    assert 'check_android_instrumentation.py' in script
