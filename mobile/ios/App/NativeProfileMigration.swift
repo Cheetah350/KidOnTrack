@@ -404,7 +404,11 @@ await restore(raw,recovering);return recovering?recoveryProjection(raw):raw;
             return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any, Error>) in
                 evaluation = continuation
                 DispatchQueue.main.asyncAfter(deadline: .now()+20) { self.finishEvaluation(.failure(Failure.timeout)) }
-                view.callAsyncJavaScript(script, arguments: ["expected":url.absoluteString,"nonce":nonce,"legacy":legacy,"mode":mode,"raw":raw,"recovering":recovering], in: nil, in: .defaultClient) { result in self.finishEvaluation(result) }
+                KOTRunMigrationScript(view, script, ["expected":url.absoluteString,"nonce":nonce,"legacy":legacy,"mode":mode,"raw":raw,"recovering":recovering]) { value, error in
+                    if let error { self.finishEvaluation(.failure(error)) }
+                    else if let value { self.finishEvaluation(.success(value)) }
+                    else { self.finishEvaluation(.failure(Failure.invalid)) }
+                }
             }
         }
         func read() async throws -> String { guard let raw = try await run("read") as? String else { throw Failure.invalid }; return raw }

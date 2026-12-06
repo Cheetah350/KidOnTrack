@@ -28,6 +28,8 @@ def check_linkage(path, executable):
     print(linked, flush=True)
     lines = commands.splitlines()
     for i, line in enumerate(lines):
+        if line.strip() == 'cmd LC_LOAD_DYLIB':
+            assert '/usr/lib/swift/libswiftWebKit.dylib ' not in lines[i+2], 'Required WebKit overlay unavailable on iOS 18.5'
         if line.strip() == 'cmd LC_RPATH':
             print('\n'.join(lines[i:i+4]), flush=True)
     assert not list(path.glob('*.debug.dylib')), 'Unexpected debug library in CI bundle'

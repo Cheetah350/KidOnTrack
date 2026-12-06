@@ -1,0 +1,5 @@
+# iOS simulator launch on SDK 18.5
+
+Run 47624470003 reached simulator launch after building the application and widget with the classic executable layout. The reported dyld failure names the Swift WebKit overlay. Disabling the debug dylib did not remove that dependency. NativeProfileMigration.Page.run used the Result-based Swift overload of WKWebView.callAsyncJavaScript. WebKit implements that overload in WebKitSwiftOverlay.swift as a wrapper around the Objective-C method. No claim is made that every SDK or runtime combination lacks that overlay.
+
+Use the public Objective-C method through a typed application-only bridge. Keep the arguments dictionary, main frame, isolated default client world, asynchronous promise resolution, continuation, timeout and document/origin checks. The Swift caller still requires a string for each successful migration operation. Deployment remains iOS 16.4. The bundle check inspects the actual Mach-O load commands for a required system overlay before the existing simulator launch; weak references are allowed. Validate setup and signed fixture on the iOS workflow.

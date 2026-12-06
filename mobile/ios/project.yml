@@ -63,6 +63,7 @@ targets:
         UILaunchScreen: {}
     settings:
       base:
+        SWIFT_OBJC_BRIDGING_HEADER: App/MigrationJavaScript.h
         KOT_SHELL_KEY_HEX: ''
         KOT_SHELL_KEY_SHA256: ''
         KOT_SHELL_BUNDLE_ID: ''
