@@ -1,0 +1,211 @@
+"""Hosted emulator only: real child association, offline restart, replay, revocation.
+
+Only synthetic data and a signed debug APK. No production trust or session injection.
+"""
+from contextlib import contextmanager
+from http.cookiejar import CookieJar
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import socket
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+from urllib.request import build_opener, HTTPCookieProcessor, HTTPSHandler, ProxyHandler, Request
+
+from android_q2_dns import HOST
+from check_android_instrumentation import verify
+
+APP = 'org.kidontrack.app'
+RUNNER = APP + '.test/androidx.test.runner.AndroidJUnitRunner'
+CLASS = APP + '.NativeAssociatedDeviceTest#testLifecyclePhase'
+
+
+def require_runner(env):
+    if env.get('GITHUB_ACTIONS') != 'true' or env.get('ANDROID_SERIAL') != 'emulator-5554' or not env.get('RUNNER_TEMP'):
+        raise RuntimeError('Disposable hosted Android emulator required')
+
+
+def adb(*args, input=None, timeout=20, check=True):
+    return subprocess.run(['adb', *args], input=input, text=True, capture_output=True,
+                          timeout=timeout, check=check)
+
+
+def force_stop():
+    adb('shell', 'am', 'force-stop', APP)
+    probe = adb('shell', 'pidof', APP, check=False)
+    if probe.returncode != 1 or probe.stdout.strip() or probe.stderr.strip():
+        raise RuntimeError('Application process still present or stop not attested')
+
+
+def phase(name):
+    force_stop()
+    result = adb('shell', 'am', 'instrument', '-w', '-r', '-e', 'kotSynthetic', '1',
+                 '-e', 'kotPhase', name, '-e', 'class', CLASS, RUNNER, timeout=300 if name == 'associate' else 150, check=False)
+    # Report precise JUnit results, not full logcat or app storage.
+    print('Android associated phase:', name, flush=True)
+    print(result.stdout, flush=True)
+    if result.returncode:
+        raise RuntimeError('Instrumentation command failed')
+    verify(result.stdout, 1)
+    force_stop()
+
+
+def network(enabled):
+    state = 'enable' if enabled else 'disable'
+    adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable' if enabled else 'enable')
+    adb('shell', 'svc', 'wifi', state)
+    adb('shell', 'svc', 'data', state)
+    expected = '0' if enabled else '1'
+    if adb('shell', 'settings', 'get', 'global', 'airplane_mode_on').stdout.strip() != expected:
+        raise RuntimeError('Airplane mode state not confirmed')
+
+
+@contextmanager
+def server(app, port, identity):
+    import uvicorn
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(('127.0.0.1', port))
+        listener.listen()
+        config = uvicorn.Config(app, host='127.0.0.1', port=port,
+                                ssl_certfile=identity['certificate'], ssl_keyfile=identity['key'],
+                                log_level='critical', access_log=False, ws='none', timeout_graceful_shutdown=5)
+        runtime = uvicorn.Server(config)
+        thread = threading.Thread(target=lambda: runtime.run(sockets=[listener]), daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 15
+            while not runtime.started:
+                if not thread.is_alive() or time.monotonic() >= deadline:
+                    raise RuntimeError('Synthetic HTTPS startup failed')
+                time.sleep(0.05)
+            yield
+        finally:
+            runtime.should_exit = True
+            thread.join(10)
+            if thread.is_alive():
+                raise RuntimeError('Synthetic HTTPS shutdown failed')
+
+
+@contextmanager
+def host_dns():
+    # Only the parent fixture process resolves this exact name differently.
+    # TLS still validates the original DNS hostname against the real leaf.
+    original = socket.getaddrinfo
+    def resolve(host, *args, **kwargs):
+        return original('127.0.0.1' if host == HOST else host, *args, **kwargs)
+    socket.getaddrinfo = resolve
+    try:
+        yield
+    finally:
+        socket.getaddrinfo = original
+
+
+def call(client, origin, method, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    headers = {'X-KidOnTrack': '1', 'Origin': origin}
+    if data is not None:
+        headers['Content-Type'] = 'application/json'
+    with client.open(Request(origin + path, data=data, method=method, headers=headers), timeout=10) as response:
+        return json.load(response)
+
+
+def assert_listener_stopped(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(2)
+        if probe.connect_ex(('127.0.0.1', port)) == 0:
+            raise RuntimeError('Offline phase still has a listening server')
+
+
+def run():
+    require_runner(os.environ)
+    if not any(adb('shell', 'getprop', prop).stdout.strip() == '1' for prop in ('ro.kernel.qemu', 'ro.boot.qemu')):
+        raise RuntimeError('Refusing non-emulated Android device')
+    with tempfile.TemporaryDirectory(prefix='kot-q2-', dir=os.environ['RUNNER_TEMP']) as scratch, host_dns():
+        root = Path(scratch)
+        os.environ['MYROUTINE_DATA'] = str(root / 'data')
+        os.environ['MYROUTINE_SECURE_COOKIE'] = 'true'
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        origin = f'https://{HOST}:{port}'
+        os.environ['MYROUTINE_ORIGIN'] = origin
+        from kidontrack import app as module, db
+        from windows.local_tls import generate
+        from cryptography import x509
+        from cryptography.hazmat.primitives import serialization
+        if db.DB.parent != root / 'data' or not module.SECURE:
+            raise RuntimeError('Unsafe synthetic server configuration')
+        identity = generate(root / 'issuer', origin, '127.0.0.1')
+        wrong = generate(root / 'other', origin, '127.0.0.1')
+        def pem(cert):
+            return x509.load_der_x509_certificate(Path(cert['trust']).read_bytes()).public_bytes(serialization.Encoding.PEM).decode('ascii')
+        context = ssl.create_default_context(cadata=pem(identity))
+        parent = build_opener(ProxyHandler({}), HTTPSHandler(context=context), HTTPCookieProcessor(CookieJar()))
+        password = secrets.token_urlsafe(24)
+        db.init()
+        with db.tx(True) as c:
+            c.execute('INSERT INTO users(username,name,role,password_hash,created_at) VALUES(?,?,?,?,?)',
+                      ('q2-parent', 'Synthetic parent', 'parent', db.hash_password(password), db.now()))
+        def api(method, path, body=None):
+            return call(parent, origin, method, path, body)
+        def completed(uid, oid, op=None):
+            with db.tx() as c:
+                row = c.execute('SELECT completed_by FROM occurrences WHERE id=?', (oid,)).fetchone()
+                assert row['completed_by'] == (uid if op else None)
+                count = c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:complete'", (oid,)).fetchone()[0]
+                assert count == int(op is not None)
+                if op:
+                    assert c.execute('SELECT COUNT(*) FROM sync_ops WHERE user_id=? AND op_id=?', (uid, 'v1:' + op)).fetchone()[0] == 1
+        try:
+            adb('shell', 'settings', 'put', 'global', 'private_dns_mode', 'off')
+            with server(module.app, port, identity):
+                api('POST', '/api/login', {'username': 'q2-parent', 'password': password})
+                uid = api('POST', '/api/users', {'username': 'q2-child', 'name': 'Synthetic child', 'password_login': False})['id']
+                other = api('POST', '/api/users', {'username': 'q2-other', 'name': 'Other child', 'password_login': False})['id']
+                routine = api('GET', '/api/routines')[0]['id']
+                for child, title in [(uid, 'Q2 routine'), (other, 'Other private routine')]:
+                    api('POST', '/api/tasks', {'routine_id': routine, 'title': title, 'start_date': db.today(), 'recurrence': 'daily', 'user_ids': [child]})
+                items = api('GET', f'/api/occurrences?user_id={uid}')['items']
+                assert len(items) == 1 and items[0]['title'] == 'Q2 routine'
+                oid = items[0]['id']
+                invite = api('POST', '/api/pairing', {'user_id': uid})
+                payload = json.dumps({'origin': origin, 'invitation': invite['url'], 'token': invite['token'],
+                                      'pin': identity['sha256'], 'pem': pem(identity), 'otherPin': wrong['sha256'],
+                                      'otherPem': pem(wrong), 'uid': uid, 'occurrence': oid})
+                adb('shell', f"run-as {APP} sh -c 'mkdir -p files && cat > files/kot-q2-fixture.json'", input=payload)
+                phase('associate')
+                device = [d for d in api('GET', '/api/devices') if d['user_id'] == uid and d['paired']]
+                assert len(device) == 1
+                completed(uid, oid)
+            assert_listener_stopped(port)
+            network(False)
+            phase('offline')
+            completed(uid, oid)
+            phase('persist')
+            completed(uid, oid)
+            op = json.loads(adb('shell', 'run-as', APP, 'cat', 'files/kot-q2-operation.json').stdout)
+            assert re.fullmatch(r'[A-Za-z0-9_-]{16,128}', op)
+            with server(module.app, port, identity):
+                network(True)
+                phase('reconnect')
+                completed(uid, oid, op)
+                api('DELETE', '/api/devices/' + device[0]['device_id'])
+                phase('revoked')
+                completed(uid, oid, op)
+            assert_listener_stopped(port)
+            network(False)
+            phase('revokedOffline')
+        finally:
+            force_stop()
+            network(True)
+    print('Android associated lifecycle: six phases passed, exact receipt and no duplicate completion', flush=True)
+
+
+if __name__ == '__main__':
+    run()
