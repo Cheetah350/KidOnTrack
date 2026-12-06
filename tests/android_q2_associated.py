@@ -56,6 +56,61 @@ def phase(name):
     force_stop()
 
 
+SHELL = 'no_backup/verified-shell'
+GENERATION = re.compile(r'[a-f0-9]{64}-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}')
+CORRUPT_WORKER = 'synthetic-q2-corrupt-worker'
+
+
+def shell_generation():
+    marker = adb('shell', 'run-as', APP, 'cat', SHELL + '/active').stdout
+    if not marker.endswith('\n') or not GENERATION.fullmatch(marker[:-1]):
+        raise RuntimeError('Invalid native shell generation marker')
+    return marker[:-1]
+
+
+def worker_digest(generation, root=SHELL):
+    if not GENERATION.fullmatch(generation) or root not in (SHELL, SHELL + '-q2-evicted'):
+        raise ValueError('Invalid synthetic generation path')
+    path = root + '/' + generation + '/worker.js'
+    result = adb('shell', 'run-as', APP, 'sha256sum', path).stdout.strip()
+    match = re.fullmatch(r'([a-f0-9]{64})\s+' + re.escape(path), result)
+    if not match:
+        raise RuntimeError('Cannot attest native worker digest')
+    return match[1]
+
+
+def recover_shell():
+    """Faults only in the independently verified executable store, never the profile."""
+    import hashlib
+    force_stop()
+    first = shell_generation()
+    digest = worker_digest(first)
+    adb('shell', 'run-as', APP, 'rm', SHELL + '/active')
+    phase('persistMarker')
+    assert shell_generation() == first and worker_digest(first) == digest
+    path = SHELL + '/' + first + '/worker.js'
+    adb('shell', f"run-as {APP} sh -c 'cat > {path}'", input=CORRUPT_WORKER)
+    damaged = hashlib.sha256(CORRUPT_WORKER.encode()).hexdigest()
+    assert worker_digest(first) == damaged
+    phase('persistCorrupt')
+    repaired = shell_generation()
+    assert repaired != first and repaired[:64] == first[:64]
+    assert worker_digest(repaired) == digest and worker_digest(first) == damaged
+    # Move the executable store out of the selected path; do not erase it or
+    # any WebView data. Recovery must work with zero reachable shell bytes.
+    parked = SHELL + '-q2-evicted'
+    probe = adb('shell', 'run-as', APP, 'test', '!', '-e', parked, check=False)
+    if probe.returncode != 0:
+        raise RuntimeError('Unexpected prior synthetic eviction')
+    adb('shell', 'run-as', APP, 'mv', SHELL, parked)
+    phase('persistEvicted')
+    restored = shell_generation()
+    assert restored not in (first, repaired) and restored[:64] == first[:64]
+    assert worker_digest(restored) == digest
+    assert worker_digest(first, parked) == damaged and worker_digest(repaired, parked) == digest
+    print('Android associated shell recovery: marker, corruption and total executable eviction passed', flush=True)
+
+
 def network(enabled):
     state = 'enable' if enabled else 'disable'
     adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable' if enabled else 'enable')
@@ -244,6 +299,8 @@ def run():
             completed(uid, oid)
             phase('persist')
             completed(uid, oid)
+            recover_shell()
+            completed(uid, oid)
             op = json.loads(adb('shell', 'run-as', APP, 'cat', 'files/kot-q2-operation.json').stdout)
             assert re.fullmatch(r'[A-Za-z0-9_-]{16,128}', op)
             with server(trace_offline(module.app), port, identity):
@@ -259,7 +316,7 @@ def run():
         finally:
             force_stop()
             network(True)
-    print('Android associated lifecycle: six phases passed, exact receipt and no duplicate completion', flush=True)
+    print('Android associated lifecycle: six original phases and three shell recovery phases passed, exact receipt and no duplicate completion', flush=True)
 
 
 if __name__ == '__main__':

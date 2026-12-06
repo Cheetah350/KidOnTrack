@@ -89,3 +89,28 @@ targets:
         INFOPLIST_FILE: Widget/Info.plist
         CODE_SIGN_ENTITLEMENTS: Widget/Widget.entitlements
         SKIP_INSTALL: YES
+  KidOnTrackAssociatedUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: KidOnTrack
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.kidontrack.app.q2uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KidOnTrack
+schemes:
+  KidOnTrack:
+    build:
+      targets:
+        KidOnTrack: all
+  KidOnTrackAssociated:
+    build:
+      targets:
+        KidOnTrack: all
+        KidOnTrackAssociatedUITests: [test]
+    test:
+      targets:
+        - name: KidOnTrackAssociatedUITests
+          parallelizable: false

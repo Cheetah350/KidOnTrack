@@ -13,7 +13,7 @@ jobs:
   app-widget:
     if: github.ref == 'refs/heads/release/v0.9RC1'
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -114,6 +114,21 @@ jobs:
       - name: Exercise signed iOS setup and generation recovery (synthetic simulator)
         run: |
           python3 tests/ios_signed_startup.py "$KOT_IOS_DEVICE" "$RUNNER_TEMP/kot-ios-signed/Build/Products/Debug-iphonesimulator/KidOnTrack.app" "$RUNNER_TEMP/kot-ios-signed-proof"
+      - name: Build signed app and associated UI test runner
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/kot-ios-signed/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
+          key=$(/usr/libexec/PlistBuddy -c 'Print :KotShellKey' "$app/Info.plist")
+          pin=$(/usr/libexec/PlistBuddy -c 'Print :KotShellPin' "$app/Info.plist")
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :KotShellBundle' "$app/Info.plist")
+          cd mobile/ios
+          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrackAssociated -configuration Debug -destination "platform=iOS Simulator,id=$KOT_IOS_DEVICE" -derivedDataPath "$RUNNER_TEMP/kot-ios-q2" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO "KOT_SHELL_KEY_HEX=$key" "KOT_SHELL_KEY_SHA256=$pin" "KOT_SHELL_BUNDLE_ID=$bundle" build-for-testing
+      - name: Exercise associated iOS lifecycle on a fresh synthetic simulator
+        run: |
+          set -euo pipefail
+          runs=("$RUNNER_TEMP/kot-ios-q2/Build/Products/"*.xctestrun)
+          test "${#runs[@]}" = 1 && test -f "${runs[0]}"
+          PYTHONPATH=. python tests/ios_q2_associated.py "$KOT_IOS_DEVICE" "${runs[0]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -1,0 +1,254 @@
+"""Hosted iOS UI lifecycle, coordinated by an isolated synthetic HTTPS fixture.
+
+Uses a newly-created simulator, not the existing Q1 profile or any real device.
+"""
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import secrets
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+import ios_simulator_smoke as smoke
+import ios_signed_startup as signed
+from q2_desktop_fixture import Family
+
+UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+PHASES = ('associated', 'offline', 'persist', 'reconnect', 'revoke', 'revokedOffline', 'finished')
+TARGET = 'KidOnTrackAssociatedUITests'
+
+
+def require_runner(env, platform):
+    if (platform != 'darwin' or env.get('GITHUB_ACTIONS') != 'true' or
+            env.get('RUNNER_ENVIRONMENT') != 'github-hosted' or env.get('RUNNER_OS') != 'macOS' or
+            not env.get('RUNNER_TEMP')):
+        raise RuntimeError('Disposable hosted iOS simulator required')
+
+
+def configure_xctestrun(source, dest, values):
+    """Edit only the standalone UI test runner environment, not the target app."""
+    with source.open('rb') as stream:
+        data = plistlib.load(stream)
+    if 'TestConfigurations' in data:
+        targets = [target for configuration in data['TestConfigurations'] for target in configuration['TestTargets']]
+    else:
+        targets = [target for key, target in data.items() if key != '__xctestrun_metadata__' and isinstance(target, dict)]
+    candidates = [target for target in targets if target.get('TestBundlePath', '').endswith('/' + TARGET + '.xctest')]
+    if len(candidates) != 1:
+        raise RuntimeError('Expected exactly one associated UI test target')
+    env = candidates[0].setdefault('EnvironmentVariables', {})
+    if set(env) & set(values):
+        raise RuntimeError('UI test environment collision')
+    env.update(values)
+    with dest.open('xb') as stream:
+        plistlib.dump(data, stream)
+
+
+@contextmanager
+def simulator(template, identity):
+    if not re.fullmatch(UUID, template.lower()):
+        raise ValueError('Invalid template simulator identity')
+    devices = json.loads(smoke.run('xcrun', 'simctl', 'list', 'devices', 'available', '-j', timeout=60).stdout)['devices']
+    matches = [(runtime, d) for runtime, rows in devices.items() for d in rows if d['udid'] == template]
+    if len(matches) != 1:
+        raise RuntimeError('Template simulator unavailable')
+    runtime, device = matches[0]
+    kind = device['deviceTypeIdentifier']
+    if not runtime.startswith('com.apple.CoreSimulator.SimRuntime.iOS-') or not kind.startswith('com.apple.CoreSimulator.SimDeviceType.iPhone-'):
+        raise RuntimeError('Unexpected simulator runtime/type')
+    created = smoke.run('xcrun', 'simctl', 'create', 'KidOnTrack-Q2-disposable', kind, runtime, timeout=60).stdout.strip()
+    if not re.fullmatch(UUID, created.lower()) or created.lower() == template.lower():
+        raise RuntimeError('Invalid newly created simulator identity')
+    try:
+        smoke.run('xcrun', 'simctl', 'bootstatus', created, '-b', timeout=300)
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes
+        ca = x509.load_der_x509_certificate(Path(identity['trust']).read_bytes())
+        if ca.fingerprint(hashes.SHA256()).hex() != identity['sha256']:
+            raise RuntimeError('Fixture CA fingerprint mismatch')
+        smoke.run('xcrun', 'simctl', 'keychain', created, 'add-root-cert', identity['trust'], timeout=60)
+        yield created
+    finally:
+        try:
+            smoke.run('xcrun', 'simctl', 'shutdown', created, timeout=90, check=False)
+        finally:
+            smoke.run('xcrun', 'simctl', 'delete', created, timeout=90)
+
+
+class Controller:
+    """Monotonic phase admission. A missing/failed transition cannot count as success."""
+    def __init__(self, family):
+        self.family = family
+        self.next = 0
+        self.listener = None
+        self.device = None
+        self.op = None
+        self.lock = threading.Lock()
+        self.failed = False
+
+    def start(self):
+        if self.listener is not None:
+            raise RuntimeError('Family listener already started')
+        listener = self.family.online()
+        listener.__enter__()
+        self.listener = listener
+
+    def stop(self):
+        if self.listener is None:
+            raise RuntimeError('Family listener already stopped')
+        listener, self.listener = self.listener, None
+        listener.__exit__(None, None, None)
+        self.family.offline()
+
+    def close(self):
+        if self.listener is not None:
+            self.stop()
+
+    def transition(self, name):
+        with self.lock:
+            if self.failed or self.next >= len(PHASES) or name != PHASES[self.next]:
+                self.failed = True
+                raise RuntimeError('Unexpected synthetic phase')
+            try:
+                self._transition(name)
+            except BaseException:
+                self.failed = True
+                raise
+            self.next += 1
+            print('iOS associated phase:', name, 'passed', flush=True)
+
+    def _transition(self, name):
+        f = self.family
+        if name == 'associated':
+            deadline = time.monotonic() + 15
+            while True:
+                try:
+                    self.device = f.associated_device()
+                    break
+                except AssertionError:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.3)
+            f.completed()
+        elif name == 'offline':
+            f.completed()
+            self.stop()
+        elif name == 'persist':
+            f.offline()
+            f.completed()
+        elif name == 'reconnect':
+            f.offline()
+            f.completed()
+            self.start()
+        elif name == 'revoke':
+            self.op = f.completed(True)
+            f.revoke(self.device)
+            f.completed(True, self.op)
+        elif name == 'revokedOffline':
+            f.completed(True, self.op)
+            self.stop()
+        elif name == 'finished':
+            f.offline()
+            f.completed(True, self.op)
+        else:
+            raise RuntimeError('Unknown phase')
+
+    @property
+    def finished(self):
+        return self.next == len(PHASES) and not self.failed and self.listener is None
+
+
+@contextmanager
+def control_server(controller, identity):
+    nonce = secrets.token_urlsafe(24)
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            self.request.settimeout(35)
+            super().setup()
+        def log_message(self, *args):
+            pass
+        def do_POST(self):
+            if not secrets.compare_digest(self.headers.get('X-Kot-Phase', ''), nonce):
+                status = 403
+            elif self.headers.get('Content-Length', '0') != '0' or self.path[1:] not in PHASES:
+                status = 400
+            else:
+                try:
+                    controller.transition(self.path[1:])
+                    status = 204
+                except Exception as error:
+                    print('Synthetic iOS control failure:', self.path[1:], type(error).__name__, flush=True)
+                    status = 500
+            self.send_response(status)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as http:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(identity['certificate'], identity['key'])
+        http.socket = context.wrap_socket(http.socket, server_side=True)
+        thread = threading.Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f'https://127.0.0.1:{http.server_port}', nonce
+        finally:
+            http.shutdown()
+            thread.join(10)
+            if thread.is_alive():
+                raise RuntimeError('Control server failed to stop')
+
+
+def run(template, xctestrun):
+    require_runner(os.environ, sys.platform)
+    xctestrun = Path(xctestrun).resolve(strict=True)
+    if not xctestrun.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve()):
+        raise RuntimeError('UI test fixture outside runner temp')
+    with tempfile.TemporaryDirectory(prefix='kot-ios-q2-', dir=os.environ['RUNNER_TEMP']) as scratch:
+        root = Path(scratch)
+        family = Family(root)
+        controller = Controller(family)
+        configured = xctestrun.with_name('kot-q2-associated.xctestrun')
+        if configured.exists():
+            raise RuntimeError('Unexpected prior UI test configuration')
+        try:
+            with simulator(template, family.identity) as device, control_server(controller, family.identity) as (origin, nonce):
+                controller.start()
+                fixture = family.prepare()
+                invitation = fixture['origin'] + '/#pair=' + fixture['token']
+                configure_xctestrun(xctestrun, configured, {'KOT_Q2_INVITATION': invitation,
+                    'KOT_Q2_CONTROL': origin, 'KOT_Q2_NONCE': nonce})
+                # No parallel clone: only this newly created simulator trusts the ephemeral issuer.
+                result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
+                    '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
+                    '-only-testing:'+TARGET+'/AssociatedLifecycle/testLifecycle', '-resultBundlePath', str(root/'associated.xcresult')],
+                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+                if result.returncode or not controller.finished:
+                    tail = '\n'.join(result.stdout.splitlines()[-60:]).replace(invitation, '[fixture invitation]').replace(fixture['token'], '[fixture token]').replace(nonce, '[fixture nonce]')
+                    print(tail[-12000:], flush=True)
+                    raise RuntimeError('iOS associated lifecycle not fully executed')
+                built = xctestrun.parent / 'Debug-iphonesimulator/KidOnTrack.app'
+                with (built / 'Info.plist').open('rb') as stream:
+                    info = plistlib.load(stream)
+                bundle = info['KotShellBundle']
+                if info['CFBundleIdentifier'] != smoke.BUNDLE or not re.fullmatch('[a-f0-9]{64}', bundle):
+                    raise RuntimeError('Expected independently signed UI test application')
+                data = smoke.installed_container(device, 'data')
+                device_root = (Path.home() / 'Library/Developer/CoreSimulator/Devices' / device / 'data').resolve(strict=True)
+                if not data.is_relative_to(device_root) or data == device_root:
+                    raise RuntimeError('Unexpected associated simulator data path')
+                signed.state(data / 'Library/Application Support/NativeShell', bundle, signed.inventory(built / 'kot-shell'))
+                print('iOS associated lifecycle: exact seven host receipts, UI test passed, verified shell and one server replay', flush=True)
+        finally:
+            configured.unlink(missing_ok=True)
+            controller.close()
+
+
+if __name__ == '__main__':
+    run(sys.argv[1], sys.argv[2])

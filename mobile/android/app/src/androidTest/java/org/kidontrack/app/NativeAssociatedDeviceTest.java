@@ -231,7 +231,7 @@ public final class NativeAssociatedDeviceTest extends TestCase {
                 String value = evaluate(op + ".id");
                 assertTrue(value != null && value.matches("\"[A-Za-z0-9_-]{16,128}\""));
                 Files.write(receipt.toPath(), value.getBytes(StandardCharsets.UTF_8));
-            } else if (phase.equals("persist")) {
+            } else if (List.of("persist", "persistMarker", "persistCorrupt", "persistEvicted").contains(phase)) {
                 String expected = new String(Files.readAllBytes(receipt.toPath()), StandardCharsets.UTF_8);
                 await("Same operation after process restart", account() + "&&offlineMode&&" + saved + "?.paired===true&&" + saved + "?.queue.length===1&&" + op + ".id===" + expected + "&&" + op + ".occurrence===" + id + "&&" + off + "?.checked===true");
             } else if (phase.equals("reconnect")) {

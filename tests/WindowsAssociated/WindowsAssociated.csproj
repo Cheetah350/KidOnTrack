@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <Reference Include="KidOnTrack.Client" HintPath="$(KotPublishedClient)/KidOnTrack.Client.dll" />
+    <Reference Include="KidOnTrack.Verification" HintPath="$(KotPublishedClient)/KidOnTrack.Verification.dll" />
+  </ItemGroup>
+  <Target Name="RequirePublishedFixture" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(KotPublishedClient)/KidOnTrack.Client.dll')" Text="Use the exact published signed client fixture." />
+  </Target>
+</Project>

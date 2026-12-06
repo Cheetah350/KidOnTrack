@@ -70,6 +70,17 @@ jobs:
           if (!(Test-Path out/client/kot-shell/manifest.kot) -or !(Test-Path out/client/kot-shell/worker.js) -or !(Test-Path out/client/kot-shell/assets)) { throw "Signed shell missing from publish tree" }
       - name: Smoke packaged backend with synthetic HTTPS and fresh profile
         run: python windows/smoke_backend.py out/server/KidOnTrack.Backend/KidOnTrack.Backend.exe
+      - name: Exercise associated signed Windows WebView2 lifecycle (synthetic runner)
+        run: |
+          $published = (Resolve-Path out/client).Path
+          $harness = Join-Path $env:RUNNER_TEMP "kot-windows-q2"
+          dotnet build tests/WindowsAssociated/WindowsAssociated.csproj -c Release -o $harness "-p:KotPublishedClient=$published"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item out/client/kot-shell $harness/ -Recurse
+          Copy-Item out/client/kot-ocr $harness/ -Recurse
+          $env:PYTHONPATH = "."
+          python tests/windows_q2_associated.py (Join-Path $harness "WindowsAssociated.dll")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ inputs.upload_artifacts }}
         with:

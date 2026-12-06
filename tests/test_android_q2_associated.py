@@ -110,3 +110,49 @@ def test_trace_reports_structure_without_family_data(capsys):
     assert '"task_count": 1' in lines[0] and '"only_fixture_title": true' in lines[0]
     assert '"status": 404' in lines[1]
     assert not any('synthetic-' in line or '12345678' in line or 'Q2 routine' in line for line in lines)
+
+
+@pytest.mark.parametrize('bad', ['../worker.js\n', 'x'*101+'\n', 'a'*64+'-'+'a'*36+'\n'])
+def test_generation_marker_rejects_malformed(monkeypatch, bad):
+    monkeypatch.setattr(harness, 'adb', lambda *args, **kw: CompletedProcess(args, 0, bad, ''))
+    with pytest.raises(RuntimeError, match='Invalid native shell generation'):
+        harness.shell_generation()
+
+
+def test_generation_marker_and_worker_digest(monkeypatch):
+    generation = 'a'*64+'-12345678-1234-1234-1234-123456789abc'
+    def fake(*args, **kw):
+        value = generation+'\n' if 'cat' in args else 'b'*64+'  '+args[-1]+'\n'
+        return CompletedProcess(args, 0, value, '')
+    monkeypatch.setattr(harness, 'adb', fake)
+    assert harness.shell_generation() == generation
+    assert harness.worker_digest(generation) == 'b'*64
+    for root in ('../other', 'no_backup'):
+        with pytest.raises(ValueError):
+            harness.worker_digest(generation, root)
+
+
+def test_shell_recovery_preserves_original_faults_and_uses_real_restarts(monkeypatch):
+    import hashlib
+    first, repaired, restored = ['a'*64+'-12345678-1234-1234-1234-123456789ab'+x for x in 'cde']
+    marker = iter([first, first, repaired, restored])
+    digest = 'b'*64
+    damaged = hashlib.sha256(harness.CORRUPT_WORKER.encode()).hexdigest()
+    hashes = iter([digest, digest, damaged, digest, damaged, digest, damaged, digest])
+    calls = []
+    monkeypatch.setattr(harness, 'force_stop', lambda: calls.append('stopped'))
+    monkeypatch.setattr(harness, 'shell_generation', lambda: next(marker))
+    monkeypatch.setattr(harness, 'worker_digest', lambda *a: next(hashes))
+    monkeypatch.setattr(harness, 'phase', lambda name: calls.append(name))
+    def fake(*args, **kw):
+        calls.append((args, kw))
+        return CompletedProcess(args, 0, '', '')
+    monkeypatch.setattr(harness, 'adb', fake)
+    harness.recover_shell()
+    assert calls[0] == 'stopped'
+    assert calls[1][0][-2:] == ('rm', harness.SHELL+'/active')
+    assert calls[2] == 'persistMarker'
+    assert calls[3][1] == {'input': harness.CORRUPT_WORKER}
+    assert calls[4] == 'persistCorrupt'
+    assert calls[6][0][-3:] == ('mv', harness.SHELL, harness.SHELL+'-q2-evicted')
+    assert calls[7] == 'persistEvicted'
