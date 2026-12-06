@@ -76,6 +76,17 @@ public class NativePrivateCaContracts {
         require(handshake(server,probe.getSSLSocketFactory(),"fixture.home.arpa"),"trusted chain and name");
         require(!handshake(server,probe.getSSLSocketFactory(),"wrong.home.arpa"),"hostname mismatch");
         require(!handshake(server,NativePrivateCa.enroll(good,other,pin(other)).openHealth().getSSLSocketFactory(),"fixture.home.arpa"),"wrong CA");
+        SSLContext expiredServer=server(dir.resolve("expired-server.p12"));
+        require(!handshake(expiredServer,probe.getSSLSocketFactory(),"fixture.home.arpa"),"expired leaf rejected with valid issuer");
+        SSLContext rotatedServer=server(dir.resolve("rotated-server.p12"));
+        require(!handshake(rotatedServer,probe.getSSLSocketFactory(),"fixture.home.arpa"),"old issuer cannot authorize rotated server");
+        NativePrivateCa renewed=NativePrivateCa.enroll(good,other,pin(other));
+        NativePrivateCa restored=NativePrivateCa.restore(good,renewed.enrollmentRecord(),pin(other));
+        HttpsURLConnection renewedProbe=restored.openHealth();
+        require(handshake(rotatedServer,renewedProbe.getSSLSocketFactory(),"fixture.home.arpa"),"explicit renewed issuer accepted");
+        require(!handshake(server,renewedProbe.getSSLSocketFactory(),"fixture.home.arpa"),"renewed trust excludes old issuer");
+        reject(()->NativePrivateCa.restore(good,renewed.enrollmentRecord(),fingerprint),"renewed record rejects old pin");
+        renewedProbe.disconnect();
         HttpsURLConnection api=trust.openApi("/api/me?day=2026-12-04");
         require(api.getURL().toString().equals(good+"/api/me?day=2026-12-04"),"scoped API endpoint");
         require(!api.getInstanceFollowRedirects()&&!api.getUseCaches(),"API redirects/cache denied");

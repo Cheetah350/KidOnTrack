@@ -112,6 +112,15 @@ async function readiness(){
     assert(O.nativeExpiry(undefined,'2026-10-25',Infinity,fall)===0,'missing household timezone fails closed');
     assert(O.nativePayload(1,2,fall+3*86400000,'fr','Europe/Brussels','2026-10-25',limit,fall).next===0,'distant next event does not invalidate task summary');
     assert(O.nativePayload(1,2,0,'fr','Europe/Brussels','2026-10-25',fall,fall).type==='clear','expired window clears native');
+    // A window covers 30 civil planning days, not a 31st day merely because
+    // its signed elapsed-time authorization still has a few hours remaining.
+    const rolling={timezone:'Europe/Brussels',first:'2026-03-28',last:'2026-04-26',
+        issued_at:'2026-03-28T12:00:00Z',expires_at:'2026-04-27T12:00:00Z'};
+    for(const stamp of ['2026-03-28T12:00:00Z','2026-03-29T12:00:00Z','2026-04-04T12:00:00Z','2026-04-26T21:59:59Z'])
+        assert(O.fresh(rolling,Date.parse(stamp)),'civil rolling window remains fresh '+stamp);
+    for(const stamp of ['2026-03-28T11:59:59Z','2026-04-26T22:00:00Z','2026-04-27T12:00:00Z'])
+        assert(!O.fresh(rolling,Date.parse(stamp)),'civil rolling window rejects '+stamp);
+    assert(!O.fresh({...rolling,expires_at:'2026-04-26T12:00:00Z'},Date.parse('2026-04-26T12:00:00Z')),'exact expiry inside final civil day');
     const event=O.get().window.events[0];
     await rejects(()=>O.confirmReady(event,event.readiness[1]),'future anchor refused');
     await O.confirmReady(event,event.readiness[0]);assert(O.get().queue[0].ready_anchor==='preparation','queued preparation');

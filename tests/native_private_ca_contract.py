@@ -36,10 +36,14 @@ def fixtures(directory):
     other = issue('Unrelated synthetic CA', ca=True)
     expired = issue('Expired synthetic CA', ca=True, expired=True)
     leaf = issue('fixture.home.arpa', issuer=ca)
+    expired_leaf = issue('fixture.home.arpa', issuer=ca, expired=True)
+    rotated_leaf = issue('fixture.home.arpa', issuer=other)
     for name, pair in [('ca', ca), ('other', other), ('expired', expired), ('leaf', leaf)]:
         (directory/(name+'.der')).write_bytes(pair[1].public_bytes(serialization.Encoding.DER))
-    (directory/'server.p12').write_bytes(pkcs12.serialize_key_and_certificates(
-        b'fixture', leaf[0], leaf[1], [ca[1]], serialization.BestAvailableEncryption(b'fixture')))
+    for name, pair, issuer in [('server', leaf, ca), ('expired-server', expired_leaf, ca),
+                               ('rotated-server', rotated_leaf, other)]:
+        (directory/(name+'.p12')).write_bytes(pkcs12.serialize_key_and_certificates(
+            b'fixture', pair[0], pair[1], [issuer[1]], serialization.BestAvailableEncryption(b'fixture')))
 
 
 def main():
