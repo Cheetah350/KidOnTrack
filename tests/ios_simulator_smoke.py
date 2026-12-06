@@ -1,5 +1,6 @@
 """Check the exact launched iOS Simulator process, not just its launchd label."""
 import ctypes
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -57,6 +58,49 @@ def verify_process(pid, expected, device):
     print(f'Live exact app PID {pid}, process state {state}', flush=True)
 
 
+def crash_summary(text, pid):
+    """Extract only termination data from the two-object Apple IPS format."""
+    if pid is None:
+        return None
+    try:
+        decoder = json.JSONDecoder()
+        text = text.lstrip()
+        header, end = decoder.raw_decode(text)
+        body, _ = decoder.raw_decode(text[end:].lstrip())
+        if not isinstance(header, dict) or not isinstance(body, dict):
+            return None
+        bundle = body.get('bundleInfo', {}).get('CFBundleIdentifier')
+        if bundle != BUNDLE or header.get('bundleID', BUNDLE) != BUNDLE or body.get('pid') != pid:
+            return None
+        return {key: body[key] for key in ('termination', 'exception', 'asi') if key in body}
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def report_crash(roots, pid, launched_at):
+    for root in roots:
+        try:
+            candidates = []
+            for path in root.glob('KidOnTrack*.ips'):
+                if path.is_file() and not path.is_symlink():
+                    stat = path.stat()
+                    if stat.st_mtime >= launched_at and stat.st_size <= 2_000_000:
+                        candidates.append((stat.st_mtime, path))
+            for _, path in sorted(candidates, reverse=True)[:8]:
+                with path.open('rb') as stream:
+                    raw = stream.read(2_000_001)
+                if len(raw) > 2_000_000:
+                    continue
+                summary = crash_summary(raw.decode('utf-8', errors='replace'), pid)
+                if summary is not None:
+                    print('App crash report: ' + json.dumps(summary, ensure_ascii=False)[:8000], flush=True)
+                    return True
+        except OSError:
+            continue
+    print('No matching app IPS report available', flush=True)
+    return False
+
+
 def diagnostics(device, pid):
     # Fresh synthetic simulator only: scope the log to this application and
     # its lifecycle; do not dump the full device or its filesystem.
@@ -67,7 +111,10 @@ def diagnostics(device, pid):
         result = run('xcrun', 'simctl', 'spawn', device, 'log', 'show', '--last', '3m',
                      '--style', 'compact', '--predicate', predicate, timeout=45, check=False)
         print(f'App lifecycle log exit={result.returncode} for PID {pid}', flush=True)
-        print('\n'.join(result.stdout.splitlines()[-100:])[-20000:], flush=True)
+        lines = result.stdout.splitlines()
+        loader = [line for line in lines if re.search(r'dyld|library not loaded|symbol not found|reason: tried', line, re.I)]
+        print('Loader diagnostics:\n' + '\n'.join(loader[-50:])[-12000:], flush=True)
+        print('\n'.join(lines[-60:])[-12000:], flush=True)
     except (OSError, subprocess.SubprocessError) as error:
         print(f'App log unavailable: {type(error).__name__}', flush=True)
 
@@ -83,8 +130,11 @@ def main(device, app, screenshot):
     if not expected.is_file():
         raise RuntimeError('Installed app executable missing')
     pid = None
+    launched_at = time.time()
+    stderr = screenshot.with_suffix('.stderr.log').resolve()
     try:
-        result = run('xcrun', 'simctl', 'launch', '--terminate-running-process', device, BUNDLE, timeout=180)
+        result = run('xcrun', 'simctl', 'launch', '--terminate-running-process',
+                     f'--stderr={stderr}', device, BUNDLE, timeout=180)
         pid = launch_pid(result.stdout)
         for delay in (3, 10):
             time.sleep(delay)
@@ -96,6 +146,15 @@ def main(device, app, screenshot):
         verify_process(pid, expected, device)
     except Exception:
         diagnostics(device, pid)
+        try:
+            with stderr.open('rb') as stream:
+                stream.seek(max(0, stderr.stat().st_size - 12000))
+                print('App stderr:\n' + stream.read(12000).decode('utf-8', errors='replace'), flush=True)
+        except OSError:
+            print('App stderr unavailable', flush=True)
+        roots = [Path.home() / 'Library/Logs/DiagnosticReports',
+                 Path.home() / 'Library/Developer/CoreSimulator/Devices' / device / 'data/Library/Logs/CrashReporter']
+        report_crash(roots, pid, launched_at)
         try:
             run('xcrun', 'simctl', 'io', device, 'screenshot', str(screenshot), check=False)
         except (OSError, subprocess.SubprocessError):

@@ -1,5 +1,6 @@
 """Validate built iOS app and WidgetKit bundle metadata before installation."""
 import plistlib
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,6 +18,24 @@ def validate(path, identifier, kind):
     return info
 
 
+def check_linkage(path, executable):
+    """CI uses the classic executable layout, not the SwiftUI preview stub."""
+    binary = path / executable
+    linked = subprocess.run(['otool', '-L', str(binary)], check=True,
+                            capture_output=True, text=True, timeout=30).stdout
+    commands = subprocess.run(['otool', '-l', str(binary)], check=True,
+                              capture_output=True, text=True, timeout=30).stdout
+    print(linked, flush=True)
+    lines = commands.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == 'cmd LC_RPATH':
+            print('\n'.join(lines[i:i+4]), flush=True)
+    assert not list(path.glob('*.debug.dylib')), 'Unexpected debug library in CI bundle'
+    assert not (path / '__preview.dylib').exists(), 'Unexpected preview library in CI bundle'
+    assert '.debug.dylib' not in linked, 'Executable depends on a debug library'
+    assert '__preview.dylib' not in linked, 'Executable depends on a preview library'
+
+
 if __name__ == '__main__':
     app = Path(sys.argv[1])
     main = validate(app, 'org.kidontrack.app', 'APPL')
@@ -27,4 +46,6 @@ if __name__ == '__main__':
     assert widget['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension'
     for key in ('CFBundleVersion', 'CFBundleShortVersionString'):
         assert main[key] == widget[key], key
-    print('iOS bundle metadata and executable checks passed')
+    check_linkage(app, main['CFBundleExecutable'])
+    check_linkage(app / 'PlugIns' / 'KidOnTrackWidget.appex', widget['CFBundleExecutable'])
+    print('iOS bundle metadata, executable and linkage checks passed')

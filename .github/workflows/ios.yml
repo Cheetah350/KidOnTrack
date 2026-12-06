@@ -66,13 +66,16 @@ jobs:
           xcodegen generate
           test -d kot-shell && test -d kot-ocr
           test ! -e kot-shell/manifest.kot
-          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrack -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/kot-ios" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrack -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/kot-ios" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO build
       - name: Launch setup on an iPhone simulator
         run: |
           app="$RUNNER_TEMP/kot-ios/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
           test -d "$app/PlugIns/KidOnTrackWidget.appex"
           python3 tests/check_ios_bundle.py "$app"
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for runtime, devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime for d in devices if d["name"].startswith("iPhone")))')
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          xcrun simctl list devices available
           xcrun simctl bootstatus "$device" -b
           python3 tests/ios_simulator_smoke.py "$device" "$app" "$RUNNER_TEMP/kot-ios-setup.png"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -98,8 +101,9 @@ jobs:
           cp -R "$RUNNER_TEMP/kot-ios-assets/kot-shell" mobile/ios/kot-shell
           cd mobile/ios
           xcodegen generate
-          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrack -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/kot-ios-signed" CODE_SIGNING_ALLOWED=NO "KOT_SHELL_KEY_HEX=$key" "KOT_SHELL_KEY_SHA256=$pin" "KOT_SHELL_BUNDLE_ID=$bundle" build
+          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrack -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/kot-ios-signed" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO "KOT_SHELL_KEY_HEX=$key" "KOT_SHELL_KEY_SHA256=$pin" "KOT_SHELL_BUNDLE_ID=$bundle" build
           app="$RUNNER_TEMP/kot-ios-signed/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
+          python3 ../../tests/check_ios_bundle.py "$app"
           test -d "$app/kot-shell/assets"
           test -f "$app/kot-shell/manifest.kot"
           test -f "$app/kot-shell/worker.js"
