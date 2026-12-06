@@ -97,7 +97,7 @@ def main(device, app, output):
     output.mkdir(parents=True, exist_ok=True)
     smoke.run('xcrun', 'simctl', 'uninstall', device, smoke.BUNDLE, timeout=60)
     pid = smoke.main(device, app, output / 'signed-setup.png')
-    data = Path(smoke.run('xcrun', 'simctl', 'get_app_container', device, smoke.BUNDLE, 'data').stdout.strip()).resolve(strict=True)
+    data = smoke.installed_container(device, 'data')
     device_root = (Path.home() / 'Library/Developer/CoreSimulator/Devices' / device / 'data').resolve(strict=True)
     if not data.is_relative_to(device_root) or data == device_root:
         raise ValueError('Unexpected simulator data path')

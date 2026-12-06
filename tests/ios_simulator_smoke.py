@@ -16,6 +16,25 @@ def run(*args, timeout=30, check=True):
     return subprocess.run(args, text=True, capture_output=True, timeout=timeout, check=check)
 
 
+def installed_container(device, kind):
+    """Retry only a timed-out, read-only simctl query, with a fixed budget."""
+    if kind not in ('app', 'data'):
+        raise ValueError('Unexpected simulator container kind')
+    for attempt in range(2):
+        try:
+            value = run('xcrun', 'simctl', 'get_app_container', device, BUNDLE, kind, timeout=60).stdout.strip()
+        except subprocess.TimeoutExpired:
+            if attempt == 1:
+                raise
+            print(f'Simulator {kind} container query timed out; retrying once', flush=True)
+            time.sleep(2)
+            continue
+        path = Path(value)
+        if not path.is_absolute() or not path.is_dir():
+            raise RuntimeError('Invalid installed simulator container')
+        return path.resolve(strict=True)
+
+
 def launch_pid(output):
     match = re.fullmatch(r'org\.kidontrack\.app:\s*([1-9][0-9]*)', output.strip())
     if not match:
@@ -126,8 +145,7 @@ def main(device, app, screenshot, *, install=True):
         raise ValueError('Unexpected executable name')
     if install:
         run('xcrun', 'simctl', 'install', device, str(app), timeout=180)
-    container = run('xcrun', 'simctl', 'get_app_container', device, BUNDLE, 'app').stdout.strip()
-    expected = Path(container) / executable
+    expected = installed_container(device, 'app') / executable
     if not expected.is_file():
         raise RuntimeError('Installed app executable missing')
     pid = None

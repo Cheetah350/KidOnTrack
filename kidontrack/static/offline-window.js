@@ -404,10 +404,17 @@ const OfflineWindow=(()=>{
                 if(me!==user||marker()!==expected||support?.replay_contract!==REPLAY_CONTRACT)return false;
             }
             const w=await api(user.role==='parent'?'/offline/v1/parent-window':'/offline/v1/window','POST');
-            if(me!==user||w.protocol!==1||w.user_id!==user.id||w.role!==user.role||!fresh(w)
+            const current=()=>me===user&&marker()===expected&&!isLocked()&&(user.role!=='child'||paired);
+            if(!current()||w.protocol!==1||w.user_id!==user.id||w.role!==user.role
                 ||user.role==='child'&&w.replay_contract!==REPLAY_CONTRACT)return false;
+            // A just-received HTTPS delivery can be slightly ahead of the
+            // local clock. Wait once, without changing its lifetime or
+            // allowing future-issued windows to be used offline.
+            const now=Date.now(),issued=Date.parse(w.issued_at),delay=issued-now;
+            if(delay>0&&delay<=5000&&fresh(w,issued))await new Promise(resolve=>setTimeout(resolve,delay));
+            if(!current()||!fresh(w))return false;
             const committed=await edit(old=>{
-                if(old?.queue.length||old&&old.user.id!==user.id)return old;
+                if(!current()||!fresh(w)||old?.queue.length||old&&old.user.id!==user.id)return old;
                 // Even if a competing tab has already drained its entire queue,
                 // a snapshot fetched before that write must not erase the receipt.
                 if(!!old!==!!prior||revision(old)!==revision(prior))return old;
@@ -420,7 +427,7 @@ const OfflineWindow=(()=>{
                     presentation:old?.presentation||{},
                     queue:[],conflicts:old?.window.user_id===user.id?old.conflicts:[]};
             },expected);
-            if(committed?.window.delivery_nonce!==w.delivery_nonce||me!==user||marker()!==expected)return false;
+            if(committed?.window.delivery_nonce!==w.delivery_nonce||!current()||!fresh(w))return false;
             await api('/offline/v1/ack','POST',{delivery_nonce:w.delivery_nonce,request_id:w.request_id});
             if(me===user&&user.role==='child')retireLegacy(user);
             return true;

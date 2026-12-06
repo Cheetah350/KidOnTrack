@@ -45,3 +45,53 @@ def test_dead_pid_fails_even_with_launchctl_label(monkeypatch):
     monkeypatch.setattr(smoke, 'run', run)
     with pytest.raises(RuntimeError, match='not the live expected executable'):
         smoke.verify_process(11465, '/app/KidOnTrack', 'fixture')
+
+
+@pytest.mark.parametrize('kind', ['app', 'data'])
+def test_container_query_retries_read_only_timeout(monkeypatch, tmp_path, kind):
+    calls, sleeps = [], []
+    def run(*args, **kw):
+        calls.append((args, kw))
+        if len(calls) == 1:
+            raise subprocess.TimeoutExpired(args, kw['timeout'])
+        return subprocess.CompletedProcess(args, 0, stdout=str(tmp_path)+'\n', stderr='')
+    monkeypatch.setattr(smoke, 'run', run)
+    monkeypatch.setattr(smoke.time, 'sleep', sleeps.append)
+    assert smoke.installed_container('fixture', kind) == tmp_path.resolve()
+    assert calls == [(('xcrun', 'simctl', 'get_app_container', 'fixture', smoke.BUNDLE, kind), {'timeout': 60})]*2
+    assert sleeps == [2]
+
+
+def test_container_query_timeout_is_bounded(monkeypatch):
+    calls = []
+    def run(*args, **kw):
+        calls.append(kw['timeout'])
+        raise subprocess.TimeoutExpired(args, kw['timeout'])
+    monkeypatch.setattr(smoke, 'run', run)
+    monkeypatch.setattr(smoke.time, 'sleep', lambda delay: None)
+    with pytest.raises(subprocess.TimeoutExpired):
+        smoke.installed_container('fixture', 'app')
+    assert calls == [60, 60]
+
+
+@pytest.mark.parametrize('value', ['', 'relative', '/does-not-exist/fixture'])
+def test_container_query_rejects_invalid_success_without_retry(monkeypatch, value):
+    calls = []
+    def run(*args, **kw):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout=value, stderr='')
+    monkeypatch.setattr(smoke, 'run', run)
+    with pytest.raises(RuntimeError, match='Invalid installed simulator container'):
+        smoke.installed_container('fixture', 'app')
+    assert len(calls) == 1
+
+
+def test_container_query_does_not_retry_command_error(monkeypatch):
+    calls = []
+    def run(*args, **kw):
+        calls.append(args)
+        raise subprocess.CalledProcessError(1, args)
+    monkeypatch.setattr(smoke, 'run', run)
+    with pytest.raises(subprocess.CalledProcessError):
+        smoke.installed_container('fixture', 'data')
+    assert len(calls) == 1

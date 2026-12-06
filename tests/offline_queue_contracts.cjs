@@ -288,6 +288,81 @@ async function readiness(){
     assert(await good===true&&O.get().window.delivery_nonce==='new-delivery'&&ackCount===1,'fresh compatible snapshot accepted and acknowledged');
     assert(O.localPresentation(O.get()).focus&&O.localPresentation(O.get()).appearance.palette==='ocean','focus and cached account appearance survive refresh');
 }
+// Exact refresh and edit implementations, with deterministic clock and IDB
+// doubles. A slightly slow clock must wait for issuance, not bypass freshness.
+async function admissionClock(){
+    const source=src('offline-window.js');
+    const code=source.slice(0,source.indexOf('\n})();')+5);
+    const base=Date.parse('2026-12-06T17:14:41.800Z');
+    for(const mode of ['normal','slow','parent-slow','limit','far-future','invalid-issue','wrong-day','expired',
+        'wrong-account','wrong-contract','clock-back','expiry-during-wait','account-switch','unpaired',
+        'generation-switch','revoked','queue-race','commit-failure']){
+        const user={id:1,role:mode==='parent-slow'?'parent':'child'};
+        let now=base,waits=[],ack=0,writes=0;
+        let data=null;
+        const values=new Map([['kot-offline-generation','gen']]);
+        const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));
+        const old={generation:'gen',local_revision:1,user,paired:true,queue:[],conflicts:[],
+            window:{protocol:1,user_id:1,role:user.role,issued_at:new Date(base-10000).toISOString(),
+                expires_at:new Date(base+86400000).toISOString(),first:'2026-12-06',last:'2027-01-04',timezone:'Europe/Brussels',tasks:[],events:[]}};
+        if(mode==='queue-race'||mode==='commit-failure')data=clone(old);
+        const before=clone(data);
+        const offset=mode==='normal'||mode==='expired'?-1000:mode==='limit'?5000:mode==='far-future'?5001:1624;
+        const delivery={...old.window,user_id:mode==='wrong-account'?2:1,
+            replay_contract:mode==='wrong-contract'?'obsolete':'safe-v1',delivery_nonce:'delivery',request_id:'request',
+            issued_at:mode==='invalid-issue'?'invalid':mode==='slow'?'2026-12-06T17:14:43.424123+00:00':new Date(base+offset).toISOString(),
+            expires_at:new Date(mode==='expired'?base:mode==='expiry-during-wait'?base+offset+1:base+30*86400000).toISOString(),
+            first:mode==='wrong-day'?'2026-12-07':old.window.first};
+        class Clock extends Date{static now(){return now;}}
+        const db={transaction(_,modeName){
+            let next=clone(data),changed=false,aborted=false;
+            const tx={};
+            const store={get(){const req={};queueMicrotask(()=>{
+                if(aborted)return;req.result=data===null?undefined:clone(data);req.onsuccess?.();
+                queueMicrotask(()=>{if(aborted)return;
+                    if(mode==='commit-failure'&&modeName==='readwrite'){tx.error=Error('write failure');tx.onabort?.();return;}
+                    if(changed){data=next;writes++;}tx.oncomplete?.();});
+            });return req;},put(value){next=clone(value);changed=true;},delete(){next=null;changed=true;}};
+            tx.objectStore=()=>store;tx.abort=()=>{aborted=true;queueMicrotask(()=>tx.onabort?.());};return tx;
+        }};
+        const env={Date:Clock,window:{indexedDB:true,addEventListener(){}},
+            indexedDB:{open(){const req={result:db};queueMicrotask(()=>req.onsuccess?.());return req;}},
+            localStorage:{getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)},
+            crypto:{randomUUID:()=> 'synthetic-id'},
+            me:user,paired:true,offlineMode:false,
+            api:async(p,m,body)=>{
+                if(p==='/offline/v1/status')return {replay_contract:'safe-v1'};
+                if(p===(user.role==='parent'?'/offline/v1/parent-window':'/offline/v1/window'))return clone(delivery);
+                assert(p==='/offline/v1/ack'&&body.delivery_nonce==='delivery','exact acknowledgement');ack++;return {};
+            },retireLegacy(){},
+            setTimeout(fn,delay){
+                waits.push(delay);
+                if(mode==='clock-back')now-=1000;
+                else now+=delay+(mode==='expiry-during-wait'?1:0);
+                if(mode==='account-switch')env.switchAccount();
+                if(mode==='unpaired')env.unpair();
+                if(mode==='generation-switch')values.set('kot-offline-generation','next');
+                if(mode==='revoked')values.set('kot-offline-generation','revoked:next:gen');
+                if(mode==='queue-race')data={...clone(old),local_revision:2,queue:[{id:'pending'}]};
+                queueMicrotask(fn);
+            }};
+        const factory=new Function('env',`const {Date,window,indexedDB,localStorage,crypto,offlineMode,api,retireLegacy,setTimeout}=env;
+            let {me,paired}=env;env.switchAccount=()=>{me={id:2,role:'child'}};env.unpair=()=>{paired=false};
+            ${code}
+            return OfflineWindow;`);
+        const O=factory(env);await O.load();
+        if(offset>0)assert(!O.fresh(delivery),'future window stays inadmissible before wait: '+mode);
+        const accepted=await O.refresh(user,true);
+        const ok=['normal','slow','parent-slow','limit'].includes(mode);
+        assert(accepted===ok,'clock admission '+mode);
+        assert(ack===Number(ok)&&writes===Number(ok),'commit and ack '+mode);
+        if(ok){assert(data.window.issued_at===delivery.issued_at&&data.window.expires_at===delivery.expires_at&&O.fresh(data.window),'unchanged valid lifetime '+mode);}
+        else if(mode==='queue-race')assert(data.queue[0].id==='pending','concurrent queue retained');
+        else assert(JSON.stringify(data)===JSON.stringify(before),'rejection preserves disk '+mode);
+        const waitsExpected=['slow','parent-slow','limit','clock-back','expiry-during-wait','account-switch','unpaired','generation-switch','revoked','queue-race','commit-failure'].includes(mode);
+        assert(waits.length===Number(waitsExpected)&&(!waits.length||waits[0]===offset),'one bounded wait '+mode);
+    }
+}
 // The essential offline window must be requested after authentication even if
 // the optional dashboard/agenda or preferences cannot be loaded.
 async function initialWindow(){
@@ -335,5 +410,5 @@ function reviewMarkup(){
     assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
 }
-async function run(){await legacy();await readiness();await initialWindow();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, initial window and weather contracts: PASS')}
+async function run(){await legacy();await readiness();await admissionClock();await initialWindow();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, 18 clock admission scenarios, initial window and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});
