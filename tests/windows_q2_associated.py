@@ -18,6 +18,7 @@ import time
 
 from q2_desktop_fixture import Family
 from q2_desktop_recovery import Recovery, checked
+from q2_parent_fixture import administrative_state, acknowledged, parent_invite, parent_online, switch_invite
 
 
 def require_runner(env, platform):
@@ -120,6 +121,7 @@ def run(harness):
     profile = Path(os.environ['LOCALAPPDATA']).resolve(strict=True) / 'KidOnTrack' / 'Client'
     if profile.parent.exists() or profile.parent.is_symlink():
         raise RuntimeError('Refusing to touch an existing client profile')
+    parked = profile.parent / 'Client-q2-child'
     with tempfile.TemporaryDirectory(prefix='kot-windows-q2-', dir=os.environ['RUNNER_TEMP']) as scratch:
         root = Path(scratch).resolve()
         family = Family(root)
@@ -158,9 +160,37 @@ def run(harness):
                     family.completed(True, op)
                 phase(harness, fixture, 'revokedOffline')
                 family.completed(True, op)
+                # Preserve the revoked synthetic child profile, rather than
+                # erase pending intentions to make the new scenario pass.
+                if parked.exists() or parked.is_symlink():
+                    raise RuntimeError('Unexpected parked test profile')
+                profile.rename(parked)
+                unexpected = []
+                baseline = administrative_state(family)
+                with parent_online(family, unexpected):
+                    parent = parent_invite(family)
+                    fixture.write_text(json.dumps({**parent, 'profile': str(profile)}), encoding='utf-8')
+                    phase(harness, fixture, 'parentAssociate')
+                    parent_device = acknowledged(family, parent['uid'])
+                phase(harness, fixture, 'parentOffline')
+                phase(harness, fixture, 'parentPersist')
+                with parent_online(family, unexpected):
+                    phase(harness, fixture, 'parentReconnect')
+                    switch = switch_invite(family)
+                    fixture.write_text(json.dumps({**parent, **switch, 'profile': str(profile)}), encoding='utf-8')
+                    phase(harness, fixture, 'parentSwitch')
+                    assert not any(d['device_id'] == parent_device for d in family.api('GET', '/api/devices'))
+                    acknowledged(family, switch['switch_uid'])
+                phase(harness, fixture, 'switchedOffline')
+                assert administrative_state(family) == baseline and not unexpected
+                family.completed(True, op)
+                assert parked.is_dir()
+                print('Windows parent lifecycle: six phases passed, read-only cold start, no administrative draft or replay, explicit logout and isolated child switch', flush=True)
         finally:
             if profile.exists():
                 shutil.rmtree(profile)
+            if parked.is_dir():
+                shutil.rmtree(parked)
             if profile.parent.is_dir():
                 profile.parent.rmdir()
     print('Windows associated lifecycle: eleven phases passed, three shell recoveries, pending undo revoked, exact receipt and no duplicate completion', flush=True)

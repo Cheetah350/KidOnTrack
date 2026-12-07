@@ -32,7 +32,8 @@ internal static class Program
         string undoOperation = Path.Combine(Path.GetDirectoryName(fixturePath)!, "undo.json");
         string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KidOnTrack", "Client");
         Require(string.Equals(Path.GetFullPath(profile), f.GetProperty("profile").GetString(), StringComparison.OrdinalIgnoreCase), "Unexpected OS client profile path");
-        Require(phase == "associate" ? !Directory.Exists(profile) : File.Exists(Path.Combine(profile, "native-shell-v1")), "Unexpected native profile state");
+        bool initial = phase is "associate" or "parentAssociate";
+        Require(initial ? !Directory.Exists(profile) : File.Exists(Path.Combine(profile, "native-shell-v1")), "Unexpected native profile state");
         using var mutex = new Mutex(true, @"Local\KidOnTrack.Client", out bool first);
         Require(first, "Existing native client process");
         ApplicationConfiguration.Initialize();
@@ -46,6 +47,7 @@ internal static class Program
         string online = $"document.querySelector('[data-action=toggle][data-id=\"{occurrence}\"]')";
         async Task<string> Evaluate(string script) => await view.CoreWebView2.ExecuteScriptAsync(script).WaitAsync(TimeSpan.FromSeconds(5));
         async Task<bool> Is(string expression) => await Evaluate("(()=>{try{return !!(" + expression + ")}catch(e){return false}})()") == "true";
+        var parent = new ParentLifecycle(f, signed, account, Is, Evaluate);
         var elapsed = Stopwatch.StartNew();
         using var timer = new System.Windows.Forms.Timer { Interval = 250 };
         bool busy = false, submittedAddress = false, submittedPair = false, clicked = false, passed = false;
@@ -58,7 +60,7 @@ internal static class Program
             try
             {
                 Require(elapsed.Elapsed < TimeSpan.FromSeconds(120), "Native phase timed out");
-                if (phase == "associate" && !submittedAddress)
+                if (initial && !submittedAddress)
                 {
                     stage = "native connection dialog";
                     var dialog = Application.OpenForms.Cast<Form>().SingleOrDefault(w => w != window && w.Visible);
@@ -72,7 +74,7 @@ internal static class Program
                 }
                 if (view.CoreWebView2 is null) return;
                 browserPid = view.CoreWebView2.BrowserProcessId;
-                if (phase == "associate")
+                if (initial)
                 {
                     stage = "signed invitation form";
                     if (!submittedPair)
@@ -82,14 +84,21 @@ internal static class Program
                         submittedPair = true;
                     }
                     stage = "associated 30-day window";
-                    if (!await Is(account + "&&paired===true&&!offlineMode&&" + online + "?.getAttribute('aria-pressed')==='false'&&" +
-                        saved + "?.window.tasks.length===30&&" + saved + ".window.tasks.every(t=>t.title==='Q2 routine')&&" +
-                        saved + ".queue.length===0&&OfflineWindow.fresh(" + saved + ".window)")) return;
-                    stage = "server acknowledged the committed window";
-                    if (!await Is("window.__kotQ2AckProbe===true"))
+                    if (phase == "parentAssociate")
                     {
-                        await Evaluate("(()=>{if(!window.__kotQ2AckInFlight){window.__kotQ2AckInFlight=true;api('/offline/v1/status').then(v=>{window.__kotQ2AckProbe=!!v.synced_at}).catch(()=>{}).finally(()=>{window.__kotQ2AckInFlight=false})}return true})()");
-                        return;
+                        if (!await Is(parent.ParentStored + "&&!offlineMode&&AdminConnection.current()") || !await parent.Ack()) return;
+                    }
+                    else
+                    {
+                        if (!await Is(account + "&&paired===true&&!offlineMode&&" + online + "?.getAttribute('aria-pressed')==='false'&&" +
+                            saved + "?.window.tasks.length===30&&" + saved + ".window.tasks.every(t=>t.title==='Q2 routine')&&" +
+                            saved + ".queue.length===0&&OfflineWindow.fresh(" + saved + ".window)")) return;
+                        stage = "server acknowledged the committed window";
+                        if (!await Is("window.__kotQ2AckProbe===true"))
+                        {
+                            await Evaluate("(()=>{if(!window.__kotQ2AckInFlight){window.__kotQ2AckInFlight=true;api('/offline/v1/status').then(v=>{window.__kotQ2AckProbe=!!v.synced_at}).catch(()=>{}).finally(()=>{window.__kotQ2AckInFlight=false})}return true})()");
+                            return;
+                        }
                     }
                 }
                 else if (phase == "offline")
@@ -139,6 +148,11 @@ internal static class Program
                 {
                     stage = "revoked account inaccessible";
                     if (!await Is(signed + "&&document.querySelector('#login')&&me===null&&OfflineWindow.isLocked()&&!OfflineWindow.get()&&!document.querySelector('[data-off-window]')")) return;
+                }
+                else if (phase is "parentOffline" or "parentPersist" or "parentReconnect" or "parentSwitch" or "switchedOffline")
+                {
+                    try { if (!await parent.Step(phase)) return; }
+                    finally { stage = parent.Stage; }
                 }
                 else throw new InvalidOperationException("Unknown native phase");
                 Require(browserPid != 0 && File.ReadAllBytes(Path.Combine(profile, "native-shell-v1")).SequenceEqual(new byte[] { 1 }), "Signed profile marker or browser process absent");
