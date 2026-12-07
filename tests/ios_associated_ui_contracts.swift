@@ -27,6 +27,20 @@ import Foundation
         for value: Any in ["1", "Checked", "on", NSNumber(value: 1)] { check(AssociatedUIContract.checkedValue(value) == true) }
         for value: Any in ["0", "Unchecked", "off", NSNumber(value: 0)] { check(AssociatedUIContract.checkedValue(value) == false) }
         for value: Any? in [nil, "", "unknown", NSNumber(value: 1.5), NSNumber(value: 0.4), NSNumber(value: 2)] { check(AssociatedUIContract.checkedValue(value) == nil) }
+        let viewport = CGRect(x: 10, y: 80, width: 390, height: 720)
+        let anchor = CGRect(x: 310, y: 130, width: 80, height: 44)
+        let earlier = AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: anchor, towardEarlier: true)!
+        let later = AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: anchor, towardEarlier: false)!
+        check(earlier.start.x < earlier.end.x && later.start.x > later.end.x)
+        check(earlier.start == later.end && earlier.end == later.start)
+        check(earlier.start.y == earlier.end.y && earlier.start.y == (anchor.midY - viewport.minY) / viewport.height)
+        check(AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: CGRect(x: -100, y: 130, width: 80, height: 44), towardEarlier: true) == nil)
+        check(AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: CGRect(x: 30, y: 40, width: 80, height: 20), towardEarlier: true) == nil)
+        check(AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: CGRect(x: 395, y: 130, width: 80, height: 44), towardEarlier: true) == nil)
+        check(AssociatedUIContract.navigationSwipe(viewport: .zero, anchor: anchor, towardEarlier: false) == nil)
+        check(AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: CGRect(x: 0, y: 130, width: 40, height: 44), towardEarlier: true) != nil)
+        for value: Any? in [nil, ""] { check(AssociatedUIContract.emptyTextValue(value)) }
+        for value: Any in [" ", "Q2 offline draft sentinel", NSNumber(value: 0), true] { check(!AssociatedUIContract.emptyTextValue(value)) }
         print("iOS associated UI selector grammar: \(count) contracts passed")
     }
 }

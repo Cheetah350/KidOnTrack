@@ -59,6 +59,14 @@ def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
+PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|step (?:offline|persist|reconnect)\.(?:terminate|launch|dashboard|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect), bits=[01]{12})')
+
+
+def parent_ui_receipts(output):
+    """Fixed stage receipts and structural bits only, never raw XCTest output."""
+    return [line.strip() for line in output.splitlines() if PARENT_UI_RECEIPT.fullmatch(line.strip())]
+
+
 NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|dashboard-probe [01]{10}|document-probe-unavailable)')
 
 
@@ -403,11 +411,8 @@ def run_parent(template, xctestrun, root, family):
                 '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
                 '-only-testing:'+TARGET+'/AssociatedLifecycle/testParentLifecycle', '-resultBundlePath', str(root/'parent.xcresult')],
                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
-            receipts = ('parent associated UI', 'parent offline read-only', 'parent draft absent after restart',
-                        'parent reconnected editor', 'parent switched child', 'switched child offline')
-            for line in result.stdout.splitlines():
-                if line.strip() in {'Q2 parent UI: '+value for value in receipts}:
-                    print(line.strip(), flush=True)
+            for line in parent_ui_receipts(result.stdout):
+                print(line, flush=True)
             if result.returncode or not controller.finished:
                 report_native_startup(device)
                 # XCTest logs may contain synthetic invitation text. Report only

@@ -359,46 +359,104 @@ final class AssociatedLifecycle: XCTestCase {
         let save = web.buttons["Save"]
         let cancel = web.buttons["Cancel"]
         let draft = "Q2 offline draft sentinel"
-        func openToday() async throws {
-            try await waitFor("Parent Today navigation") { today.exists && today.isHittable && today.isEnabled }
-            today.tap()
+        let navNames = ["Today", "Tasks", "Routines", "Accounts", "History", "Settings", "Calendar", "Daily tools", "Library", "Devices"]
+        var phase = "offline"
+        func stage(_ name: String) { print("Q2 parent UI: step " + phase + "." + name) }
+        func diagnostic() -> String {
+            // Fixed booleans only: no labels, entered text, URL or debugDescription.
+            let bits = [web.exists, today.exists, today.exists && today.isHittable, routine.exists, routine.exists && routine.isHittable,
+                        familyVisible(), web.staticTexts["Filter by child"].exists, newRoutine.exists,
+                        field.exists, field.exists && AssociatedUIContract.emptyTextValue(field.value), save.exists, save.exists && save.isEnabled]
+            return "phase=" + phase + ", bits=" + bits.map { $0 ? "1" : "0" }.joined()
+        }
+        func require(_ label: String, _ condition: () -> Bool) async throws {
+            try await waitFor(label, diagnostic: diagnostic, condition)
+        }
+        func tapNav(_ name: String) async throws {
+            let target = web.links.matching(NSPredicate(format: "label == %@", name)).firstMatch
+            let index = try XCTUnwrap(navNames.firstIndex(of: name))
+            try await require("Parent navigation exists") { web.exists && target.exists }
+            for _ in 0..<4 {
+                if target.isHittable && target.isEnabled { break }
+                // The Today link can itself be off-screen after the editor.
+                // Find an actual visible sibling in this navigation row and
+                // swipe across the row instead of swiping an invisible link.
+                let anchors = navNames.enumerated().filter { $0.offset != index }.sorted {
+                    abs($0.offset - index) < abs($1.offset - index)
+                }
+                for (offset, label) in anchors {
+                    let matches = web.links.matching(NSPredicate(format: "label == %@", label))
+                    guard matches.count == 1 else { continue }
+                    let anchor = matches.firstMatch
+                    guard anchor.exists, anchor.isHittable,
+                          let swipe = AssociatedUIContract.navigationSwipe(viewport: web.frame, anchor: anchor.frame, towardEarlier: index < offset) else { continue }
+                    web.coordinate(withNormalizedOffset: CGVector(dx: swipe.start.x, dy: swipe.start.y))
+                        .press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: swipe.end.x, dy: swipe.end.y)))
+                    break
+                }
+                try await Task.sleep(nanoseconds: 300_000_000)
+            }
+            try await require("Parent navigation hittable") { target.exists && target.isHittable && target.isEnabled }
+            target.tap()
+        }
+        func openToday(offline: Bool) async throws {
+            stage("dashboard")
+            try await require("Parent document and navigation ready") { web.exists && (today.exists || field.exists) }
+            XCTAssertFalse(field.exists, "Administrative editor unexpectedly restored")
+            // A cold start normally already opens Today. Do not tap an
+            // already selected or horizontally clipped link just to test it.
+            if !familyVisible() || (offline && !web.staticTexts["Filter by child"].exists) {
+                try await tapNav("Today")
+            }
+            try await require("Parent planning visible") {
+                familyVisible() && (offline ? web.staticTexts["Filter by child"].exists : web.buttons["Sign out"].exists)
+            }
+            // A modal restored by the OS or product must not be silently
+            // closed by navigation: it is itself a failure of this test.
+            XCTAssertFalse(field.exists, "Administrative editor unexpectedly restored")
+            stage("dashboardReady")
         }
         func openEditor() async throws {
-            try await waitFor("Parent navigation available") { routine.exists && today.exists }
-            for _ in 0..<4 {
-                if routine.isHittable { break }
-                today.swipeLeft()
-            }
-            try await waitFor("Routines navigation hittable") { routine.isHittable && routine.isEnabled }
-            routine.tap()
-            try await waitFor("New routine control") { newRoutine.exists && newRoutine.isHittable && newRoutine.isEnabled }
+            stage("routines")
+            try await tapNav("Routines")
+            stage("newRoutine")
+            try await require("New routine control") { newRoutine.exists && newRoutine.isHittable && newRoutine.isEnabled }
             newRoutine.tap()
-            try await waitFor("Actual routine editor") { field.exists && field.isEnabled && save.exists && cancel.exists }
+            stage("editor")
+            try await require("Actual routine editor") { field.exists && field.isEnabled && save.exists && cancel.exists }
+            stage("editorReady")
         }
-        try await openToday()
-        try await waitFor("Read-only parent offline planning") { familyVisible() && web.staticTexts["Filter by child"].exists }
+        try await openToday(offline: true)
         for title in ["Q2 routine", "Other private routine"] {
             let names = AssociatedUIContract.actionLabels(["Complete", "Cancel"], title: title).union([title])
             XCTAssertTrue(childControls(title, names).isEmpty, "Parent offline task actions must be absent")
         }
         try await openEditor()
         XCTAssertFalse(save.isEnabled, "Offline administrative Save must be disabled")
-        XCTAssertTrue((field.value as? String ?? "").isEmpty)
+        XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Routine name must be empty")
         field.tap(); field.typeText(draft)
         XCTAssertTrue((field.value as? String) == draft && !save.isEnabled)
         print("Q2 parent UI: parent offline read-only")
-        stop(); try await checkpoint("parentPersist"); launch()
-        try await openToday()
-        try await waitFor("Parent still offline") { familyVisible() && web.staticTexts["Filter by child"].exists }
+        phase = "persist"
+        stage("terminate")
+        stop(); try await checkpoint("parentPersist")
+        stage("launch")
+        launch()
+        try await openToday(offline: true)
         try await openEditor()
-        XCTAssertTrue((field.value as? String ?? "").isEmpty && !save.isEnabled, "Offline draft must not persist")
+        stage("verifyDraft")
+        XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value) && !save.isEnabled, "Offline draft must not persist")
         print("Q2 parent UI: parent draft absent after restart")
-        stop(); try await checkpoint("parentReconnect"); launch()
-        try await openToday()
-        try await waitFor("Parent online planning") { familyVisible() && web.buttons["Sign out"].exists }
+        phase = "reconnect"
+        stage("terminate")
+        stop(); try await checkpoint("parentReconnect")
+        stage("launch")
+        launch()
+        try await openToday(offline: false)
         try await openEditor()
         try await waitFor("Authenticated online Save") { save.exists && save.isEnabled }
-        XCTAssertTrue((field.value as? String ?? "").isEmpty, "Offline draft must not replay")
+        stage("verifyDraft")
+        XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Offline draft must not replay")
         for _ in 0..<4 {
             if cancel.isHittable { break }
             web.swipeUp()

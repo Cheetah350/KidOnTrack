@@ -17,6 +17,26 @@ enum AssociatedUIContract {
         Set(translations.map { normalized(String(count) + " " + $0) })
     }
 
+    // A horizontal gesture must start inside the visible navigation row,
+    // not in the frame of a link that WebKit has scrolled out of view.
+    static func navigationSwipe(viewport: CGRect, anchor: CGRect, towardEarlier: Bool) -> (start: CGPoint, end: CGPoint)? {
+        guard viewport.width >= 120, viewport.height >= 44,
+              viewport.width.isFinite, viewport.height.isFinite,
+              viewport.minX.isFinite, viewport.minY.isFinite else { return nil }
+        let visible = viewport.intersection(anchor)
+        guard !visible.isNull, visible.width >= 16, visible.height >= 16,
+              visible.midY.isFinite else { return nil }
+        let y = (visible.midY - viewport.minY) / viewport.height
+        let left = CGPoint(x: 0.22, y: y), right = CGPoint(x: 0.78, y: y)
+        return towardEarlier ? (left, right) : (right, left)
+    }
+
+    // An existing text field without a placeholder may expose nil or an
+    // empty string in AX. Unexpected non-text values must not count as empty.
+    static func emptyTextValue(_ value: Any?) -> Bool {
+        value == nil || (value as? String) == ""
+    }
+
     static func checkedValue(_ value: Any?) -> Bool? {
         if let number = value as? NSNumber {
             if number.doubleValue == 0 { return false }

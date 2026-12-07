@@ -291,6 +291,21 @@ def test_ui_receipts_allow_only_fixed_stages_and_structural_diagnostics():
 
 
 
+def test_parent_ui_receipts_are_strict_and_value_free():
+    safe = ['Q2 parent UI: parent associated UI', 'Q2 parent UI: parent offline read-only',
+            'Q2 parent UI: step persist.terminate', 'Q2 parent UI: step persist.launch',
+            'Q2 parent UI: step persist.dashboardReady', 'Q2 parent UI: step persist.verifyDraft',
+            'Q2 UI: diagnostic phase=persist, bits=110100010101',
+            'Q2 parent UI: parent draft absent after restart']
+    noise = ['Q2 parent UI: step persist.unknown', 'Q2 parent UI: step secret.launch',
+             'Q2 parent UI: step persist.launch invitation=secret',
+             'Q2 UI: diagnostic phase=persist, bits=1101000101010',
+             'Q2 UI: diagnostic phase=persist, bits=11010001010x',
+             'Q2 UI: diagnostic phase=persist, bits=110100010101 token=secret',
+             'Q2 parent UI: parent draft absent after restart secret']
+    assert harness.parent_ui_receipts('\n'.join(noise + ['  '+line for line in safe] + noise)) == safe
+
+
 def test_native_receipts_reject_raw_log_values():
     allowed = ['vault-read -25300', 'vault-read -34018', 'transport-created', 'transport-init-failed',
                'navigation-started', 'navigation-committed', 'navigation-finished', 'navigation-failed',
