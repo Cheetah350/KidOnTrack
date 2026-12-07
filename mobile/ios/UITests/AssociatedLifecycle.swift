@@ -293,7 +293,16 @@ final class AssociatedLifecycle: XCTestCase {
         try await checkpoint("finished")
     }
 
-    @MainActor func testParentLifecycle() async throws {
+    private enum ParentLeg: String { case prepare, persist, reconnect, switched }
+
+    @MainActor func testParentLifecycle() async throws { try await parentLifecycle(.prepare) }
+    @MainActor func testParentPersist() async throws { try await parentLifecycle(.persist) }
+    @MainActor func testParentReconnect() async throws { try await parentLifecycle(.reconnect) }
+    @MainActor func testParentSwitchedOffline() async throws { try await parentLifecycle(.switched) }
+
+    // Each restart after the draft is entered uses a fresh XCTest invocation,
+    // but the host keeps the same simulator, signed app and persistent profile.
+    @MainActor private func parentLifecycle(_ leg: ParentLeg) async throws {
         continueAfterFailure = false
         let env = ProcessInfo.processInfo.environment
         let invitation = try XCTUnwrap(env["KOT_Q2_INVITATION"])
@@ -322,28 +331,8 @@ final class AssociatedLifecycle: XCTestCase {
         func stop() { app.terminate(); XCTAssertEqual(app.state, .notRunning) }
         func launch() { app.launch(); XCTAssertEqual(app.state, .runningForeground) }
         defer { if app.state != .notRunning { app.terminate() } }
-        launch()
-        let address = app.textFields["kot-setup-address"]
-        try await waitFor("Parent native setup") { address.exists && address.isHittable }
-        address.tap(); address.typeText(invitation)
-        XCTAssertTrue((address.value as? String) == invitation, "Parent invitation input differs")
-        let connect = app.buttons["kot-setup-connect"]
-        let go = app.keyboards.buttons["Go"].firstMatch
-        if connect.isHittable && connect.isEnabled { connect.tap() }
-        else if go.isHittable && go.isEnabled { go.tap() }
-        else {
-            let scroll = app.scrollViews.firstMatch
-            if scroll.exists { scroll.swipeUp() }
-            try await waitFor("Parent Connect", timeout: 10) { connect.isHittable && connect.isEnabled }
-            connect.tap()
-        }
         let web = app.webViews.firstMatch
         let pair = web.buttons.matching(NSPredicate(format: "label IN %@", pairLabels)).firstMatch
-        let token = String(invitation.suffix(43))
-        try await waitFor("Exact parent pairing form") {
-            web.exists && web.textFields.allElementsBoundByIndex.filter { ($0.value as? String) == token }.count == 1 && pair.exists && pair.isEnabled && pair.isHittable
-        }
-        pair.tap()
         func familyVisible() -> Bool {
             web.exists && ["Q2 routine", "Other private routine"].allSatisfy { title in
                 web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists
@@ -353,10 +342,38 @@ final class AssociatedLifecycle: XCTestCase {
             web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title))
                 .allElementsBoundByIndex.filter { $0.exists && [.button, .checkBox, .switch, .other].contains($0.elementType) && names.contains(AssociatedUIContract.normalized($0.label)) && ($0.elementType != .other || checked($0) != nil || AssociatedUIContract.normalized($0.label) != title) }
         }
-        try await waitFor("Associated parent dashboard") { familyVisible() && web.buttons["Sign out"].exists }
-        print("Q2 parent UI: parent associated UI")
-        try await checkpoint("parentAssociated")
-        stop(); try await checkpoint("parentOffline"); launch()
+        let phase = leg == .prepare ? "offline" : leg.rawValue
+        // Launch exactly once in each continuation; do not pair or reset a
+        // restored profile. The only setup is in the initial leg.
+        print("Q2 parent UI: step " + phase + ".launch")
+        launch()
+        if leg == .prepare {
+            let address = app.textFields["kot-setup-address"]
+            try await waitFor("Parent native setup") { address.exists && address.isHittable }
+            address.tap(); address.typeText(invitation)
+            XCTAssertTrue((address.value as? String) == invitation, "Parent invitation input differs")
+            let connect = app.buttons["kot-setup-connect"]
+            let go = app.keyboards.buttons["Go"].firstMatch
+            if connect.isHittable && connect.isEnabled { connect.tap() }
+            else if go.isHittable && go.isEnabled { go.tap() }
+            else {
+                let scroll = app.scrollViews.firstMatch
+                if scroll.exists { scroll.swipeUp() }
+                try await waitFor("Parent Connect", timeout: 10) { connect.isHittable && connect.isEnabled }
+                connect.tap()
+            }
+            let token = String(invitation.suffix(43))
+            try await waitFor("Exact parent pairing form") {
+                web.exists && web.textFields.allElementsBoundByIndex.filter { ($0.value as? String) == token }.count == 1 && pair.exists && pair.isEnabled && pair.isHittable
+            }
+            pair.tap()
+            try await waitFor("Associated parent dashboard") { familyVisible() && web.buttons["Sign out"].exists }
+            print("Q2 parent UI: parent associated UI")
+            try await checkpoint("parentAssociated")
+            stop(); try await checkpoint("parentOffline"); launch()
+        } else {
+            XCTAssertFalse(app.textFields["kot-setup-address"].firstMatch.exists, "Existing signed profile must not require setup")
+        }
         // A WebKit accessibility tree may temporarily contain duplicate or
         // stale elements after relaunch. Queries used for existence checks
         // must never demand that XCTest resolve a unique element implicitly.
@@ -374,7 +391,6 @@ final class AssociatedLifecycle: XCTestCase {
         let signOut = web.buttons.matching(NSPredicate(format: "label == %@", "Sign out")).firstMatch
         let draft = "Q2 offline draft sentinel"
         let navNames = ["Today", "Tasks", "Routines", "Accounts", "History", "Settings", "Calendar", "Daily tools", "Library", "Devices"]
-        var phase = "offline"
         func stage(_ name: String) { print("Q2 parent UI: step " + phase + "." + name) }
         func diagnostic() -> String {
             // Fixed booleans only: no labels, entered text, URL or debugDescription.
@@ -441,65 +457,68 @@ final class AssociatedLifecycle: XCTestCase {
             try await require("Actual routine editor") { fields.count == 1 && field.isEnabled && saves.count == 1 && cancels.count == 1 }
             stage("editorReady")
         }
-        try await openToday(offline: true)
-        for title in ["Q2 routine", "Other private routine"] {
-            let names = AssociatedUIContract.actionLabels(["Complete", "Cancel"], title: title).union([title])
-            XCTAssertTrue(childControls(title, names).isEmpty, "Parent offline task actions must be absent")
+        if leg == .prepare {
+            try await openToday(offline: true)
+            for title in ["Q2 routine", "Other private routine"] {
+                let names = AssociatedUIContract.actionLabels(["Complete", "Cancel"], title: title).union([title])
+                XCTAssertTrue(childControls(title, names).isEmpty, "Parent offline task actions must be absent")
+            }
+            try await openEditor()
+            XCTAssertFalse(save.isEnabled, "Offline administrative Save must be disabled")
+            XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Routine name must be empty")
+            field.tap(); field.typeText(draft)
+            XCTAssertTrue((field.value as? String) == draft && !save.isEnabled)
+            print("Q2 parent UI: parent offline read-only")
+            stage("terminate")
+            stop(); try await checkpoint("parentPersist")
+            return
         }
-        try await openEditor()
-        XCTAssertFalse(save.isEnabled, "Offline administrative Save must be disabled")
-        XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Routine name must be empty")
-        field.tap(); field.typeText(draft)
-        XCTAssertTrue((field.value as? String) == draft && !save.isEnabled)
-        print("Q2 parent UI: parent offline read-only")
-        phase = "persist"
-        stage("terminate")
-        stop(); try await checkpoint("parentPersist")
-        stage("launch")
-        launch()
-        try await openToday(offline: true)
-        try await openEditor()
-        stage("verifyDraft")
-        XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value) && !save.isEnabled, "Offline draft must not persist")
-        print("Q2 parent UI: parent draft absent after restart")
-        phase = "reconnect"
-        stage("terminate")
-        stop(); try await checkpoint("parentReconnect")
-        stage("launch")
-        launch()
-        try await openToday(offline: false)
-        try await openEditor()
-        try await waitFor("Authenticated online Save") { save.exists && save.isEnabled }
-        stage("verifyDraft")
-        XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Offline draft must not replay")
-        for _ in 0..<4 {
-            if cancel.isHittable { break }
-            web.swipeUp()
+        if leg == .persist {
+            try await openToday(offline: true)
+            try await openEditor()
+            stage("verifyDraft")
+            XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value) && !save.isEnabled, "Offline draft must not persist")
+            print("Q2 parent UI: parent draft absent after restart")
+            stage("terminate")
+            stop(); try await checkpoint("parentReconnect")
+            return
         }
-        try await waitFor("Cancel the empty online editor") { cancel.isHittable && cancel.isEnabled }
-        cancel.tap()
-        print("Q2 parent UI: parent reconnected editor")
-        let logout = signOut
-        try await waitFor("Parent explicit logout") { logout.exists && logout.isHittable && logout.isEnabled }
-        logout.tap()
-        let pairOpen = web.buttons["Pair a device"]
-        try await waitFor("Logged out and private planning absent") {
-            web.textFields["Username"].exists && web.secureTextFields["Password"].exists && pairOpen.isHittable && !containsTitle(web, "Q2 routine") && !containsTitle(web, "Other private routine")
-        }
-        pairOpen.tap()
-        let code = web.textFields["Pairing code"]
-        try await waitFor("Child association input") { code.exists && code.isEnabled && code.isHittable }
-        code.tap(); code.typeText(switchToken)
-        XCTAssertTrue((code.value as? String) == switchToken, "Child invitation input differs")
-        if !pair.isHittable { web.swipeUp() }
-        try await waitFor("Child association action") { pair.exists && pair.isEnabled && pair.isHittable }
-        pair.tap()
         let childTitle = "Other private routine"
-        let open = AssociatedUIContract.actionLabels(["Complete"], title: childTitle)
-        try await waitFor("Other child only") { childControls(childTitle, open).count == 1 && !containsTitle(web, "Q2 routine") }
-        print("Q2 parent UI: parent switched child")
-        try await checkpoint("parentSwitched")
-        stop(); try await checkpoint("switchedOffline"); launch()
+        if leg == .reconnect {
+            try await openToday(offline: false)
+            try await openEditor()
+            try await waitFor("Authenticated online Save") { save.exists && save.isEnabled }
+            stage("verifyDraft")
+            XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Offline draft must not replay")
+            for _ in 0..<4 {
+                if cancel.isHittable { break }
+                web.swipeUp()
+            }
+            try await waitFor("Cancel the empty online editor") { cancel.isHittable && cancel.isEnabled }
+            cancel.tap()
+            print("Q2 parent UI: parent reconnected editor")
+            let logout = signOut
+            try await waitFor("Parent explicit logout") { logout.exists && logout.isHittable && logout.isEnabled }
+            logout.tap()
+            let pairOpen = web.buttons["Pair a device"]
+            try await waitFor("Logged out and private planning absent") {
+                web.textFields["Username"].exists && web.secureTextFields["Password"].exists && pairOpen.isHittable && !containsTitle(web, "Q2 routine") && !containsTitle(web, "Other private routine")
+            }
+            pairOpen.tap()
+            let code = web.textFields["Pairing code"]
+            try await waitFor("Child association input") { code.exists && code.isEnabled && code.isHittable }
+            code.tap(); code.typeText(switchToken)
+            XCTAssertTrue((code.value as? String) == switchToken, "Child invitation input differs")
+            if !pair.isHittable { web.swipeUp() }
+            try await waitFor("Child association action") { pair.exists && pair.isEnabled && pair.isHittable }
+            pair.tap()
+            let open = AssociatedUIContract.actionLabels(["Complete"], title: childTitle)
+            try await waitFor("Other child only") { childControls(childTitle, open).count == 1 && !containsTitle(web, "Q2 routine") }
+            print("Q2 parent UI: parent switched child")
+            try await checkpoint("parentSwitched")
+            stop(); try await checkpoint("switchedOffline")
+            return
+        }
         try await waitFor("Other child's isolated offline task") {
             let controls = childControls(childTitle, [childTitle]).filter { checked($0) == false && $0.isEnabled }
             return controls.count == 1 && !containsTitle(web, "Q2 routine")

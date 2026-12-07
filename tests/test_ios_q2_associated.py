@@ -389,7 +389,7 @@ def test_parent_failure_summary_only_fixed_categories(tmp_path, monkeypatch, cap
     bundle = tmp_path/'parent.xcresult'
     def fake(args, **kw):
         assert args[:5] == ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary']
-        assert args[5:7] == ['--path', str(bundle)] and kw['timeout'] == 30
+        assert args[5:] == ['--path', str(bundle)] and kw['timeout'] == 30
         return CompletedProcess(args, 0, json.dumps({'testFailures': [
             {'failureText': 'XCTAssertTrue failed - Offline draft must not persist synthetic-secret'},
             {'failureText': 'unrecognized synthetic-token'}]}), '')
@@ -404,3 +404,45 @@ def test_parent_failure_summary_unavailable_is_safe(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(harness.subprocess, 'run', fake)
     harness.report_parent_failure('error: synthetic-secret', tmp_path/'parent.xcresult')
     assert capsys.readouterr().out == 'Q2 parent failure: unclassified\n'
+
+
+@pytest.mark.parametrize('fault', ['none', 'failed-runner', 'missing-receipt', 'failed-controller', 'changed-profile-before', 'changed-profile-after', 'unfinished'])
+def test_parent_legs_preserve_profile_and_require_every_receipt(tmp_path, monkeypatch, fault):
+    class State:
+        next = 0
+        failed = False
+        @property
+        def finished(self):
+            return self.next == 7 and not self.failed and fault != 'unfinished'
+    state = State()
+    calls, checks = [], []
+    device = '12345678-1234-1234-1234-123456789abc'
+    configured = tmp_path/'parent.xctestrun'
+    def fake(args, **kw):
+        index = len(calls)
+        method, before, after = harness.PARENT_LEGS[index]
+        assert state.next == before
+        assert args == ['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
+            '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
+            '-only-testing:'+harness.TARGET+'/AssociatedLifecycle/'+method,
+            '-resultBundlePath', str(tmp_path/(method+'.xcresult'))]
+        assert kw['timeout'] == 300
+        calls.append(method)
+        state.next = before if index == 1 and fault == 'missing-receipt' else after
+        state.failed = index == 1 and fault == 'failed-controller'
+        return CompletedProcess(args, 1 if index == 1 and fault == 'failed-runner' else 0, '')
+    def verify():
+        checks.append(True)
+        changed = ((fault == 'changed-profile-before' and len(checks) == 2) or
+                   (fault == 'changed-profile-after' and len(checks) == 3))
+        return ('same-container', 'different-profile' if changed else 'same-profile', 'same-generation')
+    monkeypatch.setattr(harness.subprocess, 'run', fake)
+    monkeypatch.setattr(harness, 'report_parent_failure', lambda *args: None)
+    monkeypatch.setattr(harness, 'report_native_startup', lambda *args: None)
+    if fault == 'none':
+        harness.run_parent_legs(configured, device, tmp_path, state, verify)
+        assert len(calls) == 4 and len(checks) == 7
+    else:
+        with pytest.raises(RuntimeError, match='iOS parent'):
+            harness.run_parent_legs(configured, device, tmp_path, state, verify)
+        assert len(calls) == (1 if fault == 'changed-profile-before' else 4 if fault == 'unfinished' else 2)

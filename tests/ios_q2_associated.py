@@ -59,7 +59,7 @@ def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
-PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|step (?:offline|persist|reconnect)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect), bits=[01]{12})')
+PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|step (?:offline|persist|reconnect|switched)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect|switched), bits=[01]{12})')
 
 
 def parent_ui_receipts(output):
@@ -86,6 +86,13 @@ _PARENT_FAILURES = (
     ('automation-interruption', 'Failed to perform AX action'),
     ('test-runner-interrupted', 'Early unexpected exit'),
     ('test-runner-interrupted', 'Test runner exited'),
+    ('test-runner-interrupted', 'test runner failed'),
+    ('app-crashed', 'app crashed'),
+    ('app-crashed', 'crashed during'),
+    ('snapshot-unavailable', 'Failed to obtain snapshot'),
+    ('snapshot-unavailable', 'Error getting snapshot'),
+    ('automation-interruption', 'Failed to perform action'),
+    ('automation-interruption', 'Failed to get accessibility'),
 )
 
 
@@ -103,7 +110,7 @@ def report_parent_failure(output, bundle):
     # Keep it in memory only, never attach or print the raw result.
     try:
         result = subprocess.run(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary',
-                                 '--path', str(bundle), '--format', 'json'],
+                                 '--path', str(bundle)],
                                 text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
         if result.returncode == 0:
             data = json.loads(result.stdout)
@@ -438,6 +445,45 @@ def shell_recovery(device, built):
                     lambda: signed.marker(checked(root / 'profile-v1', data), signed.UUID))
 
 
+# A new XCTest process for each critical relaunch, not a new app profile.
+# Expected counts are cumulative and exact; a runner success cannot replace
+# missing host receipts or a previously failed transition.
+PARENT_LEGS = (
+    ('testParentLifecycle', 0, 3),
+    ('testParentPersist', 3, 4),
+    ('testParentReconnect', 4, 6),
+    ('testParentSwitchedOffline', 6, 7),
+)
+
+
+def run_parent_legs(configured, device, root, controller, verify_profile):
+    identity = None
+    for method, before, after in PARENT_LEGS:
+        if controller.failed or controller.next != before:
+            raise RuntimeError('Unexpected iOS parent leg entry')
+        if identity is not None and verify_profile() != identity:
+            raise RuntimeError('iOS parent profile changed between legs')
+        bundle = root / (method + '.xcresult')
+        print('iOS parent leg:', method, 'started', flush=True)
+        result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
+            '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
+            '-only-testing:'+TARGET+'/AssociatedLifecycle/'+method, '-resultBundlePath', str(bundle)],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+        for line in parent_ui_receipts(result.stdout):
+            print(line, flush=True)
+        if result.returncode or controller.failed or controller.next != after:
+            report_parent_failure(result.stdout, bundle)
+            report_native_startup(device)
+            raise RuntimeError('iOS parent lifecycle leg not fully executed: '+method)
+        actual = verify_profile()
+        if identity is not None and actual != identity:
+            raise RuntimeError('iOS parent signed profile or generation changed during leg')
+        identity = actual
+        print('iOS parent leg:', method, 'passed, same signed profile', flush=True)
+    if not controller.finished:
+        raise RuntimeError('iOS parent lifecycle not fully executed')
+
+
 def run_parent(template, xctestrun, root, family):
     from q2_parent_fixture import parent_invite, switch_invite
     # Set only the synthetic parent locale, before the read-only observer.
@@ -457,25 +503,18 @@ def run_parent(template, xctestrun, root, family):
                 'KOT_Q2_CONTROL': origin, 'KOT_Q2_NONCE': nonce,
                 'KOT_Q2_SWITCH_TOKEN': controller.switch['switch_token'],
                 'KOT_Q2_UI_LABELS': json.dumps(ui_labels(Path(__file__).resolve().parents[1] / 'kidontrack/static/locales'), ensure_ascii=False)})
-            result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
-                '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
-                '-only-testing:'+TARGET+'/AssociatedLifecycle/testParentLifecycle', '-resultBundlePath', str(root/'parent.xcresult')],
-                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
-            for line in parent_ui_receipts(result.stdout):
-                print(line, flush=True)
-            if result.returncode or not controller.finished:
-                report_parent_failure(result.stdout, root/'parent.xcresult')
-                report_native_startup(device)
-                # XCTest logs may contain synthetic invitation text. Report only
-                # the approved phase labels, not raw output or xcresult.
-                raise RuntimeError('iOS parent lifecycle not fully executed')
             built = xctestrun.parent / 'Debug-iphonesimulator/KidOnTrack.app'
             with (built / 'Info.plist').open('rb') as stream:
                 info = plistlib.load(stream)
             bundle = info['KotShellBundle']
             if info['CFBundleIdentifier'] != smoke.BUNDLE or not re.fullmatch('[a-f0-9]{64}', bundle):
                 raise RuntimeError('Expected independently signed parent application')
-            signed.state(associated_data(device) / 'Library/Application Support/NativeShell', bundle, signed.inventory(built / 'kot-shell'))
+            expected = signed.inventory(built / 'kot-shell')
+            def verify_profile():
+                data = associated_data(device)
+                profile, generation = signed.state(data / 'Library/Application Support/NativeShell', bundle, expected)
+                return data, profile, generation
+            run_parent_legs(configured, device, root, controller, verify_profile)
             print('iOS parent lifecycle: seven host receipts, read-only cold start, no administrative draft or replay, explicit logout and isolated child switch', flush=True)
     finally:
         configured.unlink(missing_ok=True)
