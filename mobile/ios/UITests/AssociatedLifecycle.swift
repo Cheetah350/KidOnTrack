@@ -77,8 +77,8 @@ final class AssociatedLifecycle: XCTestCase {
         let token = String(invitation.suffix(43))
         let familyOrigin = String(invitation.dropLast(50)) // /#pair= + 43 characters
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 35
+        config.timeoutIntervalForRequest = 140
+        config.timeoutIntervalForResource = 145
         let session = URLSession(configuration: config)
         defer { session.invalidateAndCancel() }
         func checkpoint(_ name: String) async throws {
@@ -232,12 +232,50 @@ final class AssociatedLifecycle: XCTestCase {
         }
         print("Q2 UI: offline task persisted")
         stop()
+        for (phase, receipt) in [("recoverMarker", "marker recovery ready"),
+                                 ("recoverCorrupt", "corruption recovery ready"),
+                                 ("recoverEvicted", "eviction recovery ready")] {
+            try await checkpoint(phase)
+            launch()
+            try await requirePhase("Recovered signed shell with pending completion", phase) {
+                self.offlineTask(web).map { self.checked($0) == true } == true && pending(onePending)
+            }
+            XCTAssertFalse(containsTitle(web, "Other private routine"))
+            print("Q2 UI: " + receipt)
+            stop()
+        }
         try await checkpoint("reconnect")
         launch()
         try await requirePhase("Automatic replay and refreshed online dashboard", "reconnect") { taskReady(doneNames) }
         XCTAssertFalse(containsTitle(web, "Other private routine"))
         print("Q2 UI: reconnected dashboard ready")
-        // Stop before revocation so the subsequent 401 is a genuine cold start.
+        // Confirm a new window delivery after the replay before testing undo.
+        try await checkpoint("replayed")
+        stop()
+        try await checkpoint("undoOffline")
+        launch()
+        try await requirePhase("Completed task eligible for offline undo", "undoOffline") {
+            self.offlineTask(web).map { self.checked($0) == true && $0.isEnabled } == true && pending(zeroPending)
+        }
+        for _ in 0..<4 {
+            if let task = offlineTask(web), task.isHittable { break }
+            web.swipeUp()
+        }
+        let undo = try XCTUnwrap(offlineTask(web))
+        XCTAssertTrue(undo.isHittable && undo.isEnabled && checked(undo) == true)
+        undo.tap()
+        try await requirePhase("Offline undo queued without server", "undoQueue") {
+            self.offlineTask(web).map { self.checked($0) == false } == true && pending(onePending)
+        }
+        print("Q2 UI: offline undo queued")
+        stop()
+        try await checkpoint("persistUndo")
+        launch()
+        try await requirePhase("Pending undo survives process restart", "persistUndo") {
+            self.offlineTask(web).map { self.checked($0) == false } == true && pending(onePending)
+        }
+        print("Q2 UI: offline undo persisted")
+        // Stop with a pending undo. The parent revokes before the client can reconnect.
         stop()
         try await checkpoint("revoke")
         launch()

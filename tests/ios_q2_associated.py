@@ -20,9 +20,11 @@ import time
 import ios_simulator_smoke as smoke
 import ios_signed_startup as signed
 from q2_desktop_fixture import Family
+from q2_desktop_recovery import Recovery, checked
 
 UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
-PHASES = ('associated', 'offline', 'persist', 'reconnect', 'revoke', 'revokedOffline', 'finished')
+PHASES = ('associated', 'offline', 'persist', 'recoverMarker', 'recoverCorrupt', 'recoverEvicted',
+          'reconnect', 'replayed', 'undoOffline', 'persistUndo', 'revoke', 'revokedOffline', 'finished')
 TARGET = 'KidOnTrackAssociatedUITests'
 
 
@@ -50,7 +52,7 @@ def ui_labels(locales):
     return {key: sorted(labels) for key, labels in values.items()}
 
 
-UI_RECEIPT = re.compile(r'Q2 UI: (?:TLS preflight passed|exact invitation entered|connection submitted|WebView created|exact pairing form ready|associated dashboard ready|offline task ready|offline task queued|offline task persisted|reconnected dashboard ready|revoked login ready|revoked offline login ready|diagnostic (?:setup=(?:true|false), connect=(?:true|false), web=(?:true|false), alerts=\d{1,5}|fields=\d{1,5}, exact=\d{1,5}, buttons=\d{1,5}, storageError=\d{1,5}, login=\d{1,5}, alerts=\d{1,5}|phase=(?:associate|offline|queue|persist|reconnect|revoked|revokedOffline), online=\d{1,5}, completed=\d{1,5}, offline=\d{1,5}, pending=\d{1,5}, title=\d{1,5}, other=\d{1,5}, login=\d{1,5}, native=(?:true|false), alerts=\d{1,5}))')
+UI_RECEIPT = re.compile(r'Q2 UI: (?:TLS preflight passed|exact invitation entered|connection submitted|WebView created|exact pairing form ready|associated dashboard ready|offline task ready|offline task queued|offline task persisted|marker recovery ready|corruption recovery ready|eviction recovery ready|reconnected dashboard ready|offline undo queued|offline undo persisted|revoked login ready|revoked offline login ready|diagnostic (?:setup=(?:true|false), connect=(?:true|false), web=(?:true|false), alerts=\d{1,5}|fields=\d{1,5}, exact=\d{1,5}, buttons=\d{1,5}, storageError=\d{1,5}, login=\d{1,5}, alerts=\d{1,5}|phase=(?:associate|offline|queue|persist|recoverMarker|recoverCorrupt|recoverEvicted|reconnect|undoOffline|undoQueue|persistUndo|revoked|revokedOffline), online=\d{1,5}, completed=\d{1,5}, offline=\d{1,5}, pending=\d{1,5}, title=\d{1,5}, other=\d{1,5}, login=\d{1,5}, native=(?:true|false), alerts=\d{1,5}))')
 
 
 def ui_receipts(output):
@@ -165,8 +167,10 @@ def simulator(template, identity):
 
 class Controller:
     """Monotonic phase admission. A missing/failed transition cannot count as success."""
-    def __init__(self, family):
+    def __init__(self, family, recovery_factory=None):
         self.family = family
+        self.recovery_factory = recovery_factory
+        self.recovery = None
         self.next = 0
         self.listener = None
         self.device = None
@@ -224,12 +228,30 @@ class Controller:
         elif name == 'persist':
             f.offline()
             f.completed()
+        elif name in ('recoverMarker', 'recoverCorrupt', 'recoverEvicted'):
+            f.offline()
+            f.completed()
+            if self.recovery is None:
+                self.recovery = self.recovery_factory()
+            self.recovery.transition(name)
         elif name == 'reconnect':
             f.offline()
             f.completed()
+            self.recovery.transition('verifyRecovery')
             self.start()
-        elif name == 'revoke':
+        elif name == 'replayed':
             self.op = f.completed(True)
+            f.refresh_acknowledged(self.device)
+        elif name == 'undoOffline':
+            f.completed(True, self.op)
+            self.stop()
+        elif name == 'persistUndo':
+            f.offline()
+            f.completed(True, self.op)
+        elif name == 'revoke':
+            f.offline()
+            f.completed(True, self.op)
+            self.start()
             f.revoke(self.device)
             f.completed(True, self.op)
         elif name == 'revokedOffline':
@@ -251,7 +273,7 @@ def control_server(controller, identity):
     nonce = secrets.token_urlsafe(24)
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
-            self.request.settimeout(35)
+            self.request.settimeout(145)
             super().setup()
         def log_message(self, *args):
             pass
@@ -285,6 +307,23 @@ def control_server(controller, identity):
                 raise RuntimeError('Control server failed to stop')
 
 
+def associated_data(device):
+    data = smoke.installed_container(device, 'data')
+    device_root = (Path.home() / 'Library/Developer/CoreSimulator/Devices' / device / 'data').resolve(strict=True)
+    if not data.is_relative_to(device_root) or data == device_root:
+        raise RuntimeError('Unexpected associated simulator data path')
+    return data
+
+
+def shell_recovery(device, built):
+    data = associated_data(device)
+    root = checked(data / 'Library/Application Support/NativeShell', data)
+    if (root / 'profile-migration-v1').exists():
+        raise ValueError('Unexpected pending profile migration')
+    return Recovery(data, root / 'generations', built / 'kot-shell',
+                    lambda: signed.marker(checked(root / 'profile-v1', data), signed.UUID))
+
+
 def run(template, xctestrun):
     require_runner(os.environ, sys.platform)
     xctestrun = Path(xctestrun).resolve(strict=True)
@@ -299,6 +338,8 @@ def run(template, xctestrun):
             raise RuntimeError('Unexpected prior UI test configuration')
         try:
             with simulator(template, family.identity) as device, control_server(controller, family.identity) as (origin, nonce):
+                built = xctestrun.parent / 'Debug-iphonesimulator/KidOnTrack.app'
+                controller.recovery_factory = lambda: shell_recovery(device, built)
                 controller.start()
                 fixture = family.prepare()
                 invitation = fixture['origin'] + '/#pair=' + fixture['token']
@@ -310,7 +351,7 @@ def run(template, xctestrun):
                 result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
                     '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
                     '-only-testing:'+TARGET+'/AssociatedLifecycle/testLifecycle', '-resultBundlePath', str(root/'associated.xcresult')],
-                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1200)
                 # Preserve fixed, value-free stage receipts even when the last
                 # 60 XCTest lines are only repeated accessibility polling.
                 for line in ui_receipts(result.stdout):
@@ -320,18 +361,14 @@ def run(template, xctestrun):
                     tail = '\n'.join(result.stdout.splitlines()[-60:]).replace(invitation, '[fixture invitation]').replace(fixture['token'], '[fixture token]').replace(nonce, '[fixture nonce]')
                     print(tail[-12000:], flush=True)
                     raise RuntimeError('iOS associated lifecycle not fully executed')
-                built = xctestrun.parent / 'Debug-iphonesimulator/KidOnTrack.app'
                 with (built / 'Info.plist').open('rb') as stream:
                     info = plistlib.load(stream)
                 bundle = info['KotShellBundle']
                 if info['CFBundleIdentifier'] != smoke.BUNDLE or not re.fullmatch('[a-f0-9]{64}', bundle):
                     raise RuntimeError('Expected independently signed UI test application')
-                data = smoke.installed_container(device, 'data')
-                device_root = (Path.home() / 'Library/Developer/CoreSimulator/Devices' / device / 'data').resolve(strict=True)
-                if not data.is_relative_to(device_root) or data == device_root:
-                    raise RuntimeError('Unexpected associated simulator data path')
+                data = associated_data(device)
                 signed.state(data / 'Library/Application Support/NativeShell', bundle, signed.inventory(built / 'kot-shell'))
-                print('iOS associated lifecycle: exact seven host receipts, UI test passed, verified shell and one server replay', flush=True)
+                print('iOS associated lifecycle: exact thirteen host receipts, UI test passed, three shell recoveries and pending undo revoked, verified shell and one server replay', flush=True)
         finally:
             configured.unlink(missing_ok=True)
             controller.close()

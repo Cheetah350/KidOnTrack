@@ -17,6 +17,7 @@ import tempfile
 import time
 
 from q2_desktop_fixture import Family
+from q2_desktop_recovery import Recovery, checked
 
 
 def require_runner(env, platform):
@@ -134,21 +135,35 @@ def run(harness):
                 family.completed()
                 phase(harness, fixture, 'persist')
                 family.completed()
+                recovery = Recovery(profile, profile / 'VerifiedShell', harness.parent / 'kot-shell',
+                                    lambda: checked(profile / 'native-shell-v1', profile).read_bytes())
+                for fault in ('recoverMarker', 'recoverCorrupt', 'recoverEvicted'):
+                    family.offline()
+                    recovery.transition(fault)
+                    phase(harness, fixture, 'persist')
+                    family.completed()
+                    print('Windows associated shell recovery:', fault, 'passed', flush=True)
+                recovery.transition('verifyRecovery')
                 op = json.loads((root / 'operation.json').read_text(encoding='utf-8'))
                 assert re.fullmatch(r'[A-Za-z0-9_-]{16,128}', op)
                 with family.online():
                     phase(harness, fixture, 'reconnect')
                     family.completed(True, op)
+                phase(harness, fixture, 'pendingUndo')
+                phase(harness, fixture, 'persistUndo')
+                family.completed(True, op)
+                with family.online():
                     family.revoke(device)
                     phase(harness, fixture, 'revoked')
                     family.completed(True, op)
                 phase(harness, fixture, 'revokedOffline')
+                family.completed(True, op)
         finally:
             if profile.exists():
                 shutil.rmtree(profile)
             if profile.parent.is_dir():
                 profile.parent.rmdir()
-    print('Windows associated lifecycle: six phases passed, exact receipt and no duplicate completion', flush=True)
+    print('Windows associated lifecycle: eleven phases passed, three shell recoveries, pending undo revoked, exact receipt and no duplicate completion', flush=True)
 
 
 if __name__ == '__main__':

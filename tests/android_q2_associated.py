@@ -3,7 +3,7 @@
 Only synthetic data and a signed debug APK. No production trust or session injection.
 """
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from http.cookiejar import CookieJar
 import json
 import os
@@ -46,7 +46,7 @@ def force_stop():
 def phase(name):
     force_stop()
     result = adb('shell', 'am', 'instrument', '-w', '-r', '-e', 'kotSynthetic', '1',
-                 '-e', 'kotPhase', name, '-e', 'class', CLASS, RUNNER, timeout=300 if name == 'associate' else 150, check=False)
+                 '-e', 'kotPhase', name, '-e', 'class', CLASS, RUNNER, timeout=300 if name in ('associate', 'rotate', 'rejectHostname', 'rejectExpired') else 150, check=False)
     # Report precise JUnit results, not full logcat or app storage.
     print('Android associated phase:', name, flush=True)
     print(result.stdout, flush=True)
@@ -253,10 +253,14 @@ def run():
             raise RuntimeError('Unsafe synthetic server configuration')
         identity = generate(root / 'issuer', origin, '127.0.0.1')
         wrong = generate(root / 'other', origin, '127.0.0.1')
+        hostname = generate(root / 'hostname', f'https://other.home.arpa:{port}', '127.0.0.1')
+        from q2_tls_identity import expired_identity
+        expired = expired_identity(root / 'expired', datetime.now(timezone.utc), HOST)
         def pem(cert):
             return x509.load_der_x509_certificate(Path(cert['trust']).read_bytes()).public_bytes(serialization.Encoding.PEM).decode('ascii')
         context = ssl.create_default_context(cadata=pem(identity))
-        parent = build_opener(ProxyHandler({}), HTTPSHandler(context=context), HTTPCookieProcessor(CookieJar()))
+        jar = CookieJar()
+        parent = build_opener(ProxyHandler({}), HTTPSHandler(context=context), HTTPCookieProcessor(jar))
         password = secrets.token_urlsafe(24)
         db.init()
         with db.tx(True) as c:
@@ -270,6 +274,8 @@ def run():
                 assert row['completed_by'] == (uid if op else None)
                 count = c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:complete'", (oid,)).fetchone()[0]
                 assert count == int(op is not None)
+                assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:undo'", (oid,)).fetchone()[0] == 0
+                assert c.execute('SELECT COUNT(*) FROM sync_ops WHERE user_id=?', (uid,)).fetchone()[0] == int(op is not None)
                 if op:
                     assert c.execute('SELECT COUNT(*) FROM sync_ops WHERE user_id=? AND op_id=?', (uid, 'v1:' + op)).fetchone()[0] == 1
         try:
@@ -287,7 +293,8 @@ def run():
                 invite = api('POST', '/api/pairing', {'user_id': uid})
                 payload = json.dumps({'origin': origin, 'invitation': invite['url'], 'token': invite['token'],
                                       'pin': identity['sha256'], 'pem': pem(identity), 'otherPin': wrong['sha256'],
-                                      'otherPem': pem(wrong), 'uid': uid, 'occurrence': oid})
+                                      'otherPem': pem(wrong), 'hostnamePin': hostname['sha256'], 'hostnamePem': pem(hostname),
+                                      'expiredPin': expired['sha256'], 'expiredPem': pem(expired), 'uid': uid, 'occurrence': oid})
                 adb('shell', f"run-as {APP} sh -c 'mkdir -p files && cat > files/kot-q2-fixture.json'", input=payload)
                 phase('associate')
                 device = [d for d in api('GET', '/api/devices') if d['user_id'] == uid and d['paired']]
@@ -303,20 +310,47 @@ def run():
             completed(uid, oid)
             op = json.loads(adb('shell', 'run-as', APP, 'cat', 'files/kot-q2-operation.json').stdout)
             assert re.fullmatch(r'[A-Za-z0-9_-]{16,128}', op)
-            with server(trace_offline(module.app), port, identity):
-                network(True)
+            network(True)
+            # A matching pin is necessary but not sufficient. Each failure
+            # must leave the pending completion and old trust intact and must
+            # reach no HTTP handler, even with the rejected listener alive.
+            for bad, name in ((hostname, 'rejectHostname'), (expired, 'rejectExpired'), (wrong, 'rejectRotated')):
+                observed = []
+                async def rejected_app(scope, receive, send):
+                    if scope['type'] == 'http':
+                        observed.append(True)
+                    await module.app(scope, receive, send)
+                with server(rejected_app, port, bad):
+                    phase(name)
+                    assert not observed, 'Rejected TLS identity reached HTTP'
+                    completed(uid, oid)
+                assert_listener_stopped(port)
+            with server(trace_offline(module.app), port, wrong):
+                phase('rotate')
+                # Force-stop between phases also verifies persisted new trust.
                 phase('reconnect')
                 completed(uid, oid, op)
+            assert_listener_stopped(port)
+            network(False)
+            phase('pendingUndo')
+            phase('persistUndo')
+            completed(uid, oid, op)
+            # The parent also needs explicit new trust, not a bypass. Preserve
+            # its original cookie jar and verify the same associated session.
+            parent = build_opener(ProxyHandler({}), HTTPSHandler(context=ssl.create_default_context(cadata=pem(wrong))), HTTPCookieProcessor(jar))
+            with server(trace_offline(module.app), port, wrong):
                 api('DELETE', '/api/devices/' + device[0]['device_id'])
+                network(True)
                 phase('revoked')
                 completed(uid, oid, op)
             assert_listener_stopped(port)
             network(False)
             phase('revokedOffline')
+            completed(uid, oid, op)
         finally:
             force_stop()
             network(True)
-    print('Android associated lifecycle: six original phases and three shell recovery phases passed, exact receipt and no duplicate completion', flush=True)
+    print('Android associated lifecycle: six original phases, three shell recovery phases, four TLS rotation phases and two pending undo phases passed, exact receipt and no duplicate completion', flush=True)
 
 
 if __name__ == '__main__':

@@ -62,6 +62,10 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             fields.get(0).setText(fixture.optString("invitation"));
             buttons.get(1).performClick(); // private authority, not system trust
         });
+        fillEnrollment(pin, pem);
+    }
+
+    private void fillEnrollment(String pin, String pem) {
         long end = SystemClock.elapsedRealtime() + 10000;
         while (SystemClock.elapsedRealtime() < end) {
             AccessibilityNodeInfo root = inst.getUiAutomation().getRootInActiveWindow();
@@ -80,7 +84,41 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         fail("Enrollment dialog unavailable");
     }
 
+    private void rotationDialog(String pin, String pem) {
+        inst.runOnMainSync(() -> {
+            List<Button> buttons = new ArrayList<>();
+            views(activity.findViewById(android.R.id.content), Button.class, buttons);
+            List<Button> settings = new ArrayList<>();
+            for (Button button : buttons)
+                if (button.getText().toString().equals(target.getString(R.string.device_settings))) settings.add(button);
+            assertEquals(1, settings.size());
+            assertTrue(settings.get(0).performClick());
+        });
+        long end = SystemClock.elapsedRealtime() + 10000;
+        List<String> labels = List.of("Renew private HTTPS authority", "Renouveler l'autorité HTTPS privée",
+                "Privé-HTTPS-certificaatautoriteit vernieuwen", "Private HTTPS-Zertifizierungsstelle erneuern");
+        while (SystemClock.elapsedRealtime() < end) {
+            AccessibilityNodeInfo root = inst.getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                List<AccessibilityNodeInfo> matches = new ArrayList<>();
+                for (String label : labels)
+                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label))
+                        if (node.getText() != null && label.contentEquals(node.getText()) && node.isEnabled() && node.isClickable()) matches.add(node);
+                if (matches.size() == 1) {
+                    assertTrue(matches.get(0).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    fillEnrollment(pin, pem); return;
+                }
+            }
+            SystemClock.sleep(200);
+        }
+        fail("Private authority renewal action unavailable");
+    }
+
     private void rejected() {
+        rejected(null, null, null);
+    }
+
+    private void rejected(String origin, String pin, String record) {
         long end = SystemClock.elapsedRealtime() + 20000;
         while (SystemClock.elapsedRealtime() < end) {
             AccessibilityNodeInfo root = inst.getUiAutomation().getRootInActiveWindow();
@@ -88,8 +126,10 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             if (root != null && fields.isEmpty()) {
                 List<AccessibilityNodeInfo> ok = root.findAccessibilityNodeInfosByViewId("android:id/button1");
                 if (ok.size() == 1 && ok.get(0).isEnabled()) {
-                    assertFalse(NativeState.prefs(target).contains("origin"));
-                    assertFalse(NativeState.prefs(target).contains("private_ca_record"));
+                    // Boolean equality avoids printing a certificate or origin on failure.
+                    assertTrue(java.util.Objects.equals(origin, NativeState.prefs(target).getString("origin", null)));
+                    assertTrue(java.util.Objects.equals(pin, NativeState.prefs(target).getString("private_ca_pin", null)));
+                    assertTrue(java.util.Objects.equals(record, NativeState.prefs(target).getString("private_ca_record", null)));
                     assertTrue(ok.get(0).performAction(AccessibilityNodeInfo.ACTION_CLICK));
                     inst.waitForIdleSync(); return;
                 }
@@ -208,14 +248,15 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         String saved = "OfflineWindow.get()";
         String op = saved + ".queue[0]";
         File receipt = new File(target.getFilesDir(), "kot-q2-operation.json");
+        File undoReceipt = new File(target.getFilesDir(), "kot-q2-undo.json");
         activity = inst.startActivitySync(new Intent(target, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
+            AccessibilityServiceInfo info = inst.getUiAutomation().getServiceInfo();
+            assertNotNull("Accessibility service required", info);
+            info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+            inst.getUiAutomation().setServiceInfo(info);
             if (phase.equals("associate")) {
                 assertFalse(NativeState.prefs(target).contains("origin"));
-                AccessibilityServiceInfo info = inst.getUiAutomation().getServiceInfo();
-                assertNotNull("Accessibility service required", info);
-                info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
-                inst.getUiAutomation().setServiceInfo(info);
                 enrollment("0000000000000000000000000000000000000000000000000000000000000000", fixture.getString("pem")); rejected();
                 enrollment(fixture.getString("otherPin"), fixture.getString("otherPem")); rejected();
                 enrollment(fixture.getString("pin"), fixture.getString("pem"));
@@ -234,8 +275,43 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             } else if (List.of("persist", "persistMarker", "persistCorrupt", "persistEvicted").contains(phase)) {
                 String expected = new String(Files.readAllBytes(receipt.toPath()), StandardCharsets.UTF_8);
                 await("Same operation after process restart", account() + "&&offlineMode&&" + saved + "?.paired===true&&" + saved + "?.queue.length===1&&" + op + ".id===" + expected + "&&" + op + ".occurrence===" + id + "&&" + off + "?.checked===true");
+            } else if (List.of("rejectHostname", "rejectExpired", "rejectRotated", "rotate").contains(phase)) {
+                String expected = new String(Files.readAllBytes(receipt.toPath()), StandardCharsets.UTF_8);
+                String pending = account() + "&&offlineMode&&" + saved + "?.paired===true&&" + saved + ".queue.length===1&&" + op + ".id===" + expected + "&&" + op + ".occurrence===" + id + "&&" + off + "?.checked===true";
+                await("Untrusted live endpoint leaves pending operation offline", pending);
+                String origin = fixture.getString("origin"), pin = fixture.getString("pin");
+                String record = NativeState.prefs(target).getString("private_ca_record", null);
+                assertNotNull(record);
+                assertTrue(origin.equals(NativeState.prefs(target).getString("origin", null)));
+                assertTrue(pin.equals(NativeState.prefs(target).getString("private_ca_pin", null)));
+                if (phase.equals("rotate")) {
+                    rotationDialog(fixture.getString("otherPin"), fixture.getString("otherPem"));
+                    await("Explicit renewal replays pending operation under new trust", account() + "&&paired===true&&!offlineMode&&" + saved + "?.queue.length===0&&" + online + "?.getAttribute('aria-pressed')==='true'");
+                    assertTrue(fixture.getString("otherPin").equals(NativeState.prefs(target).getString("private_ca_pin", null)));
+                    assertFalse(record.equals(NativeState.prefs(target).getString("private_ca_record", null)));
+                    assertTrue(origin.equals(NativeState.prefs(target).getString("origin", null)));
+                } else {
+                    if (!phase.equals("rejectRotated")) {
+                        String key = phase.equals("rejectHostname") ? "hostname" : "expired";
+                        rotationDialog(fixture.getString(key + "Pin"), fixture.getString(key + "Pem"));
+                        rejected(origin, pin, record);
+                    }
+                    await("Rejected trust leaves exact operation unchanged", pending);
+                    assertTrue(record.equals(NativeState.prefs(target).getString("private_ca_record", null)));
+                }
             } else if (phase.equals("reconnect")) {
-                await("Automatic sync and same account", account() + "&&paired===true&&!offlineMode&&" + saved + "?.queue.length===0&&" + online + "?.getAttribute('aria-pressed')==='true'");
+                assertTrue(fixture.getString("otherPin").equals(NativeState.prefs(target).getString("private_ca_pin", null)));
+                await("Automatic sync and same account", account() + "&&paired===true&&!offlineMode&&" + saved + "?.queue.length===0&&!" + saved + ".needsRefresh&&" + saved + ".window.tasks.some(t=>t.id===" + id + "&&t.completed_at&&t.undo_grant)&&" + online + "?.getAttribute('aria-pressed')==='true'");
+            } else if (phase.equals("pendingUndo") || phase.equals("persistUndo")) {
+                if (phase.equals("pendingUndo")) {
+                    await("Completed task with valid undo grant", account() + "&&offlineMode&&" + saved + "?.queue.length===0&&" + off + "?.checked===true&&!" + off + ".disabled");
+                    assertEquals("true", evaluate("(()=>{" + off + ".click();return true})()"));
+                }
+                await("Pending undo remains local", account() + "&&offlineMode&&" + saved + "?.queue.length===1&&" + op + ".undo===true&&" + op + ".occurrence===" + id + "&&" + off + "?.checked===false");
+                String value = evaluate(op + ".id");
+                assertTrue(value != null && value.matches("\"[A-Za-z0-9_-]{16,128}\"") && !value.equals(new String(Files.readAllBytes(receipt.toPath()), StandardCharsets.UTF_8)));
+                if (phase.equals("pendingUndo")) Files.write(undoReceipt.toPath(), value.getBytes(StandardCharsets.UTF_8));
+                else assertEquals(new String(Files.readAllBytes(undoReceipt.toPath()), StandardCharsets.UTF_8), value);
             } else if (phase.equals("revoked") || phase.equals("revokedOffline")) {
                 await("Revoked account no longer accessible", signedDocument() + "&&document.querySelector('#login')&&me===null&&OfflineWindow.isLocked()&&!OfflineWindow.get()&&!document.querySelector('[data-off-window]')");
             } else fail("Unknown lifecycle phase");

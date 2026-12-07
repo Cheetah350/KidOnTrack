@@ -7,6 +7,7 @@ import re
 import secrets
 import socket
 import ssl
+import time
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPSHandler, ProxyHandler
 
 from android_q2_associated import server, trace_offline, call, assert_listener_stopped
@@ -78,6 +79,7 @@ class Family:
             assert row['completed_by'] == (self.uid if expected else None)
             count = c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:complete'", (self.oid,)).fetchone()[0]
             assert count == int(expected)
+            assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:undo'", (self.oid,)).fetchone()[0] == 0
             ops = [r['op_id'] for r in c.execute('SELECT op_id FROM sync_ops WHERE user_id=?', (self.uid,))]
             if expected:
                 assert len(ops) == 1 and re.fullmatch(r'v1:[A-Za-z0-9_-]{16,128}', ops[0])
@@ -86,6 +88,19 @@ class Family:
                 return ops[0][3:]
             assert not ops
             return None
+
+    def refresh_acknowledged(self, device, timeout=70):
+        """Require a new explicit server request to be acknowledged by the live client."""
+        assert self.api('POST', '/api/offline/v1/request')['requested'] >= 1
+        deadline = time.monotonic() + timeout
+        while True:
+            rows = [d for d in self.api('GET', '/api/devices') if d['device_id'] == device and d['user_id'] == self.uid and d['paired']]
+            assert len(rows) == 1
+            if rows[0]['synced_at'] and not rows[0]['sync_pending']:
+                return
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Refreshed child window not acknowledged')
+            time.sleep(0.5)
 
     def revoke(self, device):
         self.api('DELETE', '/api/devices/' + device)

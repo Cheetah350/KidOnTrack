@@ -78,21 +78,32 @@ class FamilyDouble:
             assert op in (None, 'synthetic-operation')
             return 'synthetic-operation'
         assert op is None
+    def refresh_acknowledged(self, device):
+        assert self.live and self.done and device == "synthetic-device"
     def revoke(self, device):
         assert self.live and self.done and device == 'synthetic-device'
         self.revoked = True
 
 
+class RecoveryDouble:
+    def __init__(self):
+        self.calls = []
+    def transition(self, name):
+        self.calls.append(name)
+
+
 def test_controller_requires_all_ordered_receipts():
     f = FamilyDouble()
-    c = harness.Controller(f)
+    recovery = RecoveryDouble()
+    c = harness.Controller(f, lambda: recovery)
     c.start()
     for phase in harness.PHASES:
-        if phase == 'revoke':
+        if phase == 'replayed':
             f.done = True
         c.transition(phase)
     assert c.finished and f.revoked and c.op == 'synthetic-operation'
-    assert f.calls == ['start', 'stop', 'start', 'stop']
+    assert f.calls == ['start', 'stop', 'start', 'stop', 'start', 'stop']
+    assert recovery.calls == ['recoverMarker', 'recoverCorrupt', 'recoverEvicted', 'verifyRecovery']
 
 
 def test_controller_fails_closed_on_out_of_order_or_missing_commit():
@@ -107,13 +118,13 @@ def test_controller_fails_closed_on_out_of_order_or_missing_commit():
     finally:
         c.close()
     f = FamilyDouble()
-    c = harness.Controller(f)
+    c = harness.Controller(f, RecoveryDouble)
     c.start()
     try:
-        for phase in ('associated', 'offline', 'persist', 'reconnect'):
+        for phase in harness.PHASES[:harness.PHASES.index('replayed')]:
             c.transition(phase)
         with pytest.raises(AssertionError):
-            c.transition('revoke')
+            c.transition('replayed')
         assert not c.finished and not f.revoked
     finally:
         c.close()
@@ -325,3 +336,22 @@ def test_associated_simulator_build_uses_adhoc_signing_only_for_native_fixture()
     assert 'CODE_SIGNING_ALLOWED=NO' not in build
     assert workflow.count('CODE_SIGN_IDENTITY=-') == 1
     assert 'CODE_SIGNING_ENTITLEMENTS=' not in build
+
+
+def test_controller_refuses_reconnect_after_failed_recovery():
+    class Broken(RecoveryDouble):
+        def transition(self, name):
+            raise ValueError('Synthetic damaged store')
+    f = FamilyDouble()
+    c = harness.Controller(f, Broken)
+    c.start()
+    try:
+        for phase in ('associated', 'offline', 'persist'):
+            c.transition(phase)
+        with pytest.raises(ValueError):
+            c.transition('recoverMarker')
+        assert not f.live and not c.finished
+        with pytest.raises(RuntimeError, match='Unexpected synthetic phase'):
+            c.transition('reconnect')
+    finally:
+        c.close()

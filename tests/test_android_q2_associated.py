@@ -178,3 +178,19 @@ def test_trace_occurrences_reports_only_fixed_route(capsys):
     with TestClient(harness.trace_offline(app)) as client:
         assert client.get('/api/occurrences?user_id=123', headers={'X-Private': 'synthetic-header'}).status_code == 200
     assert capsys.readouterr().out.strip() == 'Q2 HTTP GET /api/occurrences {"complete": true, "status": 200}'
+
+
+def test_expired_dns_identity_is_exact_and_issuer_key_not_persisted(tmp_path):
+    from datetime import datetime, timezone
+    from cryptography.hazmat.primitives import hashes
+    from q2_tls_identity import expired_identity
+    now = datetime.now(timezone.utc)
+    identity = expired_identity(tmp_path / 'issuer', now, harness.HOST)
+    ca = x509.load_der_x509_certificate(Path(identity['trust']).read_bytes())
+    leaf = x509.load_pem_x509_certificate(Path(identity['certificate']).read_bytes())
+    assert ca.fingerprint(hashes.SHA256()).hex() == identity['sha256']
+    assert ca.not_valid_before_utc < now < ca.not_valid_after_utc
+    assert leaf.not_valid_after_utc < now
+    leaf.verify_directly_issued_by(ca)
+    assert leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName) == [harness.HOST]
+    assert {p.name for p in (tmp_path / 'issuer').iterdir()} == {'ca.der', 'leaf.pem', 'leaf.key'}

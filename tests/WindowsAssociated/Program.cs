@@ -29,6 +29,7 @@ internal static class Program
         Require(Regex.IsMatch(origin, @"\Ahttps://127\.0\.0\.1:[0-9]{1,5}\z") && Regex.IsMatch(token, @"\A[A-Za-z0-9_-]{43}\z"), "Unexpected synthetic origin or token");
         long uid = f.GetProperty("uid").GetInt64(), occurrence = f.GetProperty("occurrence").GetInt64();
         string operation = Path.Combine(Path.GetDirectoryName(fixturePath)!, "operation.json");
+        string undoOperation = Path.Combine(Path.GetDirectoryName(fixturePath)!, "undo.json");
         string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KidOnTrack", "Client");
         Require(string.Equals(Path.GetFullPath(profile), f.GetProperty("profile").GetString(), StringComparison.OrdinalIgnoreCase), "Unexpected OS client profile path");
         Require(phase == "associate" ? !Directory.Exists(profile) : File.Exists(Path.Combine(profile, "native-shell-v1")), "Unexpected native profile state");
@@ -117,7 +118,22 @@ internal static class Program
                 else if (phase == "reconnect")
                 {
                     stage = "automatic sync and refreshed account";
-                    if (!await Is(account + "&&paired===true&&!offlineMode&&" + saved + "?.queue.length===0&&" + online + "?.getAttribute('aria-pressed')==='true'")) return;
+                    if (!await Is(account + "&&paired===true&&!offlineMode&&" + saved + "?.queue.length===0&&!" + saved + ".needsRefresh&&" + saved + ".window.tasks.some(t=>t.id===" + occurrence + "&&t.completed_at&&t.undo_grant)&&" + online + "?.getAttribute('aria-pressed')==='true'")) return;
+                }
+                else if (phase is "pendingUndo" or "persistUndo")
+                {
+                    stage = "offline undo awaiting revocation";
+                    if (phase == "pendingUndo" && !clicked)
+                    {
+                        if (!await Is(account + "&&offlineMode&&" + saved + "?.queue.length===0&&" + off + "?.checked===true&&!" + off + ".disabled")) return;
+                        Require(await Evaluate("(()=>{" + off + ".click();return true})()") == "true", "Offline undo failed");
+                        clicked = true;
+                    }
+                    if (!await Is(account + "&&offlineMode&&" + saved + "?.queue.length===1&&" + op + ".undo===true&&" + op + ".occurrence===" + occurrence + "&&" + off + "?.checked===false")) return;
+                    string id = await Evaluate(op + ".id");
+                    Require(Regex.IsMatch(id, "^\"[A-Za-z0-9_-]{16,128}\"$") && id != File.ReadAllText(operation), "Invalid undo ID");
+                    if (phase == "pendingUndo") File.WriteAllText(undoOperation, id);
+                    else Require(id == File.ReadAllText(undoOperation), "Undo ID changed after restart");
                 }
                 else if (phase is "revoked" or "revokedOffline")
                 {

@@ -4,8 +4,7 @@ Uses the actual app, SQLite and local certificate generator. No OS trust store
 changes, TLS bypass, native WebView, external service or real family data.
 """
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
-import os
+from datetime import datetime, timezone
 import secrets
 import socket
 import ssl
@@ -17,11 +16,10 @@ import httpx
 import pytest
 import uvicorn
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from cryptography.hazmat.primitives import serialization
 from kidontrack import app as module, db
 from windows.local_tls import generate
+from q2_tls_identity import expired_identity
 
 BASE = '/api/offline/v1'
 
@@ -59,41 +57,6 @@ def running_server(port, identity):
             server.should_exit = True
             thread.join(10)
             assert not thread.is_alive(), 'TLS fixture shutdown failed'
-
-
-def expired_identity(directory, now):
-    """Independent valid issuer, deliberately expired localhost leaf."""
-    directory.mkdir(mode=0o700)
-    root_key = ec.generate_private_key(ec.SECP256R1())
-    leaf_key = ec.generate_private_key(ec.SECP256R1())
-    root_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Q2 synthetic issuer')])
-    leaf_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'localhost')])
-
-    def builder(subject, issuer, key, expiry):
-        return (x509.CertificateBuilder().subject_name(subject).issuer_name(issuer)
-                .public_key(key.public_key()).serial_number(x509.random_serial_number())
-                .not_valid_before(now - timedelta(days=3)).not_valid_after(expiry)
-                .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False))
-
-    ca = (builder(root_name, root_name, root_key, now + timedelta(days=3))
-          .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-          .add_extension(x509.KeyUsage(False, False, False, False, False, True, True, False, False), critical=True)
-          .sign(root_key, hashes.SHA256()))
-    leaf = (builder(leaf_name, root_name, leaf_key, now - timedelta(days=1))
-            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-            .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), critical=True)
-            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-            .add_extension(x509.SubjectAlternativeName([x509.DNSName('localhost')]), critical=False)
-            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(root_key.public_key()), critical=False)
-            .sign(root_key, hashes.SHA256()))
-    paths = {k: directory / name for k, name in [('trust', 'ca.der'), ('certificate', 'leaf.pem'), ('key', 'leaf.key')]}
-    paths['trust'].write_bytes(ca.public_bytes(serialization.Encoding.DER))
-    paths['certificate'].write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
-    # Synthetic key, temporary private directory and never part of a public artifact.
-    fd = os.open(paths['key'], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, 'wb') as stream:
-        stream.write(leaf_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    return {k: str(v) for k, v in paths.items()}
 
 
 def test_real_https_association_restart_revocation_and_rotation(tmp_path, monkeypatch):

@@ -1,5 +1,9 @@
 """Exercise the shared fixture against actual HTTPS/SQLite without a native SDK."""
 import ssl
+import threading
+import time
+import pytest
+from urllib.error import HTTPError
 from http.cookiejar import CookieJar
 from urllib.request import build_opener, HTTPSHandler, HTTPCookieProcessor, ProxyHandler
 from pathlib import Path
@@ -40,6 +44,50 @@ def test_real_fixture_association_and_exact_receipt(tmp_path, monkeypatch):
         retry = call(device, family.origin, 'POST', '/api/offline/v1/replay-safe-v1', {'ops': [operation]})
         assert len(retry) == 1 and retry[0]['id'] == operation['id']
         assert family.completed(True, operation['id']) == operation['id']
+        result = []
+        def refresh():
+            try:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    status = call(device, family.origin, 'GET', '/api/offline/v1/status')
+                    if status['request_id']:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise RuntimeError('No explicit sync request')
+                fresh = call(device, family.origin, 'POST', '/api/offline/v1/window')
+                assert fresh['request_id'] == status['request_id']
+                row = next(t for t in fresh['tasks'] if t['id'] == f['occurrence'])
+                assert row['completed_at'] and row['undo_grant']
+                call(device, family.origin, 'POST', '/api/offline/v1/ack', {'delivery_nonce': fresh['delivery_nonce'], 'request_id': fresh['request_id']})
+                result.append({'id': 'desktop-q2-pending-undo', 'grant': row['undo_grant']})
+            except Exception as error:
+                result.append(error)
+        worker = threading.Thread(target=refresh, daemon=True)
+        worker.start()
+        try:
+            family.refresh_acknowledged(device_id, timeout=10)
+        finally:
+            worker.join(15)
+        assert not worker.is_alive() and len(result) == 1 and isinstance(result[0], dict)
         family.revoke(device_id)
+        with pytest.raises(HTTPError) as rejected:
+            call(device, family.origin, 'POST', '/api/offline/v1/replay-safe-v1', {'ops': result})
+        assert rejected.value.code == 401
         assert family.completed(True, operation['id']) == operation['id']
     family.offline()
+
+
+def test_refresh_does_not_accept_old_acknowledgement():
+    family = Family.__new__(Family)
+    family.uid = 1
+    calls = []
+    def api(method, path, body=None):
+        calls.append((method, path))
+        if method == 'POST':
+            return {'requested': 1}
+        return [{'device_id': 'synthetic', 'user_id': 1, 'paired': True, 'synced_at': 'old', 'sync_pending': True}]
+    family.api = api
+    with pytest.raises(RuntimeError, match='not acknowledged'):
+        family.refresh_acknowledged('synthetic', timeout=0)
+    assert calls == [('POST', '/api/offline/v1/request'), ('GET', '/api/devices')]
