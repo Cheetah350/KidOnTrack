@@ -91,14 +91,18 @@ internal sealed class ParentLifecycle(JsonElement fixture, string signed, string
         {
             long uid = fixture.GetProperty("switch_uid").GetInt64();
             long occurrence = fixture.GetProperty("switch_occurrence").GetInt64();
-            string child = signed + "&&me?.id===" + uid + "&&me.role==='child'&&paired===true&&" +
+            // Child cold-start restores the persisted association, not the online paired global.
+            string child = signed + "&&me?.id===" + uid + "&&me.role==='child'&&" +
+                Saved + "?.paired===true&&" +
                 Saved + "?.user.id===me.id&&" + Saved + ".user.role==='child'&&" + Saved + ".window.user_id===me.id&&" +
                 Saved + ".window.role==='child'&&" + Saved + ".window.tasks.length===30&&" +
                 Saved + ".window.tasks.every(t=>t.title==='Other private routine')&&" + Saved + ".queue.length===0&&" +
                 "OfflineWindow.fresh(" + Saved + ".window)&&!document.querySelector('#main').innerText.includes('Q2 routine')&&" + NoDraft;
             if (phase == "switchedOffline")
             {
-                Stage = "switched child's isolated cold start";
+                Stage = "switched child's isolated persisted window";
+                if (!await Is(child + "&&offlineMode")) return false;
+                Stage = "switched child's offline task control";
                 return await Is(child + "&&offlineMode&&document.querySelector('[data-off-window=\"" + occurrence + "\"]')?.checked===false");
             }
             if (step == 0)
@@ -124,7 +128,7 @@ internal sealed class ParentLifecycle(JsonElement fixture, string signed, string
                 await Click("#pair-form button"); step++; return false;
             }
             Stage = "only the new child's data and acknowledged window";
-            return await Is(child + "&&!offlineMode&&document.querySelector('[data-action=toggle][data-id=\"" + occurrence + "\"]')?.getAttribute('aria-pressed')==='false'") && await Ack();
+            return await Is(child + "&&!offlineMode&&paired===true&&document.querySelector('[data-action=toggle][data-id=\"" + occurrence + "\"]')?.getAttribute('aria-pressed')==='false'") && await Ack();
         }
         throw new InvalidOperationException("Unknown parent lifecycle phase");
     }

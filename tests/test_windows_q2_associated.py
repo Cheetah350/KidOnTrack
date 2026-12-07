@@ -145,3 +145,17 @@ def test_phase_refuses_lingering_browser_process(monkeypatch):
     monkeypatch.setattr(harness.time, 'monotonic', lambda: next(clock))
     with pytest.raises(RuntimeError, match='browser process did not exit'):
         harness.phase(Path('harness.dll'), Path('fixture.json'), 'persist')
+
+
+def test_switched_child_cold_start_uses_persisted_pairing():
+    """Guard the native harness against confusing online and offline state."""
+    source = (Path(__file__).parent / 'WindowsAssociated' / 'ParentLifecycle.cs').read_text(encoding='utf-8')
+    child = source.split('string child = ', 1)[1].split(';', 1)[0]
+    assert 'Saved + "?.paired===true&&"' in child
+    assert "&&me.role==='child'&&paired===true" not in child
+    assert 'Saved + "?.user.id===me.id&&"' in child
+    assert '"OfflineWindow.fresh("' in child
+    assert "t.title==='Other private routine'" in child
+    assert '!document.querySelector(\'#main\').innerText.includes(\'Q2 routine\')' in child
+    assert 'return await Is(child + "&&!offlineMode&&paired===true&&' in source
+    assert 'if (!await Is(child + "&&offlineMode")) return false;' in source
