@@ -59,7 +59,7 @@ def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
-PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|step (?:offline|persist|reconnect|switched)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect|switched), bits=[01]{12})')
+PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|stopStateVerified|persistHTTP204Verified|cleanupEntered|cleanupAppFinished|cleanupFinished|step (?:offline|persist|reconnect|switched)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect|switched), bits=[01]{12}|Q2 parent checkpoint: (?:parentAssociated|parentOffline|parentPersist|parentReconnect|parentSwitched|switchedOffline|parentFinished) (?:status=[0-9]{1,3}|urlError=-?[0-9]{1,10}|otherError))')
 
 
 def parent_ui_receipts(output):
@@ -104,22 +104,90 @@ def parent_failure_categories(output):
                    if any(needle.lower() in line.lower() for line in candidates)})
 
 
-def report_parent_failure(output, bundle):
-    categories = set(parent_failure_categories(output))
-    # Xcode's structured summary can contain failures missing from stdout.
-    # Keep it in memory only, never attach or print the raw result.
+def xcresult_json(bundle, command, test_id=None):
+    # No stdout/stderr or exception text from xcresulttool may reach CI.
+    args = ['xcrun', 'xcresulttool', 'get', 'test-results', command, '--path', str(bundle)]
+    if test_id is not None:
+        args += ['--test-id', test_id]
     try:
-        result = subprocess.run(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary',
-                                 '--path', str(bundle)],
-                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
-        if result.returncode == 0:
-            data = json.loads(result.stdout)
-            if isinstance(data, dict):
-                for issue in data.get('testFailures', []):
-                    if isinstance(issue, dict) and isinstance(issue.get('failureText'), str):
-                        categories.update(parent_failure_categories('error: '+issue['failureText']))
-    except (subprocess.SubprocessError, OSError, ValueError, TypeError):
-        pass
+        result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        if result.returncode:
+            return 'command-failed', None
+        data = json.loads(result.stdout)
+        return ('readable', data) if isinstance(data, dict) else ('invalid', None)
+    except FileNotFoundError:
+        return 'tool-unavailable', None
+    except subprocess.TimeoutExpired:
+        return 'timeout', None
+    except (OSError, ValueError, TypeError, RecursionError):
+        return 'invalid', None
+
+
+def test_nodes(roots):
+    # Traverse only the schema's children, not arbitrary metadata/attachments.
+    pending = list(roots) if isinstance(roots, list) else []
+    while pending:
+        node = pending.pop()
+        if isinstance(node, dict):
+            yield node
+            children = node.get('children')
+            if isinstance(children, list):
+                pending.extend(children)
+
+
+def report_parent_failure(output, bundle, method):
+    if method not in {leg[0] for leg in PARENT_LEGS}:
+        raise ValueError('Unexpected parent method')
+    categories = set(parent_failure_categories(output))
+    state, summary = xcresult_json(bundle, 'summary')
+    failures = summary.get('testFailures') if summary else None
+    if state == 'readable' and not isinstance(failures, list):
+        state = 'invalid'
+    print('Q2 parent xcresult: summary='+state, flush=True)
+    for issue in failures if isinstance(failures, list) else []:
+        if isinstance(issue, dict) and isinstance(issue.get('failureText'), str):
+            categories.update(parent_failure_categories('error: '+issue['failureText']))
+    state, listing = xcresult_json(bundle, 'tests')
+    roots = listing.get('testNodes') if listing else None
+    if state == 'readable' and not isinstance(roots, list):
+        state = 'invalid'
+    print('Q2 parent xcresult: tests='+state, flush=True)
+    allowed_ids = {'AssociatedLifecycle/'+method, 'AssociatedLifecycle/'+method+'()'}
+    matches = [node for node in test_nodes(roots) if node.get('nodeType') == 'Test Case'
+               and isinstance(node.get('nodeIdentifier'), str) and node['nodeIdentifier'] in allowed_ids]
+    if len(matches) != 1:
+        print('Q2 parent xcresult: test='+('absent' if not matches else 'ambiguous'), flush=True)
+    else:
+        node = matches[0]
+        outcomes = {'Passed': 'passed', 'Failed': 'failed', 'Skipped': 'skipped', 'Expected Failure': 'expected-failure'}
+        def outcome(value):
+            return outcomes.get(value, 'unknown') if isinstance(value, str) else 'unknown'
+        print('Q2 parent xcresult: test=found result='+outcome(node.get('result')), flush=True)
+        state, details = xcresult_json(bundle, 'test-details', node['nodeIdentifier'])
+        runs = details.get('testRuns') if details else None
+        if state == 'readable' and (not isinstance(runs, list) or not isinstance(details.get('testIdentifier'), str) or details['testIdentifier'] not in allowed_ids):
+            state = 'invalid'
+        print('Q2 parent xcresult: details='+state, flush=True)
+        if state == 'readable':
+            incidents = [n for n in test_nodes(runs) if n.get('nodeType') == 'Failure Message']
+            print('Q2 parent xcresult: result='+outcome(details.get('testResult'))+' incidents='+str(len(incidents)), flush=True)
+            # Only a known source basename and bounded numeric line. Never
+            # emit source paths, free-form issue names or assertion values.
+            locations = set()
+            for n in incidents:
+                message = n.get('name')
+                if isinstance(message, str):
+                    categories.update(parent_failure_categories('error: '+message))
+                for ref in [n, *test_nodes(n.get('children'))]:
+                    if ref is not n and ref.get('nodeType') != 'Source Code Reference':
+                        continue
+                    value = ref.get('name')
+                    if isinstance(value, str):
+                        match = re.search(r'(?:^|/)\b(AssociatedLifecycle\.swift|AssociatedUIContract\.swift):([1-9][0-9]{0,4})(?::|$)', value)
+                        if match:
+                            locations.add((match[1], int(match[2])))
+            for file, line in sorted(locations):
+                print(f'Q2 parent xcresult: location={file}:{line}', flush=True)
     for category in sorted(categories) or ['unclassified']:
         print('Q2 parent failure:', category, flush=True)
 
@@ -459,20 +527,38 @@ PARENT_LEGS = (
 def run_parent_legs(configured, device, root, controller, verify_profile):
     identity = None
     for method, before, after in PARENT_LEGS:
-        if controller.failed or controller.next != before:
-            raise RuntimeError('Unexpected iOS parent leg entry')
+        with controller.lock:
+            if controller.failed or controller.next != before:
+                raise RuntimeError('Unexpected iOS parent leg entry')
         if identity is not None and verify_profile() != identity:
             raise RuntimeError('iOS parent profile changed between legs')
         bundle = root / (method + '.xcresult')
         print('iOS parent leg:', method, 'started', flush=True)
-        result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
-            '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
-            '-only-testing:'+TARGET+'/AssociatedLifecycle/'+method, '-resultBundlePath', str(bundle)],
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+        try:
+            result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
+                '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
+                '-only-testing:'+TARGET+'/AssociatedLifecycle/'+method, '-resultBundlePath', str(bundle)],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+        except subprocess.TimeoutExpired as error:
+            with controller.lock:
+                actual_next, failed = controller.next, controller.failed
+            print(f'Q2 parent leg: {method} runner=timeout expected={after} actual={actual_next} controllerFailed={int(failed)}', flush=True)
+            partial = error.output or ''
+            if isinstance(partial, bytes):
+                partial = partial.decode('utf-8', errors='replace')
+            for line in parent_ui_receipts(partial):
+                print(line, flush=True)
+            report_parent_failure(partial, bundle, method)
+            report_native_startup(device)
+            # Do not let a command line or partial output escape via traceback.
+            raise subprocess.TimeoutExpired('parent XCTest', 300) from None
         for line in parent_ui_receipts(result.stdout):
             print(line, flush=True)
-        if result.returncode or controller.failed or controller.next != after:
-            report_parent_failure(result.stdout, bundle)
+        with controller.lock:
+            actual_next, failed = controller.next, controller.failed
+        print(f'Q2 parent leg: {method} runner={result.returncode} expected={after} actual={actual_next} controllerFailed={int(failed)}', flush=True)
+        if result.returncode or failed or actual_next != after:
+            report_parent_failure(result.stdout, bundle, method)
             report_native_startup(device)
             raise RuntimeError('iOS parent lifecycle leg not fully executed: '+method)
         actual = verify_profile()

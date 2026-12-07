@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import plistlib
 import ssl
+import threading
 from subprocess import CompletedProcess, TimeoutExpired, CalledProcessError
 from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPSHandler, ProxyHandler, Request
@@ -297,13 +298,22 @@ def test_parent_ui_receipts_are_strict_and_value_free():
             'Q2 parent UI: step persist.documentReady', 'Q2 parent UI: step persist.planningVisible',
             'Q2 parent UI: step persist.dashboardReady', 'Q2 parent UI: step persist.verifyDraft',
             'Q2 UI: diagnostic phase=persist, bits=110100010101',
-            'Q2 parent UI: parent draft absent after restart']
+            'Q2 parent UI: parent draft absent after restart',
+            'Q2 parent UI: stopStateVerified', 'Q2 parent UI: persistHTTP204Verified',
+            'Q2 parent UI: cleanupEntered', 'Q2 parent UI: cleanupAppFinished', 'Q2 parent UI: cleanupFinished',
+            'Q2 parent checkpoint: parentPersist status=204',
+            'Q2 parent checkpoint: parentPersist urlError=-1005',
+            'Q2 parent checkpoint: parentPersist otherError']
     noise = ['Q2 parent UI: step persist.unknown', 'Q2 parent UI: step secret.launch',
              'Q2 parent UI: step persist.launch invitation=secret',
              'Q2 UI: diagnostic phase=persist, bits=1101000101010',
              'Q2 UI: diagnostic phase=persist, bits=11010001010x',
              'Q2 UI: diagnostic phase=persist, bits=110100010101 token=secret',
-             'Q2 parent UI: parent draft absent after restart secret']
+             'Q2 parent UI: parent draft absent after restart secret',
+             'Q2 parent UI: cleanupFinished token=secret', 'Q2 parent checkpoint: secret status=204',
+             'Q2 parent checkpoint: parentPersist status=204 secret',
+             'Q2 parent checkpoint: parentPersist urlError=https://secret',
+             'Q2 parent checkpoint: parentPersist status=1234']
     assert harness.parent_ui_receipts('\n'.join(noise + ['  '+line for line in safe] + noise)) == safe
 
 
@@ -385,30 +395,88 @@ def test_parent_failure_classification_never_returns_raw_values():
     assert harness.parent_failure_categories('Checking Offline draft must not persist') == []
 
 
-def test_parent_failure_summary_only_fixed_categories(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize('outcome', ['Passed', 'Failed', 'synthetic-secret'])
+def test_parent_failure_summary_only_fixed_categories(tmp_path, monkeypatch, capsys, outcome):
     bundle = tmp_path/'parent.xcresult'
+    method = 'testParentLifecycle'
+    identifier = 'AssociatedLifecycle/'+method+'()'
+    calls = []
     def fake(args, **kw):
-        assert args[:5] == ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary']
-        assert args[5:] == ['--path', str(bundle)] and kw['timeout'] == 30
-        return CompletedProcess(args, 0, json.dumps({'testFailures': [
-            {'failureText': 'XCTAssertTrue failed - Offline draft must not persist synthetic-secret'},
-            {'failureText': 'unrecognized synthetic-token'}]}), '')
+        assert args[:4] == ['xcrun', 'xcresulttool', 'get', 'test-results']
+        assert args[5:7] == ['--path', str(bundle)] and kw['timeout'] == 30
+        command = args[4]
+        calls.append(command)
+        if command == 'summary':
+            data = {'testFailures': [
+                {'failureText': 'XCTAssertTrue failed - Offline draft must not persist synthetic-secret'},
+                {'failureText': 'unrecognized synthetic-token'}]}
+        elif command == 'tests':
+            data = {'testNodes': [{'nodeType': 'Test Suite', 'name': 'synthetic-secret', 'children': [
+                {'nodeType': 'Test Case', 'nodeIdentifier': identifier+'suffix', 'result': 'Failed'},
+                {'nodeType': 'Test Case', 'nodeIdentifier': identifier, 'result': outcome}]}]}
+        else:
+            assert command == 'test-details' and args[7:] == ['--test-id', identifier]
+            data = {'testIdentifier': identifier, 'testResult': outcome, 'testRuns': [{'children': [
+                {'nodeType': 'Failure Message', 'name': '/private/secret/AssociatedLifecycle.swift:333: XCTAssertEqual failed - synthetic-value',
+                 'children': [{'nodeType': 'Source Code Reference', 'name': 'AssociatedUIContract.swift:52'},
+                              {'nodeType': 'Source Code Reference', 'name': 'Private.swift:7'},
+                              {'nodeType': 'Attachment', 'name': 'AssociatedLifecycle.swift:999'}]}]}]}
+        return CompletedProcess(args, 0, json.dumps(data), 'synthetic-secret')
     monkeypatch.setattr(harness.subprocess, 'run', fake)
-    harness.report_parent_failure('error: Failed to get snapshot synthetic-cookie', bundle)
-    assert capsys.readouterr().out.splitlines() == ['Q2 parent failure: draft-persisted', 'Q2 parent failure: snapshot-unavailable']
+    harness.report_parent_failure('error: Failed to get snapshot synthetic-cookie', bundle, method)
+    result = outcome.lower() if outcome in ('Passed', 'Failed') else 'unknown'
+    assert capsys.readouterr().out.splitlines() == [
+        'Q2 parent xcresult: summary=readable', 'Q2 parent xcresult: tests=readable',
+        'Q2 parent xcresult: test=found result='+result, 'Q2 parent xcresult: details=readable',
+        'Q2 parent xcresult: result='+result+' incidents=1',
+        'Q2 parent xcresult: location=AssociatedLifecycle.swift:333',
+        'Q2 parent xcresult: location=AssociatedUIContract.swift:52',
+        'Q2 parent failure: draft-persisted', 'Q2 parent failure: snapshot-unavailable']
+    assert calls == ['summary', 'tests', 'test-details']
 
 
-def test_parent_failure_summary_unavailable_is_safe(tmp_path, monkeypatch, capsys):
-    def fake(*args, **kw):
-        raise TimeoutExpired(args, 30)
+@pytest.mark.parametrize('fault,status', [('timeout','timeout'), ('absent-tool','tool-unavailable'),
+    ('command-failed','command-failed'), ('bad-json','invalid'), ('wrong-schema','invalid')])
+def test_parent_failure_summary_unavailable_is_safe(tmp_path, monkeypatch, capsys, fault, status):
+    def fake(args, **kw):
+        if fault == 'timeout':
+            raise TimeoutExpired(args, 30, output='synthetic-secret')
+        if fault == 'absent-tool':
+            raise FileNotFoundError('synthetic-secret')
+        return CompletedProcess(args, int(fault == 'command-failed'),
+            'synthetic-secret' if fault == 'bad-json' else '{"private":"synthetic-secret"}', 'synthetic-secret')
     monkeypatch.setattr(harness.subprocess, 'run', fake)
-    harness.report_parent_failure('error: synthetic-secret', tmp_path/'parent.xcresult')
-    assert capsys.readouterr().out == 'Q2 parent failure: unclassified\n'
+    harness.report_parent_failure('error: synthetic-secret', tmp_path/'parent.xcresult', 'testParentLifecycle')
+    assert capsys.readouterr().out.splitlines() == [
+        'Q2 parent xcresult: summary='+status, 'Q2 parent xcresult: tests='+status,
+        'Q2 parent xcresult: test=absent', 'Q2 parent failure: unclassified']
+
+
+@pytest.mark.parametrize('fault', ['absent','ambiguous','invalid-details'])
+def test_parent_failure_exact_case_and_malformed_details(tmp_path, monkeypatch, capsys, fault):
+    identifier = 'AssociatedLifecycle/testParentLifecycle()'
+    node = {'nodeType': 'Test Case', 'nodeIdentifier': identifier, 'result': 'Passed'}
+    def fake(args, **kw):
+        command = args[4]
+        if command == 'summary':
+            data = {'testFailures': []}
+        elif command == 'tests':
+            data = {'testNodes': [node, node] if fault == 'ambiguous' else [] if fault == 'absent' else [node]}
+        else:
+            assert fault == 'invalid-details'
+            data = {'testIdentifier': ['synthetic-secret'], 'testRuns': []}
+        return CompletedProcess(args, 0, json.dumps(data), '')
+    monkeypatch.setattr(harness.subprocess, 'run', fake)
+    harness.report_parent_failure('', tmp_path/'parent.xcresult', 'testParentLifecycle')
+    output = capsys.readouterr().out
+    assert 'synthetic-secret' not in output
+    assert ('details=invalid' if fault == 'invalid-details' else 'test='+fault) in output
 
 
 @pytest.mark.parametrize('fault', ['none', 'failed-runner', 'missing-receipt', 'failed-controller', 'changed-profile-before', 'changed-profile-after', 'unfinished'])
 def test_parent_legs_preserve_profile_and_require_every_receipt(tmp_path, monkeypatch, fault):
     class State:
+        lock = threading.Lock()
         next = 0
         failed = False
         @property
@@ -446,3 +514,46 @@ def test_parent_legs_preserve_profile_and_require_every_receipt(tmp_path, monkey
         with pytest.raises(RuntimeError, match='iOS parent'):
             harness.run_parent_legs(configured, device, tmp_path, state, verify)
         assert len(calls) == (1 if fault == 'changed-profile-before' else 4 if fault == 'unfinished' else 2)
+
+
+@pytest.mark.parametrize('fault', ['first-runner','controller-failed','missing-204','timeout','passed-test-failed-runner'])
+def test_parent_first_leg_failure_preserves_structural_evidence(tmp_path, monkeypatch, capsys, fault):
+    class State:
+        lock = threading.Lock()
+        next = 0
+        failed = False
+        finished = False
+    state = State()
+    calls = []
+    def fake(args, **kw):
+        assert not calls
+        assert '-only-testing:'+harness.TARGET+'/AssociatedLifecycle/testParentLifecycle' in args
+        calls.append(True)
+        state.next = 3
+        state.failed = fault == 'controller-failed'
+        output = 'Q2 parent UI: stopStateVerified\nsynthetic-secret\n'
+        if fault == 'missing-204':
+            output += 'Q2 parent checkpoint: parentPersist urlError=-1005\n'
+        else:
+            output += 'Q2 parent checkpoint: parentPersist status=204\nQ2 parent UI: persistHTTP204Verified\n'
+        if fault == 'timeout':
+            raise TimeoutExpired(args, 300, output=output.encode())
+        return CompletedProcess(args, 0 if state.failed else 65, output)
+    def report(output, bundle, method):
+        assert method == 'testParentLifecycle'
+        if fault == 'passed-test-failed-runner':
+            print('Q2 parent xcresult: result=passed incidents=0')
+    def verify():
+        pytest.fail('Profile check or continuation reached despite failed first leg')
+    monkeypatch.setattr(harness.subprocess, 'run', fake)
+    monkeypatch.setattr(harness, 'report_parent_failure', report)
+    monkeypatch.setattr(harness, 'report_native_startup', lambda *args: None)
+    with pytest.raises(TimeoutExpired if fault == 'timeout' else RuntimeError):
+        harness.run_parent_legs(tmp_path/'parent.xctestrun', 'device', tmp_path, state, verify)
+    output = capsys.readouterr().out
+    runner = 'timeout' if fault == 'timeout' else '0' if state.failed else '65'
+    assert f'Q2 parent leg: testParentLifecycle runner={runner} expected=3 actual=3 controllerFailed={int(state.failed)}' in output
+    assert ('Q2 parent UI: persistHTTP204Verified' in output) == (fault != 'missing-204')
+    assert ('urlError=-1005' in output) == (fault == 'missing-204')
+    assert ('result=passed incidents=0' in output) == (fault == 'passed-test-failed-runner')
+    assert 'synthetic-secret' not in output and len(calls) == 1

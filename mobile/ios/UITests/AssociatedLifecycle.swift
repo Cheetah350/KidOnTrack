@@ -318,19 +318,42 @@ final class AssociatedLifecycle: XCTestCase {
         config.timeoutIntervalForRequest = 140
         config.timeoutIntervalForResource = 145
         let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
+        defer {
+            session.invalidateAndCancel()
+            print("Q2 parent UI: cleanupFinished")
+        }
         func checkpoint(_ name: String) async throws {
             var request = URLRequest(url: try XCTUnwrap(URL(string: control + "/" + name)))
             request.httpMethod = "POST"
             request.setValue(nonce, forHTTPHeaderField: "X-Kot-Phase")
-            let (_, response) = try await session.data(for: request)
-            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, "Parent fixture phase: " + name)
+            do {
+                let (_, response) = try await session.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode
+                print("Q2 parent checkpoint: " + name + " status=" + String(status ?? 0))
+                XCTAssertEqual(status, 204, "Parent fixture phase: " + name)
+                if name == "parentPersist", status == 204 { print("Q2 parent UI: persistHTTP204Verified") }
+            } catch let error as URLError {
+                print("Q2 parent checkpoint: " + name + " urlError=" + String(error.errorCode))
+                throw error
+            } catch {
+                print("Q2 parent checkpoint: " + name + " otherError")
+                throw error
+            }
         }
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        func stop() { app.terminate(); XCTAssertEqual(app.state, .notRunning) }
+        func stop() {
+            app.terminate()
+            let state = app.state
+            XCTAssertEqual(state, .notRunning)
+            if state == .notRunning { print("Q2 parent UI: stopStateVerified") }
+        }
         func launch() { app.launch(); XCTAssertEqual(app.state, .runningForeground) }
-        defer { if app.state != .notRunning { app.terminate() } }
+        defer {
+            print("Q2 parent UI: cleanupEntered")
+            if app.state != .notRunning { app.terminate() }
+            print("Q2 parent UI: cleanupAppFinished")
+        }
         let web = app.webViews.firstMatch
         let pair = web.buttons.matching(NSPredicate(format: "label IN %@", pairLabels)).firstMatch
         func familyVisible() -> Bool {
