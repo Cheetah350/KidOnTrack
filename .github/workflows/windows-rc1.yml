@@ -81,6 +81,19 @@ jobs:
           $env:PYTHONPATH = "."
           python tests/windows_q2_associated.py (Join-Path $harness "WindowsAssociated.dll")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise legacy WebView2 profile migration into signed client (synthetic runner)
+        run: |
+          $legacy = Join-Path $env:RUNNER_TEMP "kot-windows-legacy-client"
+          $legacyHarness = Join-Path $env:RUNNER_TEMP "kot-windows-legacy-q2"
+          $signedHarness = Join-Path $env:RUNNER_TEMP "kot-windows-q2"
+          # Legacy Debug build is not distributed; Release still requires pins.
+          dotnet publish windows/Client/KidOnTrack.Client.csproj -c Debug -r win-x64 --self-contained true -o $legacy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/WindowsAssociated/WindowsAssociated.csproj -c Release -o $legacyHarness "-p:KotPublishedClient=$legacy"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PYTHONPATH = "."
+          python tests/windows_q2_migration.py (Join-Path $signedHarness "WindowsAssociated.dll") (Join-Path $legacyHarness "WindowsAssociated.dll")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ inputs.upload_artifacts }}
         with:

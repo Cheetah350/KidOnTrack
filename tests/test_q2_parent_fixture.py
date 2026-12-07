@@ -133,3 +133,46 @@ def test_ios_parent_controller_real_https(family):
         assert controller.finished
     finally:
         controller.close()
+
+
+def test_windows_legacy_migration_orchestration_real_https(family, monkeypatch, tmp_path):
+    """Host orchestration and exact server replay; native actions are doubles here."""
+    import json
+    import windows_q2_migration as migration
+    client = device(family)
+    profile = tmp_path / 'profile'
+    fixture = tmp_path / 'migration-fixture.json'
+    signed, legacy = tmp_path / 'signed.dll', tmp_path / 'legacy.dll'
+    calls = []
+    op = 'synthetic-legacy-migration-op'
+    grant = None
+    def prepare():
+        invite = family.api('POST', '/api/pairing', {'user_id': family.uid})
+        return {'origin': family.origin, 'uid': family.uid, 'occurrence': family.oid, 'token': invite['token']}
+    def phase(build, path, name):
+        nonlocal grant
+        assert path == fixture and build == (legacy if name.startswith('legacy') else signed)
+        calls.append(name)
+        if name == 'legacyAssociate':
+            profile.mkdir()
+            row = json.loads(path.read_text(encoding='utf-8'))
+            call(client, family.origin, 'POST', '/api/pairing/redeem', {'token': row['token']})
+            grant = delivery(client, family, 'child')['tasks'][0]['grant']
+        elif name == 'legacyOffline':
+            family.offline()
+            (tmp_path / 'operation.json').write_text(json.dumps(op), encoding='utf-8')
+        elif name == 'migrate':
+            family.offline()
+            assert not (profile / 'native-shell-v1').exists()
+            (profile / 'native-shell-v1').write_bytes(b'\x01')
+        elif name == 'persist':
+            family.offline()
+            assert (profile / 'native-shell-v1').read_bytes() == b'\x01'
+        elif name == 'reconnect':
+            assert call(client, family.origin, 'POST', '/api/offline/v1/replay-safe-v1',
+                        {'ops': [{'id': op, 'grant': grant}]}) == [{'id': op, 'status': 'applied'}]
+    monkeypatch.setattr(family, 'prepare', prepare)
+    monkeypatch.setattr(migration, 'phase', phase)
+    migration.exercise(family, fixture, profile, signed, legacy)
+    assert calls == ['legacyAssociate', 'legacyOffline', 'migrate', 'persist', 'reconnect']
+    family.completed(True, op)

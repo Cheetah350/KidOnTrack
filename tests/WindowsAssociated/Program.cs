@@ -25,7 +25,11 @@ internal static class Program
         Require(fixturePath.StartsWith(temp + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), "Fixture outside runner temp");
         using var fixture = JsonDocument.Parse(File.ReadAllText(fixturePath));
         var f = fixture.RootElement;
-        string phase = args[1], origin = f.GetProperty("origin").GetString()!, token = f.GetProperty("token").GetString()!;
+        string requestedPhase = args[1];
+        bool legacy = requestedPhase is "legacyAssociate" or "legacyOffline";
+        bool migration = requestedPhase == "migrate";
+        string phase = requestedPhase switch { "legacyAssociate" => "associate", "legacyOffline" => "offline", "migrate" => "persist", _ => requestedPhase };
+        string origin = f.GetProperty("origin").GetString()!, token = f.GetProperty("token").GetString()!;
         Require(Regex.IsMatch(origin, @"\Ahttps://127\.0\.0\.1:[0-9]{1,5}\z") && Regex.IsMatch(token, @"\A[A-Za-z0-9_-]{43}\z"), "Unexpected synthetic origin or token");
         long uid = f.GetProperty("uid").GetInt64(), occurrence = f.GetProperty("occurrence").GetInt64();
         string operation = Path.Combine(Path.GetDirectoryName(fixturePath)!, "operation.json");
@@ -33,14 +37,15 @@ internal static class Program
         string profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KidOnTrack", "Client");
         Require(string.Equals(Path.GetFullPath(profile), f.GetProperty("profile").GetString(), StringComparison.OrdinalIgnoreCase), "Unexpected OS client profile path");
         bool initial = phase is "associate" or "parentAssociate";
-        Require(initial ? !Directory.Exists(profile) : File.Exists(Path.Combine(profile, "native-shell-v1")), "Unexpected native profile state");
+        string profileMarker = Path.Combine(profile, "native-shell-v1");
+        Require(initial ? !Directory.Exists(profile) : (legacy || migration) ? Directory.Exists(Path.Combine(profile, "WebView")) && !File.Exists(profileMarker) : File.Exists(profileMarker), "Unexpected native profile state");
         using var mutex = new Mutex(true, @"Local\KidOnTrack.Client", out bool first);
         Require(first, "Existing native client process");
         ApplicationConfiguration.Initialize();
         var assembly = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "KidOnTrack.Client.dll"));
         using var window = (Form)Activator.CreateInstance(assembly.GetType("ClientWindow", throwOnError: true)!, nonPublic: true)!;
         var view = window.Controls.OfType<WebView2>().Single();
-        string signed = "window.__kotNativeVerifiedShell===true&&window.__kotWindowsBackup===true&&location.origin===" + JsonSerializer.Serialize(origin);
+        string signed = (legacy ? "window.__kotNativeVerifiedShell!==true&&window.__kotWindowsBackup!==true" : "window.__kotNativeVerifiedShell===true&&window.__kotWindowsBackup===true") + "&&location.origin===" + JsonSerializer.Serialize(origin);
         string account = signed + "&&me?.id===" + uid;
         string saved = "OfflineWindow.get()", op = saved + ".queue[0]";
         string off = $"document.querySelector('[data-off-window=\"{occurrence}\"]')";
@@ -76,7 +81,7 @@ internal static class Program
                 browserPid = view.CoreWebView2.BrowserProcessId;
                 if (initial)
                 {
-                    stage = "signed invitation form";
+                    stage = legacy ? "legacy invitation form" : "signed invitation form";
                     if (!submittedPair)
                     {
                         if (!await Is(signed + "&&document.querySelector('#pair-token')?.value===" + JsonSerializer.Serialize(token))) return;
@@ -155,14 +160,36 @@ internal static class Program
                     finally { stage = parent.Stage; }
                 }
                 else throw new InvalidOperationException("Unknown native phase");
-                Require(browserPid != 0 && File.ReadAllBytes(Path.Combine(profile, "native-shell-v1")).SequenceEqual(new byte[] { 1 }), "Signed profile marker or browser process absent");
+                if (legacy || migration)
+                {
+                    stage = "real service worker and executable cache migration";
+                    if (!await Is("window.__kotQ2LegacyCacheProbe===true"))
+                    {
+                        await Evaluate("(()=>{if(!window.__kotQ2LegacyCacheInFlight){window.__kotQ2LegacyCacheInFlight=true;Promise.all([navigator.serviceWorker.getRegistrations(),caches.keys()]).then(([r,k])=>{const shell=k.some(n=>/^kidontrack-shell-[a-f0-9]{64}$/.test(n));window.__kotQ2LegacyCacheProbe=" +
+                            (legacy ? "r.length>0&&shell&&navigator.serviceWorker.controller!==null" : "r.length===0&&!shell&&navigator.serviceWorker.controller===null") +
+                            "}).catch(()=>{}).finally(()=>{window.__kotQ2LegacyCacheInFlight=false})}return true})()");
+                        return;
+                    }
+                    if (legacy && phase == "offline")
+                    {
+                        string generation = await Evaluate("localStorage.getItem('kot-offline-generation')");
+                        Require(Regex.IsMatch(generation, "^\"[A-Za-z0-9_-]{16,128}\"$"), "Invalid legacy generation");
+                        File.WriteAllText(Path.Combine(Path.GetDirectoryName(fixturePath)!, "legacy-generation.json"), generation);
+                    }
+                    if (migration)
+                    {
+                        string generation = File.ReadAllText(Path.Combine(Path.GetDirectoryName(fixturePath)!, "legacy-generation.json"));
+                        Require(await Evaluate("localStorage.getItem('kot-offline-generation')") == generation, "Legacy generation changed during migration");
+                    }
+                }
+                Require(browserPid != 0 && (legacy ? !File.Exists(profileMarker) : File.ReadAllBytes(profileMarker).SequenceEqual(new byte[] { 1 })), "Native profile marker or browser process absent");
                 passed = true;
                 timer.Stop(); window.Close();
             }
             catch (Exception error)
             {
                 // No raw exception/DOM/credential dump in public CI.
-                Console.Error.WriteLine($"Windows associated phase failed: {phase}; stage={stage}; {error.GetType().Name}");
+                Console.Error.WriteLine($"Windows associated phase failed: {requestedPhase}; stage={stage}; {error.GetType().Name}");
                 timer.Stop();
                 foreach (Form dialog in Application.OpenForms.Cast<Form>().Where(w => w != window).ToArray()) dialog.Close();
                 window.Close();
@@ -172,7 +199,7 @@ internal static class Program
         timer.Start();
         Application.Run(window);
         if (!passed) return 1;
-        Console.WriteLine($"Windows associated phase passed: {phase}; browser={browserPid}");
+        Console.WriteLine($"Windows associated phase passed: {requestedPhase}; browser={browserPid}");
         return 0;
     }
 }
