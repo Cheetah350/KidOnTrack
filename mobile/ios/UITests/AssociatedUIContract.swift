@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // Pure selector grammar shared with the portable Foundation contracts. Match
 // the accessible name of the actual action, not merely a title or a prefix.

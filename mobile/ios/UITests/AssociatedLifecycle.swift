@@ -1,5 +1,8 @@
 import XCTest
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // A real UI test of the signed app. The separate hosted runner controls only
 // its synthetic HTTPS listener and parent account; it never injects a session.
