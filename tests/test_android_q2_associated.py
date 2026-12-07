@@ -194,3 +194,28 @@ def test_expired_dns_identity_is_exact_and_issuer_key_not_persisted(tmp_path):
     leaf.verify_directly_issued_by(ca)
     assert leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName) == [harness.HOST]
     assert {p.name for p in (tmp_path / 'issuer').iterdir()} == {'ca.der', 'leaf.pem', 'leaf.key'}
+
+
+@pytest.mark.parametrize('hosted,qemu,receipt,valid', [
+    (False, True, 'Success', False), (True, False, 'Success', False),
+    (True, True, 'Failed', False), (True, True, 'Success', True)])
+def test_parent_reset_only_disposable_hosted_emulator(monkeypatch, hosted, qemu, receipt, valid):
+    for key, value in {'GITHUB_ACTIONS': 'true', 'ANDROID_SERIAL': 'emulator-5554', 'RUNNER_TEMP': '/tmp',
+                       'RUNNER_OS': 'Linux', 'RUNNER_ENVIRONMENT': 'github-hosted' if hosted else 'self-hosted'}.items():
+        monkeypatch.setenv(key, value)
+    calls = []
+    monkeypatch.setattr(harness, 'force_stop', lambda: calls.append('stopped'))
+    def fake(*args, **kw):
+        if 'getprop' in args:
+            return CompletedProcess(args, 0, '1\n' if qemu else '0\n', '')
+        assert args == ('shell', 'pm', 'clear', harness.APP)
+        calls.append('reset')
+        return CompletedProcess(args, 0, receipt+'\n', '')
+    monkeypatch.setattr(harness, 'adb', fake)
+    if valid:
+        harness.fresh_parent_profile()
+        assert calls == ['stopped', 'reset', 'stopped']
+    else:
+        with pytest.raises(RuntimeError):
+            harness.fresh_parent_profile()
+        assert calls == (['stopped', 'reset'] if hosted and qemu else [])

@@ -57,7 +57,7 @@ with db.tx(True) as c:
     today=date.fromisoformat(parent.api('/api/me')['today'])
     routine=parent.api('/api/routines')[0]['id']
     children=[]
-    for n in range(4):
+    for n in range(10):
         name=f'load-child-{n}'
         uid=parent.api('/api/users','POST',{'username':name,'name':f'Child {n}','password':'synthetic-load-child'})['id']
         homes=[parent.api('/api/planner/homes','POST',{'child_id':uid,'name':f'Home {h}'})['id'] for h in ('A','B')]
@@ -83,28 +83,42 @@ with db.tx(True) as c:
         uid,name=data
         c=Session(args.url);c.login(name,'synthetic-load-child')
         q=urlencode({'child_id':uid,'first':str(today),'last':str(today+timedelta(days=6))})
-        for _ in range(8):
+        for iteration in range(8):
             items=c.api('/api/occurrences')['items']
-            assert items
+            assert items and all(any(member['id']==uid for member in row['members']) for row in items)
+            if iteration==0:
+                occurrence=items[0]['id']
+                c.api('/api/occurrences/'+str(occurrence),'PUT',{'completed':True})
+            if iteration>0:
+                assert any(row['id']==occurrence and row['completed_by']==uid for row in items)
             assert c.api('/api/planner/agenda?'+q)['events']
             c.api('/api/family/tomorrow?child_id='+str(uid))
         return c.latencies
     def parent_flow():
         p=Session(args.url);p.login('load-parent','synthetic-load-parent')
         q=urlencode({'first':str(today),'last':str(today+timedelta(days=30))})
-        for _ in range(5):
-            families=p.api('/api/family/agenda?'+q)
-            assert len(families)==4
+        for size in (1, 2, 4, 5, 10):
+            selected=[uid for uid,_ in children[:size]]
+            query=q+'&'+urlencode({'child_ids':','.join(map(str,selected))})
+            overlay=p.api('/api/family/agenda-overlay?'+query)
+            assert {row['child_id'] for row in overlay}==set(selected)
+            assert all(row['events'] for row in overlay)
             p.api('/api/occurrences')
+        # Full 90-day family agenda is a separate endpoint, not an expanded
+        # 31-day compact overlay. Validate scope and exact child identities.
+        full=urlencode({'first':str(today),'last':str(today+timedelta(days=89))})
+        families=p.api('/api/family/agenda?'+full)
+        assert {row['child_id'] for row in families}=={uid for uid,_ in children}
+        assert all(row['events'] for row in families)
         return p.latencies
     try:
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        with ThreadPoolExecutor(max_workers=11) as pool:
             jobs=[pool.submit(child_flow,c) for c in children]+[pool.submit(parent_flow)]
             latencies=sorted(x for job in jobs for x in job.result())
     finally:
         stop.set();monitor.join(timeout=25)
     assert samples and not errors,errors
-    result={'scenario':'4 synthetic children, 2 alternating households each, 32 tasks, 20 school series, 5 concurrent devices',
+    result={'scenario':'10 synthetic children, 2 alternating households each, 80 tasks, 50 school series, 11 concurrent devices, overlay 1/2/4/5/10 and 90-day full agenda',
             'requests':len(latencies),'elapsed_seconds':round(time.monotonic()-start,2),
             'p50_ms':round(latencies[len(latencies)//2],2),
             'p95_ms':round(latencies[math.ceil(len(latencies)*.95)-1],2),

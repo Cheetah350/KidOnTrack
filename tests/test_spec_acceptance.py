@@ -146,3 +146,87 @@ def test_home_edit_and_filter_common_events_and_export(clients,monkeypatch):
     assert p.put(f'/api/planner/homes/{a}',json=rename).status_code==200
     assert context(p,uid,day,'10:30')['name']=='Renamed A'
     assert context(p,uid,day,'10:30')['home_id']==a
+
+
+def test_a13_christmas_annual_policy_crosses_year_and_preserves_normal_custody(clients):
+    p=clients;uid=create_child(p,'Alex');other=create_child(p,'Casey')
+    normal=home(p,uid,'Usual home');a=home(p,uid,'Christmas A');b=home(p,uid,'Christmas B')
+    usual=rule(p,uid,normal,{'start':'2090-12-01','frequency':'daily'},'00:00','00:00',1)
+    events=[]
+    for year in (2090,2091):
+        response=p.post('/api/planner/series',json={'child_id':uid,'title':'Christmas fixture','kind':'holiday',
+            'repeat':{'start':f'{year}-12-24'},'start_time':'00:00','end_time':'00:00','end_day_offset':9})
+        assert response.status_code==200,response.text
+        events.append(response.json()['id'])
+    path='/api/family/vacation-annual-review'
+    body={'child_id':uid,'event_ids':[events[0]],'home_a':a,'home_b':b,'transfer_day':4,
+          'transfer_time':'12:00','reference_year':2090,'save_policy':True}
+    query={'child_id':uid};before=p.get('/api/planner/custody',params=query).json()
+    with child('Alex') as denied:
+        assert denied.post(path,json=body).status_code==403
+    preview=p.post(path,json=body);assert preview.status_code==200,preview.text
+    assert not preview.json()['issues'] and not preview.json()['changed']
+    assert p.get('/api/planner/custody',params=query).json()==before
+    confirm={**body,'confirm':True,'revision':preview.json()['revision']}
+    assert p.post(path,json=confirm).json()['changed']
+    policies=p.get('/api/family/vacation-policies',params=query).json()
+    assert len(policies)==1 and [e['id'] for e in policies[0]['candidates']]==[events[1]]
+    # The proposal cannot change the next year's ordinary schedule by itself.
+    assert context(p,uid,date(2091,12,24),'12:00')['home_id']==normal
+    follow={**body,'event_ids':[events[1]],'policy_id':policies[0]['id'],'policy_revision':policies[0]['revision']}
+    preview=p.post(path,json=follow);assert preview.status_code==200,preview.text
+    assert not preview.json()['issues']
+    assert p.post(path,json={**follow,'confirm':True,'revision':preview.json()['revision']}).json()['changed']
+    for year,first,second in ((2090,a,b),(2091,b,a)):
+        for day,clock,expected in [(date(year,12,23),'23:59',normal),(date(year,12,24),'00:00',first),
+                                   (date(year,12,28),'11:59',first),(date(year,12,28),'12:00',second),
+                                   (date(year+1,1,1),'23:59',second),(date(year+1,1,2),'00:00',normal)]:
+            assert context(p,uid,day,clock)['home_id']==expected
+    assert any(r['id']==usual for r in p.get('/api/planner/custody',params=query).json())
+    assert p.get('/api/planner/custody',params={'child_id':other}).json()==[]
+
+
+def test_a15_two_children_timezones_checklists_and_cancelled_travel(clients):
+    p=clients;ids=[create_child(p,name) for name in ('Alex','Casey')]
+    day=date.fromisoformat(db.today())+timedelta(days=3)
+    instant=datetime.combine(day,time(17),tzinfo=timezone.utc)
+    events=[]
+    for uid,zone in zip(ids,('Europe/Lisbon','America/New_York')):
+        start=instant.astimezone(planner.zone(zone));end=start+timedelta(hours=1)
+        raw={'child_id':uid,'title':'Travel fixture','kind':'trip','repeat':{'start':start.date().isoformat()},
+             'start_time':start.strftime('%H:%M'),'end_time':end.strftime('%H:%M'),'end_day_offset':0,
+             'timezone':zone,'travel':20,'preparation':20,'reminder_minutes':[1440,0]}
+        response=p.post('/api/planner/series',json=raw);assert response.status_code==200,response.text
+        events.append(response.json()['id'])
+    material=p.post('/api/family/structured-packing/materials',json={'name':'Travel bottle'}).json()
+    model=p.post('/api/family/structured-packing/models',json={'name':'Travel model','lines':[
+        {'material_id':material['id'],'material_revision':material['revision'],'quantity':2}]}).json()
+    base='/api/family/event-checklists';body={'model_id':model['id'],'child_ids':ids,'event_ids':events}
+    preview=p.post(base+'/review',json=body);assert preview.status_code==200,preview.text
+    result=p.post(base+'/review',json={**body,'confirm':True,'revision':preview.json()['revision']})
+    assert result.status_code==200,result.text
+    assert len(set(result.json()['ids']))==2
+    query={'first':str(day),'last':str(day)}
+    clients_by_child=[child(name) for name in ('Alex','Casey')]
+    try:
+        rows=[]
+        for i,(uid,c) in enumerate(zip(ids,clients_by_child)):
+            q={**query,'child_id':uid};agenda=c.get('/api/planner/agenda',params=q).json()['events']
+            assert len(agenda)==1 and agenda[0]['id']==events[i]
+            assert datetime.fromisoformat(agenda[0]['start'])==instant
+            assert datetime.fromisoformat(agenda[0]['departure'])==instant-timedelta(minutes=20)
+            assert set(map(datetime.fromisoformat,agenda[0]['reminders']))=={instant-timedelta(minutes=40),instant-timedelta(days=1,minutes=40)}
+            assert c.get(base,params={**query,'child_id':ids[1-i]}).status_code==403
+            row=c.get(base,params=q).json()[0];assert row['editable'] and row['lines'][0]['quantity']==2
+            rows.append(row)
+        check={'material_id':material['id'],'revision':rows[0]['revision'],'checked':True}
+        assert clients_by_child[1].put(f'{base}/{rows[0]["id"]}/check',json=check).status_code==404
+        assert clients_by_child[0].put(f'{base}/{rows[0]["id"]}/check',json=check).json()['lines'][0]['checked']
+        assert not clients_by_child[1].get(base,params={**query,'child_id':ids[1]}).json()[0]['lines'][0]['checked']
+        assert p.delete(f'/api/planner/series/{events[0]}').status_code==200
+        assert clients_by_child[0].get('/api/planner/agenda',params={**query,'child_id':ids[0]}).json()['events']==[]
+        stale=clients_by_child[0].get(base,params={**query,'child_id':ids[0]}).json()[0]
+        assert stale['status']=='conflict' and not stale['editable']
+        assert clients_by_child[1].get('/api/planner/agenda',params={**query,'child_id':ids[1]}).json()['events'][0]['id']==events[1]
+    finally:
+        for c in clients_by_child:c.close()

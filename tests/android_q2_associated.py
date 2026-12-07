@@ -46,7 +46,7 @@ def force_stop():
 def phase(name):
     force_stop()
     result = adb('shell', 'am', 'instrument', '-w', '-r', '-e', 'kotSynthetic', '1',
-                 '-e', 'kotPhase', name, '-e', 'class', CLASS, RUNNER, timeout=300 if name in ('associate', 'rotate', 'rejectHostname', 'rejectExpired') else 150, check=False)
+                 '-e', 'kotPhase', name, '-e', 'class', CLASS, RUNNER, timeout=300 if name in ('associate', 'rotate', 'rejectHostname', 'rejectExpired', 'parentAssociate') else 150, check=False)
     # Report precise JUnit results, not full logcat or app storage.
     print('Android associated phase:', name, flush=True)
     print(result.stdout, flush=True)
@@ -232,10 +232,58 @@ def assert_listener_stopped(port):
             raise RuntimeError('Offline phase still has a listening server')
 
 
-def run():
+def require_emulator():
     require_runner(os.environ)
     if not any(adb('shell', 'getprop', prop).stdout.strip() == '1' for prop in ('ro.kernel.qemu', 'ro.boot.qemu')):
         raise RuntimeError('Refusing non-emulated Android device')
+
+
+def fresh_parent_profile():
+    # The complete revoked-child scenario has already finished. Only this
+    # disposable emulator is reset; this is fixture isolation, not migration.
+    require_emulator()
+    if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted' or os.environ.get('RUNNER_OS') != 'Linux':
+        raise RuntimeError('Hosted Linux runner required for synthetic profile reset')
+    force_stop()
+    result = adb('shell', 'pm', 'clear', APP, timeout=30)
+    if result.stdout.strip() != 'Success':
+        raise RuntimeError('Synthetic Android profile reset not confirmed')
+    force_stop()
+
+
+def parent_lifecycle(family, pem):
+    from q2_parent_fixture import administrative_state, acknowledged, parent_invite, parent_online, switch_invite
+    fresh_parent_profile()
+    unexpected = []
+    baseline = administrative_state(family)
+    def fixture(values):
+        adb('shell', f"run-as {APP} sh -c 'mkdir -p files && cat > files/kot-q2-fixture.json'", input=json.dumps(values))
+    network(True)
+    with parent_online(family, unexpected):
+        parent = parent_invite(family)
+        parent.update(invitation=family.origin + '/#pair=' + parent['token'], pin=family.identity['sha256'], pem=pem)
+        fixture(parent)
+        phase('parentAssociate')
+        device = acknowledged(family, parent['uid'])
+    network(False)
+    phase('parentOffline')
+    phase('parentPersist')
+    network(True)
+    with parent_online(family, unexpected):
+        phase('parentReconnect')
+        switch = switch_invite(family)
+        fixture({**parent, **switch})
+        phase('parentSwitch')
+        assert not any(d['device_id'] == device for d in family.api('GET', '/api/devices'))
+        acknowledged(family, switch['switch_uid'])
+    network(False)
+    phase('switchedOffline')
+    assert administrative_state(family) == baseline and not unexpected
+    print('Android parent lifecycle: six phases passed, read-only cold start, no administrative draft or replay, explicit logout and isolated child switch', flush=True)
+
+
+def run():
+    require_emulator()
     with tempfile.TemporaryDirectory(prefix='kot-q2-', dir=os.environ['RUNNER_TEMP']) as scratch, host_dns():
         root = Path(scratch)
         os.environ['MYROUTINE_DATA'] = str(root / 'data')
@@ -346,6 +394,14 @@ def run():
             assert_listener_stopped(port)
             network(False)
             phase('revokedOffline')
+            completed(uid, oid, op)
+            # Start a separate synthetic parent profile after all original
+            # child receipts, including the revoked pending undo, were proven.
+            from types import SimpleNamespace
+            family = SimpleNamespace(app=module.app, db=db, port=port, identity=wrong,
+                                     origin=origin, password=password, uid=uid, oid=oid, api=api,
+                                     offline=lambda: assert_listener_stopped(port))
+            parent_lifecycle(family, pem(wrong))
             completed(uid, oid, op)
         finally:
             force_stop()

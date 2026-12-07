@@ -236,6 +236,84 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         return signedDocument() + "&&me?.id===" + fixture.getInt("uid");
     }
 
+    private static final String SAVED = "OfflineWindow.get()";
+    private static final String DRAFT = "Q2 offline draft sentinel";
+    private static final String NO_DRAFT = "!JSON.stringify(OfflineWindow.get()).includes('" + DRAFT + "')&&" +
+            "!Object.keys(localStorage).some(k=>String(localStorage.getItem(k)).includes('" + DRAFT + "'))";
+
+    private void clickWhen(String label, String condition, String selector, String token) throws Exception {
+        // State check, DOM readiness and click in the same evaluation.
+        await(label, "(()=>{if(!(" + condition + "))return false;const b=document.querySelector(" + JSONObject.quote(selector) +
+                ");if(!b||!b.isConnected||b.disabled||b.closest('[hidden]'))return false;" +
+                (token == null ? "" : "const f=document.querySelector('#pair-token');if(!f||!f.isConnected||f.disabled||!f.form||f.form!==b.form)return false;f.value=" + JSONObject.quote(token) + ";") +
+                "b.click();return true})()");
+    }
+
+    private void ackParentWindow() throws Exception {
+        await("Committed offline window acknowledged", "(()=>{if(window.__kotQ2ParentAck===true)return true;" +
+                "if(!window.__kotQ2ParentAckInFlight){window.__kotQ2ParentAckInFlight=true;api('/offline/v1/status').then(v=>{window.__kotQ2ParentAck=!!v.synced_at}).catch(()=>{}).finally(()=>{window.__kotQ2ParentAckInFlight=false})}return false})()");
+    }
+
+    private void parentPhase(String phase) throws Exception {
+        String parent = account() + "&&me.role==='parent'&&paired===true&&" + SAVED + "?.paired===true&&" +
+                SAVED + ".user.id===me.id&&" + SAVED + ".user.role==='parent'&&" + SAVED + ".window.user_id===me.id&&" +
+                SAVED + ".window.role==='parent'&&" + SAVED + ".window.tasks.length===60&&" +
+                SAVED + ".window.tasks.filter(t=>t.title==='Q2 routine').length===30&&" +
+                SAVED + ".window.tasks.filter(t=>t.title==='Other private routine').length===30&&" +
+                SAVED + ".window.tasks.every(t=>!t.grant&&!t.undo_grant&&!t.checklist_grant)&&" +
+                SAVED + ".queue.length===0&&OfflineWindow.fresh(" + SAVED + ".window)";
+        if (phase.equals("parentAssociate")) {
+            assertFalse(NativeState.prefs(target).contains("origin"));
+            enrollment(fixture.getString("pin"), fixture.getString("pem"));
+            clickWhen("Exact parent invitation", signedDocument() + "&&document.querySelector('#pair-token')?.value===" +
+                    JSONObject.quote(fixture.getString("token")), "#pair-form button", null);
+            await("Parent planning and no child grants", parent + "&&!offlineMode&&AdminConnection.current()");
+            ackParentWindow();
+            assertEquals(fixture.getString("pin"), NativeState.prefs(target).getString("private_ca_pin", ""));
+            return;
+        }
+        if (List.of("parentOffline", "parentPersist", "parentReconnect").contains(phase)) {
+            boolean offline = !phase.equals("parentReconnect");
+            String state = parent + (offline ? "&&offlineMode&&!AdminConnection.current()" : "&&!offlineMode&&AdminConnection.current()");
+            clickWhen("Parent authenticated state and fresh planning", state + "&&!document.querySelector('#modal').open&&" + NO_DRAFT,
+                    "#nav a[href='#today']", null);
+            String dashboard = offline ? "&&document.querySelector('#parent-off-child')&&document.querySelector('#main').innerText.includes('Q2 routine')&&document.querySelector('#main').innerText.includes('Other private routine')&&!document.querySelector('[data-action=toggle],[data-off-window]')" : "";
+            clickWhen("Parent dashboard", state + dashboard, "#nav a[href='#routines']", null);
+            clickWhen("Real new routine form", state + "&&!document.querySelector('#modal').open", "[data-action=edit-routine][data-id=\"\"]", null);
+            String ready = state + "&&document.querySelector('#modal').open&&document.querySelector('#f-name')?.value===''&&" +
+                    "document.querySelector('#editor button[type=submit]')?.disabled===" + offline + "&&" + NO_DRAFT;
+            if (!phase.equals("parentOffline")) {
+                clickWhen("Fresh form and save availability", ready, "#cancel", null);
+                return;
+            }
+            await("Empty read-only editor", ready);
+            assertEquals("true", evaluate("(()=>{const n=document.querySelector('#f-name');n.value='" + DRAFT +
+                    "';n.dispatchEvent(new Event('input',{bubbles:true}));return !document.querySelector('#editor').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()"));
+            await("Blocked submission remains transient", state + "&&document.querySelector('#modal').open&&" +
+                    "document.querySelector('#editor button[type=submit]')?.disabled===true&&document.querySelector('#f-name')?.value==='" + DRAFT + "'&&" + NO_DRAFT);
+            return;
+        }
+        String id = Integer.toString(fixture.getInt("switch_occurrence"));
+        String child = signedDocument() + "&&me?.id===" + fixture.getInt("switch_uid") + "&&me.role==='child'&&" +
+                SAVED + "?.paired===true&&" + SAVED + ".user.id===me.id&&" + SAVED + ".user.role==='child'&&" +
+                SAVED + ".window.user_id===me.id&&" + SAVED + ".window.role==='child'&&" + SAVED + ".window.tasks.length===30&&" +
+                SAVED + ".window.tasks.every(t=>t.title==='Other private routine')&&" + SAVED + ".queue.length===0&&" +
+                "OfflineWindow.fresh(" + SAVED + ".window)&&!document.querySelector('#main').innerText.includes('Q2 routine')&&" + NO_DRAFT;
+        if (phase.equals("switchedOffline")) {
+            await("Switched child's isolated cold start", child + "&&offlineMode&&document.querySelector('[data-off-window=\"" + id + "\"]')?.checked===false");
+            return;
+        }
+        assertEquals("parentSwitch", phase);
+        clickWhen("Explicit parent logout", parent + "&&!offlineMode&&AdminConnection.current()", "#logout", null);
+        String loggedOut = signedDocument() + "&&me===null&&!OfflineWindow.get()";
+        clickWhen("Parent data inaccessible before pairing", loggedOut + "&&document.querySelector('#login')&&!document.querySelector('#main').innerText.includes('Q2 routine')&&!document.querySelector('#main').innerText.includes('Other private routine')", "#pair-open", null);
+        String token = fixture.getString("switch_token");
+        assertTrue(token.matches("[A-Za-z0-9_-]{43}"));
+        clickWhen("Explicit other-child invitation", loggedOut + "&&document.querySelector('#pair-token')", "#pair-form button", token);
+        await("Only new child's data", child + "&&!offlineMode&&paired===true&&document.querySelector('[data-action=toggle][data-id=\"" + id + "\"]')?.getAttribute('aria-pressed')==='false'");
+        ackParentWindow();
+    }
+
     public void testLifecyclePhase() throws Exception {
         Bundle args = InstrumentationRegistry.getArguments();
         assertEquals("1", args.getString("kotSynthetic"));
@@ -255,7 +333,9 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             assertNotNull("Accessibility service required", info);
             info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
             inst.getUiAutomation().setServiceInfo(info);
-            if (phase.equals("associate")) {
+            if (List.of("parentAssociate", "parentOffline", "parentPersist", "parentReconnect", "parentSwitch", "switchedOffline").contains(phase)) {
+                parentPhase(phase);
+            } else if (phase.equals("associate")) {
                 assertFalse(NativeState.prefs(target).contains("origin"));
                 enrollment("0000000000000000000000000000000000000000000000000000000000000000", fixture.getString("pem")); rejected();
                 enrollment(fixture.getString("otherPin"), fixture.getString("otherPem")); rejected();

@@ -73,3 +73,63 @@ def test_observer_rejects_even_failed_admin_attempt(family):
                 call(device(family), family.origin, 'POST', '/api/routines', {'name': 'Q2 offline draft sentinel'})
             assert rejected.value.code == 401
     assert unexpected == [True]
+
+
+def test_android_parent_orchestration_real_https(family, monkeypatch):
+    """Only ADB/UI are doubles; all server mutations, grants and ACKs are real."""
+    import android_q2_associated as harness
+    import json
+    client = device(family)
+    actions = []
+    fixture = {}
+    def fake_adb(*args, input=None, **kw):
+        assert args[0] == 'shell' and 'kot-q2-fixture.json' in args[1]
+        fixture.update(json.loads(input))
+    def fake_phase(name):
+        actions.append(name)
+        if name == 'parentAssociate':
+            assert call(client, family.origin, 'POST', '/api/pairing/redeem', {'token': fixture['token']})['user']['id'] == fixture['uid']
+            assert len(delivery(client, family, 'parent')['tasks']) == 60
+        elif name == 'parentSwitch':
+            call(client, family.origin, 'POST', '/api/logout')
+            assert call(client, family.origin, 'POST', '/api/pairing/redeem', {'token': fixture['switch_token']})['user']['id'] == fixture['switch_uid']
+            assert all(t['title'] == 'Other private routine' for t in delivery(client, family, 'child')['tasks'])
+        elif name == 'parentReconnect':
+            assert call(client, family.origin, 'GET', '/api/me')['user']['role'] == 'parent'
+        else:
+            family.offline()
+    monkeypatch.setattr(harness, 'fresh_parent_profile', lambda: actions.append('reset'))
+    monkeypatch.setattr(harness, 'network', lambda enabled: actions.append(enabled))
+    monkeypatch.setattr(harness, 'adb', fake_adb)
+    monkeypatch.setattr(harness, 'phase', fake_phase)
+    harness.parent_lifecycle(family, 'synthetic CA')
+    assert actions == ['reset', True, 'parentAssociate', False, 'parentOffline', 'parentPersist',
+                       True, 'parentReconnect', 'parentSwitch', False, 'switchedOffline']
+
+
+def test_ios_parent_controller_real_https(family):
+    """The second simulator controller uses real TLS, DB, receipts and auth."""
+    from ios_q2_associated import ParentController
+    client = device(family)
+    controller = ParentController(family)
+    try:
+        controller.start()
+        controller.parent = parent_invite(family)
+        controller.switch = switch_invite(family)
+        p, s = controller.parent, controller.switch
+        assert call(client, family.origin, 'POST', '/api/pairing/redeem', {'token': p['token']})['user']['id'] == p['uid']
+        assert len(delivery(client, family, 'parent')['tasks']) == 60
+        controller.transition('parentAssociated')
+        controller.transition('parentOffline')
+        controller.transition('parentPersist')
+        controller.transition('parentReconnect')
+        assert call(client, family.origin, 'GET', '/api/me')['user']['role'] == 'parent'
+        call(client, family.origin, 'POST', '/api/logout')
+        assert call(client, family.origin, 'POST', '/api/pairing/redeem', {'token': s['switch_token']})['user']['id'] == s['switch_uid']
+        assert len(delivery(client, family, 'child')['tasks']) == 30
+        controller.transition('parentSwitched')
+        controller.transition('switchedOffline')
+        controller.transition('parentFinished')
+        assert controller.finished
+    finally:
+        controller.close()

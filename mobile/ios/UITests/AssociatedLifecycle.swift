@@ -289,4 +289,149 @@ final class AssociatedLifecycle: XCTestCase {
         stop()
         try await checkpoint("finished")
     }
+
+    @MainActor func testParentLifecycle() async throws {
+        continueAfterFailure = false
+        let env = ProcessInfo.processInfo.environment
+        let invitation = try XCTUnwrap(env["KOT_Q2_INVITATION"])
+        let control = try XCTUnwrap(env["KOT_Q2_CONTROL"])
+        let nonce = try XCTUnwrap(env["KOT_Q2_NONCE"])
+        let switchToken = try XCTUnwrap(env["KOT_Q2_SWITCH_TOKEN"])
+        let labels = try JSONDecoder().decode([String: [String]].self, from: Data(try XCTUnwrap(env["KOT_Q2_UI_LABELS"]).utf8))
+        let pairLabels = try XCTUnwrap(labels["Associer"])
+        XCTAssertNotNil(invitation.range(of: #"\Ahttps://127\.0\.0\.1:[0-9]{1,5}/#pair=[A-Za-z0-9_-]{43}\z"#, options: .regularExpression))
+        XCTAssertNotNil(control.range(of: #"\Ahttps://127\.0\.0\.1:[0-9]{1,5}\z"#, options: .regularExpression))
+        XCTAssertNotNil(switchToken.range(of: #"\A[A-Za-z0-9_-]{43}\z"#, options: .regularExpression))
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 140
+        config.timeoutIntervalForResource = 145
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        func checkpoint(_ name: String) async throws {
+            var request = URLRequest(url: try XCTUnwrap(URL(string: control + "/" + name)))
+            request.httpMethod = "POST"
+            request.setValue(nonce, forHTTPHeaderField: "X-Kot-Phase")
+            let (_, response) = try await session.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204, "Parent fixture phase: " + name)
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        func stop() { app.terminate(); XCTAssertEqual(app.state, .notRunning) }
+        func launch() { app.launch(); XCTAssertEqual(app.state, .runningForeground) }
+        defer { if app.state != .notRunning { app.terminate() } }
+        launch()
+        let address = app.textFields["kot-setup-address"]
+        try await waitFor("Parent native setup") { address.exists && address.isHittable }
+        address.tap(); address.typeText(invitation)
+        XCTAssertTrue((address.value as? String) == invitation, "Parent invitation input differs")
+        let connect = app.buttons["kot-setup-connect"]
+        let go = app.keyboards.buttons["Go"].firstMatch
+        if connect.isHittable && connect.isEnabled { connect.tap() }
+        else if go.isHittable && go.isEnabled { go.tap() }
+        else {
+            let scroll = app.scrollViews.firstMatch
+            if scroll.exists { scroll.swipeUp() }
+            try await waitFor("Parent Connect", timeout: 10) { connect.isHittable && connect.isEnabled }
+            connect.tap()
+        }
+        let web = app.webViews.firstMatch
+        let pair = web.buttons.matching(NSPredicate(format: "label IN %@", pairLabels)).firstMatch
+        let token = String(invitation.suffix(43))
+        try await waitFor("Exact parent pairing form") {
+            web.exists && web.textFields.allElementsBoundByIndex.filter { ($0.value as? String) == token }.count == 1 && pair.exists && pair.isEnabled && pair.isHittable
+        }
+        pair.tap()
+        func familyVisible() -> Bool {
+            web.exists && containsTitle(web, "Q2 routine") && containsTitle(web, "Other private routine")
+        }
+        func childControls(_ title: String, _ names: Set<String>) -> [XCUIElement] {
+            web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title))
+                .allElementsBoundByIndex.filter { $0.exists && [.button, .checkBox, .switch, .other].contains($0.elementType) && names.contains(AssociatedUIContract.normalized($0.label)) && ($0.elementType != .other || checked($0) != nil || AssociatedUIContract.normalized($0.label) != title) }
+        }
+        try await waitFor("Associated parent dashboard") { familyVisible() && web.buttons["Sign out"].exists }
+        print("Q2 parent UI: parent associated UI")
+        try await checkpoint("parentAssociated")
+        stop(); try await checkpoint("parentOffline"); launch()
+        let routine = web.links["Routines"]
+        let today = web.links["Today"]
+        let newRoutine = web.buttons["+ New routine"]
+        let field = web.textFields["Name"]
+        let save = web.buttons["Save"]
+        let cancel = web.buttons["Cancel"]
+        let draft = "Q2 offline draft sentinel"
+        func openToday() async throws {
+            try await waitFor("Parent Today navigation") { today.exists && today.isHittable && today.isEnabled }
+            today.tap()
+        }
+        func openEditor() async throws {
+            try await waitFor("Parent navigation available") { routine.exists && today.exists }
+            for _ in 0..<4 {
+                if routine.isHittable { break }
+                today.swipeLeft()
+            }
+            try await waitFor("Routines navigation hittable") { routine.isHittable && routine.isEnabled }
+            routine.tap()
+            try await waitFor("New routine control") { newRoutine.exists && newRoutine.isHittable && newRoutine.isEnabled }
+            newRoutine.tap()
+            try await waitFor("Actual routine editor") { field.exists && field.isEnabled && save.exists && cancel.exists }
+        }
+        try await openToday()
+        try await waitFor("Read-only parent offline planning") { familyVisible() && web.staticTexts["Filter by child"].exists }
+        for title in ["Q2 routine", "Other private routine"] {
+            let names = AssociatedUIContract.actionLabels(["Complete", "Cancel"], title: title).union([title])
+            XCTAssertTrue(childControls(title, names).isEmpty, "Parent offline task actions must be absent")
+        }
+        try await openEditor()
+        XCTAssertFalse(save.isEnabled, "Offline administrative Save must be disabled")
+        XCTAssertTrue((field.value as? String ?? "").isEmpty)
+        field.tap(); field.typeText(draft)
+        XCTAssertTrue((field.value as? String) == draft && !save.isEnabled)
+        print("Q2 parent UI: parent offline read-only")
+        stop(); try await checkpoint("parentPersist"); launch()
+        try await openToday()
+        try await waitFor("Parent still offline") { familyVisible() && web.staticTexts["Filter by child"].exists }
+        try await openEditor()
+        XCTAssertTrue((field.value as? String ?? "").isEmpty && !save.isEnabled, "Offline draft must not persist")
+        print("Q2 parent UI: parent draft absent after restart")
+        stop(); try await checkpoint("parentReconnect"); launch()
+        try await openToday()
+        try await waitFor("Parent online planning") { familyVisible() && web.buttons["Sign out"].exists }
+        try await openEditor()
+        try await waitFor("Authenticated online Save") { save.exists && save.isEnabled }
+        XCTAssertTrue((field.value as? String ?? "").isEmpty, "Offline draft must not replay")
+        for _ in 0..<4 {
+            if cancel.isHittable { break }
+            web.swipeUp()
+        }
+        try await waitFor("Cancel the empty online editor") { cancel.isHittable && cancel.isEnabled }
+        cancel.tap()
+        print("Q2 parent UI: parent reconnected editor")
+        let logout = web.buttons["Sign out"]
+        try await waitFor("Parent explicit logout") { logout.exists && logout.isHittable && logout.isEnabled }
+        logout.tap()
+        let pairOpen = web.buttons["Pair a device"]
+        try await waitFor("Logged out and private planning absent") {
+            web.textFields["Username"].exists && web.secureTextFields["Password"].exists && pairOpen.isHittable && !containsTitle(web, "Q2 routine") && !containsTitle(web, "Other private routine")
+        }
+        pairOpen.tap()
+        let code = web.textFields["Pairing code"]
+        try await waitFor("Child association input") { code.exists && code.isEnabled && code.isHittable }
+        code.tap(); code.typeText(switchToken)
+        XCTAssertTrue((code.value as? String) == switchToken, "Child invitation input differs")
+        if !pair.isHittable { web.swipeUp() }
+        try await waitFor("Child association action") { pair.exists && pair.isEnabled && pair.isHittable }
+        pair.tap()
+        let childTitle = "Other private routine"
+        let open = AssociatedUIContract.actionLabels(["Complete"], title: childTitle)
+        try await waitFor("Other child only") { childControls(childTitle, open).count == 1 && !containsTitle(web, "Q2 routine") }
+        print("Q2 parent UI: parent switched child")
+        try await checkpoint("parentSwitched")
+        stop(); try await checkpoint("switchedOffline"); launch()
+        try await waitFor("Other child's isolated offline task") {
+            let controls = childControls(childTitle, [childTitle]).filter { checked($0) == false && $0.isEnabled }
+            return controls.count == 1 && !containsTitle(web, "Q2 routine")
+        }
+        print("Q2 parent UI: switched child offline")
+        stop(); try await checkpoint("parentFinished")
+    }
 }

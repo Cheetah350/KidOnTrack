@@ -167,6 +167,7 @@ def simulator(template, identity):
 
 class Controller:
     """Monotonic phase admission. A missing/failed transition cannot count as success."""
+    phases = PHASES
     def __init__(self, family, recovery_factory=None):
         self.family = family
         self.recovery_factory = recovery_factory
@@ -198,7 +199,7 @@ class Controller:
 
     def transition(self, name):
         with self.lock:
-            if self.failed or self.next >= len(PHASES) or name != PHASES[self.next]:
+            if self.failed or self.next >= len(self.phases) or name != self.phases[self.next]:
                 self.failed = True
                 raise RuntimeError('Unexpected synthetic phase')
             try:
@@ -265,7 +266,62 @@ class Controller:
 
     @property
     def finished(self):
-        return self.next == len(PHASES) and not self.failed and self.listener is None
+        return self.next == len(self.phases) and not self.failed and self.listener is None
+
+
+class ParentController(Controller):
+    """A separate, fresh simulator. Preserve the completed child campaign."""
+    phases = ('parentAssociated', 'parentOffline', 'parentPersist', 'parentReconnect',
+              'parentSwitched', 'switchedOffline', 'parentFinished')
+
+    def __init__(self, family):
+        from q2_parent_fixture import administrative_state
+        super().__init__(family)
+        self.unexpected = []
+        self.baseline = administrative_state(family)
+        self.parent = None
+        self.switch = None
+
+    def start(self):
+        from q2_parent_fixture import parent_online
+        if self.listener is not None:
+            raise RuntimeError('Family listener already started')
+        listener = parent_online(self.family, self.unexpected)
+        listener.__enter__()
+        self.listener = listener
+
+    def ack(self, uid):
+        from q2_parent_fixture import acknowledged
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                return acknowledged(self.family, uid)
+            except AssertionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.3)
+
+    def _transition(self, name):
+        from q2_parent_fixture import administrative_state
+        f = self.family
+        if name == 'parentAssociated':
+            self.device = self.ack(self.parent['uid'])
+        elif name == 'parentOffline':
+            self.stop()
+        elif name == 'parentPersist':
+            f.offline()
+        elif name == 'parentReconnect':
+            self.start()
+        elif name == 'parentSwitched':
+            assert not any(d['device_id'] == self.device for d in f.api('GET', '/api/devices'))
+            self.ack(self.switch['switch_uid'])
+        elif name == 'switchedOffline':
+            self.stop()
+        elif name == 'parentFinished':
+            f.offline()
+            assert administrative_state(f) == self.baseline and not self.unexpected
+        else:
+            raise RuntimeError('Unknown parent phase')
 
 
 @contextmanager
@@ -280,7 +336,7 @@ def control_server(controller, identity):
         def do_POST(self):
             if not secrets.compare_digest(self.headers.get('X-Kot-Phase', ''), nonce):
                 status = 403
-            elif self.headers.get('Content-Length', '0') != '0' or self.path[1:] not in PHASES:
+            elif self.headers.get('Content-Length', '0') != '0' or self.path[1:] not in controller.phases:
                 status = 400
             else:
                 try:
@@ -322,6 +378,52 @@ def shell_recovery(device, built):
         raise ValueError('Unexpected pending profile migration')
     return Recovery(data, root / 'generations', built / 'kot-shell',
                     lambda: signed.marker(checked(root / 'profile-v1', data), signed.UUID))
+
+
+def run_parent(template, xctestrun, root, family):
+    from q2_parent_fixture import parent_invite, switch_invite
+    # Set only the synthetic parent locale, before the read-only observer.
+    with family.online():
+        assert family.api('PUT', '/api/preferences', {'language': 'en'})['ok']
+    controller = ParentController(family)
+    configured = xctestrun.with_name('kot-q2-parent.xctestrun')
+    if configured.exists():
+        raise RuntimeError('Unexpected prior parent UI configuration')
+    try:
+        with simulator(template, family.identity) as device, control_server(controller, family.identity) as (origin, nonce):
+            controller.start()
+            controller.parent = parent_invite(family)
+            controller.switch = switch_invite(family)
+            invitation = family.origin + '/#pair=' + controller.parent['token']
+            configure_xctestrun(xctestrun, configured, {'KOT_Q2_INVITATION': invitation,
+                'KOT_Q2_CONTROL': origin, 'KOT_Q2_NONCE': nonce,
+                'KOT_Q2_SWITCH_TOKEN': controller.switch['switch_token'],
+                'KOT_Q2_UI_LABELS': json.dumps(ui_labels(Path(__file__).resolve().parents[1] / 'kidontrack/static/locales'), ensure_ascii=False)})
+            result = subprocess.run(['xcodebuild', 'test-without-building', '-xctestrun', str(configured),
+                '-destination', 'platform=iOS Simulator,id='+device, '-parallel-testing-enabled', 'NO',
+                '-only-testing:'+TARGET+'/AssociatedLifecycle/testParentLifecycle', '-resultBundlePath', str(root/'parent.xcresult')],
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+            receipts = ('parent associated UI', 'parent offline read-only', 'parent draft absent after restart',
+                        'parent reconnected editor', 'parent switched child', 'switched child offline')
+            for line in result.stdout.splitlines():
+                if line.strip() in {'Q2 parent UI: '+value for value in receipts}:
+                    print(line.strip(), flush=True)
+            if result.returncode or not controller.finished:
+                report_native_startup(device)
+                # XCTest logs may contain synthetic invitation text. Report only
+                # the approved phase labels, not raw output or xcresult.
+                raise RuntimeError('iOS parent lifecycle not fully executed')
+            built = xctestrun.parent / 'Debug-iphonesimulator/KidOnTrack.app'
+            with (built / 'Info.plist').open('rb') as stream:
+                info = plistlib.load(stream)
+            bundle = info['KotShellBundle']
+            if info['CFBundleIdentifier'] != smoke.BUNDLE or not re.fullmatch('[a-f0-9]{64}', bundle):
+                raise RuntimeError('Expected independently signed parent application')
+            signed.state(associated_data(device) / 'Library/Application Support/NativeShell', bundle, signed.inventory(built / 'kot-shell'))
+            print('iOS parent lifecycle: seven host receipts, read-only cold start, no administrative draft or replay, explicit logout and isolated child switch', flush=True)
+    finally:
+        configured.unlink(missing_ok=True)
+        controller.close()
 
 
 def run(template, xctestrun):
@@ -369,6 +471,8 @@ def run(template, xctestrun):
                 data = associated_data(device)
                 signed.state(data / 'Library/Application Support/NativeShell', bundle, signed.inventory(built / 'kot-shell'))
                 print('iOS associated lifecycle: exact thirteen host receipts, UI test passed, three shell recoveries and pending undo revoked, verified shell and one server replay', flush=True)
+            run_parent(template, xctestrun, root, family)
+            family.completed(True, controller.op)
         finally:
             configured.unlink(missing_ok=True)
             controller.close()
