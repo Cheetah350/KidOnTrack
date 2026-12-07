@@ -126,6 +126,9 @@ final class AssociatedLifecycle: XCTestCase {
         // merely any pairing button, and select only the translated action.
         let pairs = web.buttons.matching(NSPredicate(format: "label IN %@", pairLabels))
         let pair = pairs.firstMatch
+        func nativeFailure() -> String? {
+            failures.first { app.staticTexts["kot-web-" + $0].exists }
+        }
         try await waitFor("Real signed pairing form with exact invitation", diagnostic: {
             let fields = web.textFields.allElementsBoundByIndex
             let storage = web.staticTexts.matching(NSPredicate(format: "label IN %@", storageLabels)).count
@@ -133,8 +136,12 @@ final class AssociatedLifecycle: XCTestCase {
             return "fields=\(fields.count), exact=\(fields.filter { ($0.value as? String) == token }.count), buttons=\(pairs.count), storageError=\(storage), login=\(login), alerts=\(app.alerts.count)"
         }) {
             let fields = web.textFields.allElementsBoundByIndex
-            return fields.filter { ($0.value as? String) == token }.count == 1 &&
-                pairs.count == 1 && pair.isEnabled && pair.isHittable
+            return nativeFailure() != nil || (fields.filter { ($0.value as? String) == token }.count == 1 &&
+                pairs.count == 1 && pair.isEnabled && pair.isHittable)
+        }
+        if let issue = nativeFailure() {
+            XCTFail("Q2 signed WebView failed: " + issue)
+            throw NSError(domain: "Q2UITest", code: 4)
         }
         print("Q2 UI: exact pairing form ready")
         pair.tap()

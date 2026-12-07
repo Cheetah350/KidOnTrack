@@ -2,6 +2,19 @@ import Foundation
 import CryptoKit
 import Security
 import WebKit
+#if DEBUG && targetEnvironment(simulator)
+import OSLog
+#endif
+
+// Value-free startup breadcrumbs for the disposable Debug simulator only.
+// Never log document URLs, invitation fragments, cookie values or family data.
+enum NativeShellStartupTrace {
+    static func record(_ event: String) {
+        #if DEBUG && targetEnvironment(simulator)
+        Logger(subsystem: "org.kidontrack.app", category: "signed-startup").notice("\(event, privacy: .public)")
+        #endif
+    }
+}
 
 /// Build-time authorization is part of the signed app, not family-server input.
 struct NativeShellAuthorization {
@@ -125,6 +138,7 @@ enum NativeShellVault {
         q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &result)
+        NativeShellStartupTrace.record("vault-read \(status)")
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = result as? Data, data.count <= 1024 else { throw NativeShellPolicy.Rejected.session }
         return data
@@ -202,9 +216,10 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         session = URLSession(configuration: config, delegate: NativeShellNoRedirect(), delegateQueue: nil)
         super.init()
         Self.current?.detach(); Self.current = self
+        NativeShellStartupTrace.record("transport-created")
     }
-    func navigationStarted() { documentState.navigationStarted(); backup.cancel() }
-    func navigationCommitted() { if active { documentState.navigationCommitted() } }
+    func navigationStarted() { documentState.navigationStarted(); backup.cancel(); NativeShellStartupTrace.record("navigation-started") }
+    func navigationCommitted() { if active { documentState.navigationCommitted(); NativeShellStartupTrace.record("navigation-committed") } }
     func detach() { active = false; navigationStarted(); tasks.removeAll(); session.invalidateAndCancel() }
     static func erase(profile: String, origin: String) throws {
         current?.detach(); current = nil
@@ -226,6 +241,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard allowed, let url = urlSchemeTask.request.url, urlSchemeTask.request.httpMethod == "GET",
               let target = NativeShellPolicy.target(url, host: host), let asset = NativeShellPolicy.asset(target) else {
+            NativeShellStartupTrace.record("resource-rejected")
             urlSchemeTask.didFailWithError(NativeShellPolicy.Rejected.request); return
         }
         let id = ObjectIdentifier(urlSchemeTask as AnyObject)
@@ -251,8 +267,14 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"]) else { throw NativeShellPolicy.Rejected.response }
                 guard tasks.removeValue(forKey: id) != nil else { return }
                 task.didReceive(response); task.didReceive(bytes); task.didFinish()
+                if asset == "/" { NativeShellStartupTrace.record("document-served") }
+                else if asset == "/static/native-transport.js" { NativeShellStartupTrace.record("transport-script-served") }
+                else if asset.hasPrefix("/static/app.js?") { NativeShellStartupTrace.record("app-script-served") }
             } catch {
-                if tasks.removeValue(forKey: id) != nil { task.didFailWithError(NativeShellPolicy.Rejected.response) }
+                if tasks.removeValue(forKey: id) != nil {
+                    NativeShellStartupTrace.record("resource-failed")
+                    task.didFailWithError(NativeShellPolicy.Rejected.response)
+                }
             }
         }
     }
@@ -262,8 +284,14 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard allowed, documentState.committed, message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
               NativeShellPolicy.document(url, host: host),
-              let request = try? NativeShellPolicy.bridgeMessage(message.body) else { replyHandler(nil, "Native request rejected"); return }
-        if request == .storageReady { documentState.markStorageReady(); replyHandler(true, nil); return }
+              let request = try? NativeShellPolicy.bridgeMessage(message.body) else {
+            NativeShellStartupTrace.record("bridge-rejected")
+            replyHandler(nil, "Native request rejected"); return
+        }
+        if request == .storageReady {
+            documentState.markStorageReady(); NativeShellStartupTrace.record("storage-ready")
+            replyHandler(true, nil); return
+        }
         if request == .cancelBackup { backup.cancel(); replyHandler(true, nil); return }
         if case .backupExport(let userID) = request {
             let epoch = documentState.epoch

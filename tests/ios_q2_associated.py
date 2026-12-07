@@ -57,6 +57,42 @@ def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
+NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|document-probe-unavailable)')
+
+
+def native_receipts(output):
+    """Allow only fixed simulator startup events, never raw unified logs."""
+    records = json.loads(output)
+    if not isinstance(records, list):
+        raise ValueError('Unexpected simulator log format')
+    result = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        event = record.get('eventMessage')
+        if (record.get('subsystem') == 'org.kidontrack.app' and record.get('category') == 'signed-startup'
+                and isinstance(event, str) and NATIVE_RECEIPT.fullmatch(event)):
+            result.append(event)
+    return result[-120:]
+
+
+def report_native_startup(device):
+    # The simulator is the dedicated disposable Q2 instance. Do not query
+    # the host log, export xcresult, or dump raw URL/JS error strings.
+    try:
+        result = smoke.run('xcrun', 'simctl', 'spawn', device, 'log', 'show', '--last', '20m',
+                           '--style', 'json', '--predicate',
+                           'subsystem == "org.kidontrack.app" AND category == "signed-startup"', timeout=60)
+        events = native_receipts(result.stdout)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        print('Q2 native startup diagnostics unavailable', flush=True)
+        return
+    if not events:
+        print('Q2 native startup diagnostics empty', flush=True)
+    for event in events:
+        print('Q2 native:', event, flush=True)
+
+
 def configure_xctestrun(source, dest, values):
     """Edit only the standalone UI test runner environment, not the target app."""
     with source.open('rb') as stream:
@@ -280,6 +316,7 @@ def run(template, xctestrun):
                 for line in ui_receipts(result.stdout):
                     print(line, flush=True)
                 if result.returncode or not controller.finished:
+                    report_native_startup(device)
                     tail = '\n'.join(result.stdout.splitlines()[-60:]).replace(invitation, '[fixture invitation]').replace(fixture['token'], '[fixture token]').replace(nonce, '[fixture nonce]')
                     print(tail[-12000:], flush=True)
                     raise RuntimeError('iOS associated lifecycle not fully executed')

@@ -270,3 +270,51 @@ def test_ui_receipts_allow_only_fixed_stages_and_structural_diagnostics():
              'Q2 UI: diagnostic fields=2, exact=1, buttons=1, storageError=0, login=0, alerts=0 token=synthetic-secret',
              'Q2 UI: TLS preflight passed synthetic-secret', 'Q2 UI: diagnostic setup=maybe, connect=false, web=false, alerts=0']
     assert harness.ui_receipts('\n'.join(noise + ['  '+line for line in safe] + noise)) == safe
+
+
+
+def test_native_receipts_reject_raw_log_values():
+    allowed = ['vault-read -25300', 'vault-read -34018', 'transport-created', 'transport-init-failed',
+               'navigation-started', 'navigation-committed', 'navigation-finished', 'navigation-failed',
+               'document-served', 'transport-script-served', 'app-script-served', 'resource-rejected',
+               'resource-failed', 'bridge-rejected', 'storage-ready', 'document-probe 1111100000',
+               'document-probe-unavailable']
+    def record(event, subsystem='org.kidontrack.app', category='signed-startup'):
+        return {'eventMessage': event, 'subsystem': subsystem, 'category': category}
+    noise = [record('vault-read synthetic-secret'), record('document-probe 1111100000 synthetic-secret'),
+             record('https://fixture.invalid/#pair=synthetic-secret'), record('storage-ready', 'other'),
+             record('storage-ready', category='other'), record('document-probe 1111'), record(None), None]
+    assert harness.native_receipts(json.dumps(noise + [record(event) for event in allowed])) == allowed
+    assert len(harness.native_receipts(json.dumps([record('storage-ready')]*150))) == 120
+    with pytest.raises(ValueError):
+        harness.native_receipts('{}')
+
+
+@pytest.mark.parametrize('fault', ['none', 'timeout', 'invalid', 'empty'])
+def test_native_diagnostic_reads_only_dedicated_simulator(monkeypatch, capsys, fault):
+    device = '12345678-1234-1234-1234-123456789abc'
+    def fake(*args, **kw):
+        assert args[:5] == ('xcrun', 'simctl', 'spawn', device, 'log')
+        assert args[5:] == ('show', '--last', '20m', '--style', 'json', '--predicate',
+                            'subsystem == "org.kidontrack.app" AND category == "signed-startup"')
+        assert kw['timeout'] == 60
+        if fault == 'timeout':
+            raise TimeoutExpired(args, 60)
+        output = 'synthetic-private-log' if fault == 'invalid' else json.dumps([] if fault == 'empty' else [
+            {'eventMessage': 'vault-read -34018', 'subsystem': 'org.kidontrack.app', 'category': 'signed-startup'},
+            {'eventMessage': 'synthetic-private-log', 'subsystem': 'org.kidontrack.app', 'category': 'signed-startup'}])
+        return CompletedProcess(args, 0, output, '')
+    monkeypatch.setattr(harness.smoke, 'run', fake)
+    harness.report_native_startup(device)
+    expected = 'Q2 native: vault-read -34018' if fault == 'none' else ('Q2 native startup diagnostics empty' if fault == 'empty' else 'Q2 native startup diagnostics unavailable')
+    assert capsys.readouterr().out.strip() == expected
+
+
+def test_associated_simulator_build_uses_adhoc_signing_only_for_native_fixture():
+    workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/ios.yml').read_text()
+    build = workflow.split('name: Build signed app and associated UI test runner', 1)[1].split('name: Exercise associated iOS lifecycle', 1)[0]
+    assert 'CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=-' in build
+    assert '/usr/bin/codesign --verify --deep --strict' in build
+    assert 'CODE_SIGNING_ALLOWED=NO' not in build
+    assert workflow.count('CODE_SIGN_IDENTITY=-') == 1
+    assert 'CODE_SIGNING_ENTITLEMENTS=' not in build

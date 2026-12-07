@@ -69,6 +69,7 @@ struct RootView: View {
                 if let failure {
                     VStack(alignment: .leading) {
                         Text(failureNotice(failure)).font(.callout)
+                            .accessibilityIdentifier("kot-web-\(failure)")
                         Button("Connect") { retry += 1 }
                             .buttonStyle(.bordered)
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -416,8 +417,20 @@ struct SecureWeb: UIViewRepresentable {
                 configuration.userContentController.addUserScript(WKUserScript(
                     source: "Object.defineProperties(window,{__kotNativeVerifiedShell:{value:true},__kotIOSNativeTransport:{value:true}});",
                     injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                #if DEBUG && targetEnvironment(simulator)
+                configuration.userContentController.addUserScript(WKUserScript(
+                    source: #"""
+                    (()=>{const state={error:false,rejection:false,csp:false};
+                    Object.defineProperty(window,'__kotStartupDiagnostic',{value:state});
+                    window.addEventListener('error',()=>{state.error=true},true);
+                    window.addEventListener('unhandledrejection',()=>{state.rejection=true});
+                    window.addEventListener('securitypolicyviolation',()=>{state.csp=true});})();
+                    """#,
+                    injectionTime: .atDocumentStart, forMainFrameOnly: true))
+                #endif
                 target = local
             } catch {
+                NativeShellStartupTrace.record("transport-init-failed")
                 DispatchQueue.main.async { failure = .nativeShell }
                 return WKWebView(frame: .zero, configuration: configuration)
             }
@@ -482,6 +495,14 @@ struct SecureWeb: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             if active { summaryDocumentCommitted = false; activeNavigation = navigation; nativeTransport?.navigationStarted() }
+            #if DEBUG && targetEnvironment(simulator)
+            if nativeMode, active, let navigation {
+                DispatchQueue.main.asyncAfter(deadline: .now()+18) { [weak self, weak webView] in
+                    guard let self, let webView, self.active, navigation === self.activeNavigation else { return }
+                    self.traceDocument(webView)
+                }
+            }
+            #endif
         }
 
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -489,13 +510,37 @@ struct SecureWeb: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            if active, let navigation, navigation === activeNavigation { failure.wrappedValue = nil }
+            if active, let navigation, navigation === activeNavigation {
+                failure.wrappedValue = nil
+                if nativeMode { NativeShellStartupTrace.record("navigation-finished") }
+            }
         }
+
+        #if DEBUG && targetEnvironment(simulator)
+        private func traceDocument(_ view: WKWebView) {
+            // Return only booleans. Never export DOM text, URL, storage values
+            // or JS exception messages (which can include invitation codes).
+            view.evaluateJavaScript(#"""
+            (()=>{const s=window.__kotStartupDiagnostic||{};return [
+                !!document.querySelector('#main'),window.__kotIOSNativeTransport===true,
+                typeof KotNativeTransport!=='undefined',typeof OfflineWindow!=='undefined',
+                typeof me!=='undefined',!!document.querySelector('#pair-form'),
+                !!document.querySelector('#login'),s.error===true,s.rejection===true,s.csp===true
+            ].map(Number).join('')})()
+            """#) { value, _ in
+                guard let bits = value as? String, bits.range(of: #"\A[01]{10}\z"#, options: .regularExpression) != nil else {
+                    NativeShellStartupTrace.record("document-probe-unavailable"); return
+                }
+                NativeShellStartupTrace.record("document-probe " + bits)
+            }
+        }
+        #endif
 
         private func failedNavigation(_ navigation: WKNavigation?, _ error: Error) {
             guard active, let navigation, navigation === activeNavigation,
                   let issue = NativeWebFailure.classify(error) else { return }
             summaryDocumentCommitted = false
+            if nativeMode { NativeShellStartupTrace.record("navigation-failed") }
             failure.wrappedValue = issue
         }
 

@@ -122,7 +122,10 @@ jobs:
           pin=$(/usr/libexec/PlistBuddy -c 'Print :KotShellPin' "$app/Info.plist")
           bundle=$(/usr/libexec/PlistBuddy -c 'Print :KotShellBundle' "$app/Info.plist")
           cd mobile/ios
-          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrackAssociated -configuration Debug -destination "platform=iOS Simulator,id=$KOT_IOS_DEVICE" -derivedDataPath "$RUNNER_TEMP/kot-ios-q2" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO "KOT_SHELL_KEY_HEX=$key" "KOT_SHELL_KEY_SHA256=$pin" "KOT_SHELL_BUNDLE_ID=$bundle" build-for-testing
+          xcodebuild -project KidOnTrack.xcodeproj -scheme KidOnTrackAssociated -configuration Debug -destination "platform=iOS Simulator,id=$KOT_IOS_DEVICE" -derivedDataPath "$RUNNER_TEMP/kot-ios-q2" CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO "KOT_SHELL_KEY_HEX=$key" "KOT_SHELL_KEY_SHA256=$pin" "KOT_SHELL_BUNDLE_ID=$bundle" build-for-testing
+          # Q2 exercises the real Keychain. Keep Xcode simulator signing enabled
+          # and verify the assembled app; no signing secrets or custom entitlements.
+          /usr/bin/codesign --verify --deep --strict "$RUNNER_TEMP/kot-ios-q2/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
       - name: Exercise associated iOS lifecycle on a fresh synthetic simulator
         run: |
           set -euo pipefail
