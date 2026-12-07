@@ -294,6 +294,7 @@ def test_ui_receipts_allow_only_fixed_stages_and_structural_diagnostics():
 def test_parent_ui_receipts_are_strict_and_value_free():
     safe = ['Q2 parent UI: parent associated UI', 'Q2 parent UI: parent offline read-only',
             'Q2 parent UI: step persist.terminate', 'Q2 parent UI: step persist.launch',
+            'Q2 parent UI: step persist.documentReady', 'Q2 parent UI: step persist.planningVisible',
             'Q2 parent UI: step persist.dashboardReady', 'Q2 parent UI: step persist.verifyDraft',
             'Q2 UI: diagnostic phase=persist, bits=110100010101',
             'Q2 parent UI: parent draft absent after restart']
@@ -311,12 +312,13 @@ def test_native_receipts_reject_raw_log_values():
                'navigation-started', 'navigation-committed', 'navigation-finished', 'navigation-failed',
                'document-served', 'transport-script-served', 'app-script-served', 'resource-rejected',
                'resource-failed', 'bridge-rejected', 'storage-ready', 'document-probe 1111100000',
-               'document-probe-unavailable', 'dashboard-probe 1001000000']
+               'document-probe-unavailable', 'dashboard-probe 1001000000',
+               'parent-probe 11111110000001', 'parent-probe-unavailable']
     def record(event, subsystem='org.kidontrack.app', category='signed-startup'):
         return {'eventMessage': event, 'subsystem': subsystem, 'category': category}
     noise = [record('vault-read synthetic-secret'), record('document-probe 1111100000 synthetic-secret'),
              record('https://fixture.invalid/#pair=synthetic-secret'), record('storage-ready', 'other'),
-             record('storage-ready', category='other'), record('document-probe 1111'), record('dashboard-probe 1001000000 synthetic-secret'), record(None), None]
+             record('storage-ready', category='other'), record('document-probe 1111'), record('dashboard-probe 1001000000 synthetic-secret'), record('parent-probe 11111110000001 secret'), record('parent-probe 1111111000000'), record(None), None]
     assert harness.native_receipts(json.dumps(noise + [record(event) for event in allowed])) == allowed
     assert len(harness.native_receipts(json.dumps([record('storage-ready')]*150))) == 120
     with pytest.raises(ValueError):
@@ -370,3 +372,35 @@ def test_controller_refuses_reconnect_after_failed_recovery():
             c.transition('reconnect')
     finally:
         c.close()
+
+
+def test_parent_failure_classification_never_returns_raw_values():
+    output = '\n'.join([
+        'error: Multiple matching elements found for synthetic-secret',
+        'error: XCTAssertTrue failed - Administrative editor unexpectedly restored: synthetic-value',
+        'Waiting for Parent planning visible',
+        'error: Failed to get matching snapshot for synthetic-token',
+        'error: unrelated synthetic secret'])
+    assert harness.parent_failure_categories(output) == ['ambiguous-element', 'editor-restored', 'snapshot-unavailable']
+    assert harness.parent_failure_categories('Checking Offline draft must not persist') == []
+
+
+def test_parent_failure_summary_only_fixed_categories(tmp_path, monkeypatch, capsys):
+    bundle = tmp_path/'parent.xcresult'
+    def fake(args, **kw):
+        assert args[:5] == ['xcrun', 'xcresulttool', 'get', 'test-results', 'summary']
+        assert args[5:7] == ['--path', str(bundle)] and kw['timeout'] == 30
+        return CompletedProcess(args, 0, json.dumps({'testFailures': [
+            {'failureText': 'XCTAssertTrue failed - Offline draft must not persist synthetic-secret'},
+            {'failureText': 'unrecognized synthetic-token'}]}), '')
+    monkeypatch.setattr(harness.subprocess, 'run', fake)
+    harness.report_parent_failure('error: Failed to get snapshot synthetic-cookie', bundle)
+    assert capsys.readouterr().out.splitlines() == ['Q2 parent failure: draft-persisted', 'Q2 parent failure: snapshot-unavailable']
+
+
+def test_parent_failure_summary_unavailable_is_safe(tmp_path, monkeypatch, capsys):
+    def fake(*args, **kw):
+        raise TimeoutExpired(args, 30)
+    monkeypatch.setattr(harness.subprocess, 'run', fake)
+    harness.report_parent_failure('error: synthetic-secret', tmp_path/'parent.xcresult')
+    assert capsys.readouterr().out == 'Q2 parent failure: unclassified\n'

@@ -497,7 +497,7 @@ struct SecureWeb: UIViewRepresentable {
             if active { summaryDocumentCommitted = false; activeNavigation = navigation; nativeTransport?.navigationStarted() }
             #if DEBUG && targetEnvironment(simulator)
             if nativeMode, active, let navigation {
-                for delay in [18.0, 60.0] {
+                for delay in [2.0, 8.0, 18.0, 60.0] {
                     DispatchQueue.main.asyncAfter(deadline: .now()+delay) { [weak self, weak webView] in
                         guard let self, let webView, self.active, navigation === self.activeNavigation else { return }
                         self.traceDocument(webView)
@@ -547,6 +547,26 @@ struct SecureWeb: UIViewRepresentable {
                     NativeShellStartupTrace.record("document-probe-unavailable"); return
                 }
                 NativeShellStartupTrace.record("dashboard-probe " + bits)
+            }
+            // Inspect the actual parent document separately from XCTest's AX
+            // tree. No text, field content, identifiers or storage values leave
+            // the disposable simulator, and no state is modified.
+            view.evaluateJavaScript(#"""
+            (()=>{const q=s=>document.querySelector(s),known=typeof me!=='undefined',
+                saved=typeof OfflineWindow!=='undefined'?OfflineWindow.get():null,
+                editor=q('#modal #editor'),field=q('#modal #f-name'),save=editor?.querySelector('[type=submit]');return [
+                known&&me?.role==='parent',typeof offlineMode!=='undefined'&&offlineMode===true,
+                saved?.user?.role==='parent',!!saved&&typeof OfflineWindow!=='undefined'&&OfflineWindow.fresh(saved.window),
+                !!q('#nav a[aria-current="page"][href="#today"]'),!!q('#main #parent-off-child'),
+                !!q('#main #parent-off-day'),q('#modal')?.open===true,!!editor,!!field,
+                !!field&&field.value.length===0,!!save&&save.disabled===true,
+                !!q('#main #login'),!!q('#header')&&!q('#header').hidden
+            ].map(v=>Number(!!v)).join('')})()
+            """#) { value, _ in
+                guard let bits = value as? String, bits.range(of: #"\A[01]{14}\z"#, options: .regularExpression) != nil else {
+                    NativeShellStartupTrace.record("parent-probe-unavailable"); return
+                }
+                NativeShellStartupTrace.record("parent-probe " + bits)
             }
         }
         #endif

@@ -345,7 +345,9 @@ final class AssociatedLifecycle: XCTestCase {
         }
         pair.tap()
         func familyVisible() -> Bool {
-            web.exists && containsTitle(web, "Q2 routine") && containsTitle(web, "Other private routine")
+            web.exists && ["Q2 routine", "Other private routine"].allSatisfy { title in
+                web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.exists
+            }
         }
         func childControls(_ title: String, _ names: Set<String>) -> [XCUIElement] {
             web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title))
@@ -355,12 +357,21 @@ final class AssociatedLifecycle: XCTestCase {
         print("Q2 parent UI: parent associated UI")
         try await checkpoint("parentAssociated")
         stop(); try await checkpoint("parentOffline"); launch()
-        let routine = web.links["Routines"]
-        let today = web.links["Today"]
-        let newRoutine = web.buttons["+ New routine"]
-        let field = web.textFields["Name"]
-        let save = web.buttons["Save"]
-        let cancel = web.buttons["Cancel"]
+        // A WebKit accessibility tree may temporarily contain duplicate or
+        // stale elements after relaunch. Queries used for existence checks
+        // must never demand that XCTest resolve a unique element implicitly.
+        let routine = web.links.matching(NSPredicate(format: "label == %@", "Routines")).firstMatch
+        let today = web.links.matching(NSPredicate(format: "label == %@", "Today")).firstMatch
+        let newRoutines = web.buttons.matching(NSPredicate(format: "label == %@", "+ New routine"))
+        let newRoutine = newRoutines.firstMatch
+        let fields = web.textFields.matching(NSPredicate(format: "label == %@", "Name"))
+        let field = fields.firstMatch
+        let saves = web.buttons.matching(NSPredicate(format: "label == %@", "Save"))
+        let save = saves.firstMatch
+        let cancels = web.buttons.matching(NSPredicate(format: "label == %@", "Cancel"))
+        let cancel = cancels.firstMatch
+        let childFilter = web.staticTexts.matching(NSPredicate(format: "label == %@", "Filter by child")).firstMatch
+        let signOut = web.buttons.matching(NSPredicate(format: "label == %@", "Sign out")).firstMatch
         let draft = "Q2 offline draft sentinel"
         let navNames = ["Today", "Tasks", "Routines", "Accounts", "History", "Settings", "Calendar", "Daily tools", "Library", "Devices"]
         var phase = "offline"
@@ -368,7 +379,7 @@ final class AssociatedLifecycle: XCTestCase {
         func diagnostic() -> String {
             // Fixed booleans only: no labels, entered text, URL or debugDescription.
             let bits = [web.exists, today.exists, today.exists && today.isHittable, routine.exists, routine.exists && routine.isHittable,
-                        familyVisible(), web.staticTexts["Filter by child"].exists, newRoutine.exists,
+                        familyVisible(), childFilter.exists, newRoutine.exists,
                         field.exists, field.exists && AssociatedUIContract.emptyTextValue(field.value), save.exists, save.exists && save.isEnabled]
             return "phase=" + phase + ", bits=" + bits.map { $0 ? "1" : "0" }.joined()
         }
@@ -404,29 +415,30 @@ final class AssociatedLifecycle: XCTestCase {
         }
         func openToday(offline: Bool) async throws {
             stage("dashboard")
-            try await require("Parent document and navigation ready") { web.exists && (today.exists || field.exists) }
-            XCTAssertFalse(field.exists, "Administrative editor unexpectedly restored")
-            // A cold start normally already opens Today. Do not tap an
-            // already selected or horizontally clipped link just to test it.
-            if !familyVisible() || (offline && !web.staticTexts["Filter by child"].exists) {
-                try await tapNav("Today")
-            }
+            // Every launch loads the signed root document, whose initial tab
+            // is Today. Wait for its actual content, not a partially rendered
+            // navigation bar; do not tap while WebKit is restoring its tree.
+            try await require("Parent WebView ready") { web.exists }
+            stage("documentReady")
             try await require("Parent planning visible") {
-                familyVisible() && (offline ? web.staticTexts["Filter by child"].exists : web.buttons["Sign out"].exists)
+                familyVisible() && (offline ? childFilter.exists : signOut.exists)
             }
-            // A modal restored by the OS or product must not be silently
-            // closed by navigation: it is itself a failure of this test.
-            XCTAssertFalse(field.exists, "Administrative editor unexpectedly restored")
+            stage("planningVisible")
+            // No restored editor is allowed. Check after the dashboard is
+            // actually present; no navigation or dismiss action hides a draft.
+            let editorAbsent = !field.exists && !save.exists && !cancel.exists
+            if !editorAbsent { print("Q2 UI: diagnostic " + diagnostic()) }
+            XCTAssertTrue(editorAbsent, "Administrative editor unexpectedly restored")
             stage("dashboardReady")
         }
         func openEditor() async throws {
             stage("routines")
             try await tapNav("Routines")
             stage("newRoutine")
-            try await require("New routine control") { newRoutine.exists && newRoutine.isHittable && newRoutine.isEnabled }
+            try await require("New routine control") { newRoutines.count == 1 && newRoutine.isHittable && newRoutine.isEnabled }
             newRoutine.tap()
             stage("editor")
-            try await require("Actual routine editor") { field.exists && field.isEnabled && save.exists && cancel.exists }
+            try await require("Actual routine editor") { fields.count == 1 && field.isEnabled && saves.count == 1 && cancels.count == 1 }
             stage("editorReady")
         }
         try await openToday(offline: true)
@@ -467,7 +479,7 @@ final class AssociatedLifecycle: XCTestCase {
         try await waitFor("Cancel the empty online editor") { cancel.isHittable && cancel.isEnabled }
         cancel.tap()
         print("Q2 parent UI: parent reconnected editor")
-        let logout = web.buttons["Sign out"]
+        let logout = signOut
         try await waitFor("Parent explicit logout") { logout.exists && logout.isHittable && logout.isEnabled }
         logout.tap()
         let pairOpen = web.buttons["Pair a device"]

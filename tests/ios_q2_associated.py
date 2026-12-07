@@ -59,7 +59,7 @@ def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
-PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|step (?:offline|persist|reconnect)\.(?:terminate|launch|dashboard|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect), bits=[01]{12})')
+PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|step (?:offline|persist|reconnect)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect), bits=[01]{12})')
 
 
 def parent_ui_receipts(output):
@@ -67,7 +67,57 @@ def parent_ui_receipts(output):
     return [line.strip() for line in output.splitlines() if PARENT_UI_RECEIPT.fullmatch(line.strip())]
 
 
-NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|dashboard-probe [01]{10}|document-probe-unavailable)')
+# Classification is deliberately closed: the raw XCTest issue can include
+# an entered invitation, a family name or an element's accessibility value.
+# Emit fixed categories only, including framework failures that abort before
+# waitFor can print its own diagnostic.
+_PARENT_FAILURES = (
+    ('editor-restored', 'Administrative editor unexpectedly restored'),
+    ('planning-not-visible', 'Parent planning visible'),
+    ('webview-not-ready', 'Parent WebView ready'),
+    ('draft-persisted', 'Offline draft must not persist'),
+    ('draft-replayed', 'Offline draft must not replay'),
+    ('ambiguous-element', 'Multiple matching elements found'),
+    ('snapshot-unavailable', 'Failed to get matching snapshot'),
+    ('snapshot-unavailable', 'Failed to get snapshot'),
+    ('application-not-running', 'Application is not running'),
+    ('application-not-running', 'not running, cannot get snapshot'),
+    ('idle-timeout', 'Timed out waiting for app to idle'),
+    ('automation-interruption', 'Failed to perform AX action'),
+    ('test-runner-interrupted', 'Early unexpected exit'),
+    ('test-runner-interrupted', 'Test runner exited'),
+)
+
+
+def parent_failure_categories(output):
+    # Only actual failure/issue lines, not ordinary XCTest action logs.
+    candidates = [line for line in output.splitlines()
+                  if re.search(r'error:|failed:|XCTAssert|failure|exception', line, re.I)]
+    return sorted({category for category, needle in _PARENT_FAILURES
+                   if any(needle.lower() in line.lower() for line in candidates)})
+
+
+def report_parent_failure(output, bundle):
+    categories = set(parent_failure_categories(output))
+    # Xcode's structured summary can contain failures missing from stdout.
+    # Keep it in memory only, never attach or print the raw result.
+    try:
+        result = subprocess.run(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary',
+                                 '--path', str(bundle), '--format', 'json'],
+                                text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        if result.returncode == 0:
+            data = json.loads(result.stdout)
+            if isinstance(data, dict):
+                for issue in data.get('testFailures', []):
+                    if isinstance(issue, dict) and isinstance(issue.get('failureText'), str):
+                        categories.update(parent_failure_categories('error: '+issue['failureText']))
+    except (subprocess.SubprocessError, OSError, ValueError, TypeError):
+        pass
+    for category in sorted(categories) or ['unclassified']:
+        print('Q2 parent failure:', category, flush=True)
+
+
+NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|dashboard-probe [01]{10}|parent-probe [01]{14}|parent-probe-unavailable|document-probe-unavailable)')
 
 
 def native_receipts(output):
@@ -414,6 +464,7 @@ def run_parent(template, xctestrun, root, family):
             for line in parent_ui_receipts(result.stdout):
                 print(line, flush=True)
             if result.returncode or not controller.finished:
+                report_parent_failure(result.stdout, root/'parent.xcresult')
                 report_native_startup(device)
                 # XCTest logs may contain synthetic invitation text. Report only
                 # the approved phase labels, not raw output or xcresult.
