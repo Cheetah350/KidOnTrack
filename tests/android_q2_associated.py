@@ -125,6 +125,7 @@ def network(enabled):
 # disposable synthetic fixture. Never print headers, cookies, tokens, grants,
 # query strings, family names or raw response bodies.
 TRACE_ROUTES = {('GET', '/api/health'), ('GET', '/api/me'), ('POST', '/api/pairing/redeem'),
+                ('POST', '/api/logout'), ('POST', '/api/offline/v1/parent-window'),
                 ('GET', '/api/planner/agenda'), ('GET', '/api/occurrences'), ('GET', '/api/offline/v1/status'),
                 ('POST', '/api/offline/v1/window'), ('POST', '/api/offline/v1/ack'),
                 ('POST', '/api/offline/v1/replay-safe-v1')}

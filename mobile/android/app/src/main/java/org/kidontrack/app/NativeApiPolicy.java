@@ -30,6 +30,22 @@ final class NativeApiPolicy {
         if(body!=null&&body.length>limit)throw invalid();
         return url;
     }
+    static boolean authentication(String method,String path){
+        return "POST".equals(method)&&Arrays.asList("/api/login","/api/logout","/api/pairing/redeem").contains(path);
+    }
+    /** UI-thread reservation. Only the exact reserved request can release it. */
+    static final class AuthBarrier {
+        private Object reserved;
+        boolean admit(Object request,String method,String path,boolean busy,int queuedCount,int queuedBytes,int size){
+            boolean auth=authentication(method,path);
+            // Only logout may follow previously admitted requests. Login and pairing
+            // still require an idle transport. No request may follow an auth reservation.
+            if(reserved!=null||(auth&&!"/api/logout".equals(path)&&(busy||queuedCount!=0))||queuedCount>=8||queuedBytes+size>MAX_REQUEST)return false;
+            if(auth)reserved=request;
+            return true;
+        }
+        void finish(Object request){if(reserved==request)reserved=null;}
+    }
     static boolean token(String value){return value!=null&&value.matches("[A-Za-z0-9_-]{43,128}");}
     static String session(String header){
         if(header==null||header.isEmpty())return null;

@@ -22,6 +22,18 @@ enum NativeShellPolicy {
             committed && storageReady && epoch == requestedEpoch
         }
     }
+    // Called only after the runtime reserves the authentication transition.
+    // Existing requests may finish, but no new requests may be admitted.
+    @MainActor static func drainForLogout(current: () -> Bool, active: () -> Int,
+                                         timeout: Duration = .seconds(15)) async throws {
+        let clock = ContinuousClock(), deadline = clock.now.advanced(by: timeout)
+        while true {
+            try Task.checkCancellation()
+            guard current(), clock.now < deadline else { throw Rejected.request }
+            if active() == 0 { return }
+            try await clock.sleep(for: .milliseconds(50))
+        }
+    }
     enum BridgeMessage: Equatable {
         case storageReady
         case backupExport(userID: Int)

@@ -1,7 +1,44 @@
 import Foundation
 
 @main struct Contracts {
-    static func main() throws {
+    @MainActor static func logoutDrain() async throws {
+        var state = NativeShellPolicy.DocumentState()
+        state.navigationCommitted(); state.markStorageReady()
+        let epoch = state.epoch
+        var active = 2
+        let finishing = Task { @MainActor in
+            try await Task.sleep(nanoseconds: 20_000_000)
+            active -= 1
+            try await Task.sleep(nanoseconds: 20_000_000)
+            active -= 1
+        }
+        try await NativeShellPolicy.drainForLogout(current: { state.canDispatch(epoch) }, active: { active })
+        precondition(active == 0 && state.canDispatch(epoch))
+        try await finishing.value
+        // The new document must not inherit a pending logout.
+        active = 1
+        let navigation = Task { @MainActor in
+            try await Task.sleep(nanoseconds: 20_000_000)
+            state.navigationStarted(); state.navigationCommitted(); state.markStorageReady(); active = 0
+        }
+        do {
+            try await NativeShellPolicy.drainForLogout(current: { state.canDispatch(epoch) }, active: { active })
+            fatalError("stale logout dispatched")
+        } catch NativeShellPolicy.Rejected.request {}
+        try await navigation.value
+        do {
+            try await NativeShellPolicy.drainForLogout(current: { true }, active: { 1 }, timeout: .milliseconds(10))
+            fatalError("unbounded logout drain")
+        } catch NativeShellPolicy.Rejected.request {}
+        let cancelled = Task { @MainActor in
+            try await NativeShellPolicy.drainForLogout(current: { true }, active: { 1 })
+        }
+        cancelled.cancel()
+        do { try await cancelled.value; fatalError("cancelled logout dispatched") }
+        catch is CancellationError {}
+        print("iOS logout drain: completion, stale document, timeout and cancellation PASS")
+    }
+    @MainActor static func main() async throws {
         let host = String(repeating: "a", count: 64), origin = "https://family.home.arpa:8443"
         let root = URL(string: "kot-shell://" + host + "/#pair=fixture")!
         precondition(NativeShellPolicy.document(root,host:host))
@@ -103,5 +140,6 @@ import Foundation
         print("iOS native response admission: 18 contracts PASS")
         print("iOS document epoch and bridge grammar: \(checks) contracts PASS")
         print("iOS native origin, API and cookie contracts PASS")
+        try await logoutDrain()
     }
 }

@@ -339,17 +339,31 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         ["status": status, "type": type, "body": data.base64EncodedString()]
     }
     private func fetch(target: String, method: String, payload: Data?, csrf: Bool, requestedEpoch: Int) async throws -> [String: Any] {
-        guard allowed, !changing, inFlight < 8, documentState.canDispatch(requestedEpoch) else { throw NativeShellPolicy.Rejected.request }
+        guard allowed, !changing, documentState.canDispatch(requestedEpoch) else { throw NativeShellPolicy.Rejected.request }
         let url = try NativeShellPolicy.apiURL(origin: origin, target: target, method: method, body: payload, csrf: csrf)
         let path = url.path
         let auth = method == "POST" && ["/api/login", "/api/pairing/redeem", "/api/logout"].contains(path)
+        let logout = auth && path == "/api/logout"
+        guard inFlight < 8 || logout else { throw NativeShellPolicy.Rejected.request }
         if auth {
-            guard inFlight == 0 else { throw NativeShellPolicy.Rejected.request }
-            changing = true; documentState.invalidateRequests(); backup.cancel()
+            // Reserve before suspending; no other API or backup may enter.
+            // Login and pairing retain the idle-only rule.
+            guard logout || inFlight == 0 else { throw NativeShellPolicy.Rejected.request }
+            changing = true; backup.cancel()
+        }
+        defer { if auth { changing = false } }
+        if logout {
+            try await NativeShellPolicy.drainForLogout(current: {
+                self.allowed && self.changing && self.documentState.canDispatch(requestedEpoch)
+            }, active: { self.inFlight })
+        }
+        if auth {
+            guard allowed, inFlight == 0, documentState.canDispatch(requestedEpoch) else { throw NativeShellPolicy.Rejected.request }
+            documentState.invalidateRequests()
         }
         let revision = documentState.epoch, prior = cookie
         inFlight += 1
-        defer { inFlight -= 1; if auth { changing = false } }
+        defer { inFlight -= 1 }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.httpMethod = method; request.httpBody = payload
         request.setValue("1", forHTTPHeaderField: "X-KidOnTrack")

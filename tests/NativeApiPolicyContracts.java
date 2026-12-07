@@ -7,6 +7,39 @@ public class NativeApiPolicyContracts {
     static int checks;
     static void require(boolean value){if(!value)throw new AssertionError("native API policy");checks++;}
     static void reject(Runnable action){try{action.run();throw new AssertionError("accepted invalid request");}catch(IllegalArgumentException expected){checks++;}}
+    static void authBarrier(){
+        NativeApiPolicy.AuthBarrier gate=new NativeApiPolicy.AuthBarrier();
+        Object read=new Object(),queued=new Object(),logout=new Object(),login=new Object(),pair=new Object(),other=new Object();
+        require(gate.admit(read,"GET","/api/me",false,0,0,0));
+        require(gate.admit(queued,"POST","/api/offline/v1/ack",true,0,0,100));
+        require(!gate.admit(login,"POST","/api/login",true,1,100,100));
+        require(!gate.admit(pair,"POST","/api/pairing/redeem",true,1,100,100));
+        // Logout must queue behind already admitted requests, not be lost.
+        require(gate.admit(logout,"POST","/api/logout",true,1,100,0));
+        require(!gate.admit(other,"GET","/api/me",true,2,100,0));
+        require(!gate.admit(other,"POST","/api/logout",true,2,100,0));
+        gate.finish(read);gate.finish(queued); // preceding completion cannot lift barrier
+        require(!gate.admit(other,"PUT","/api/routines/1",false,1,0,100));
+        require(!gate.admit(pair,"POST","/api/pairing/redeem",true,0,0,100));
+        gate.finish(logout); // successful cookie callback, expiry, failure or discard
+        require(gate.admit(pair,"POST","/api/pairing/redeem",false,0,0,100));
+        gate.finish(logout); // stale completion cannot release new auth
+        require(!gate.admit(other,"GET","/api/me",true,0,0,0));
+        gate.finish(pair);
+        require(!gate.admit(logout,"POST","/api/logout",true,8,0,0));
+        require(!gate.admit(logout,"POST","/api/logout",true,1,NativeApiPolicy.MAX_REQUEST,1));
+        require(gate.admit(login,"POST","/api/login",false,0,0,100));
+        gate.finish(login);
+        require(gate.admit(logout,"POST","/api/logout",true,0,0,0));
+        gate.finish(logout); // navigation discards queued logout; active read can finish later
+        require(gate.admit(other,"GET","/api/me",true,0,0,0));
+        gate.finish(read);
+        require(gate.admit(login,"POST","/api/login",false,0,0,100));
+        gate.finish(read);
+        require(!gate.admit(other,"GET","/api/me",true,0,0,0));
+        gate.finish(login);
+        require(gate.admit(other,"GET","/api/me",false,0,0,0));
+    }
     public static void main(String[] args){
         String origin="https://family.home.arpa:8443",token="a".repeat(43),attrs="; HttpOnly; Max-Age=86400; Path=/; SameSite=strict; Secure";
         byte[] body="{}".getBytes(StandardCharsets.UTF_8);
@@ -31,6 +64,7 @@ public class NativeApiPolicyContracts {
         String pem="-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----";
         require(Arrays.equals(NativeApiPolicy.pem(pem),new byte[]{1,2,3}));
         reject(()->NativeApiPolicy.pem(pem+pem));reject(()->NativeApiPolicy.pem("AQID"));reject(()->NativeApiPolicy.pem(pem.replace("AQID","AQID%")));
+        authBarrier();
         System.out.println("Native API and enrollment input contracts: "+checks+" PASS");
     }
 }

@@ -219,3 +219,25 @@ def test_parent_reset_only_disposable_hosted_emulator(monkeypatch, hosted, qemu,
         with pytest.raises(RuntimeError):
             harness.fresh_parent_profile()
         assert calls == (['stopped', 'reset'] if hosted and qemu else [])
+
+
+def test_trace_logout_and_parent_delivery_without_credentials(capsys):
+    from fastapi.testclient import TestClient
+    app = FastAPI()
+
+    @app.post('/api/logout')
+    def logout():
+        return {'secret': 'synthetic-response'}
+
+    @app.post('/api/offline/v1/parent-window')
+    def parent_window():
+        return {'secret': 'synthetic-parent-data'}
+
+    with TestClient(harness.trace_offline(app)) as client:
+        for path in ('/api/logout', '/api/offline/v1/parent-window'):
+            assert client.post(path+'?token=synthetic-query', headers={'Cookie': 'synthetic-cookie'}, json={'secret': 'synthetic-body'}).status_code == 200
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert 'Q2 HTTP POST /api/logout' in lines[0]
+    assert 'Q2 HTTP POST /api/offline/v1/parent-window' in lines[1]
+    assert all('"status": 200' in line and 'synthetic-' not in line for line in lines)

@@ -32,15 +32,17 @@ final class NativePrivateTransport {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ArrayDeque<Request> queue=new ArrayDeque<>();
-    private boolean closed,ready,busy,authPending;
+    private final NativeApiPolicy.AuthBarrier authBarrier=new NativeApiPolicy.AuthBarrier();
+    private boolean closed,ready,busy;
     private int epoch,queuedBytes;
 
     NativePrivateTransport(String origin,NativePrivateCa trust){this.origin=origin;this.trust=trust;}
     void navigationStarted(){
         epoch++;ready=false;
-        while(!queue.isEmpty())reject(queue.removeFirst());
+        while(!queue.isEmpty()){
+            Request discarded=queue.removeFirst();reject(discarded);authBarrier.finish(discarded);
+        }
         queuedBytes=0;
-        if(!busy)authPending=false;
     }
     void close(){navigationStarted();closed=true;worker.shutdownNow();}
     boolean idle(){return !busy&&queue.isEmpty()&&!NativeCookieGate.busy();}
@@ -50,7 +52,7 @@ final class NativePrivateTransport {
         Request(long id,String target,String method,String path,byte[] body,JavaScriptReplyProxy reply,int epoch){
             this.id=id;this.target=target;this.method=method;this.path=path;this.body=body;this.reply=reply;this.epoch=epoch;
             expires=SystemClock.elapsedRealtime()+15000;
-            auth="POST".equals(method)&&("/api/login".equals(path)||"/api/logout".equals(path)||"/api/pairing/redeem".equals(path));
+            auth=NativeApiPolicy.authentication(method,path);
         }
     }
     private static void send(JavaScriptReplyProxy reply,long id,Object result){
@@ -80,24 +82,23 @@ final class NativePrivateTransport {
             URI endpoint=NativeApiPolicy.request(origin,target,method,body,value.getBoolean("csrf"));
             Request request=new Request(id,target,method,endpoint.getRawPath(),body,reply,epoch);
             int size=body==null?0:body.length;
-            if(authPending||(request.auth&&(busy||!queue.isEmpty()))||queue.size()>=8||queuedBytes+size>NativeApiPolicy.MAX_REQUEST)throw new IOException();
-            if(request.auth)authPending=true;
+            if(!authBarrier.admit(request,request.method,request.path,busy,queue.size(),queuedBytes,size))throw new IOException();
             queue.addLast(request);queuedBytes+=size;pump();
         }catch(Exception rejected){if(id>0)send(reply,id,null);}
     }
     private void pump(){
         if(closed||busy||queue.isEmpty())return;
         Request request=queue.removeFirst();queuedBytes-=request.body==null?0:request.body.length;
-        if(!ready||epoch!=request.epoch||SystemClock.elapsedRealtime()>request.expires){reject(request);finished();return;}
+        if(!ready||epoch!=request.epoch||SystemClock.elapsedRealtime()>request.expires){reject(request);finished(request);return;}
         busy=true;
         final String session;
         try{session=NativeApiPolicy.session(CookieManager.getInstance().getCookie(origin+"/"));}
-        catch(Exception rejected){reject(request);finished();return;}
+        catch(Exception rejected){reject(request);finished(request);return;}
         worker.execute(()->{
             try{
                 Result result=perform(request,session);
                 ui.post(()->complete(request,session,result));
-            }catch(Exception rejected){ui.post(()->{reject(request);finished();});}
+            }catch(Exception rejected){ui.post(()->{reject(request);finished(request);});}
         });
     }
     private static final class Result {
@@ -159,11 +160,11 @@ final class NativePrivateTransport {
         }finally{c.disconnect();}
     }
     private void complete(Request request,String session,Result result){
-        if(closed||epoch!=request.epoch){reject(request);finished();return;}
+        if(closed||epoch!=request.epoch){reject(request);finished(request);return;}
         try{
             CookieManager cookies=CookieManager.getInstance();
             if(!Objects.equals(session,NativeApiPolicy.session(cookies.getCookie(origin+"/"))))throw new IOException();
-            if(result.cookie==null){send(request.reply,request.id,result.value);finished();return;}
+            if(result.cookie==null){send(request.reply,request.id,result.value);finished(request);return;}
             NativeApiPolicy.CookieChange change=NativeApiPolicy.cookie(result.cookie);
             NativeCookieGate.Lease lease=NativeCookieGate.begin();
             try{cookies.setCookie(origin+"/",result.cookie,ok->{
@@ -174,9 +175,9 @@ final class NativePrivateTransport {
                     if(!closed&&epoch==request.epoch)send(request.reply,request.id,result.value);
                     else reject(request);
                 }catch(Exception rejected){reject(request);}
-                finally{lease.close();finished();}
+                finally{lease.close();finished(request);}
             });}catch(Exception rejected){lease.close();throw rejected;}
-        }catch(Exception rejected){reject(request);finished();}
+        }catch(Exception rejected){reject(request);finished(request);}
     }
-    private void finished(){busy=false;authPending=false;if(!closed)pump();}
+    private void finished(Request request){busy=false;authBarrier.finish(request);if(!closed)pump();}
 }
