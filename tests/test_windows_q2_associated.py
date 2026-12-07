@@ -159,3 +159,53 @@ def test_switched_child_cold_start_uses_persisted_pairing():
     assert '!document.querySelector(\'#main\').innerText.includes(\'Q2 routine\')' in child
     assert 'return await Is(child + "&&!offlineMode&&paired===true&&' in source
     assert 'if (!await Is(child + "&&offlineMode")) return false;' in source
+
+
+def test_parent_click_waits_for_real_control_and_rechecks_state():
+    """Execute the exact JS from the native harness, not a second implementation."""
+    import re
+    source = (Path(__file__).parent / 'WindowsAssociated' / 'ParentLifecycle.cs').read_text(encoding='utf-8')
+    match = re.search(r'const string ClickScript = """(.*?)""";', source, re.S)
+    assert match, 'The UI transition must check readiness and click in one evaluation'
+    script = r'''
+const assert = require('node:assert/strict');
+const click = eval(process.argv[1]);
+let ready = false, button = null, field = null, count = 0;
+global.document = {querySelector: s => s === '#pair-token' ? field : button};
+const perform = (token = null) => click(() => ready, '#target', token);
+assert.equal(perform(), false); // session not ready
+ready = true;
+assert.equal(perform(), false); // session ready but render not finished
+button = {isConnected: true, disabled: true, closest: () => null, click: () => count++};
+assert.equal(perform(), false);
+button.disabled = false;
+button.isConnected = false;
+assert.equal(perform(), false);
+button.isConnected = true;
+button.closest = () => ({});
+assert.equal(perform(), false); // hidden header
+button.closest = () => null;
+ready = false;
+assert.equal(perform(), false); // identity/connection changed before click
+ready = true;
+assert.equal(perform('synthetic'), false); // pairing field absent
+field = {isConnected: true, disabled: false, form: {}, value: ''};
+button.form = {};
+assert.equal(perform('synthetic'), false); // wrong form
+button.form = field.form;
+assert.equal(count, 0);
+assert.equal(perform('synthetic'), true);
+assert.equal(field.value, 'synthetic');
+assert.equal(count, 1);
+assert.equal(perform(), true);
+assert.equal(count, 2);
+button.click = () => { throw Error('unexpected action failure'); };
+assert.throws(() => perform(), /unexpected action failure/);
+'''
+    subprocess.run(['node', '-e', script, match.group(1).strip()], check=True, timeout=15)
+    # The lifecycle never advances a UI step until the atomic action succeeds.
+    assert 'if (!await TryClick(' in source
+    assert 'await Click(' not in source
+    assert 'if (!await TryClick(ParentStored + availability' in source
+    assert 'return await TryClick(' in source
+    assert '"#pair-form button", token)' in source

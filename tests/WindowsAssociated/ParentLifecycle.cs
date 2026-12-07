@@ -24,12 +24,26 @@ internal sealed class ParentLifecycle(JsonElement fixture, string signed, string
     const string NoDraft = "!JSON.stringify(OfflineWindow.get()).includes('" + Draft + "')&&" +
         "!Object.keys(localStorage).some(k=>String(localStorage.getItem(k)).includes('" + Draft + "'))";
 
-    async Task Click(string selector)
-    {
-        if (await Evaluate("(()=>{const b=document.querySelector(" + JsonSerializer.Serialize(selector) +
-            ");if(!b||b.disabled)return false;b.click();return true})()") != "true")
-            throw new InvalidOperationException("Synthetic UI action unavailable");
-    }
+    // Authentication and rendering are asynchronous. Recheck the state and
+    // real control in one JS evaluation; the outer phase deadline still applies.
+    const string ClickScript = """
+        ((ready, selector, token) => {
+            if (!ready()) return false;
+            const b = document.querySelector(selector);
+            if (!b || !b.isConnected || b.disabled || b.closest('[hidden]')) return false;
+            if (token !== null) {
+                const field = document.querySelector('#pair-token');
+                if (!field || !field.isConnected || field.disabled || !field.form || field.form !== b.form) return false;
+                field.value = token;
+            }
+            b.click();
+            return true;
+        })
+        """;
+
+    async Task<bool> TryClick(string condition, string selector, string? token = null) =>
+        await Evaluate(ClickScript + "(()=>{try{return !!(" + condition + ")}catch(e){return false}}," +
+            JsonSerializer.Serialize(selector) + "," + JsonSerializer.Serialize(token) + ")") == "true";
 
     public async Task<bool> Ack()
     {
@@ -47,34 +61,34 @@ internal sealed class ParentLifecycle(JsonElement fixture, string signed, string
             if (step == 0)
             {
                 Stage = "parent stored planning and authenticated connectivity";
-                if (!await Is(ParentStored + availability + "&&!document.querySelector('#modal').open&&" + NoDraft)) return false;
-                await Click("#nav a[href='#today']");
+                if (!await TryClick(ParentStored + availability + "&&!document.querySelector('#modal').open&&" + NoDraft,
+                    "#nav a[href='#today']")) return false;
                 step++;
                 return false;
             }
             if (step == 1)
             {
                 Stage = "read-only parent dashboard";
-                if (offline && !await Is("document.querySelector('#parent-off-child')&&document.querySelector('#main').innerText.includes('Q2 routine')&&document.querySelector('#main').innerText.includes('Other private routine')&&!document.querySelector('[data-action=toggle],[data-off-window]')")) return false;
-                if (!await Is(ParentStored + availability)) return false;
-                await Click("#nav a[href='#routines']");
+                string dashboard = offline ? "&&document.querySelector('#parent-off-child')&&document.querySelector('#main').innerText.includes('Q2 routine')&&document.querySelector('#main').innerText.includes('Other private routine')&&!document.querySelector('[data-action=toggle],[data-off-window]')" : "";
+                if (!await TryClick(ParentStored + availability + dashboard, "#nav a[href='#routines']")) return false;
                 step++;
                 return false;
             }
             if (step == 2)
             {
                 Stage = "open real new-routine form";
-                if (!await Is("document.querySelector('[data-action=edit-routine][data-id=\"\"]')&&!document.querySelector('#modal').open")) return false;
-                await Click("[data-action=edit-routine][data-id=\"\"]");
+                if (!await TryClick(ParentStored + availability + "&&!document.querySelector('#modal').open",
+                    "[data-action=edit-routine][data-id=\"\"]")) return false;
                 step++;
                 return false;
             }
             if (step == 3)
             {
                 Stage = "fresh form and save availability";
-                if (!await Is(ParentStored + availability + "&&document.querySelector('#modal').open&&" + Name + "?.value===''&&" +
-                    Save + "?.disabled===" + (offline ? "true" : "false") + "&&" + NoDraft)) return false;
-                if (phase != "parentOffline") { await Click("#cancel"); return true; }
+                string ready = ParentStored + availability + "&&document.querySelector('#modal').open&&" + Name + "?.value===''&&" +
+                    Save + "?.disabled===" + (offline ? "true" : "false") + "&&" + NoDraft;
+                if (phase != "parentOffline") return await TryClick(ready, "#cancel");
+                if (!await Is(ready)) return false;
                 // Try keyboard/programmatic submission of an actual unsaved form.
                 // Do not call the editor handler directly or alter connection state.
                 if (await Evaluate("(()=>{const n=" + Name + ";n.value='" + Draft + "';n.dispatchEvent(new Event('input',{bubbles:true}));return !" +
@@ -108,24 +122,22 @@ internal sealed class ParentLifecycle(JsonElement fixture, string signed, string
             if (step == 0)
             {
                 Stage = "explicit logout of the parent";
-                if (!await Is(ParentStored + "&&!offlineMode&&AdminConnection.current()")) return false;
-                await Click("#logout"); step++; return false;
+                if (!await TryClick(ParentStored + "&&!offlineMode&&AdminConnection.current()", "#logout")) return false;
+                step++; return false;
             }
             if (step == 1)
             {
                 Stage = "parent cache inaccessible before reassociation";
-                if (!await Is(signed + "&&me===null&&!OfflineWindow.get()&&document.querySelector('#login')&&!document.querySelector('#main').innerText.includes('Q2 routine')&&!document.querySelector('#main').innerText.includes('Other private routine')")) return false;
-                await Click("#pair-open"); step++; return false;
+                if (!await TryClick(signed + "&&me===null&&!OfflineWindow.get()&&document.querySelector('#login')&&!document.querySelector('#main').innerText.includes('Q2 routine')&&!document.querySelector('#main').innerText.includes('Other private routine')", "#pair-open")) return false;
+                step++; return false;
             }
             if (step == 2)
             {
                 Stage = "explicit other-child invitation";
-                if (!await Is("document.querySelector('#pair-token')&&document.querySelector('#pair-form button')?.disabled===false")) return false;
                 string token = fixture.GetProperty("switch_token").GetString()!;
                 if (!Regex.IsMatch(token, @"\A[A-Za-z0-9_-]{43}\z")) throw new InvalidOperationException("Invalid synthetic token");
-                if (await Evaluate("(()=>{document.querySelector('#pair-token').value=" + JsonSerializer.Serialize(token) + ";return true})()") != "true")
-                    throw new InvalidOperationException("Invitation input failed");
-                await Click("#pair-form button"); step++; return false;
+                if (!await TryClick(signed + "&&me===null&&!OfflineWindow.get()&&document.querySelector('#pair-token')&&document.querySelector('#pair-form button')?.disabled===false", "#pair-form button", token)) return false;
+                step++; return false;
             }
             Stage = "only the new child's data and acknowledged window";
             return await Is(child + "&&!offlineMode&&paired===true&&document.querySelector('[data-action=toggle][data-id=\"" + occurrence + "\"]')?.getAttribute('aria-pressed')==='false'") && await Ack();
