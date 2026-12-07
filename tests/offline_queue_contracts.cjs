@@ -296,7 +296,7 @@ async function admissionClock(){
     const base=Date.parse('2026-12-06T17:14:41.800Z');
     for(const mode of ['normal','slow','parent-slow','limit','far-future','invalid-issue','wrong-day','expired',
         'wrong-account','wrong-contract','clock-back','expiry-during-wait','account-switch','unpaired',
-        'generation-switch','revoked','queue-race','commit-failure']){
+        'generation-switch','revoked','queue-race','commit-failure','weather-race','weather-changed','weather-rejected','weather-ack-race','weather-noop','weather-revoked','weather-account-switch']){
         const user={id:1,role:mode==='parent-slow'?'parent':'child'};
         let now=base,waits=[],ack=0,writes=0;
         let data=null;
@@ -305,15 +305,16 @@ async function admissionClock(){
         const old={generation:'gen',local_revision:1,user,paired:true,queue:[],conflicts:[],
             window:{protocol:1,user_id:1,role:user.role,issued_at:new Date(base-10000).toISOString(),
                 expires_at:new Date(base+86400000).toISOString(),first:'2026-12-06',last:'2027-01-04',timezone:'Europe/Brussels',tasks:[],events:[]}};
-        if(mode==='queue-race'||mode==='commit-failure')data=clone(old);
+        if(mode==='queue-race'||mode==='commit-failure'||mode.startsWith('weather-'))data={...clone(old),weather:null,weatherDay:old.window.first};
+        if(mode==='weather-noop')data.weather={temperature:6,icon:'rain',fetched:base/1000};
         const before=clone(data);
         const offset=mode==='normal'||mode==='expired'?-1000:mode==='limit'?5000:mode==='far-future'?5001:1624;
-        const delivery={...old.window,user_id:mode==='wrong-account'?2:1,
+        const delivery={...old.window,user_id:['wrong-account','weather-rejected'].includes(mode)?2:1,
             replay_contract:mode==='wrong-contract'?'obsolete':'safe-v1',delivery_nonce:'delivery',request_id:'request',
             issued_at:mode==='invalid-issue'?'invalid':mode==='slow'?'2026-12-06T17:14:43.424123+00:00':new Date(base+offset).toISOString(),
             expires_at:new Date(mode==='expired'?base:mode==='expiry-during-wait'?base+offset+1:base+30*86400000).toISOString(),
             first:mode==='wrong-day'?'2026-12-07':old.window.first};
-        class Clock extends Date{static now(){return now;}}
+        class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
         const db={transaction(_,modeName){
             let next=clone(data),changed=false,aborted=false;
             const tx={};
@@ -332,17 +333,23 @@ async function admissionClock(){
             me:user,paired:true,offlineMode:false,
             api:async(p,m,body)=>{
                 if(p==='/offline/v1/status')return {replay_contract:'safe-v1'};
-                if(p===(user.role==='parent'?'/offline/v1/parent-window':'/offline/v1/window'))return clone(delivery);
-                assert(p==='/offline/v1/ack'&&body.delivery_nonce==='delivery','exact acknowledgement');ack++;return {};
+                if(p===(user.role==='parent'?'/offline/v1/parent-window':'/offline/v1/window')){
+                    if(mode==='weather-race')await O.rememberWeather(user,old.window.first,null);
+                    if(['weather-changed','weather-rejected','weather-revoked','weather-account-switch'].includes(mode))await O.rememberWeather(user,old.window.first,{temperature:6,icon:'rain',fetched:base/1000});
+                    return clone(delivery);
+                }
+                assert(p==='/offline/v1/ack'&&body.delivery_nonce==='delivery','exact acknowledgement');
+                if(mode==='weather-ack-race')await O.rememberWeather(user,old.window.first,{temperature:7,icon:'cloud',fetched:base/1000});
+                ack++;return {};
             },retireLegacy(){},
             setTimeout(fn,delay){
                 waits.push(delay);
                 if(mode==='clock-back')now-=1000;
                 else now+=delay+(mode==='expiry-during-wait'?1:0);
-                if(mode==='account-switch')env.switchAccount();
+                if(mode==='account-switch'||mode==='weather-account-switch')env.switchAccount();
                 if(mode==='unpaired')env.unpair();
                 if(mode==='generation-switch')values.set('kot-offline-generation','next');
-                if(mode==='revoked')values.set('kot-offline-generation','revoked:next:gen');
+                if(mode==='revoked'||mode==='weather-revoked')values.set('kot-offline-generation','revoked:next:gen');
                 if(mode==='queue-race')data={...clone(old),local_revision:2,queue:[{id:'pending'}]};
                 queueMicrotask(fn);
             }};
@@ -351,15 +358,23 @@ async function admissionClock(){
             ${code}
             return OfflineWindow;`);
         const O=factory(env);await O.load();
+        if(mode==='weather-noop'){
+            await O.rememberWeather(user,old.window.first,{...before.weather,lat:50,label:'private'});
+            assert(writes===0&&JSON.stringify(data)===JSON.stringify(before),'identical forecast is not a storage revision');
+        }
         if(offset>0)assert(!O.fresh(delivery),'future window stays inadmissible before wait: '+mode);
         const accepted=await O.refresh(user,true);
-        const ok=['normal','slow','parent-slow','limit'].includes(mode);
+        const ok=['normal','slow','parent-slow','limit','weather-race','weather-changed','weather-ack-race','weather-noop'].includes(mode);
+        // Drain the deferred optional write after the authoritative refresh settles.
+        for(let i=0;i<30;i++)await Promise.resolve();
         assert(accepted===ok,'clock admission '+mode);
-        assert(ack===Number(ok)&&writes===Number(ok),'commit and ack '+mode);
+        assert(ack===Number(ok)&&writes===Number(ok)+Number(['weather-rejected','weather-ack-race'].includes(mode)),'commit and ack '+mode);
         if(ok){assert(data.window.issued_at===delivery.issued_at&&data.window.expires_at===delivery.expires_at&&O.fresh(data.window),'unchanged valid lifetime '+mode);}
         else if(mode==='queue-race')assert(data.queue[0].id==='pending','concurrent queue retained');
+        else if(mode==='weather-rejected')assert(data.window.issued_at===before.window.issued_at&&data.weather.temperature===6,'rejected delivery preserves prior window and deferred forecast');
         else assert(JSON.stringify(data)===JSON.stringify(before),'rejection preserves disk '+mode);
-        const waitsExpected=['slow','parent-slow','limit','clock-back','expiry-during-wait','account-switch','unpaired','generation-switch','revoked','queue-race','commit-failure'].includes(mode);
+        if(mode==='weather-changed'||mode==='weather-ack-race')assert(data.weather.temperature===(mode==='weather-changed'?6:7),'latest forecast retained '+mode);
+        const waitsExpected=['slow','parent-slow','limit','clock-back','expiry-during-wait','account-switch','unpaired','generation-switch','revoked','queue-race','commit-failure','weather-race','weather-changed','weather-ack-race','weather-noop','weather-revoked','weather-account-switch'].includes(mode);
         assert(waits.length===Number(waitsExpected)&&(!waits.length||waits[0]===offset),'one bounded wait '+mode);
     }
 }
@@ -410,5 +425,5 @@ function reviewMarkup(){
     assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
 }
-async function run(){await legacy();await readiness();await admissionClock();await initialWindow();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, 18 clock admission scenarios, initial window and weather contracts: PASS')}
+async function run(){await legacy();await readiness();await admissionClock();await initialWindow();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, 25 clock and weather concurrency admission scenarios, initial window and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});

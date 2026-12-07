@@ -372,20 +372,30 @@ const OfflineWindow=(()=>{
             return {...old,presentation:next};
         },expected);
     }
+    async function persistWeather(candidate){
+        const {user,day,weather,expected}=candidate;
+        if(weatherCandidate!==candidate||me!==user||!paired||offlineMode||!expected||marker()!==expected)return;
+        // Weather is optional. Do not invalidate an in-flight authoritative
+        // delivery with a concurrent cosmetic revision. The delivery merges
+        // the latest candidate; retry this write after the refresh settles.
+        if(refreshing){candidate.deferred=true;return;}
+        try{
+            await edit(old=>{
+                if(weatherCandidate!==candidate||me!==user||!paired||offlineMode||!old||old.user.id!==user.id||old.user.role!=='child'||!fresh(old.window)
+                    ||day!==civilDay(old.window.timezone))return old;
+                if(refreshing){candidate.deferred=true;return old;}
+                if(old.weatherDay===day&&JSON.stringify(old.weather??null)===JSON.stringify(weather))return old;
+                return {...old,weather,weatherDay:day};
+            },expected);
+        }catch{/* Optional forecast never affects the queue. */}
+    }
     async function rememberWeather(user,day,value){
         if(!user||user!==me||user.role!=='child'||!paired||offlineMode)return;
         const weather=value&&!value.stale?Object.fromEntries(['temperature','icon','fetched','stale','min','max','advice']
             .filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]])):null;
-        weatherCandidate={user,day,weather};
-        const expected=generation;
-        if(!expected)return;
-        try{
-            await edit(old=>{
-                if(me!==user||!old||old.user.id!==user.id||old.user.role!=='child'||!fresh(old.window)
-                    ||day!==civilDay(old.window.timezone))return old;
-                return {...old,weather,weatherDay:day};
-            },expected);
-        }catch{/* Optional forecast never affects the queue. */}
+        const candidate={user,day,weather,expected:generation,deferred:false};
+        weatherCandidate=candidate;
+        await persistWeather(candidate);
     }
     async function refresh(user,force=false,status=null){
         if(!user||user.scoped||!(user.role==='parent'||user.role==='child'&&paired)||refreshing||flushing||!generation)return false;
@@ -420,7 +430,7 @@ const OfflineWindow=(()=>{
                 if(!!old!==!!prior||revision(old)!==revision(prior))return old;
                 // A competing tab may already have stored a newer delivery.
                 if(old&&Date.parse(old.window.issued_at)>Date.parse(w.issued_at))return old;
-                const forecast=weatherCandidate?.user===user&&weatherCandidate.day===w.first?weatherCandidate:
+                const forecast=weatherCandidate?.user===user&&weatherCandidate.expected===expected&&weatherCandidate.day===w.first?weatherCandidate:
                     old?.user.id===user.id&&old.weatherDay===w.first?{day:old.weatherDay,weather:old.weather}:null;
                 return {window:quarantine(w,old?.conflicts||[]),user:{...user},paired:!!paired,needsRefresh:false,
                     weather:forecast?.weather||null,weatherDay:forecast?.day||null,
@@ -432,7 +442,11 @@ const OfflineWindow=(()=>{
             if(me===user&&user.role==='child')retireLegacy(user);
             return true;
         }catch{/* Existing usable cache is never replaced by a failed request. */return false;}
-        finally{refreshing=false;}
+        finally{
+            refreshing=false;
+            const candidate=weatherCandidate;
+            if(candidate?.deferred){candidate.deferred=false;void persistWeather(candidate);}
+        }
     }
     async function complete(item,checked=true){
         if(item.checklist_grant)return changeChecklist(item,null,checked);
