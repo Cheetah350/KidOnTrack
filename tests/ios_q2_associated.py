@@ -38,7 +38,7 @@ def ui_labels(locales):
     codes = [item['code'] for item in json.loads((locales / 'manifest.json').read_text(encoding='utf-8'))['languages']]
     if len(codes) != 34 or len(set(codes)) != 34 or not all(re.fullmatch('[a-z]{2}', code) for code in codes):
         raise ValueError('Unexpected active locale inventory')
-    keys = ('Associer', 'offline_storage_error', 'Identifiant')
+    keys = ('Associer', 'offline_storage_error', 'Identifiant', 'Terminer', 'Annuler', 'pending_sync', 'Mot de passe')
     values = {key: set() for key in keys}
     for code in codes:
         dictionary = json.loads((locales / (code + '.json')).read_text(encoding='utf-8'))
@@ -50,14 +50,14 @@ def ui_labels(locales):
     return {key: sorted(labels) for key, labels in values.items()}
 
 
-UI_RECEIPT = re.compile(r'Q2 UI: (?:TLS preflight passed|exact invitation entered|connection submitted|WebView created|exact pairing form ready|diagnostic (?:setup=(?:true|false), connect=(?:true|false), web=(?:true|false), alerts=\d{1,5}|fields=\d{1,5}, exact=\d{1,5}, buttons=\d{1,5}, storageError=\d{1,5}, login=\d{1,5}, alerts=\d{1,5}))')
+UI_RECEIPT = re.compile(r'Q2 UI: (?:TLS preflight passed|exact invitation entered|connection submitted|WebView created|exact pairing form ready|associated dashboard ready|offline task ready|offline task queued|offline task persisted|reconnected dashboard ready|revoked login ready|revoked offline login ready|diagnostic (?:setup=(?:true|false), connect=(?:true|false), web=(?:true|false), alerts=\d{1,5}|fields=\d{1,5}, exact=\d{1,5}, buttons=\d{1,5}, storageError=\d{1,5}, login=\d{1,5}, alerts=\d{1,5}|phase=(?:associate|offline|queue|persist|reconnect|revoked|revokedOffline), online=\d{1,5}, completed=\d{1,5}, offline=\d{1,5}, pending=\d{1,5}, title=\d{1,5}, other=\d{1,5}, login=\d{1,5}, native=(?:true|false), alerts=\d{1,5}))')
 
 
 def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
-NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|document-probe-unavailable)')
+NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|dashboard-probe [01]{10}|document-probe-unavailable)')
 
 
 def native_receipts(output):

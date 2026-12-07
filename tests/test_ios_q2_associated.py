@@ -226,30 +226,33 @@ def test_simulator_bad_pin_does_not_shutdown_or_create(tmp_path, monkeypatch):
 def test_ui_labels_cover_approved_locales():
     root = Path(__file__).resolve().parents[1] / 'kidontrack/static/locales'
     labels = harness.ui_labels(root)
-    assert set(labels) == {'Associer', 'offline_storage_error', 'Identifiant'}
+    assert set(labels) == {'Associer', 'offline_storage_error', 'Identifiant', 'Terminer', 'Annuler', 'pending_sync', 'Mot de passe'}
     for key, english, french in [('Associer', 'Pair', 'Associer'),
                                  ('offline_storage_error', 'Local storage unavailable', 'Stockage local indisponible'),
-                                 ('Identifiant', 'Username', 'Identifiant')]:
+                                 ('Identifiant', 'Username', 'Identifiant'), ('Terminer', 'Complete', 'Terminer'),
+                                 ('Annuler', 'Cancel', 'Annuler'), ('pending_sync', 'pending change(s)', 'modification(s) à synchroniser'),
+                                 ('Mot de passe', 'Password', 'Mot de passe')]:
         assert english in labels[key]
         assert french in labels[key]
         assert 1 <= len(labels[key]) <= 34 and labels[key] == sorted(set(labels[key]))
 
 
-@pytest.mark.parametrize('bad', ['inventory', 'missing', 'empty', 'wrong-type'])
+@pytest.mark.parametrize('bad', ['inventory', 'missing', 'empty', 'wrong-type', 'missing-task', 'missing-pending', 'missing-password'])
 def test_ui_labels_fail_closed_on_invalid_dictionary(tmp_path, bad):
     root = Path(__file__).resolve().parents[1] / 'kidontrack/static/locales'
     manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
     for item in manifest['languages']:
         (tmp_path / (item['code'] + '.json')).write_text(json.dumps({
-            'Associer': 'Pair', 'offline_storage_error': 'Storage unavailable', 'Identifiant': 'Username'}), encoding='utf-8')
+            'Associer': 'Pair', 'offline_storage_error': 'Storage unavailable', 'Identifiant': 'Username',
+            'Terminer': 'Complete', 'Annuler': 'Cancel', 'pending_sync': 'pending change(s)', 'Mot de passe': 'Password'}), encoding='utf-8')
     if bad == 'inventory':
         manifest['languages'].pop()
     else:
         code = manifest['languages'][0]['code']
         file = tmp_path / (code + '.json')
         value = json.loads(file.read_text())
-        if bad == 'missing':
-            del value['Associer']
+        if bad in ('missing', 'missing-task', 'missing-pending', 'missing-password'):
+            del value[{'missing': 'Associer', 'missing-task': 'Terminer', 'missing-pending': 'pending_sync', 'missing-password': 'Mot de passe'}[bad]]
         elif bad == 'empty':
             value['Associer'] = ' '
         else:
@@ -263,11 +266,15 @@ def test_ui_labels_fail_closed_on_invalid_dictionary(tmp_path, bad):
 def test_ui_receipts_allow_only_fixed_stages_and_structural_diagnostics():
     safe = ['Q2 UI: TLS preflight passed', 'Q2 UI: exact invitation entered',
             'Q2 UI: connection submitted', 'Q2 UI: WebView created',
-            'Q2 UI: exact pairing form ready',
+            'Q2 UI: exact pairing form ready', 'Q2 UI: associated dashboard ready',
+            'Q2 UI: offline task ready', 'Q2 UI: offline task queued', 'Q2 UI: offline task persisted',
+            'Q2 UI: reconnected dashboard ready', 'Q2 UI: revoked login ready', 'Q2 UI: revoked offline login ready',
+            'Q2 UI: diagnostic phase=associate, online=0, completed=0, offline=0, pending=0, title=2, other=0, login=0, native=false, alerts=0',
             'Q2 UI: diagnostic setup=true, connect=false, web=false, alerts=1',
             'Q2 UI: diagnostic fields=2, exact=1, buttons=1, storageError=0, login=0, alerts=0']
     noise = ['Typed a synthetic invitation', 'Q2 UI: diagnostic token=synthetic-secret',
              'Q2 UI: diagnostic fields=2, exact=1, buttons=1, storageError=0, login=0, alerts=0 token=synthetic-secret',
+             'Q2 UI: diagnostic phase=secret, online=0, completed=0, offline=0, pending=0, title=2, other=0, login=0, native=false, alerts=0',
              'Q2 UI: TLS preflight passed synthetic-secret', 'Q2 UI: diagnostic setup=maybe, connect=false, web=false, alerts=0']
     assert harness.ui_receipts('\n'.join(noise + ['  '+line for line in safe] + noise)) == safe
 
@@ -278,12 +285,12 @@ def test_native_receipts_reject_raw_log_values():
                'navigation-started', 'navigation-committed', 'navigation-finished', 'navigation-failed',
                'document-served', 'transport-script-served', 'app-script-served', 'resource-rejected',
                'resource-failed', 'bridge-rejected', 'storage-ready', 'document-probe 1111100000',
-               'document-probe-unavailable']
+               'document-probe-unavailable', 'dashboard-probe 1001000000']
     def record(event, subsystem='org.kidontrack.app', category='signed-startup'):
         return {'eventMessage': event, 'subsystem': subsystem, 'category': category}
     noise = [record('vault-read synthetic-secret'), record('document-probe 1111100000 synthetic-secret'),
              record('https://fixture.invalid/#pair=synthetic-secret'), record('storage-ready', 'other'),
-             record('storage-ready', category='other'), record('document-probe 1111'), record(None), None]
+             record('storage-ready', category='other'), record('document-probe 1111'), record('dashboard-probe 1001000000 synthetic-secret'), record(None), None]
     assert harness.native_receipts(json.dumps(noise + [record(event) for event in allowed])) == allowed
     assert len(harness.native_receipts(json.dumps([record('storage-ready')]*150))) == 120
     with pytest.raises(ValueError):

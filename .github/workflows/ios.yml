@@ -18,6 +18,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Test associated UI selector grammar
+        run: |
+          swiftc mobile/ios/UITests/AssociatedUIContract.swift tests/ios_associated_ui_contracts.swift -o "$RUNNER_TEMP/ios-associated-ui-contracts"
+          "$RUNNER_TEMP/ios-associated-ui-contracts"
       - name: Test origin, snapshot and reminder rules
         run: |
           swiftc mobile/ios/App/PrivateOrigin.swift mobile/ios/Shared/Snapshot.swift tests/ios_contracts.swift -o "$RUNNER_TEMP/ios-contracts"

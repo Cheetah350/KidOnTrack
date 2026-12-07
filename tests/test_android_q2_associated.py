@@ -167,3 +167,14 @@ def test_trace_reports_health_without_request_values(capsys):
     with TestClient(harness.trace_offline(app)) as client:
         assert client.get('/api/health?fixture=synthetic-query', headers={'X-Private': 'synthetic-header'}).status_code == 200
     assert capsys.readouterr().out.strip() == 'Q2 HTTP GET /api/health {"complete": true, "status": 200}'
+
+
+def test_trace_occurrences_reports_only_fixed_route(capsys):
+    from fastapi.testclient import TestClient
+    app = FastAPI()
+    @app.get('/api/occurrences')
+    def occurrences():
+        return {'items': [{'title': 'synthetic-private-value'}]}
+    with TestClient(harness.trace_offline(app)) as client:
+        assert client.get('/api/occurrences?user_id=123', headers={'X-Private': 'synthetic-header'}).status_code == 200
+    assert capsys.readouterr().out.strip() == 'Q2 HTTP GET /api/occurrences {"complete": true, "status": 200}'

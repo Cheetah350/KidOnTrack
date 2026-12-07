@@ -18,23 +18,37 @@ final class AssociatedLifecycle: XCTestCase {
     }
 
     @MainActor private func checked(_ element: XCUIElement) -> Bool? {
-        if let number = element.value as? NSNumber {
-            if number.intValue == 0 { return false }
-            if number.intValue == 1 { return true }
-        }
-        switch (element.value as? String)?.lowercased() {
-        case "1", "checked", "on": return true
-        case "0", "unchecked", "off": return false
-        default: return nil
-        }
+        AssociatedUIContract.checkedValue(element.value)
+    }
+
+    // WebKit can expose aria-pressed buttons as a different accessibility
+    // control type. Never substitute a static task title for the action.
+    @MainActor private func taskControls(_ web: XCUIElement, labels: Set<String>, requiresState: Bool = false) -> [XCUIElement] {
+        let candidates = web.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Q2 routine"))
+            .allElementsBoundByIndex.filter {
+                $0.exists && labels.contains(AssociatedUIContract.normalized($0.label)) &&
+                    (!requiresState || checked($0) != nil)
+            }
+        let controls = candidates.filter { [.button, .checkBox, .switch].contains($0.elementType) }
+        // WebKit sometimes uses Other for ARIA controls. Accept only an
+        // exact accessible action name, never a staticText or generic title.
+        return controls.isEmpty ? candidates.filter { $0.elementType == .other } : controls
     }
 
     @MainActor private func offlineTask(_ web: XCUIElement) -> XCUIElement? {
-        let predicate = NSPredicate(format: "label == %@", "Q2 routine")
-        let candidates = [web.checkBoxes, web.switches, web.buttons, web.otherElements]
-            .flatMap { $0.matching(predicate).allElementsBoundByIndex }
-            .filter { $0.exists && checked($0) != nil }
-        return candidates.count == 1 ? candidates[0] : nil
+        let controls = taskControls(web, labels: ["Q2 routine"], requiresState: true)
+        return controls.count == 1 ? controls[0] : nil
+    }
+
+    @MainActor private func matchingText(_ web: XCUIElement, labels: Set<String>) -> [XCUIElement] {
+        web.staticTexts.allElementsBoundByIndex.filter {
+            $0.exists && labels.contains(AssociatedUIContract.normalized($0.label))
+        }
+    }
+
+    @MainActor private func containsTitle(_ web: XCUIElement, _ title: String) -> Bool {
+        web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).count > 0
     }
 
     @MainActor func testLifecycle() async throws {
@@ -50,7 +64,16 @@ final class AssociatedLifecycle: XCTestCase {
         let pairLabels = try XCTUnwrap(labels["Associer"])
         let storageLabels = try XCTUnwrap(labels["offline_storage_error"])
         let loginLabels = try XCTUnwrap(labels["Identifiant"])
-        XCTAssertTrue([pairLabels, storageLabels, loginLabels].allSatisfy { !$0.isEmpty && $0.count <= 34 })
+        let completeLabels = try XCTUnwrap(labels["Terminer"])
+        let cancelLabels = try XCTUnwrap(labels["Annuler"])
+        let pendingLabels = try XCTUnwrap(labels["pending_sync"])
+        let passwordLabels = try XCTUnwrap(labels["Mot de passe"])
+        XCTAssertTrue([pairLabels, storageLabels, loginLabels, completeLabels, cancelLabels, pendingLabels, passwordLabels]
+            .allSatisfy { !$0.isEmpty && $0.count <= 34 })
+        let openNames = AssociatedUIContract.actionLabels(completeLabels, title: "Q2 routine")
+        let doneNames = AssociatedUIContract.actionLabels(cancelLabels, title: "Q2 routine")
+        let zeroPending = AssociatedUIContract.pendingLabels(pendingLabels, count: 0)
+        let onePending = AssociatedUIContract.pendingLabels(pendingLabels, count: 1)
         let token = String(invitation.suffix(43))
         let familyOrigin = String(invitation.dropLast(50)) // /#pair= + 43 characters
         let config = URLSessionConfiguration.ephemeral
@@ -145,49 +168,86 @@ final class AssociatedLifecycle: XCTestCase {
         }
         print("Q2 UI: exact pairing form ready")
         pair.tap()
-        let online = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Complete", "Q2 routine")).firstMatch
-        try await waitFor("Associated child dashboard") { online.exists && online.isEnabled }
-        XCTAssertFalse(web.staticTexts["Other private routine"].exists)
+        func taskReady(_ names: Set<String>) -> Bool {
+            let controls = taskControls(web, labels: names)
+            return controls.count == 1 && controls[0].isEnabled
+        }
+        func pending(_ names: Set<String>) -> Bool { matchingText(web, labels: names).count == 1 }
+        func loginReady() -> Bool {
+            web.textFields.matching(NSPredicate(format: "label IN %@", loginLabels)).count == 1 &&
+            web.secureTextFields.matching(NSPredicate(format: "label IN %@", passwordLabels)).count == 1
+        }
+        func privateDataAbsent() -> Bool {
+            !containsTitle(web, "Q2 routine") && !containsTitle(web, "Other private routine")
+        }
+        func uiDiagnostic(_ phase: String) -> String {
+            let online = taskControls(web, labels: openNames).count
+            let completed = taskControls(web, labels: doneNames).count
+            let offline = taskControls(web, labels: ["Q2 routine"]).count
+            let pending = matchingText(web, labels: zeroPending.union(onePending)).count
+            let title = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Q2 routine")).count
+            let other = web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Other private routine")).count
+            let login = web.textFields.matching(NSPredicate(format: "label IN %@", loginLabels)).count
+            return "phase=\(phase), online=\(online), completed=\(completed), offline=\(offline), pending=\(pending), title=\(title), other=\(other), login=\(login), native=\(nativeFailure() != nil), alerts=\(app.alerts.count)"
+        }
+        func requirePhase(_ label: String, _ phase: String, _ condition: () -> Bool) async throws {
+            try await waitFor(label, diagnostic: { uiDiagnostic(phase) }) { nativeFailure() != nil || condition() }
+            if let issue = nativeFailure() {
+                XCTFail("Q2 signed WebView failed: " + issue)
+                throw NSError(domain: "Q2UITest", code: 4)
+            }
+        }
+        try await requirePhase("Associated child dashboard", "associate") { taskReady(openNames) }
+        XCTAssertFalse(containsTitle(web, "Other private routine"))
+        print("Q2 UI: associated dashboard ready")
         // The parent verifies the actual acknowledgement of a delivered window
         // before any network interruption. No arbitrary delay substitutes for it.
         try await checkpoint("associated")
         stop()
         try await checkpoint("offline")
         launch()
-        try await waitFor("Cold-start with no listening family server") {
-            self.offlineTask(web).map { self.checked($0) == false && $0.isEnabled } == true &&
-            web.staticTexts["0 pending change(s)"].exists
+        try await requirePhase("Cold-start with no listening family server", "offline") {
+            self.offlineTask(web).map { self.checked($0) == false && $0.isEnabled } == true && pending(zeroPending)
+        }
+        XCTAssertFalse(containsTitle(web, "Other private routine"))
+        print("Q2 UI: offline task ready")
+        // A task can be below the fold on a smaller simulator. Scroll only
+        // the actual WebView, then re-resolve the unique checkbox.
+        for _ in 0..<4 {
+            if let task = offlineTask(web), task.isHittable { break }
+            web.swipeUp()
         }
         let task = try XCTUnwrap(offlineTask(web))
+        XCTAssertTrue(task.isHittable && task.isEnabled && checked(task) == false)
         task.tap()
-        try await waitFor("Local completion queued") {
-            self.offlineTask(web).map { self.checked($0) == true } == true &&
-            web.staticTexts["1 pending change(s)"].exists
+        try await requirePhase("Local completion queued", "queue") {
+            self.offlineTask(web).map { self.checked($0) == true } == true && pending(onePending)
         }
+        print("Q2 UI: offline task queued")
         stop()
         try await checkpoint("persist")
         launch()
-        try await waitFor("Completion and queue retained after process restart") {
-            self.offlineTask(web).map { self.checked($0) == true } == true &&
-            web.staticTexts["1 pending change(s)"].exists
+        try await requirePhase("Completion and queue retained after process restart", "persist") {
+            self.offlineTask(web).map { self.checked($0) == true } == true && pending(onePending)
         }
+        print("Q2 UI: offline task persisted")
         stop()
         try await checkpoint("reconnect")
         launch()
-        let completed = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Cancel", "Q2 routine")).firstMatch
-        try await waitFor("Automatic replay and refreshed online dashboard") { completed.exists && completed.isEnabled }
+        try await requirePhase("Automatic replay and refreshed online dashboard", "reconnect") { taskReady(doneNames) }
+        XCTAssertFalse(containsTitle(web, "Other private routine"))
+        print("Q2 UI: reconnected dashboard ready")
         // Stop before revocation so the subsequent 401 is a genuine cold start.
         stop()
         try await checkpoint("revoke")
         launch()
-        let login = web.textFields["Username"].firstMatch
-        try await waitFor("Revoked account login") { login.exists && !completed.exists && self.offlineTask(web) == nil }
+        try await requirePhase("Revoked account login", "revoked") { loginReady() && privateDataAbsent() }
+        print("Q2 UI: revoked login ready")
         stop()
         try await checkpoint("revokedOffline")
         launch()
-        try await waitFor("Revocation persists with server stopped") {
-            login.exists && !completed.exists && self.offlineTask(web) == nil && !web.staticTexts["Q2 routine"].exists
-        }
+        try await requirePhase("Revocation persists with server stopped", "revokedOffline") { loginReady() && privateDataAbsent() }
+        print("Q2 UI: revoked offline login ready")
         stop()
         try await checkpoint("finished")
     }

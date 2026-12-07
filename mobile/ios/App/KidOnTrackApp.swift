@@ -497,9 +497,11 @@ struct SecureWeb: UIViewRepresentable {
             if active { summaryDocumentCommitted = false; activeNavigation = navigation; nativeTransport?.navigationStarted() }
             #if DEBUG && targetEnvironment(simulator)
             if nativeMode, active, let navigation {
-                DispatchQueue.main.asyncAfter(deadline: .now()+18) { [weak self, weak webView] in
-                    guard let self, let webView, self.active, navigation === self.activeNavigation else { return }
-                    self.traceDocument(webView)
+                for delay in [18.0, 60.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now()+delay) { [weak self, weak webView] in
+                        guard let self, let webView, self.active, navigation === self.activeNavigation else { return }
+                        self.traceDocument(webView)
+                    }
                 }
             }
             #endif
@@ -532,6 +534,19 @@ struct SecureWeb: UIViewRepresentable {
                     NativeShellStartupTrace.record("document-probe-unavailable"); return
                 }
                 NativeShellStartupTrace.record("document-probe " + bits)
+            }
+            view.evaluateJavaScript(#"""
+            (()=>{const q=s=>!!document.querySelector(s),known=typeof me!=='undefined';return [
+                known&&me?.role==='child',known&&me===null,typeof offlineMode!=='undefined'&&offlineMode===true,
+                q('#main [data-action="toggle"][aria-pressed="false"]'),q('#main [data-action="toggle"][aria-pressed="true"]'),
+                q('#main [data-off-window]'),q('#main [data-off-window]:checked'),q('#main #off-reconnect'),
+                q('#main #login'),q('#main .error:not(:empty)')
+            ].map(Number).join('')})()
+            """#) { value, _ in
+                guard let bits = value as? String, bits.range(of: #"\A[01]{10}\z"#, options: .regularExpression) != nil else {
+                    NativeShellStartupTrace.record("document-probe-unavailable"); return
+                }
+                NativeShellStartupTrace.record("dashboard-probe " + bits)
             }
         }
         #endif
