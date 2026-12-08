@@ -83,6 +83,14 @@ _PARENT_FAILURES = (
     ('application-not-running', 'Application is not running'),
     ('application-not-running', 'not running, cannot get snapshot'),
     ('idle-timeout', 'Timed out waiting for app to idle'),
+    ('keyboard-focus', 'keyboard focus'),
+    ('synthesize-event', 'Failed to synthesize event'),
+    ('not-hittable', 'not hittable'),
+    ('ui-quiescence', 'Failed to quiesce'),
+    ('test-timeout', 'exceeded execution time allowance'),
+    ('test-attachment', 'Failed to capture'),
+    ('scrolled-element', 'Failed to scroll to visible'),
+    ('automation-session', 'Lost connection to the automation session'),
     ('automation-interruption', 'Failed to perform AX action'),
     ('test-runner-interrupted', 'Early unexpected exit'),
     ('test-runner-interrupted', 'Test runner exited'),
@@ -139,6 +147,10 @@ def parent_issue(receipt):
     # All callers construct receipts from closed enums, numeric fields or a
     # full-match UI receipt. Never pass an XCTest message or command line.
     print(receipt, flush=True)
+    annotate_parent(receipt)
+
+
+def annotate_parent(receipt):
     if os.environ.get('KOT_Q2_ANNOTATIONS') == '1':
         print('::notice title=iOS parent qualification::'+receipt, flush=True)
 
@@ -146,42 +158,55 @@ def parent_issue(receipt):
 def report_parent_failure(output, bundle, method):
     if method not in {leg[0] for leg in PARENT_LEGS}:
         raise ValueError('Unexpected parent method')
+    receipts = []
+    def record(receipt):
+        receipts.append(receipt)
+        print(receipt, flush=True)
+
+    locations = set()
+    def collect_locations(message):
+        for match in re.finditer(r'(?:^|[/(\s])(AssociatedLifecycle\.swift|AssociatedUIContract\.swift):([1-9][0-9]{0,4})(?=[:)\s]|$)', message):
+            locations.add((match[1], int(match[2])))
+
+    for line in output.splitlines():
+        if 'error:' in line.lower() or ' failed' in line.lower():
+            collect_locations(line)
     categories = set(parent_failure_categories(output))
     state, summary = xcresult_json(bundle, 'summary')
     failures = summary.get('testFailures') if summary else None
     if state == 'readable' and not isinstance(failures, list):
         state = 'invalid'
-    parent_issue('Q2 parent xcresult: summary='+state)
+    record('Q2 parent xcresult: summary='+state)
     for issue in failures if isinstance(failures, list) else []:
         if isinstance(issue, dict) and isinstance(issue.get('failureText'), str):
+            collect_locations(issue['failureText'])
             categories.update(parent_failure_categories('error: '+issue['failureText']))
     state, listing = xcresult_json(bundle, 'tests')
     roots = listing.get('testNodes') if listing else None
     if state == 'readable' and not isinstance(roots, list):
         state = 'invalid'
-    parent_issue('Q2 parent xcresult: tests='+state)
+    record('Q2 parent xcresult: tests='+state)
     allowed_ids = {'AssociatedLifecycle/'+method, 'AssociatedLifecycle/'+method+'()'}
     matches = [node for node in test_nodes(roots) if node.get('nodeType') == 'Test Case'
                and isinstance(node.get('nodeIdentifier'), str) and node['nodeIdentifier'] in allowed_ids]
     if len(matches) != 1:
-        parent_issue('Q2 parent xcresult: test='+('absent' if not matches else 'ambiguous'))
+        record('Q2 parent xcresult: test='+('absent' if not matches else 'ambiguous'))
     else:
         node = matches[0]
         outcomes = {'Passed': 'passed', 'Failed': 'failed', 'Skipped': 'skipped', 'Expected Failure': 'expected-failure'}
         def outcome(value):
             return outcomes.get(value, 'unknown') if isinstance(value, str) else 'unknown'
-        parent_issue('Q2 parent xcresult: test=found result='+outcome(node.get('result')))
+        record('Q2 parent xcresult: test=found result='+outcome(node.get('result')))
         state, details = xcresult_json(bundle, 'test-details', node['nodeIdentifier'])
         runs = details.get('testRuns') if details else None
         if state == 'readable' and (not isinstance(runs, list) or not isinstance(details.get('testIdentifier'), str) or details['testIdentifier'] not in allowed_ids):
             state = 'invalid'
-        parent_issue('Q2 parent xcresult: details='+state)
+        record('Q2 parent xcresult: details='+state)
         if state == 'readable':
             incidents = [n for n in test_nodes(runs) if n.get('nodeType') == 'Failure Message']
-            parent_issue('Q2 parent xcresult: result='+outcome(details.get('testResult'))+' incidents='+str(len(incidents)))
+            record('Q2 parent xcresult: result='+outcome(details.get('testResult'))+' incidents='+str(len(incidents)))
             # Only a known source basename and bounded numeric line. Never
             # emit source paths, free-form issue names or assertion values.
-            locations = set()
             for n in incidents:
                 message = n.get('name')
                 if isinstance(message, str):
@@ -191,13 +216,14 @@ def report_parent_failure(output, bundle, method):
                         continue
                     value = ref.get('name')
                     if isinstance(value, str):
-                        match = re.search(r'(?:^|/)\b(AssociatedLifecycle\.swift|AssociatedUIContract\.swift):([1-9][0-9]{0,4})(?::|$)', value)
-                        if match:
-                            locations.add((match[1], int(match[2])))
-            for file, line in sorted(locations):
-                parent_issue(f'Q2 parent xcresult: location={file}:{line}')
+                        collect_locations(value)
+    for file, line in sorted(locations):
+        record(f'Q2 parent xcresult: location={file}:{line}')
     for category in sorted(categories) or ['unclassified']:
-        parent_issue('Q2 parent failure: '+category)
+        record('Q2 parent failure: '+category)
+    # Actions retains only ten notices per step. Keep the full structural
+    # result and its source locations together even with many UI receipts.
+    annotate_parent(' | '.join(receipts))
 
 
 NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|dashboard-probe [01]{10}|parent-probe [01]{14}|parent-probe-unavailable|document-probe-unavailable)')
@@ -568,8 +594,8 @@ def run_parent_legs(configured, device, root, controller, verify_profile):
         if result.returncode or failed or actual_next != after:
             receipts = parent_ui_receipts(result.stdout)
             parent_issue(f'Q2 parent leg: {method} runner={result.returncode} expected={after} actual={actual_next} controllerFailed={int(failed)}')
-            for receipt in receipts[-6:]:
-                parent_issue(receipt)
+            if receipts:
+                annotate_parent(' | '.join(receipts[-6:]))
             report_parent_failure(result.stdout, bundle, method)
             report_native_startup(device)
             raise RuntimeError('iOS parent lifecycle leg not fully executed: '+method)

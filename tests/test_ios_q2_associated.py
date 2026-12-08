@@ -562,7 +562,11 @@ def test_parent_first_leg_failure_preserves_structural_evidence(tmp_path, monkey
 def test_parent_annotations_only_show_sanitized_evidence(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv('KOT_Q2_ANNOTATIONS', '1')
     monkeypatch.setattr(harness, 'xcresult_json', lambda *args: ('command-failed', None))
-    harness.report_parent_failure('error: Failed to get snapshot synthetic-secret', tmp_path, 'testParentLifecycle')
+    harness.report_parent_failure('/private/path/AssociatedLifecycle.swift:493: error: Failed to get snapshot synthetic-secret', tmp_path, 'testParentLifecycle')
     output = capsys.readouterr().out
-    assert '::notice title=iOS parent qualification::Q2 parent failure: snapshot-unavailable' in output
+    notices = [line for line in output.splitlines() if line.startswith('::notice')]
+    assert len(notices) == 1
+    assert 'location=AssociatedLifecycle.swift:493' in notices[0]
+    assert 'Q2 parent failure: snapshot-unavailable' in notices[0]
+    assert '/private/' not in output
     assert 'synthetic-secret' not in output
