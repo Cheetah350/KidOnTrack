@@ -1012,10 +1012,40 @@ async function renderFamilyCalendar(element){
                     '<select id="family-calendar-home"><option value="">'+esc(F('all_homes'))+'</option>'+
                     homes.map(home=>'<option value="'+esc(home.key)+'">'+esc(homeLabel(home))+'</option>').join('')+'</select></label>':'')+
                 '<div class="family-calendar-grid" data-columns="'+(view===1?1:7)+'" id="family-calendar-days"></div>'+
-                '<section id="family-calendar-day-detail"></section>';
+                '<section id="family-calendar-day-detail"></section>'+
+                '<section id="family-stay-selection" hidden><p id="family-stay-selected" aria-live="polite"></p>'+
+                '<ul id="family-stay-summary"></ul><button type="button" class="danger" id="family-stay-archive" disabled>'+esc(F('batch_archive_title'))+'</button></section>';
             const grid=target.querySelector('#family-calendar-days'),detail=target.querySelector('#family-calendar-day-detail');
             const dateOf=day=>new Date(day+'T00:00:00Z');
             let days=[];
+            const selectedStays=new Map(),stayPanel=target.querySelector('#family-stay-selection');
+            const archiveButton=target.querySelector('#family-stay-archive');
+            let selectionVersion=0,reviewing=false;
+            const stayLabel=row=>row.childName+' · '+row.event.title;
+            const updateStays=()=>{
+                stayPanel.hidden=!selectedStays.size;
+                target.querySelector('#family-stay-selected').textContent=F('batch_archive_help');
+                target.querySelector('#family-stay-summary').innerHTML=[...selectedStays.values()].map(row=>'<li>'+esc(stayLabel(row))+'</li>').join('');
+                archiveButton.disabled=reviewing||selectedStays.size<2||selectedStays.size>20;
+            };
+            const clearStays=()=>{selectedStays.clear();selectionVersion++;updateStays()};
+            archiveButton.onclick=async()=>{
+                if(!live()||reviewing||selectedStays.size<2||selectedStays.size>20)return;
+                const selectedVersion=selectionVersion,event_ids=[...selectedStays.keys()];
+                reviewing=true;updateStays();error.textContent='';
+                try{
+                    const body={event_ids};
+                    const result=await planApi('/series/batch-archive','POST',body);
+                    if(!live()||selectionVersion!==selectedVersion||!target.contains(archiveButton)||modal.open)return;
+                    showForm(F('batch_archive_title'),'<p class="full">'+esc(F('batch_archive_help'))+'</p>'+
+                        result.reports.map(report=>{
+                            const e=report.event,r=e.repeat;
+                            return '<article class="note full"><b>'+esc(report.child_name+' · '+e.title)+'</b><p>'+esc(F(e.kind))+' · '+esc(e.timezone)+'</p><p>'+esc(r.start+' · '+F(r.frequency)+' × '+r.interval+(r.until?' → '+r.until:''))+'</p><p>'+esc(e.start_time+' → +'+e.end_day_offset+' '+F('days')+' '+e.end_time)+'</p></article>';
+                        }).join(''),()=>planApi('/series/batch-archive','POST',{...body,confirm:true,revision:result.revision}));
+                    $('#editor button[type="submit"]').textContent=F('Archiver');
+                }catch(e){if(live()&&target.contains(archiveButton))error.textContent=e.message;}
+                finally{reviewing=false;if(live()&&target.contains(archiveButton))updateStays();}
+            };
             const showDay=()=>{
                 if(!live())return;
                 const current=days.find(day=>day.day===chosen)||days[0];
@@ -1032,8 +1062,21 @@ async function renderFamilyCalendar(element){
                             (row.conflict?'<p class="muted"><strong>'+esc(F('conflicts'))+'</strong></p>':'')+
                             (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+
                             (row.sharedTransport?'<p class="muted">'+esc(F('transport_shared'))+'</p>':'')+
-                            (row.transportOverlap?'<p class="error">'+esc(F('transport_overlap'))+'</p>':'')+'</article>';
+                            (row.transportOverlap?'<p class="error">'+esc(F('transport_overlap'))+'</p>':'')+
+                            (['trip','camp','stage'].includes(e.kind)?'<label><input type="checkbox" data-stay-series="'+Number(e.id)+'" '+(selectedStays.has(e.id)?'checked':'')+'> '+esc(F('batch_archive_title'))+'</label>':'')+'</article>';
                     }).join(''):'<p>'+esc(F('no_events'))+'</p>');
+                detail.querySelectorAll('[data-stay-series]').forEach(input=>input.onchange=()=>{
+                    const id=Number(input.dataset.staySeries),row=current.rows.find(row=>row.event.id===id);
+                    if(!row)return;
+                    if(input.checked){
+                        if(selectedStays.size>=20&&!selectedStays.has(id)){input.checked=false;error.textContent=F('family_overlay_limit');return;}
+                        selectedStays.set(id,row);
+                    }else selectedStays.delete(id);
+                    selectionVersion++;
+                    detail.querySelectorAll('[data-stay-series]').forEach(box=>{box.checked=selectedStays.has(Number(box.dataset.staySeries))});
+                    updateStays();
+                });
+                updateStays();
             };
             const showGrid=()=>{
                 if(!live())return;
@@ -1056,10 +1099,10 @@ async function renderFamilyCalendar(element){
             target.querySelectorAll('[data-family-kind]').forEach(input=>input.onchange=()=>{
                 const kind=kinds[Number(input.dataset.familyKind)];
                 if(input.checked)active.add(kind);else active.delete(kind);
-                showGrid();
+                clearStays();showGrid();
             });
             const homeSelect=target.querySelector('#family-calendar-home');
-            if(homeSelect)homeSelect.onchange=()=>{activeHome=homeSelect.value;showGrid()};
+            if(homeSelect)homeSelect.onchange=()=>{activeHome=homeSelect.value;clearStays();showGrid()};
             showGrid();
         }catch(e){if(live())error.textContent=e.message;}
         finally{loading=false;if(live()){controls.forEach(x=>x.disabled=false);load.disabled=false;}}

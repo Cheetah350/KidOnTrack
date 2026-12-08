@@ -78,12 +78,18 @@ def test_locale_safety_regressions_and_explicit_fallback():
         assert not set(values)&set(reviewed[lang])
         assert all(key in english and value!=english[key] for key,value in values.items())
     assert sum(map(len,prior.values()))==116
+    # Exact admission of this narrowly reviewed group-archive confirmation.
+    archive_rows=[line.split('\t') for line in (ROOT/'tests/fixtures/rc1-stay-archive-editorial.tsv').read_text(encoding='utf-8').splitlines()]
+    archive={code:{'batch_archive_title':title,'batch_archive_help':help} for code,title,help in archive_rows}
+    assert len(archive_rows)==len(archive)==34 and set(archive)==LANGUAGES
     for row in registry:
         lang=row['code']
         data=json.loads((static/'locales'/f'{lang}.json').read_text())
         for key,value in data.items():
             assert not BAD_DRAFT.search(value),(lang,key)
-            if row['status']=='machine-draft':
+            if key in archive[lang]:
+                assert value==archive[lang][key],(lang,key)
+            elif row['status']=='machine-draft':
                 # Exact language/key/value admission for this limited review;
                 # no broad exemption for all backup or authorization wording.
                 if key in reviewed[lang]:

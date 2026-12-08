@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
   "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
   "batch_help": "Para varios nenos, escolle todos os fogares (máximo 20 nenos).",
-  "batch_duplicate": "Xa existe un evento idéntico para un dos nenos seleccionados. Non se creou ningún evento."
+  "batch_duplicate": "Xa existe un evento idéntico para un dos nenos seleccionados. Non se creou ningún evento.",
+  "batch_archive_title": "Arquivar toda a serie",
+  "batch_archive_help": "Selecciona de 2 a 20 estadías. Arquivaranse todas as datas de cada serie seleccionada. Consérvase o historial."
 }

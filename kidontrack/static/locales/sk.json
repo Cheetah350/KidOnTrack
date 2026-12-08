@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
   "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
   "batch_help": "Pre viac detí vyberte všetky domácnosti (najviac 20 detí).",
-  "batch_duplicate": "Pre vybrané dieťa už existuje rovnaká udalosť. Nebola vytvorená žiadna udalosť."
+  "batch_duplicate": "Pre vybrané dieťa už existuje rovnaká udalosť. Nebola vytvorená žiadna udalosť.",
+  "batch_archive_title": "Archivovať celú sériu",
+  "batch_archive_help": "Vyberte 2 až 20 pobytov. Všetky dátumy každej vybranej série budú archivované. História zostane zachovaná."
 }

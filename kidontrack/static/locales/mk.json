@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
   "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
   "batch_help": "За повеќе деца изберете ги сите домови (најмногу 20 деца).",
-  "batch_duplicate": "За избрано дете веќе постои идентичен настан. Не е создаден настан."
+  "batch_duplicate": "За избрано дете веќе постои идентичен настан. Не е создаден настан.",
+  "batch_archive_title": "Архивирај ја целата серија",
+  "batch_archive_help": "Изберете 2 до 20 престои. Сите датуми на секоја избрана серија ќе бидат архивирани. Историјата се зачувува."
 }

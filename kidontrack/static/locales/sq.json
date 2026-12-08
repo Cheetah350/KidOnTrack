@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
   "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
   "batch_help": "Për disa fëmijë, zgjidhni të gjitha shtëpitë (maksimumi 20 fëmijë).",
-  "batch_duplicate": "Për një fëmijë të përzgjedhur ekziston tashmë një ngjarje identike. Nuk u krijua asnjë ngjarje."
+  "batch_duplicate": "Për një fëmijë të përzgjedhur ekziston tashmë një ngjarje identike. Nuk u krijua asnjë ngjarje.",
+  "batch_archive_title": "Arkivo të gjithë serinë",
+  "batch_archive_help": "Zgjidhni 2 deri në 20 qëndrime. Të gjitha datat e çdo serie të zgjedhur do të arkivohen. Historiku ruhet."
 }

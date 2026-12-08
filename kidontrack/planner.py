@@ -1,12 +1,12 @@
 """Bounded, local planning engine. Civil recurrence, UTC comparison, explicit ambiguity."""
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from typing import Literal
+from typing import Annotated, Literal
 import calendar, json, csv, io, hashlib
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.parse import urlencode
 from urllib.error import HTTPError
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from fastapi import APIRouter, Depends, HTTPException, Response, Request as ASGIRequest
 from . import db
 from .localization import Language
@@ -169,6 +169,17 @@ class EventBatch(BaseModel):
     def distinct_children(self):
         if len({event.child_id for event in self.events})!=len(self.events):
             raise ValueError('Duplicate child')
+        return self
+
+class StayArchive(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    event_ids:list[Annotated[int,Field(strict=True,ge=1,le=2**53-1)]]=Field(min_length=2,max_length=20)
+    confirm:bool=Field(False,strict=True)
+    revision:str|None=Field(None,pattern='^[a-f0-9]{64}$')
+    @model_validator(mode='after')
+    def valid(self):
+        if len(set(self.event_ids))!=len(self.event_ids) or self.confirm!=(self.revision is not None):
+            raise ValueError('Distinct series and explicit review required')
         return self
 
 class Catalog(BaseModel):
@@ -443,6 +454,38 @@ def save_event(c,event,event_id=None,*,refresh=True):
     return {'id':event_id}
 
 
+def review_stay_archive(c,body):
+    """Explicit selection; never infer shared identity from names or dates."""
+    reports=[]; revisions=[]
+    for id in sorted(body.event_ids):
+        row=c.execute("""SELECT e.child_id,e.data,e.archived,u.name,u.active,u.role,
+            (SELECT MAX(v.id) FROM series_versions v WHERE v.event_id=e.id) version,
+            (SELECT MAX(h.id) FROM history_log h WHERE h.entity='event_options' AND h.entity_id=e.id) options_version,
+            (SELECT data FROM event_options o WHERE o.event_id=e.id) options
+            FROM events e JOIN users u ON u.id=e.child_id WHERE e.id=?""",(id,)).fetchone()
+        if not row or row['archived'] or not row['active'] or row['role']!='child':err('calendar_conflict',409)
+        event=Event.model_validate_json(row['data'])
+        # Never route a linked official calendar or custody interval through
+        # this ordinary stay action, even if its kind was subsequently edited.
+        if (event.child_id!=row['child_id'] or event.kind not in ('trip','camp','stage') or
+            c.execute('SELECT 1 FROM holiday_links WHERE event_id=?',(id,)).fetchone() or
+            c.execute('SELECT 1 FROM manual_holiday_meta WHERE event_id=?',(id,)).fetchone() or
+            c.execute('SELECT 1 FROM vacation_plans WHERE event_id=?',(id,)).fetchone() or
+            c.execute('SELECT 1 FROM calendar_links WHERE local_id=?',(id,)).fetchone()):
+            err('calendar_conflict',409)
+        reports.append({'id':id,'child_id':row['child_id'],'child_name':row['name'],
+                        'event':event.model_dump(mode='json')})
+        revisions.append([id,dict(row)])
+    revision=db.digest(json.dumps(revisions,sort_keys=True,ensure_ascii=False))
+    if body.confirm:
+        if body.revision!=revision:err('calendar_conflict',409)
+        for id in sorted(body.event_ids):
+            if c.execute('UPDATE events SET archived=1 WHERE id=? AND archived=0',(id,)).rowcount!=1:
+                err('calendar_conflict',409)
+        db.sync_pending(c)
+    return {'reports':reports,'revision':revision,'confirmed':body.confirm,'changed':body.confirm}
+
+
 def csv_events(b):
     required={'title','date','start','end'}
     reader=csv.DictReader(io.StringIO(b.content.lstrip('\ufeff')))
@@ -596,6 +639,12 @@ def router(actor,parent):
             ids=[save_event(c,event,refresh=False)['id'] for event in b.events]
             db.sync_pending(c)
         return {'ids':ids}
+    @r.post('/series/batch-archive')
+    def archive_stays(b:StayArchive,request:ASGIRequest,u=Depends(parent)):
+        with db.tx(b.confirm,snapshot=not b.confirm) as c:
+            result=review_stay_archive(c,b)
+        request.state.family_read_only=not result['changed']
+        return result
     @r.put('/series/{id}')
     def update_event(id:int,b:Event,u=Depends(parent)):
         with db.tx(True) as c:return save_event(c,b,id)

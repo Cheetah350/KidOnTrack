@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
   "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
   "batch_help": "Valitse usealle lapselle kaikki kodit (enintään 20 lasta).",
-  "batch_duplicate": "Yhdellä valituista lapsista on jo samanlainen tapahtuma. Tapahtumia ei luotu."
+  "batch_duplicate": "Yhdellä valituista lapsista on jo samanlainen tapahtuma. Tapahtumia ei luotu.",
+  "batch_archive_title": "Arkistoi koko sarja",
+  "batch_archive_help": "Valitse 2–20 oleskelua. Jokaisen valitun sarjan kaikki päivämäärät arkistoidaan. Historia säilyy."
 }

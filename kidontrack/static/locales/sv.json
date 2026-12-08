@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
   "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
   "batch_help": "Välj alla hem för flera barn (högst 20 barn).",
-  "batch_duplicate": "Det finns redan en identisk händelse för ett valt barn. Ingen händelse skapades."
+  "batch_duplicate": "Det finns redan en identisk händelse för ett valt barn. Ingen händelse skapades.",
+  "batch_archive_title": "Arkivera hela serien",
+  "batch_archive_help": "Välj 2 till 20 vistelser. Alla datum i varje vald serie arkiveras. Historiken sparas."
 }

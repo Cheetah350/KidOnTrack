@@ -275,9 +275,24 @@ def run(browser,url,uid,token):
     first_row,=batch_rows(uid);second_row,=batch_rows(second)
     assert receipt.value.json()['ids']==[first_row['id'],second_row['id']]
     assert first_row['id']!=second_row['id'] and first_row['timezone']==second_row['timezone']
-    for row in (first_row,second_row):api(p,'DELETE',f'/api/planner/series/{row["id"]}')
+    nav(p,'extended','parent');section(p,'family_calendar','parent')
+    p.locator('#f-start').fill(first_row['repeat']['start'])
+    p.locator('#f-calendar_overview').select_option('1')
+    click(p,'#family-calendar-load')
+    for row in (first_row,second_row):
+        p.locator(f'[data-stay-series="{row["id"]}"]').check()
+    form(p,'#family-stay-archive')
+    expect(p.locator('#editor article')).to_have_count(2)
+    cancel(p)
+    assert len(batch_rows(uid))==len(batch_rows(second))==1
+    form(p,'#family-stay-archive')
+    expect(p.locator('#editor article')).to_have_count(2)
+    with p.expect_response(lambda response: response.url.endswith('/api/planner/series/batch-archive') and response.request.method=='POST') as receipt:
+        save(p)
+    assert receipt.value.status==200 and receipt.value.json()['confirmed']
     assert not batch_rows(uid) and not batch_rows(second)
-    REPORT['scenarios'].append('Atomic multi-child stay creation and cancellation of unsaved form')
+    nav(p,'planner','parent')
+    REPORT['scenarios'].append('Atomic multi-child stay creation, review cancellation and confirmed group archive')
     form(p,'#plan-add-home');p.locator('#f-name').fill('Home A');save(p)
     form(p,'#plan-add-home');p.locator('#f-name').fill('Home B');save(p)
     form(p,'[data-edit-home]',True);p.locator('#f-name').fill('Home A renamed');save(p)

@@ -285,3 +285,83 @@ def test_event_batch_atomic_permissions_and_exact_retry(clients,monkeypatch):
     assert p.post(path,json={'events':altered}).status_code==409
     assert [len(series(uid)) for uid in (first,second)]==[1,1]
     assert calls==['sync'] and changes==['invalidate']
+
+
+def test_group_stay_archive_review_rollback_and_stale(clients,monkeypatch):
+    from kidontrack import device_sync,reminders
+    from test_finalization_family import guest
+    p=clients;first,second=[create_child(p,name) for name in ('Alex','Casey')]
+    h=home(p,first,'Home A')
+    day=date.fromisoformat(db.today())+timedelta(days=3)
+    instant=datetime.combine(day,time(17),tzinfo=timezone.utc)
+    events=[]
+    for uid,zone in ((first,'Europe/Lisbon'),(second,'America/New_York')):
+        start=instant.astimezone(planner.zone(zone));end=start+timedelta(hours=1)
+        events.append({'child_id':uid,'title':'Shared stay','kind':'trip','repeat':{'start':start.date().isoformat()},
+                       'start_time':start.strftime('%H:%M'),'end_time':end.strftime('%H:%M'),
+                       'end_day_offset':0,'timezone':zone,'reminder_minutes':[1440]})
+    result=p.post('/api/planner/series/batch',json={'events':events});assert result.status_code==200,result.text
+    ids=result.json()['ids'];path='/api/planner/series/batch-archive';body={'event_ids':ids}
+    unrelated=p.post('/api/planner/series',json={**events[0],'kind':'activity','title':'Not a stay','reminder_minutes':[]}).json()['id']
+    _,scoped=guest(p,[{'child_id':first,'home_id':h,'can_edit':True}])
+    with scoped,child('Alex') as a,child('Casey') as b:
+        for actor in (a,scoped):assert actor.post(path,json=body).status_code==403
+        for i,kid in enumerate((a,b)):
+            data={'endpoint':f'https://fcm.googleapis.com/fcm/send/fixture-{i}',
+                  'keys':{'p256dh':reminders.b64(b'\x04'+b'a'*64),'auth':reminders.b64(b'b'*16)}}
+            assert kid.put('/api/reminders/subscription',json=data).status_code==200
+        due=instant-timedelta(days=1)
+        with db.tx(True) as c:reminders.schedule(c,due)
+        with db.tx() as c:
+            jobs=c.execute("SELECT * FROM push_jobs WHERE status='pending'").fetchall()
+            assert len(jobs)==2 and all(reminders.still_valid(c,j,due) for j in jobs)
+        refreshes=[];invalidations=[];original=db.sync_pending
+        def refresh(c):refreshes.append(True);return original(c)
+        monkeypatch.setattr(db,'sync_pending',refresh)
+        monkeypatch.setattr(device_sync,'invalidate_family',lambda:invalidations.append(True))
+        def snapshot():
+            with db.tx(snapshot=True) as c:
+                return tuple(tuple(tuple(r) for r in c.execute(q)) for q in (
+                    'SELECT * FROM events ORDER BY id','SELECT * FROM series_versions ORDER BY id',
+                    'SELECT * FROM push_jobs ORDER BY id'))
+        before=snapshot()
+        for invalid in ([ids[0]], [ids[0],ids[0]], [ids[0],True], list(range(1,22))):
+            assert p.post(path,json={'event_ids':invalid}).status_code==422
+        assert p.post(path,json={'event_ids':[ids[0],unrelated]}).status_code==409
+        assert p.post(path,json={'event_ids':[ids[0],999999]}).status_code==409
+        assert p.post(path,json={**body,'confirm':True}).status_code==422
+        preview=p.post(path,json=body);assert preview.status_code==200,preview.text
+        review=preview.json();assert not review['changed'] and not review['confirmed']
+        assert [x['id'] for x in review['reports']]==ids
+        assert snapshot()==before and not refreshes and not invalidations
+        # An edit followed by a revert still invalidates the historical review.
+        for title in ('Changed stay','Shared stay'):
+            assert p.put(f'/api/planner/series/{ids[1]}',json={**events[1],'title':title}).status_code==200
+        refreshes.clear();invalidations.clear();before=snapshot()
+        confirm={**body,'confirm':True,'revision':review['revision']}
+        assert p.post(path,json=confirm).status_code==409
+        assert snapshot()==before and not refreshes and not invalidations
+        review=p.post(path,json={'event_ids':list(reversed(ids))}).json()
+        confirm={**body,'confirm':True,'revision':review['revision']}
+        with monkeypatch.context() as m:
+            def fail(c):raise RuntimeError('synthetic refresh failure')
+            m.setattr(db,'sync_pending',fail)
+            with pytest.raises(RuntimeError,match='synthetic refresh failure'):p.post(path,json=confirm)
+        assert snapshot()==before and not invalidations
+        result=p.post(path,json=confirm);assert result.status_code==200,result.text
+        assert result.json()['changed'] and result.json()['confirmed']
+        assert refreshes==[True] and invalidations==[True]
+        assert p.post(path,json=confirm).status_code==409
+        assert refreshes==[True] and invalidations==[True]
+        for uid,kid in ((first,a),(second,b)):
+            result=kid.get('/api/planner/agenda',params={'child_id':uid,'first':str(day),'last':str(day)}).json()
+            assert not any(e['id'] in ids for e in result['events'])
+        with db.tx() as c:
+            assert c.execute('SELECT archived FROM events WHERE id=?',(unrelated,)).fetchone()[0]==0
+            assert all(c.execute('SELECT archived FROM events WHERE id=?',(i,)).fetchone()[0] for i in ids)
+            assert all(c.execute('SELECT archived FROM series_versions WHERE event_id=? ORDER BY id DESC LIMIT 1',(i,)).fetchone()[0] for i in ids)
+            assert all(not reminders.still_valid(c,j,due) for j in jobs)
+        sent=[]
+        reminders.tick(lambda *args:sent.append(args) or 201,due)
+        assert not sent
+        with db.tx() as c:assert c.execute("SELECT COUNT(*) FROM push_jobs WHERE status='cancelled'").fetchone()[0]==2

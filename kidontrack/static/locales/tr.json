@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
   "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
   "batch_help": "Birden fazla çocuk için tüm evleri seçin (en fazla 20 çocuk).",
-  "batch_duplicate": "Seçilen çocuklardan biri için aynı etkinlik zaten var. Hiçbir etkinlik oluşturulmadı."
+  "batch_duplicate": "Seçilen çocuklardan biri için aynı etkinlik zaten var. Hiçbir etkinlik oluşturulmadı.",
+  "batch_archive_title": "Serinin tamamını arşivle",
+  "batch_archive_help": "2 ila 20 konaklama seçin. Seçilen her serinin tüm tarihleri arşivlenir. Geçmiş korunur."
 }

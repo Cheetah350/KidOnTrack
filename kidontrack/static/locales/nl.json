@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Open de aanbieder in je browser. Keer na toestemming terug naar KidOnTrack en kies Opslaan.",
   "oauth_native_returned": "Autorisatie ontvangen. Keer terug naar de KidOnTrack-app en kies Opslaan.",
   "batch_help": "Kies voor meerdere kinderen Alle huishoudens (maximaal 20 kinderen).",
-  "batch_duplicate": "Voor een geselecteerd kind bestaat al een identieke gebeurtenis. Er is niets aangemaakt."
+  "batch_duplicate": "Voor een geselecteerd kind bestaat al een identieke gebeurtenis. Er is niets aangemaakt.",
+  "batch_archive_title": "Volledige reeks archiveren",
+  "batch_archive_help": "Selecteer 2 tot 20 verblijven. Alle datums van elke geselecteerde reeks worden gearchiveerd. De geschiedenis blijft bewaard."
 }

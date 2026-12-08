@@ -677,5 +677,7 @@
   "oauth_native_instructions": "Ouvre le fournisseur dans ton navigateur. Après avoir donné ton accord, reviens dans KidOnTrack et sélectionne Enregistrer.",
   "oauth_native_returned": "Autorisation reçue. Reviens dans l’application KidOnTrack et sélectionne Enregistrer.",
   "batch_help": "Pour plusieurs enfants, choisis Tous les foyers (20 enfants maximum).",
-  "batch_duplicate": "Un événement identique existe déjà pour un enfant sélectionné. Aucun événement n’a été créé."
+  "batch_duplicate": "Un événement identique existe déjà pour un enfant sélectionné. Aucun événement n’a été créé.",
+  "batch_archive_title": "Archiver toute la série",
+  "batch_archive_help": "Sélectionne 2 à 20 séjours. Toutes les dates de chaque série sélectionnée seront archivées. L’historique est conservé."
 }

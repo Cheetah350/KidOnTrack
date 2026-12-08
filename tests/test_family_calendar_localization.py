@@ -142,3 +142,13 @@ def test_event_batch_labels_in_all_active_locales():
         assert '20' in labels['batch_help'],code
         if code!='en':
             assert all(labels[k]!=english[k] for k in ('batch_help','batch_duplicate')),code
+
+
+def test_group_stay_archive_labels_all_active_locales():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    en=json.loads((root/'en.json').read_text())
+    for row in json.loads((root/'manifest.json').read_text())['languages']:
+        code=row['code'];d=json.loads((root/(code+'.json')).read_text())
+        assert '2' in d['batch_archive_help'] and '20' in d['batch_archive_help'],code
+        assert d['batch_archive_title'].strip(),code
+        if code!='en':assert all(d[k]!=en[k] for k in ('batch_archive_title','batch_archive_help')),code

@@ -1,5 +1,13 @@
 # RC1 continuation — approved branding and hosting
 
+## 2026-12-09 — RC1 consolidated qualification increment
+
+- Verified baseline `5e5057dbfd097b17a1b54d666753137f63d8ab9e`: [main](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000504), [Windows](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000378), [security](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000346), [ARM64](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000431), [source evidence](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000441); five workflows, nine jobs, 936 pytest tests passed.
+- Candidate: family calendar supports atomic archive of 2–20 explicitly selected independent travel/camp/stage series, with preview and revision-bound confirmation, rollback, full-parent online authorization, preserved series history, exclusion of school/external-linked events and cancellation of obsolete pending reminders before delivery. No new schema migration. No group editing or shared itinerary entity; A15 remains partially open.
+- Local candidate evidence: 148 targeted tests passed (57.50 s), Python compilation and Node syntax checks passed; 34 active web locales, 33,048 entries, zero structural errors/review flags. Exact editorial fixture for two new confirmation labels; this is not exhaustive semantic/native-language review and does not promote beta locales. The new browser audit is pending integrated CI. Base evidence is not candidate evidence.
+- Release remains gated: remaining functional gaps (including A14/A15/A17/A18 as tracked), full semantic review, distribution/signing, differential independent audit, physical H01–H05/H07–H12 and exact-candidate CI; H06 native Apple deferred by owner, Apple PWA remains mandatory. No production keys, deployment or publication.
+
+
 ## RC1 — création multi-enfants, langues et distribution (2026-12-09)
 
 - Création transactionnelle de 2–20 séries enfant depuis l'Agenda, contrôle des droits et doublons; test A15 multi-fuseaux intégré au lot, rollback et test navigateur ajouté.
