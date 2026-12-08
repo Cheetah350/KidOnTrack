@@ -135,7 +135,7 @@ jobs:
           set -euo pipefail
           runs=("$RUNNER_TEMP/kot-ios-q2/Build/Products/"*.xctestrun)
           test "${#runs[@]}" = 1 && test -f "${runs[0]}"
-          PYTHONPATH=. python tests/ios_q2_associated.py "$KOT_IOS_DEVICE" "${runs[0]}"
+          KOT_Q2_ANNOTATIONS=1 PYTHONPATH=. python tests/ios_q2_associated.py "$KOT_IOS_DEVICE" "${runs[0]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
