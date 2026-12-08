@@ -19,7 +19,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 from tests.browser_wait import wait_for_predicate
 from tests.browser_fault import FaultControl
-from tests.browser_origin import LoopbackOrigin
+from tests.browser_origin import LoopbackOrigin, UVICORN_FIXTURE_ARGS
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, EncodedStreamObject, NameObject, NumberObject
 
@@ -79,7 +79,8 @@ def start_server(data, *, tls=None):
         env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='true', MYROUTINE_ORIGIN=url)
         env['KOT_BROWSER_FAULT_ROOT'] = str(data)
         app_args = ['tests.browser_fault:create_app', '--factory']
-        ssl_args = ['--ssl-certfile', tls['certificate'], '--ssl-keyfile', tls['key']]
+        ssl_args = ['--ssl-certfile', tls['certificate'], '--ssl-keyfile', tls['key'],
+                    *UVICORN_FIXTURE_ARGS]
     else:
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))

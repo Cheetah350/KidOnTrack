@@ -4,6 +4,12 @@ import subprocess
 from urllib.parse import urlsplit
 
 
+# Bound Uvicorn's own shutdown before the controller's ten-second deadline.
+# Only the disposable WebKit fixture uses these flags, not the product.
+UVICORN_FIXTURE_ARGS = ('--workers', '1', '--timeout-keep-alive', '1',
+                        '--timeout-graceful-shutdown', '2')
+
+
 class LoopbackOrigin:
     def __init__(self, origin, launch):
         url = urlsplit(origin)
