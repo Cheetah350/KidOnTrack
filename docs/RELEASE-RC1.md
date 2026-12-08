@@ -1,5 +1,7 @@
 # KidOnTrack v0.9RC1 — release notes
 
+**Décision propriétaire du 08/12/2026 — périmètre de publication RC1.** Le client natif iOS/iPadOS (WKWebView, Keychain, migration native, App Group, widgets, rappels natifs et distribution Apple) est reporté en RC2, sans suppression du code, des tests ni des preuves et échecs historiques. La PWA iPhone/iPad demeure obligatoire en RC1 : installation Safari sur écran d'accueil, HTTPS de confiance, association, isolation/révocation, cold-start hors ligne, file et rejeu, Web Push compatible et recette physique. Les exigences communes et celles des autres plateformes restent inchangées. Ce report ne constitue ni une validation iOS native, ni une autorisation de développer RC2, ni une autorisation de publication. Les passages historiques contradictoires ci-dessous sont conservés comme historique.
+
 **Active development note (2026-12-04):** feature freeze; current candidate uses SQLite V21, 34 languages, and a first-public-release policy without prior-distributed-server rollback. The original private artifact and historical CI links below are not current validation; no artifact has been replaced. Current-version restore, development migrations, verified web-shell recovery and all native gates remain mandatory.
 
 **Active RC1 update:** 34 languages (four baseline and 30 beta) remain in development; only eight quarantined packs are removed. The original published artifact described below is unchanged and still includes all 42 until a replacement is approved.

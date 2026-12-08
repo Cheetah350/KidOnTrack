@@ -81,6 +81,13 @@ jobs:
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           python tests/browser_shell_lifecycle.py
           python tests/browser_profile_migration.py
+      - name: WebKit browser association and offline PWA qualification (not physical Safari)
+        env:
+          SCREEN_DIR: ${{ github.workspace }}/test-artifacts/webkit
+        run: |
+          set -euo pipefail
+          python -m playwright install --with-deps webkit
+          python -m tests.browser_release --webkit
       - name: Screenshots
         if: ${{ always() && inputs.upload_artifacts }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

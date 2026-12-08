@@ -1,5 +1,7 @@
 # Native clients
 
+**Owner-approved release scope (2026-12-08):** RC1 native clients Android and Windows only. iPhone/iPad use the Safari-installed PWA described in [installation guide](../docs/INSTALL.md), pending acceptance. Native iOS implementation, tests, known failures, signing and WidgetKit requirements are preserved for RC2; the native workflow is manual on the RC1 branch. No native iOS distribution in RC1. This is not authorization to begin RC2.
+
 The optional Android private trust build requires exact host, independently verified CA hash, external resource directory and explicitly selected Python interpreter. See ../docs/LOCAL-HTTPS.md. The ordinary build retains system trust; arbitrary runtime private-CA enrollment remains open.
 
 iOS departure reminders also include a single bounded one-minute repeat, with a persistent unique notification plan and shortened-window cancellation. Foundation contracts passed; background OS delivery may still be late and actual UserNotifications integration is pending.

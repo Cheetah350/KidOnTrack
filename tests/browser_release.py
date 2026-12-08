@@ -1,5 +1,6 @@
-"""Edition, localisation, local OCR and offline reconciliation in real Chromium."""
+"""Real Chromium release suite and targeted WebKit web/PWA qualification."""
 
+import argparse
 import base64
 import json
 import os
@@ -53,7 +54,7 @@ def start_server(data):
         raise
 
 
-def seed_accounts(data):
+def seed_accounts(data, *, seed_session=True):
     db.DB = data / 'myroutine.sqlite3'
     db.init()
     token = secrets.token_urlsafe(32)
@@ -64,8 +65,9 @@ def seed_accounts(data):
         uid = connection.execute("""INSERT INTO users(username,name,role,password_hash,created_at,password_login)
             VALUES('release-alex','Alex','child',?,?,0)""",
             (db.hash_password(secrets.token_urlsafe(32)), db.now())).lastrowid
-        connection.execute("""INSERT INTO sessions(token_hash,user_id,expires_at,device_id,device_name,created_at,paired)
-            VALUES(?,?,?,?,?,?,1)""", (db.digest(token), uid, PAIRED_EXP, 'release-browser', 'Fixture', db.now()))
+        if seed_session:
+            connection.execute("""INSERT INTO sessions(token_hash,user_id,expires_at,device_id,device_name,created_at,paired)
+                VALUES(?,?,?,?,?,?,1)""", (db.digest(token), uid, PAIRED_EXP, 'release-browser', 'Fixture', db.now()))
     return uid, token
 
 
@@ -116,7 +118,7 @@ def scan_fixture(jpeg):
     return result.getvalue()
 
 
-def run(browser, url, uid, token):
+def run(browser, url, uid, token, *, webkit=False):
     parent = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
     alex_context = browser.new_context(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
     alex = alex_context.new_page()
@@ -182,7 +184,22 @@ def run(browser, url, uid, token):
     parent.context.set_offline(False)
     parent.locator('#nav a[href="#today"]').click()
     dashboard(parent,french)
-    alex.context.add_cookies([{'name': 'myroutine_session', 'value': token, 'url': url, 'httpOnly': True}])
+    child_device = 'release-browser'
+    if webkit:
+        # A fresh browser context must redeem an actual one-use invitation.
+        # Do not inject a cookie or print the synthetic token.
+        invitation = api(parent, 'POST', '/api/pairing', {'user_id': uid})
+        alex.goto('/#pair=' + invitation['token'])
+        expect(alex.locator('#pair-form')).to_be_visible()
+        assert alex.locator('#pair-token').input_value() == invitation['token'], 'Invitation input differs'
+        alex.locator('#pair-form button').click()
+        alex.wait_for_function('(uid) => me?.id === uid && paired === true', arg=uid)
+        devices = [d for d in api(parent, 'GET', '/api/devices') if d['user_id'] == uid and d['paired']]
+        assert len(devices) == 1, 'Expected exactly one associated child device'
+        child_device = devices[0]['device_id']
+        print('WebKit real invitation association PASS')
+    else:
+        alex.context.add_cookies([{'name': 'myroutine_session', 'value': token, 'url': url, 'httpOnly': True}])
     today = api(parent, 'GET', '/api/me')['today']
     tomorrow = str(date.fromisoformat(today) + timedelta(days=1))
     routines = api(parent, 'GET', '/api/routines')
@@ -293,11 +310,17 @@ def run(browser, url, uid, token):
     expect(parent.get_by_text(english['reward_granted'],exact=True)).to_be_visible()
     screenshot(parent,'parent-reward')
     print('Browser rewards PASS (request, grant, private progress)')
-    api(parent, 'DELETE', '/api/devices/release-browser')
+    api(parent, 'DELETE', '/api/devices/' + child_device)
     alex.reload()
     expect(alex.get_by_role('heading', name=english['Connexion'], exact=True)).to_be_visible()
     assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
     print('Browser offline PASS (agenda, equipment, queued completion, reconnection, revocation purge)')
+
+    if webkit:
+        assert not errors, errors
+        assert not external, external
+        print('WebKit web/PWA qualification PASS (loopback browser, not physical Safari)')
+        return
 
     parent.get_by_role('link', name=english['Agenda'], exact=True).click()
     parent.get_by_role('button', name=english['calendar_year'], exact=True).click()
@@ -392,13 +415,18 @@ def run(browser, url, uid, token):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--webkit', action='store_true',
+                        help='Run targeted WebKit association and offline suite; Chromium remains the full release suite.')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        uid, token = seed_accounts(Path(tmp))
+        uid, token = seed_accounts(Path(tmp), seed_session=not args.webkit)
         process, url = start_server(Path(tmp))
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
-                run(browser, url, uid, token)
+                browser = (playwright.webkit.launch() if args.webkit else
+                           playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium')))
+                run(browser, url, uid, token, webkit=args.webkit)
                 browser.close()
         finally:
             process.terminate()

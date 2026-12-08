@@ -1,5 +1,7 @@
 # RC1 — architecture offline-first et clients Windows
 
+**Décision propriétaire du 08/12/2026 — périmètre de publication RC1.** Le client natif iOS/iPadOS (WKWebView, Keychain, migration native, App Group, widgets, rappels natifs et distribution Apple) est reporté en RC2, sans suppression du code, des tests ni des preuves et échecs historiques. La PWA iPhone/iPad demeure obligatoire en RC1 : installation Safari sur écran d'accueil, HTTPS de confiance, association, isolation/révocation, cold-start hors ligne, file et rejeu, Web Push compatible et recette physique. Les exigences communes et celles des autres plateformes restent inchangées. Ce report ne constitue ni une validation iOS native, ni une autorisation de développer RC2, ni une autorisation de publication. Les passages historiques contradictoires ci-dessous sont conservés comme historique.
+
 **Pre-release CI preparation (2026-12-03):** the owner excludes previous distributed server-release rollback only. Independently verified web-shell recovery, controlled local generation selection and queue retention remain mandatory. Manual CI now includes persistent Chromium shell lifecycle, exact Gradle BouncyCastle 1.87 Java package/TLS contracts, Swift CryptoKit/grammar contracts and Windows signed-store console contracts. No CI or native activation executed; device/transport/signing gates remain open.
 
 ## Windows verified generation store candidate — 2026-12-03

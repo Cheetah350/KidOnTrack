@@ -39,7 +39,7 @@ Development architecture and current boundaries: [Offline-first and Windows](OFF
 - Private HTTPS web app installable as a Progressive Web App (PWA) on compatible browsers.
 - One-use device invitation/QR with revocable child association. No child password required for paired access.
 - Optional offline snapshots of 1, 3 or 7 days, with current-day task synchronization and conflict checks. Revocation of a disconnected device can only be checked after reconnection or expiry.
-- Android WebView and iOS WKWebView clients with local reminders and widgets. Development builds are not signed distribution releases.
+- Android WebView client with local reminders and widgets, Windows native client, and installable PWA including iPhone/iPad as RC1 targets. The native iOS WKWebView implementation is retained for RC2; development builds are not signed distribution releases.
 
 ### Privacy, localization and optional services
 
@@ -94,7 +94,7 @@ See the full [RC1 installation, migration and rollback guide](INSTALL-RC1.md), i
 | Networking | Private HTTPS, trusted certificate and authorized clients; default local bind 127.0.0.1:8088. No inbound public port needed. Internet only for builds, opted-in providers, push or remote private access. |
 | Browser | Current browser supporting modern JavaScript, local storage and service workers; HTTPS for PWA/push. Chromium tests verified. Other browsers and physical devices still require acceptance. |
 | Android | Native development client: Android 8.0+ (API 26), compile/target API 35, Java 17 and Gradle 8.9 for builds. Debug APK verified in CI. |
-| iOS / iPadOS | Native app target iOS 16.4+, macOS/Xcode/XcodeGen for builds. Simulator verified; signed installation, App Group and physical widget/push tests remain pending. |
+| iOS / iPadOS | RC1: Safari-installed PWA, physical/offline/Web Push acceptance pending. RC2: native app target iOS 16.4+, macOS/Xcode/XcodeGen, native association/migration, signed installation, App Group and widget tests remain pending. |
 
 ## Architecture
 
