@@ -18,7 +18,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 from tests.browser_wait import wait_for_predicate
-from tests.browser_fault import FaultControl
+from tests.browser_fault import FaultControl, hosted_runner
 from tests.browser_origin import LoopbackOrigin, UVICORN_FIXTURE_ARGS
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, EncodedStreamObject, NameObject, NumberObject
@@ -73,7 +73,7 @@ def webkit_trust(data):
         assert not target.exists(), 'Fixture CA cleanup failed'
 
 
-def start_server(data, *, tls=None):
+def start_server(data, *, tls=None, inject_fault=False):
     if tls:
         port = tls['port']
         url = tls['origin']
@@ -87,9 +87,13 @@ def start_server(data, *, tls=None):
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         url = f'http://127.0.0.1:{port}'
-        env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='false')
+        env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='false', MYROUTINE_ORIGIN=url)
         app_args = ['kidontrack.app:app']
         ssl_args = []
+        if inject_fault:
+            env['KOT_BROWSER_FAULT_ROOT'] = str(data)
+            app_args = ['tests.browser_fault:create_app', '--factory']
+            ssl_args = list(UVICORN_FIXTURE_ARGS)
     process = subprocess.Popen(
         [sys.executable, '-m', 'uvicorn', *app_args, '--host', '127.0.0.1',
          '--port', str(port), '--no-access-log', *ssl_args], env=env, cwd=ROOT, stdout=subprocess.DEVNULL,
@@ -246,7 +250,7 @@ def attest_offline(page, origin, identity):
 
 
 def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
-    if webkit != (fault is not None) or webkit != (origin is not None):
+    if webkit != (origin is not None) or (webkit and fault is None):
         raise RuntimeError('WebKit requires the real HTTPS fault and origin fixtures')
     parent = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
     alex_context = browser.new_context(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
@@ -281,12 +285,16 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     writes = []
     parent.on('request', lambda request: writes.append(request.url)
               if request.method == 'POST' and request.url.endswith('/api/routines') else None)
-    # The Chromium contract remains unchanged. WebKit routing may not
-    # actually intercept the authenticated probe with a live worker.
-    # An actual HTTPS 503 and server-side receipts remove that ambiguity.
+    # Hosted Chromium and WebKit use a real server 503 and server-side receipts.
+    # Route interception can miss worker-owned requests, and a probe started
+    # before the outage may still be in flight. Retain the local abort scenario.
     baseline_writes = fault.write_count() if fault else None
+    aborted = []
+    def abort_probe(route):
+        aborted.append(True)
+        route.abort('failed')
     if not fault:
-        parent.route('**/api/me', lambda route: route.abort('failed'))
+        parent.route('**/api/me', abort_probe)
     try:
         with (fault.outage() if fault else nullcontext()):
             if fault:
@@ -296,7 +304,8 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
                 wait_for_predicate(parent, 'async()=>!(await AdminConnection.probe())', timeout_ms=15000)
                 assert fault.observed.exists(), 'No real server probe encountered the outage'
             else:
-                parent.evaluate('AdminConnection.probe()')
+                wait_for_predicate(parent, 'async()=>!(await AdminConnection.probe())', timeout_ms=15000)
+                assert aborted, 'No intercepted probe encountered the outage'
             expect(save).to_be_disabled()
             expect(parent.locator('#admin-server-status')).to_be_visible()
             form.locator('#f-name').fill('Offline admin fixture')
@@ -308,10 +317,7 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     finally:
         if not fault:
             parent.unroute('**/api/me')
-    if fault:
-        wait_for_predicate(parent, 'AdminConnection.probe()', timeout_ms=15000)
-    else:
-        parent.evaluate('AdminConnection.probe()')
+    wait_for_predicate(parent, 'AdminConnection.probe()', timeout_ms=15000)
     expect(save).to_be_enabled()
     expect(form.locator('#f-name')).to_have_value('Offline admin fixture')
     assert not writes
@@ -320,7 +326,8 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     assert len(writes) == 1
     if fault:
         assert fault.write_count() == baseline_writes + 1, 'Expected exactly one explicit save'
-        print('WebKit HTTPS outage and exact administrative request count PASS', flush=True)
+        engine = 'WebKit HTTPS' if webkit else 'Chromium HTTP loopback'
+        print(f'{engine} outage and exact administrative request count PASS', flush=True)
     assert any(row['name'] == 'Offline admin fixture' for row in api(parent, 'GET', '/api/routines'))
     # Cancel an unsaved form. A new form must not restore its contents.
     parent.locator('[data-action="edit-routine"][data-id=""]').click()
@@ -659,20 +666,21 @@ def main():
     parser.add_argument('--webkit', action='store_true',
                         help='Run targeted WebKit association and offline suite; Chromium remains the full release suite.')
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(dir=os.environ.get('RUNNER_TEMP') if args.webkit else None) as tmp:
+    inject_fault = hosted_runner()
+    with tempfile.TemporaryDirectory(dir=os.environ.get('RUNNER_TEMP') if args.webkit or inject_fault else None) as tmp:
         root = Path(tmp)
         uid, token = seed_accounts(root, seed_session=not args.webkit)
         with (webkit_trust(root) if args.webkit else nullcontext()) as tls:
             origin = LoopbackOrigin(tls['origin'], lambda: start_server(root, tls=tls)) if tls else None
             with (origin if origin else nullcontext()):
-                process, url = (None, origin.origin) if origin else start_server(root)
+                process, url = (None, origin.origin) if origin else start_server(root, inject_fault=inject_fault)
                 try:
                     with sync_playwright() as playwright:
                         browser = (playwright.webkit.launch() if args.webkit else
                                    playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium')))
                         try:
                             run(browser, url, uid, token, webkit=args.webkit,
-                                fault=FaultControl(root) if args.webkit else None, origin=origin)
+                                fault=FaultControl(root) if args.webkit or inject_fault else None, origin=origin)
                         finally:
                             browser.close()
                 finally:

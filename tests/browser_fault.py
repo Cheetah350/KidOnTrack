@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 class FaultControl:
@@ -49,13 +50,28 @@ class FaultControl:
         return app
 
 
-def create_app():
+def hosted_runner():
+    return (os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_OS') == 'Linux'
+            and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted')
+
+
+def fixture_root():
+    """Faults are limited to an isolated hosted-runner loopback origin."""
+    if not hosted_runner():
+        raise RuntimeError('Disposable hosted browser fixture required')
     root = Path(os.environ['KOT_BROWSER_FAULT_ROOT']).resolve(strict=True)
-    if (os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_OS') != 'Linux'
-            or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'
-            or not root.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve(strict=True))
+    temp = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
+    origin = urlsplit(os.environ.get('MYROUTINE_ORIGIN', ''))
+    if (root == temp or not root.is_relative_to(temp)
             or root != Path(os.environ['MYROUTINE_DATA']).resolve(strict=True)
-            or os.environ.get('MYROUTINE_SECURE_COOKIE') != 'true'):
-        raise RuntimeError('Disposable HTTPS browser fixture required')
+            or origin.scheme not in ('http', 'https') or origin.hostname != '127.0.0.1'
+            or not origin.port or origin.username or origin.password or origin.path or origin.query or origin.fragment
+            or os.environ.get('MYROUTINE_SECURE_COOKIE') != ('true' if origin.scheme == 'https' else 'false')):
+        raise RuntimeError('Disposable loopback browser fixture required')
+    return root
+
+
+def create_app():
+    root = fixture_root()
     from kidontrack.app import app
     return FaultControl(root).wrap(app)

@@ -18,7 +18,7 @@ KidOnTrack est un organisateur familial conçu pour aider les enfants et les ado
   <a href="docs/screenshots/child-weather.png"><img src="docs/screenshots/child-weather.png" width="30%" alt="Météo facultative, préparation et tâches du jour"></a>
   <a href="docs/screenshots/child-rewards.png"><img src="docs/screenshots/child-rewards.png" width="30%" alt="Objectifs personnels et récompenses"></a>
 </p>
-<p align="center"><em>Ma journée · Je me prépare · Mes réussites</em></p>
+<p align="center"><em>Ma journée (FR) · Je me prépare et mes réussites (exemples EN)</em></p>
 
 ### Commencer la journée avec des repères
 
@@ -40,7 +40,7 @@ Créez un espace distinct pour chaque enfant. Définissez des routines récurren
 
 <p align="center"><a href="docs/screenshots/parent-dashboard-fr.png"><img src="docs/screenshots/parent-dashboard-fr.png" width="100%" alt="Tableau de bord parent et progression quotidienne"></a></p>
 
-| Au quotidien sur mobile | Encourager l'autonomie |
+| Au quotidien sur mobile (EN) | Encourager l'autonomie (EN) |
 |:---:|:---:|
 | <a href="docs/screenshots/parent-mobile-dark.png"><img src="docs/screenshots/parent-mobile-dark.png" width="240" alt="Tableau de bord mobile de deux enfants en thème sombre"></a> | <a href="docs/screenshots/parent-rewards.png"><img src="docs/screenshots/parent-rewards.png" width="440" alt="Gestion des récompenses personnelles par le parent"></a> |
 | Consultez la journée familiale sur votre téléphone. | Gérez les objectifs et récompenses facultatifs. |
@@ -49,21 +49,28 @@ Créez un espace distinct pour chaque enfant. Définissez des routines récurren
 
 Regroupez cours, sport, rendez-vous, vacances et stages. Passez de la vue jour à la semaine, au mois ou à l'année, ou consultez l'agenda commun aux enfants. Filtrez par enfant ou par foyer, repérez les chevauchements et déclarez les trajets communs. Modifiez, annulez ou rétablissez une occurrence sans recréer toute la série récurrente.
 
-<p align="center"><a href="docs/screenshots/parent-calendar.png"><img src="docs/screenshots/parent-calendar.png" width="580" alt="Agenda mensuel, détails des activités et matériel"></a></p>
+<p align="center"><a href="docs/screenshots/family-calendar-fr.png"><img src="docs/screenshots/family-calendar-fr.png" width="600" alt="Agenda familial : simultanéité et conflits, filtres par enfant"></a></p>
+<p align="center"><em>Agenda de plusieurs enfants, avec détection des chevauchements. Cliquez pour agrandir.</em></p>
+
+[Voir aussi l'agenda mensuel (illustration en anglais)](docs/screenshots/parent-calendar.png).
 
 ### Ne rien oublier dans son sac
 
 Créez des listes de matériel réutilisables pour l'école, la piscine, le football, les week-ends ou les changements de maison. Définissez les quantités et distinguez les affaires individuelles des affaires partageables. Préparez une checklist indépendante pour chaque activité ou transfert, suivez ce qui a été emporté et réutilisez les modèles. Les parents peuvent autoriser la génération récurrente de listes et consulter leur historique.
 
+<p align="center"><a href="docs/screenshots/transfer-checklist-fr.png"><img src="docs/screenshots/transfer-checklist-fr.png" width="580" alt="Prévisualisation du matériel à préparer pour un changement de foyer"></a></p>
+
 ### Un enfant, deux maisons
 
 KidOnTrack est pensé pour les familles en garde alternée. Définissez les foyers, les périodes de garde récurrentes, les vacances scolaires, les exceptions et les changements de maison. Adaptez les tâches et routines au foyer concerné, préparez les affaires à transférer et consultez l'historique de garde. Les coparents peuvent disposer d'un accès limité aux enfants et foyers qu'ils sont autorisés à gérer.
+
+<p align="center"><a href="docs/screenshots/custody-review-fr.png"><img src="docs/screenshots/custody-review-fr.png" width="580" alt="Prévisualisation d'une période de garde avant validation"></a></p>
 
 ### Importer un horaire scolaire
 
 Utilisez la reconnaissance locale de documents et d'images (OCR), ou importez des données d'horaire structurées. Relisez et corrigez les cours reconnus avant de les ajouter à l'agenda de l'enfant. Associez le matériel à chaque matière et retrouvez devoirs, examens et vacances scolaires avec les autres activités.
 
-| Reconnaissance de documents | Relecture avant import |
+| Reconnaissance de documents (EN) | Relecture avant import (EN) |
 |:---:|:---:|
 | <a href="docs/screenshots/parent-ocr.png"><img src="docs/screenshots/parent-ocr.png" width="400" alt="Reconnaissance locale d'un document numérisé"></a> | <a href="docs/screenshots/parent-timetable.png"><img src="docs/screenshots/parent-timetable.png" width="400" alt="Aperçu des cours reconnus avant confirmation"></a> |
 
@@ -107,7 +114,7 @@ Choisissez un serveur local pour la famille et connectez-y les appareils des enf
 
 [Vue d'ensemble de l'installation](docs/INSTALL.md) · [Guide HTTPS local](docs/LOCAL-HTTPS.md) · [Applications natives](mobile/README.md)
 
-<sub>Toutes les captures présentent des comptes fictifs. Certaines vues illustrent des interfaces de développement antérieures et sont en anglais.</sub>
+<sub>Captures réelles avec comptes fictifs. Les vues principales sont en français ; les illustrations complémentaires signalées EN sont en anglais. Certains textes d'exemple saisis librement ne sont pas traduits.</sub>
 
 ## Licence
 

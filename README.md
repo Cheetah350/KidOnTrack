@@ -49,15 +49,22 @@ Create a separate space for each child. Set up repeating routines, individual or
 
 Bring school, sports, appointments, holidays and camps together. Switch between day, week, month and year, or view the family calendar across children. Filter by child or household, distinguish simultaneous activities across siblings from actual scheduling conflicts, including return travel, and explicitly plan shared journeys. Edit, cancel or restore an individual occurrence without rebuilding its recurring series.
 
-<p align="center"><a href="docs/screenshots/parent-calendar.png"><img src="docs/screenshots/parent-calendar.png" width="580" alt="Monthly calendar, activity details and equipment"></a></p>
+<p align="center"><a href="docs/screenshots/family-calendar-en.png"><img src="docs/screenshots/family-calendar-en.png" width="600" alt="Family calendar: sibling simultaneity, conflicts and child filters"></a></p>
+<p align="center"><em>Multiple children's schedules with overlap and conflict indicators. Click to enlarge.</em></p>
+
+[See the monthly calendar as well](docs/screenshots/parent-calendar.png).
 
 ### All the right things in the bag
 
 Build reusable equipment lists for school, swimming, football, weekends and trips between homes. Organize items by quantity and whether they are individual or shareable. Prepare separate checklists for each activity or transfer, track what is packed and reuse templates rather than starting from scratch. Parents can authorize recurring checklist creation and consult its history.
 
+<p align="center"><a href="docs/screenshots/transfer-checklist-en.png"><img src="docs/screenshots/transfer-checklist-en.png" width="580" alt="Preview of equipment for a household transfer"></a></p>
+
 ### One child, two homes
 
 KidOnTrack is designed for families with shared custody. Define separate households, recurring custody periods, school holidays, special exceptions and handovers. Adapt tasks and routines to the relevant home, prepare transfer checklists, and review custody history. Co-parents can have access limited to the children and households they are authorized to manage.
+
+<p align="center"><a href="docs/screenshots/custody-review-en.png"><img src="docs/screenshots/custody-review-en.png" width="580" alt="Review a custody period before saving"></a></p>
 
 ### Import a school timetable
 
@@ -107,7 +114,7 @@ Choose one local server for your family and connect the children's and parents' 
 
 [Installation overview](docs/INSTALL.md) · [Local HTTPS guide](docs/LOCAL-HTTPS.md) · [Native applications](mobile/README.md)
 
-<sub>All screenshots show example family accounts. Some views reflect earlier development layouts.</sub>
+<sub>Real screenshots using example family accounts. The main dashboard, family calendar, custody review and transfer views are also available in French. Some additional views reflect earlier layouts.</sub>
 
 ## License
 

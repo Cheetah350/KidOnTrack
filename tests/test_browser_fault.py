@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from tests.browser_fault import FaultControl
+from tests.browser_fault import FaultControl, fixture_root
 
 
 def request(app, method, path, *, kind='http'):
@@ -73,3 +73,28 @@ def test_nested_outage_rejected(tmp_path):
         assert control.unavailable.exists()
         assert control.observed.exists()
     assert not control.unavailable.exists()
+
+
+@pytest.mark.parametrize('scheme,secure', [('http','false'), ('https','true')])
+def test_factory_restricted_to_disposable_loopback(tmp_path, monkeypatch, scheme, secure):
+    root = tmp_path / 'fixture'
+    root.mkdir()
+    for key, value in {'GITHUB_ACTIONS':'true', 'RUNNER_OS':'Linux',
+                       'RUNNER_ENVIRONMENT':'github-hosted', 'RUNNER_TEMP':str(tmp_path),
+                       'KOT_BROWSER_FAULT_ROOT':str(root), 'MYROUTINE_DATA':str(root),
+                       'MYROUTINE_ORIGIN':f'{scheme}://127.0.0.1:12345',
+                       'MYROUTINE_SECURE_COOKIE':secure}.items():
+        monkeypatch.setenv(key, value)
+    assert fixture_root() == root
+    for key, invalid in [('RUNNER_ENVIRONMENT','self-hosted'), ('MYROUTINE_ORIGIN','https://example.invalid:12345'),
+                         ('MYROUTINE_ORIGIN',f'{scheme}://127.0.0.1:12345/path'),
+                         ('MYROUTINE_SECURE_COOKIE','true' if secure == 'false' else 'false'),
+                         ('MYROUTINE_DATA',str(tmp_path))]:
+        with monkeypatch.context() as m:
+            m.setenv(key, invalid)
+            with pytest.raises(RuntimeError):
+                fixture_root()
+    monkeypatch.setenv('KOT_BROWSER_FAULT_ROOT', str(tmp_path))
+    monkeypatch.setenv('MYROUTINE_DATA', str(tmp_path))
+    with pytest.raises(RuntimeError):
+        fixture_root()
