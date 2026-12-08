@@ -42,7 +42,8 @@ jobs:
         run: bash scripts/check.sh
   browser:
     if: github.ref == 'refs/heads/release/v0.9RC1'
-    runs-on: ubuntu-latest
+    # Playwright 1.57 WebKit supports Ubuntu 24.04, not 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       TZ: Europe/Brussels
@@ -88,6 +89,28 @@ jobs:
           set -euo pipefail
           python -m playwright install --with-deps webkit
           python -m tests.browser_release --webkit
+      - name: Archive curated synthetic English and French screenshots
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rc1-presentation-screenshots
+          path: |
+            test-artifacts/parent-en.png
+            test-artifacts/parent-fr.png
+            test-artifacts/child-en.png
+            test-artifacts/child-fr.png
+            test-artifacts/locale-parent-en.png
+            test-artifacts/locale-parent-fr.png
+            test-artifacts/locale-child-en.png
+            test-artifacts/locale-child-fr.png
+            test-artifacts/parent-calendar.png
+            test-artifacts/parent-ocr.png
+            test-artifacts/parent-timetable-grid.png
+            test-artifacts/child-offline.png
+            test-artifacts/child-reward.png
+            test-artifacts/parent-reward.png
+          retention-days: 7
+          if-no-files-found: warn
       - name: Screenshots
         if: ${{ always() && inputs.upload_artifacts }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

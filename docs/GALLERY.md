@@ -2,7 +2,7 @@
 
 [English home](../README.md) · [Accueil français](../README.fr.md)
 
-Real RC1 screenshots with example accounts. Click an image for its full size.
+Real development screenshots with example accounts. Click an image for its full size. The browser CI now retains a curated screenshot artifact from synthetic FR/EN dashboards and feature tests. Review the exact commit, actual language and content before refreshing public images; existing gallery images are not evidence of final release acceptance.
 
 ## Children / Enfants
 

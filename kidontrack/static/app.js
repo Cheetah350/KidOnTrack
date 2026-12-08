@@ -96,9 +96,10 @@ function theme(){let saved;try{saved=localStorage.getItem('myroutine-theme')}cat
 theme(); $('#theme').onclick=()=>{try{localStorage.setItem('myroutine-theme',document.documentElement.dataset.theme==='dark'?'light':'dark')}catch{}theme()};
 let toastTimer; function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4000)}
 function apiGeneration(){try{return localStorage.getItem('kot-offline-generation');}catch{return null;}}
-function apiGuard(){const owner=me,epoch=apiSessionEpoch,generation=apiGeneration();return ()=>{if(me!==owner||apiSessionEpoch!==epoch||apiGeneration()!==generation){const e=Error(tr('Session expirée'));e.stale=true;throw e;}};}
+let logoutInProgress=false;
+function apiGuard(allowLogout=false){const owner=me,epoch=apiSessionEpoch,generation=apiGeneration();return ()=>{if((logoutInProgress&&!allowLogout)||me!==owner||apiSessionEpoch!==epoch||apiGeneration()!==generation){const e=Error(tr('Session expirée'));e.stale=true;throw e;}};}
 async function api(path,method='GET',body){
-    const current=apiGuard();
+    const current=apiGuard();current();
     if(OfflineWindow.isLocked()&&!['/me','/login','/pairing/redeem','/logout'].includes(path))throw Error(tr('Session expirée'));
     if(method==='GET'){const cached=OfflineParent.cached(path);if(cached!==undefined)return cached;}
     if(me?.role==='parent'&&!['GET','HEAD','OPTIONS'].includes(method.toUpperCase())){
@@ -119,6 +120,37 @@ async function api(path,method='GET',body){
         const error=Error(typeof v.detail==='string'?tr(v.detail):Array.isArray(v.detail)?tr('Vérifie les champs du formulaire.') : tr('Erreur')+' '+r.status);error.status=r.status;if(['GET','HEAD'].includes(method.toUpperCase())&&[502,503,504].includes(r.status))error.network=true;throw error;
     }
     let value;try{value=await r.json();}catch(e){current();throw e;}current();return value;
+}
+async function explicitLogout(){
+    if(!me||authenticating)return;
+    authenticating=true;
+    try{
+        const before=apiGuard();
+        if(me.role==='parent')await AdminConnection.requireOnline();
+        before();
+        // Reserve the transition before the HTTP request. A 401 from an
+        // earlier sync must not lock the departing account after logout.
+        // Old replies and new ordinary API calls are both barred.
+        logoutInProgress=true;apiSessionEpoch++;
+        const current=apiGuard(true);
+        AdminConnection.unavailable();
+        try{
+            const response=await fetch('/api/logout',{method:'POST',headers:{'X-KidOnTrack':'1'},cache:'no-store',redirect:'error'});
+            current();
+            if(!response.ok||response.redirected)throw Error(tr('Session expirée'));
+            const result=await response.json();current();
+            if(result?.ok!==true)throw Error(tr('Session expirée'));
+            resetSession();loginView();
+        }catch(e){
+            // Delivery may have succeeded even if the response was lost.
+            // Never clear pending data or claim logout in that case. Lock
+            // this same generation and require recovery; do not touch a
+            // newer account, generation or document.
+            current();
+            await sessionExpired();
+            throw e;
+        }finally{logoutInProgress=false;}
+    }finally{authenticating=false;}
 }
 async function nativeBackup(current){
     const headers={'X-KidOnTrack':'1'},options={headers,cache:'no-store',redirect:'error'};
@@ -232,7 +264,7 @@ function resetSession(preserve=false){
     extChild=null;extSection='tomorrow';planChild=null;planFirst='';planLast='';planView=7;
     applyOptions({animations:true});
 }
-$('#logout').onclick=async()=>{try{await api('/logout','POST');resetSession();loginView();}catch(e){toast(e.message)}};
+$('#logout').onclick=async()=>{try{await explicitLogout();}catch(e){if(!e.stale)toast(e.message)}};
 function nav(){
     $('#logout').hidden=me.role==='child'&&paired;
     document.body.classList.toggle('child-mode',me.role==='child');

@@ -48,7 +48,7 @@ const AdminConnection=(()=>{
         if(notice)notice.hidden=true;
     }
     async function probe(){
-        if(!isParent())return false;
+        if(!isParent()||(typeof logoutInProgress!=='undefined'&&logoutInProgress))return false;
         const user=me;
         if(pending&&pending.user===user)return pending.promise;
         const revision=++epoch,currentSession=apiGuard();

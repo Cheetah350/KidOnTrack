@@ -2,10 +2,12 @@
 
 import argparse
 import base64
+from contextlib import contextmanager, nullcontext
 import json
 import os
 import secrets
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -27,20 +29,60 @@ LANGUAGES = ('fr', 'nl', 'en', 'de')
 SCREENS = os.getenv('SCREEN_DIR')
 
 
-def start_server(data):
+@contextmanager
+def webkit_trust(data):
+    # Only a disposable Linux GitHub-hosted runner may install this temporary,
+    # name-constrained, loopback-only synthetic trust anchor.
+    if (os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_OS') != 'Linux'
+            or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'
+            or not data.resolve().is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve())):
+        raise RuntimeError('Disposable hosted runner required for WebKit HTTPS fixture')
+    from windows.local_tls import generate
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
-    url = f'http://127.0.0.1:{port}'
-    env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='false')
+    origin = f'https://127.0.0.1:{port}'
+    identity = generate(data / 'issuer', origin, '127.0.0.1')
+    certificate = x509.load_der_x509_certificate(Path(identity['trust']).read_bytes())
+    pem = certificate.public_bytes(serialization.Encoding.PEM)
+    source = data / 'synthetic-ca.crt'
+    source.write_bytes(pem)
+    target = Path('/usr/local/share/ca-certificates') / ('kot-webkit-' + identity['sha256'] + '.crt')
+    if target.exists():
+        raise RuntimeError('Unexpected prior fixture trust')
+    try:
+        subprocess.run(['sudo', 'install', '-m', '0644', str(source), str(target)], check=True, timeout=15)
+        subprocess.run(['sudo', 'update-ca-certificates'], check=True, timeout=60)
+        yield {**identity, 'port': port, 'context': ssl.create_default_context(cadata=pem.decode('ascii'))}
+    finally:
+        subprocess.run(['sudo', 'rm', '-f', '--', str(target)], check=True, timeout=15)
+        subprocess.run(['sudo', 'update-ca-certificates', '--fresh'], check=True, timeout=60)
+        assert not target.exists(), 'Fixture CA cleanup failed'
+
+
+def start_server(data, *, tls=None):
+    if tls:
+        port = tls['port']
+        url = tls['origin']
+        env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='true', MYROUTINE_ORIGIN=url)
+        ssl_args = ['--ssl-certfile', tls['certificate'], '--ssl-keyfile', tls['key']]
+    else:
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            port = sock.getsockname()[1]
+        url = f'http://127.0.0.1:{port}'
+        env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='false')
+        ssl_args = []
     process = subprocess.Popen(
         [sys.executable, '-m', 'uvicorn', 'kidontrack.app:app', '--host', '127.0.0.1',
-         '--port', str(port), '--no-access-log'], env=env, cwd=ROOT, stdout=subprocess.DEVNULL,
+         '--port', str(port), '--no-access-log', *ssl_args], env=env, cwd=ROOT, stdout=subprocess.DEVNULL,
     )
     try:
         for _ in range(100):
             try:
-                with urllib.request.urlopen(url + '/api/health', timeout=0.5) as response:
+                with urllib.request.urlopen(url + '/api/health', timeout=0.5, context=tls['context'] if tls else None) as response:
                     assert json.load(response)['status'] == 'ok'
                 return process, url
             except OSError:
@@ -189,8 +231,10 @@ def run(browser, url, uid, token, *, webkit=False):
         # A fresh browser context must redeem an actual one-use invitation.
         # Do not inject a cookie or print the synthetic token.
         invitation = api(parent, 'POST', '/api/pairing', {'user_id': uid})
-        alex.goto('/#pair=' + invitation['token'])
+        alex.goto('/')
+        alex.locator('#pair-open').click()
         expect(alex.locator('#pair-form')).to_be_visible()
+        alex.locator('#pair-token').fill(invitation['token'])
         assert alex.locator('#pair-token').input_value() == invitation['token'], 'Invitation input differs'
         alex.locator('#pair-form button').click()
         alex.wait_for_function('(uid) => me?.id === uid && paired === true', arg=uid)
@@ -419,18 +463,22 @@ def main():
     parser.add_argument('--webkit', action='store_true',
                         help='Run targeted WebKit association and offline suite; Chromium remains the full release suite.')
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:
-        uid, token = seed_accounts(Path(tmp), seed_session=not args.webkit)
-        process, url = start_server(Path(tmp))
-        try:
-            with sync_playwright() as playwright:
-                browser = (playwright.webkit.launch() if args.webkit else
-                           playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium')))
-                run(browser, url, uid, token, webkit=args.webkit)
-                browser.close()
-        finally:
-            process.terminate()
-            process.wait(timeout=10)
+    with tempfile.TemporaryDirectory(dir=os.environ.get('RUNNER_TEMP') if args.webkit else None) as tmp:
+        root = Path(tmp)
+        uid, token = seed_accounts(root, seed_session=not args.webkit)
+        with (webkit_trust(root) if args.webkit else nullcontext()) as tls:
+            process, url = start_server(root, tls=tls)
+            try:
+                with sync_playwright() as playwright:
+                    browser = (playwright.webkit.launch() if args.webkit else
+                               playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium')))
+                    try:
+                        run(browser, url, uid, token, webkit=args.webkit)
+                    finally:
+                        browser.close()
+            finally:
+                process.terminate()
+                process.wait(timeout=10)
 
 
 if __name__ == '__main__':
