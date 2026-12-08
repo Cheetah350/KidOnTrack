@@ -480,7 +480,7 @@ def test_parent_failure_exact_case_and_malformed_details(tmp_path, monkeypatch, 
     assert ('details=invalid' if fault == 'invalid-details' else 'test='+fault) in output
 
 
-@pytest.mark.parametrize('fault', ['none', 'failed-runner', 'missing-receipt', 'failed-controller', 'changed-profile-before', 'changed-profile-after', 'unfinished'])
+@pytest.mark.parametrize('fault', ['none', 'relocated-container', 'failed-runner', 'missing-receipt', 'failed-controller', 'changed-profile-before', 'changed-profile-after', 'changed-generation', 'unfinished'])
 def test_parent_legs_preserve_profile_and_require_every_receipt(tmp_path, monkeypatch, fault):
     class State:
         lock = threading.Lock()
@@ -510,11 +510,15 @@ def test_parent_legs_preserve_profile_and_require_every_receipt(tmp_path, monkey
         checks.append(True)
         changed = ((fault == 'changed-profile-before' and len(checks) == 2) or
                    (fault == 'changed-profile-after' and len(checks) == 3))
-        return ('same-container', 'different-profile' if changed else 'same-profile', 'same-generation')
+        relocated = fault == 'relocated-container' and len(checks) >= 3
+        regenerated = fault == 'changed-generation' and len(checks) == 3
+        return ('relocated-container' if relocated else 'same-container',
+                'different-profile' if changed else 'same-profile',
+                'different-generation' if regenerated else 'same-generation')
     monkeypatch.setattr(harness.subprocess, 'run', fake)
     monkeypatch.setattr(harness, 'report_parent_failure', lambda *args: None)
     monkeypatch.setattr(harness, 'report_native_startup', lambda *args: None)
-    if fault == 'none':
+    if fault in ('none', 'relocated-container'):
         harness.run_parent_legs(configured, device, tmp_path, state, verify)
         assert len(calls) == 4 and len(checks) == 7
     else:

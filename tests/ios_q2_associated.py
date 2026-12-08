@@ -19,6 +19,7 @@ import time
 
 import ios_simulator_smoke as smoke
 import ios_signed_startup as signed
+from ios_parent_identity import ParentProfileContinuity, require_same_parent_profile
 from q2_desktop_fixture import Family
 from q2_desktop_recovery import Recovery, checked
 
@@ -567,8 +568,10 @@ def run_parent_legs(configured, device, root, controller, verify_profile):
         with controller.lock:
             if controller.failed or controller.next != before:
                 raise RuntimeError('Unexpected iOS parent leg entry')
-        if identity is not None and verify_profile() != identity:
-            raise RuntimeError('iOS parent profile changed between legs')
+        if identity is not None:
+            current = verify_profile()
+            require_same_parent_profile(identity, current)
+            identity = current
         bundle = root / (method + '.xcresult')
         print('iOS parent leg:', method, 'started', flush=True)
         try:
@@ -603,8 +606,8 @@ def run_parent_legs(configured, device, root, controller, verify_profile):
             report_native_startup(device)
             raise RuntimeError('iOS parent lifecycle leg not fully executed: '+method)
         actual = verify_profile()
-        if identity is not None and actual != identity:
-            raise RuntimeError('iOS parent signed profile or generation changed during leg')
+        if identity is not None:
+            require_same_parent_profile(identity, actual)
         identity = actual
         print('iOS parent leg:', method, 'passed, same signed profile', flush=True)
     if not controller.finished:
@@ -637,10 +640,9 @@ def run_parent(template, xctestrun, root, family):
             if info['CFBundleIdentifier'] != smoke.BUNDLE or not re.fullmatch('[a-f0-9]{64}', bundle):
                 raise RuntimeError('Expected independently signed parent application')
             expected = signed.inventory(built / 'kot-shell')
+            continuity = ParentProfileContinuity(bundle, expected)
             def verify_profile():
-                data = associated_data(device)
-                profile, generation = signed.state(data / 'Library/Application Support/NativeShell', bundle, expected)
-                return data, profile, generation
+                return continuity.read(associated_data(device))
             run_parent_legs(configured, device, root, controller, verify_profile)
             print('iOS parent lifecycle: seven host receipts, read-only cold start, no administrative draft or replay, explicit logout and isolated child switch', flush=True)
     finally:
