@@ -67,6 +67,9 @@ def language(p,code,role):
     idle(p)
     nav(p,'today',role)
     dashboard(p,catalog(code),child=role=='child')
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), (role, code, 'dashboard overflow')
+    if code in ('fr', 'nl', 'en', 'de'):
+        screenshot(p, f'locale-{role}-{code}')
     REPORT['locales'].append([role,code])
 
 def all_navigation(p,role):
@@ -82,6 +85,41 @@ def all_navigation(p,role):
     for name in sections:
         section(p,name,role)
     REPORT['scenarios'].append(role+': all navigation buttons and family-tool sections')
+
+def transfer_model_review(page, uid, other, today):
+    first = date.fromisoformat(today) + timedelta(days=1)
+    last = first + timedelta(days=1)
+    for name, day in [('Departure', first), ('Arrival', last)]:
+        home = api(page, 'POST', '/api/planner/homes', {'child_id': uid, 'name': name})
+        api(page, 'POST', '/api/planner/custody', {
+            'child_id': uid, 'home_id': home['id'], 'repeat': {'start': day.isoformat()}})
+    base = '/api/family/structured-packing'
+    item = api(page, 'POST', base+'/materials', {'name': 'Transfer bottle'})
+    model = api(page, 'POST', base+'/models', {'name': 'Overnight bag', 'lines': [
+        {'material_id': item['id'], 'material_revision': item['revision'], 'quantity': 2}]})
+    nav(page, 'extended', 'parent')
+    section(page, 'templates', 'parent')
+    listing = f'/api/family/transfer-checklists?first={first}&last={last}&child_id='
+    for confirm in (False, True):
+        form(page, f'[data-structured-transfer="{model["id"]}"]')
+        page.locator(f'input[name="transfer-child-{other}"]').uncheck()
+        page.locator(f'input[name="transfer-child-{uid}"]').check()
+        click(page, '#editor button[type="submit"]')
+        boundary = page.get_by_label('Departure → Arrival', exact=False)
+        expect(boundary).to_have_count(1)
+        boundary.check()
+        click(page, '#editor button[type="submit"]')
+        expect(page.locator('#editor li')).to_contain_text('2 × Transfer bottle')
+        assert api(page, 'GET', listing+str(uid)) == []
+        if confirm:
+            save(page)
+        else:
+            cancel(page)
+    row, = api(page, 'GET', listing+str(uid))
+    assert row['lines'][0]['material_id'] == item['id'] and row['lines'][0]['quantity'] == 2
+    assert api(page, 'GET', listing+str(other)) == []
+    REPORT['scenarios'].append('custody transfer checklist preview, cancel and confirm for one sibling')
+
 
 def run(browser,url,uid,token):
     p=browser.new_page(base_url=url,locale='en-GB',viewport={'width':1280,'height':900})
@@ -118,6 +156,8 @@ def run(browser,url,uid,token):
     registry=json.loads((ROOT/'kidontrack/static/locales/manifest.json').read_text())['languages']
     codes=[row['code'] for row in registry]
     assert len(codes)==34 and not set(codes)&{'ga','is','hy','ka','cy','gd','az','be'}
+    p.set_viewport_size({'width': 390, 'height': 844})
+    c.set_viewport_size({'width': 320, 'height': 844})
     for i,code in enumerate(codes):
         language(p,code,'parent')
         second=codes[(i+7)%len(codes)]
@@ -126,6 +166,8 @@ def run(browser,url,uid,token):
         assert api(c,'GET','/api/me')['user']['language']==second
     language(p,'en','parent');language(c,'en','child')
     REPORT['scenarios'].append('34 languages selected through UI for each independent account, reload and dashboard')
+    p.set_viewport_size({'width': 1280, 'height': 900})
+    c.set_viewport_size({'width': 390, 'height': 844})
     all_navigation(p,'parent');all_navigation(c,'child')
 
     # Add a second child via real form, including Unicode; cancel a second form.
@@ -326,6 +368,7 @@ def run(browser,url,uid,token):
     assert not c.locator('#nav a[href="#users"]').count()
     response=c.request.get(base+f'?child_id={uid}',headers={'X-KidOnTrack':'1'})
     assert response.status==403
+    transfer_model_review(p, second, uid, today)
     for page,role,width in [(p,'parent',768),(p,'parent',390),(c,'child',320)]:
         page.set_viewport_size({'width':width,'height':844})
         nav(page,'today',role)

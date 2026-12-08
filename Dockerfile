@@ -14,8 +14,8 @@ RUN pip install --no-cache-dir --only-binary=:all: --no-binary=http-ece -r requi
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY kidontrack ./kidontrack
-RUN chmod -R a+rX /app/kidontrack
 COPY --from=ocr /vendor/tesseract ./kidontrack/static/vendor/tesseract
+RUN chmod a+r /app/LICENSE /app/THIRD-PARTY-NOTICES.md && chmod -R a+rX /app/kidontrack
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=8s --start-period=30s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health',timeout=5).close()"

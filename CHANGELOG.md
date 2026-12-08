@@ -411,3 +411,5 @@
 - Preserve legacy core and test migration/restore; see `docs/PARALLEL_ALPHA.md` for evidence, incomplete requirements and test restrictions.
 
 - RC1 Android private HTTPS enrollment candidate: explicit local CA and independently checked pin, same-origin scoped native API bridge, no SSL bypass, opt-in and fail closed. JVM input policy contracts pass; Android SDK/device acceptance pending.
+
+- RC1 : qualification Chromium du modèle de transfert, contrôle mobile des tableaux de bord dans 34 langues, profil de charge comparable ARM64/AMD64 et inventaires de composants et notices des images.
