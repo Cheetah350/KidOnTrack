@@ -13,7 +13,7 @@ jobs:
   app-widget:
     if: github.ref == 'refs/heads/release/v0.9RC1'
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -131,11 +131,19 @@ jobs:
           # and verify the assembled app; no signing secrets or custom entitlements.
           /usr/bin/codesign --verify --deep --strict "$RUNNER_TEMP/kot-ios-q2/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
       - name: Exercise associated iOS lifecycle on a fresh synthetic simulator
+        id: associated
         run: |
           set -euo pipefail
           runs=("$RUNNER_TEMP/kot-ios-q2/Build/Products/"*.xctestrun)
           test "${#runs[@]}" = 1 && test -f "${runs[0]}"
           KOT_Q2_ANNOTATIONS=1 PYTHONPATH=. python tests/ios_q2_associated.py "$KOT_IOS_DEVICE" "${runs[0]}"
+      - name: Qualify parent independently if child fails before parent
+        if: ${{ failure() && steps.associated.outcome == 'failure' && steps.associated.outputs.parent_started != 'true' }}
+        run: |
+          set -euo pipefail
+          runs=("$RUNNER_TEMP/kot-ios-q2/Build/Products/"*.xctestrun)
+          test "${#runs[@]}" = 1 && test -f "${runs[0]}"
+          KOT_Q2_ANNOTATIONS=1 PYTHONPATH=. python tests/ios_q2_associated.py "$KOT_IOS_DEVICE" "${runs[0]}" --parent-only
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

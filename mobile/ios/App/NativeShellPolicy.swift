@@ -22,10 +22,28 @@ enum NativeShellPolicy {
             committed && storageReady && epoch == requestedEpoch
         }
     }
+    enum Authentication: String, CaseIterable {
+        case login, pairing, logout
+        static func route(method: String, path: String) -> Self? {
+            guard method == "POST" else { return nil }
+            switch path {
+            case "/api/login": return .login
+            case "/api/pairing/redeem": return .pairing
+            case "/api/logout": return .logout
+            default: return nil
+            }
+        }
+        func canReserve(active: Int, mutations: Int) -> Bool {
+            guard active >= 0, mutations >= 0, mutations <= active else { return false }
+            // Authentication may wait for already admitted reads. Only logout
+            // may also wait for mutations from the departing account.
+            return self == .logout || mutations == 0
+        }
+    }
     // Called only after the runtime reserves the authentication transition.
     // Existing requests may finish, but no new requests may be admitted.
-    @MainActor static func drainForLogout(current: () -> Bool, active: () -> Int,
-                                         timeout: Duration = .seconds(15)) async throws {
+    @MainActor static func drainForAuthentication(current: () -> Bool, active: () -> Int,
+                                                 timeout: Duration = .seconds(15)) async throws {
         let clock = ContinuousClock(), deadline = clock.now.advanced(by: timeout)
         while true {
             try Task.checkCancellation()

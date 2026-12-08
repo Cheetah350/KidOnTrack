@@ -548,6 +548,27 @@ struct SecureWeb: UIViewRepresentable {
                 }
                 NativeShellStartupTrace.record("dashboard-probe " + bits)
             }
+            // Classify authentication errors using only fixed booleans. Never
+            // return error text, token, storage marker, cookie or account ID.
+            view.evaluateJavaScript(#"""
+            (()=>{const q=s=>document.querySelector(s),form=q('#pair-form')||q('#login'),
+                error=(q('#pair-error')||q('#login-error'))?.textContent?.trim()||'';
+                let readable=false,revoked=false;
+                try{const marker=localStorage.getItem('kot-offline-generation');readable=true;
+                    revoked=typeof marker==='string'&&marker.startsWith('revoked:');}catch{}
+                return [!!q('#pair-form'),!!q('#login'),
+                    typeof authenticating!=='undefined'&&authenticating===true,
+                    form?.querySelector('button')?.disabled===true,!!error,
+                    !!error&&typeof tr==='function'&&error===tr('Session expirée'),
+                    !!error&&typeof tr==='function'&&error===tr('Connexion au serveur indisponible. Réessaie lorsque le réseau revient.'),
+                    !!error&&typeof F==='function'&&error===F('offline_storage_error'),
+                    readable,revoked].map(v=>Number(!!v)).join('')})()
+            """#) { value, _ in
+                guard let bits = value as? String, bits.range(of: #"\A[01]{10}\z"#, options: .regularExpression) != nil else {
+                    NativeShellStartupTrace.record("auth-probe-unavailable"); return
+                }
+                NativeShellStartupTrace.record("auth-probe " + bits)
+            }
             // Inspect the actual parent document separately from XCTest's AX
             // tree. No text, field content, identifiers or storage values leave
             // the disposable simulator, and no state is modified.

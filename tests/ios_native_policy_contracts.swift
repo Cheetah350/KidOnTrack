@@ -1,42 +1,56 @@
 import Foundation
 
 @main struct Contracts {
-    @MainActor static func logoutDrain() async throws {
-        var state = NativeShellPolicy.DocumentState()
-        state.navigationCommitted(); state.markStorageReady()
-        let epoch = state.epoch
-        var active = 2
-        let finishing = Task { @MainActor in
-            try await Task.sleep(nanoseconds: 20_000_000)
-            active -= 1
-            try await Task.sleep(nanoseconds: 20_000_000)
-            active -= 1
+    @MainActor static func authenticationDrain() async throws {
+        typealias Auth = NativeShellPolicy.Authentication
+        precondition(Auth.route(method: "POST", path: "/api/login") == .login)
+        precondition(Auth.route(method: "POST", path: "/api/pairing/redeem") == .pairing)
+        precondition(Auth.route(method: "POST", path: "/api/logout") == .logout)
+        precondition(Auth.route(method: "GET", path: "/api/login") == nil)
+        precondition(Auth.route(method: "POST", path: "/api/pairing") == nil)
+        var checks = 5
+        for transition in Auth.allCases {
+            precondition(transition.canReserve(active: 0, mutations: 0)); checks += 1
+            precondition(transition.canReserve(active: 8, mutations: 0)); checks += 1
+            precondition(transition.canReserve(active: 2, mutations: 1) == (transition == .logout)); checks += 1
+            precondition(!transition.canReserve(active: 0, mutations: 1)); checks += 1
+            precondition(!transition.canReserve(active: -1, mutations: 0)); checks += 1
+            precondition(!transition.canReserve(active: 1, mutations: -1)); checks += 1
+            var state = NativeShellPolicy.DocumentState()
+            state.navigationCommitted(); state.markStorageReady()
+            let requestedEpoch = state.epoch
+            var active = 2
+            let finishing = Task { @MainActor in
+                try await Task.sleep(nanoseconds: 20_000_000)
+                active -= 1
+                try await Task.sleep(nanoseconds: 20_000_000)
+                active -= 1
+            }
+            try await NativeShellPolicy.drainForAuthentication(current: { state.canDispatch(requestedEpoch) }, active: { active })
+            precondition(active == 0 && state.canDispatch(requestedEpoch)); checks += 1
+            try await finishing.value
+            active = 1
+            let navigation = Task { @MainActor in
+                try await Task.sleep(nanoseconds: 20_000_000)
+                state.navigationStarted(); state.navigationCommitted(); state.markStorageReady(); active = 0
+            }
+            do {
+                try await NativeShellPolicy.drainForAuthentication(current: { state.canDispatch(requestedEpoch) }, active: { active })
+                fatalError("stale authentication dispatched")
+            } catch NativeShellPolicy.Rejected.request { checks += 1 }
+            try await navigation.value
+            do {
+                try await NativeShellPolicy.drainForAuthentication(current: { true }, active: { 1 }, timeout: .milliseconds(10))
+                fatalError("unbounded authentication drain")
+            } catch NativeShellPolicy.Rejected.request { checks += 1 }
+            let cancelled = Task { @MainActor in
+                try await NativeShellPolicy.drainForAuthentication(current: { true }, active: { 1 })
+            }
+            cancelled.cancel()
+            do { try await cancelled.value; fatalError("cancelled authentication dispatched") }
+            catch is CancellationError { checks += 1 }
         }
-        try await NativeShellPolicy.drainForLogout(current: { state.canDispatch(epoch) }, active: { active })
-        precondition(active == 0 && state.canDispatch(epoch))
-        try await finishing.value
-        // The new document must not inherit a pending logout.
-        active = 1
-        let navigation = Task { @MainActor in
-            try await Task.sleep(nanoseconds: 20_000_000)
-            state.navigationStarted(); state.navigationCommitted(); state.markStorageReady(); active = 0
-        }
-        do {
-            try await NativeShellPolicy.drainForLogout(current: { state.canDispatch(epoch) }, active: { active })
-            fatalError("stale logout dispatched")
-        } catch NativeShellPolicy.Rejected.request {}
-        try await navigation.value
-        do {
-            try await NativeShellPolicy.drainForLogout(current: { true }, active: { 1 }, timeout: .milliseconds(10))
-            fatalError("unbounded logout drain")
-        } catch NativeShellPolicy.Rejected.request {}
-        let cancelled = Task { @MainActor in
-            try await NativeShellPolicy.drainForLogout(current: { true }, active: { 1 })
-        }
-        cancelled.cancel()
-        do { try await cancelled.value; fatalError("cancelled logout dispatched") }
-        catch is CancellationError {}
-        print("iOS logout drain: completion, stale document, timeout and cancellation PASS")
+        print("iOS authentication reservation and drain: \(checks) contracts PASS")
     }
     @MainActor static func main() async throws {
         let host = String(repeating: "a", count: 64), origin = "https://family.home.arpa:8443"
@@ -140,6 +154,6 @@ import Foundation
         print("iOS native response admission: 18 contracts PASS")
         print("iOS document epoch and bridge grammar: \(checks) contracts PASS")
         print("iOS native origin, API and cookie contracts PASS")
-        try await logoutDrain()
+        try await authenticationDrain()
     }
 }

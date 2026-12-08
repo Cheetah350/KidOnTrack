@@ -335,10 +335,17 @@ def test_native_receipts_reject_raw_log_values():
                'resource-failed', 'bridge-rejected', 'storage-ready', 'document-probe 1111100000',
                'document-probe-unavailable', 'dashboard-probe 1001000000',
                'parent-probe 11111110000001', 'parent-probe-unavailable',
-               'logout-bridge-admitted', 'logout-storage-rejected', 'logout-drain-started', 'logout-drain-finished', 'logout-request-started', 'logout-vault-cleared', 'logout-fetch-failed']
+               'logout-bridge-admitted', 'logout-storage-rejected', 'logout-drain-started', 'logout-drain-finished', 'logout-request-started', 'logout-vault-cleared', 'logout-fetch-failed',
+               'pairing-bridge-admitted', 'pairing-storage-rejected', 'pairing-reservation-rejected',
+               'pairing-drain-started', 'pairing-drain-finished', 'pairing-request-started',
+               'pairing-vault-set', 'pairing-fetch-failed', 'login-reservation-rejected',
+               'auth-probe 1000110011', 'auth-probe-unavailable']
     def record(event, subsystem='org.kidontrack.app', category='signed-startup'):
         return {'eventMessage': event, 'subsystem': subsystem, 'category': category}
     noise = [record('logout-bridge-admitted synthetic-secret'), record('logout-unknown'),
+             record('pairing-bridge-admitted synthetic-secret'), record('pairing-token-secret'),
+             record('auth-probe 1000110011 synthetic-secret'), record('auth-probe 100011001'),
+             record('auth-probe 100011001x'), record('auth-probe 10001100110'),
              record('vault-read synthetic-secret'), record('document-probe 1111100000 synthetic-secret'),
              record('https://fixture.invalid/#pair=synthetic-secret'), record('storage-ready', 'other'),
              record('storage-ready', category='other'), record('document-probe 1111'), record('dashboard-probe 1001000000 synthetic-secret'), record('parent-probe 11111110000001 secret'), record('parent-probe 1111111000000'), record(None), None]
@@ -602,3 +609,44 @@ def test_parent_annotations_only_show_sanitized_evidence(monkeypatch, tmp_path, 
     assert 'Q2 parent failure: snapshot-unavailable' in notices[0]
     assert '/private/' not in output
     assert 'synthetic-secret' not in output
+
+
+def test_parent_fallback_uses_new_family_and_checks_child_unchanged(tmp_path, monkeypatch):
+    xctestrun = tmp_path / 'fixture.xctestrun'
+    xctestrun.touch()
+    monkeypatch.setenv('RUNNER_TEMP', str(tmp_path))
+    monkeypatch.setattr(harness, 'require_runner', lambda env, platform: None)
+    calls = []
+
+    class FreshFamily:
+        def __init__(self, root):
+            assert root.parent == tmp_path
+            self.root = root
+            calls.append('new')
+        @contextmanager
+        def online(self):
+            calls.append('online')
+            yield
+            calls.append('offline')
+        def prepare(self):
+            calls.append('prepare')
+        def completed(self):
+            calls.append('unchanged')
+
+    def parent(template, configured, root, family):
+        assert template == 'synthetic-device' and configured == xctestrun.resolve()
+        assert root == family.root
+        calls.append('parent')
+
+    monkeypatch.setattr(harness, 'Family', FreshFamily)
+    monkeypatch.setattr(harness, 'run_parent', parent)
+    harness.run_parent_only('synthetic-device', xctestrun)
+    assert calls == ['new', 'online', 'prepare', 'offline', 'unchanged', 'parent', 'unchanged']
+    assert list(tmp_path.iterdir()) == [xctestrun]
+
+
+def test_parent_started_output_has_only_fixed_value(tmp_path, monkeypatch):
+    output = tmp_path / 'step-output'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    harness.mark_parent_started()
+    assert output.read_text(encoding='utf-8') == 'parent_started=true\n'

@@ -240,7 +240,7 @@ def report_parent_failure(output, bundle, method):
     annotate_parent(' | '.join(receipts))
 
 
-NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|logout-bridge-admitted|logout-storage-rejected|logout-drain-started|logout-drain-finished|logout-request-started|logout-vault-cleared|logout-fetch-failed|document-probe [01]{10}|dashboard-probe [01]{10}|parent-probe [01]{14}|parent-probe-unavailable|document-probe-unavailable)')
+NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|(?:login|pairing|logout)-(?:bridge-admitted|storage-rejected|reservation-rejected|drain-started|drain-finished|request-started|vault-cleared|vault-set|fetch-failed)|auth-probe [01]{10}|auth-probe-unavailable|document-probe [01]{10}|dashboard-probe [01]{10}|parent-probe [01]{14}|parent-probe-unavailable|document-probe-unavailable)')
 
 
 def native_receipts(output):
@@ -660,11 +660,37 @@ def run_parent(template, xctestrun, root, family):
         controller.close()
 
 
-def run(template, xctestrun):
+def validated_xctestrun(xctestrun):
     require_runner(os.environ, sys.platform)
     xctestrun = Path(xctestrun).resolve(strict=True)
     if not xctestrun.is_relative_to(Path(os.environ['RUNNER_TEMP']).resolve()):
         raise RuntimeError('UI test fixture outside runner temp')
+    return xctestrun
+
+
+def mark_parent_started():
+    output = os.environ.get('GITHUB_OUTPUT')
+    if output:
+        with Path(output).open('a', encoding='utf-8') as stream:
+            stream.write('parent_started=true\n')
+
+
+def run_parent_only(template, xctestrun):
+    # Fallback runs in a separate Python process and fresh synthetic family.
+    # It cannot turn a failed child campaign green or inherit its partial DB.
+    xctestrun = validated_xctestrun(xctestrun)
+    with tempfile.TemporaryDirectory(prefix='kot-ios-q2-parent-', dir=os.environ['RUNNER_TEMP']) as scratch:
+        root = Path(scratch)
+        family = Family(root)
+        with family.online():
+            family.prepare()
+        family.completed()
+        run_parent(template, xctestrun, root, family)
+        family.completed()
+
+
+def run(template, xctestrun):
+    xctestrun = validated_xctestrun(xctestrun)
     with tempfile.TemporaryDirectory(prefix='kot-ios-q2-', dir=os.environ['RUNNER_TEMP']) as scratch:
         root = Path(scratch)
         family = Family(root)
@@ -705,6 +731,7 @@ def run(template, xctestrun):
                 data = associated_data(device)
                 signed.state(data / 'Library/Application Support/NativeShell', bundle, signed.inventory(built / 'kot-shell'))
                 print('iOS associated lifecycle: exact thirteen host receipts, UI test passed, three shell recoveries and pending undo revoked, verified shell and one server replay', flush=True)
+            mark_parent_started()
             run_parent(template, xctestrun, root, family)
             family.completed(True, controller.op)
         finally:
@@ -713,4 +740,9 @@ def run(template, xctestrun):
 
 
 if __name__ == '__main__':
-    run(sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 3:
+        run(sys.argv[1], sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[3] == '--parent-only':
+        run_parent_only(sys.argv[1], sys.argv[2])
+    else:
+        raise SystemExit('Usage: ios_q2_associated.py TEMPLATE XCTESTRUN [--parent-only]')
