@@ -94,6 +94,8 @@ jobs:
           $env:PYTHONPATH = "."
           python tests/windows_q2_migration.py (Join-Path $signedHarness "WindowsAssociated.dll") (Join-Path $legacyHarness "WindowsAssociated.dll")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build, install and uninstall both per-user development installers
+        run: ./tests/windows_installer_acceptance.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ inputs.upload_artifacts }}
         with:
