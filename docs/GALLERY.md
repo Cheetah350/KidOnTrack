@@ -1,10 +1,10 @@
 # KidOnTrack in pictures / KidOnTrack en images
 
-**Qualification screenshots / Captures de qualification :** two additional family-calendar EN/FR captures are requested by the new Chromium scenario (sibling overlap, return-travel conflict, child filter). They will only replace or extend the gallery after successful CI and visual review; these are not yet published images.
+**Real screenshots / Captures réelles.** Example family accounts only. See the [English introduction](../README.md) or [présentation française](../README.fr.md).
 
 [English home](../README.md) · [Accueil français](../README.fr.md)
 
-Real development screenshots with example accounts. Click an image for its full size. The browser CI now retains a curated screenshot artifact from synthetic FR/EN dashboards and feature tests. Review the exact commit, actual language and content before refreshing public images; existing gallery images are not evidence of final release acceptance. The 14-image [2026-12-08 development artifact](https://github.com/Cheetah350/KidOnTrack/actions/runs/48140452633) was retrieved and visually reviewed. It includes both FR and EN dashboards; some French views contain English synthetic event names, and tall screenshots need editorial selection. Do not copy those mixed-language views as fully localized feature illustrations.
+Click an image to view it at full size. Some screenshots still show earlier layouts or English example data. Cliquez sur une image pour l'agrandir ; certaines vues présentent une interface antérieure ou des données fictives en anglais. The latest 16-image bilingual [development capture artifact](https://github.com/Cheetah350/KidOnTrack/actions/runs/48165103715) is available temporarily in Actions; new views are being reviewed before replacing the permanent illustrations.
 
 ## Children / Enfants
 

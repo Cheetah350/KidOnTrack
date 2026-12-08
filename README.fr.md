@@ -77,6 +77,9 @@ KidOnTrack fonctionne sur un serveur que vous contrôlez, sans compte familial h
 
 **Respect de la vie privée.** Les comptes et données familiales restent sur votre serveur. Les appareils se connectent en HTTPS avec un certificat de confiance. Les parents disposant des droits complets peuvent exporter une sauvegarde ; protégez les fichiers exportés, car l'export lui-même n'est pas chiffré. La météo, les agendas externes et les notifications push distantes facultatives utilisent leurs services en ligne respectifs. Les rappels locaux et widgets dépendent des possibilités et autorisations de l'appareil.
 
+<p align="center"><a href="docs/screenshots/child-offline.png"><img src="docs/screenshots/child-offline.png" width="300" alt="Exemple d’agenda et de checklist de matériel disponibles hors connexion"></a></p>
+<p align="center"><em>Consulter son agenda et ses affaires hors connexion (illustration en anglais).</em></p>
+
 ## Langues disponibles
 
 **4 langues principales :** Français (`fr`), English (`en`), Nederlands (`nl`), Deutsch (`de`).
@@ -100,7 +103,7 @@ Choisissez un serveur local pour la famille et connectez-y les appareils des enf
 
 **Qu'est-ce qu'une PWA ?** Une Progressive Web App est une application web installable depuis un navigateur compatible sur l'écran d'accueil ou le bureau. Sur iPhone ou iPad, ouvrez l'adresse HTTPS de confiance de votre serveur familial dans Safari, choisissez Partager → Ajouter à l'écran d'accueil, puis ouvrez l'application installée et associez l'appareil. Aucun téléchargement depuis l'App Store n'est nécessaire. Après une première configuration et une synchronisation réussies en ligne, l'application est conçue pour fonctionner hors connexion dans la fenêtre de planning conservée localement. Le stockage, l'activité en arrière-plan et les notifications web dépendent du navigateur et du système ; la livraison en arrière-plan n'est pas garantie.
 
-**Application native ou PWA :** RC1 cible les clients natifs Android et Windows. L'application native iOS/iPadOS, avec ses widgets et rappels locaux natifs, est prévue pour RC2. La PWA iPhone/iPad reste un objectif RC1, sous réserve de validation navigateur et sur appareil physique ; elle ne constitue pas l'application native et ne propose pas ses widgets. Les installateurs natifs seront disponibles sur la [page des versions](https://github.com/Cheetah350/KidOnTrack/releases) après approbation.
+**Quelle application installer ?** Les clients natifs Android et Windows sont en préparation. Sur iPhone et iPad, utilisez l'application web installée depuis Safari ; les widgets et rappels locaux natifs Apple ne font pas partie de cette version. La qualification des appareils se poursuit. Les installateurs et plateformes pris en charge seront confirmés sur la [page des versions](https://github.com/Cheetah350/KidOnTrack/releases).
 
 [Vue d'ensemble de l'installation](docs/INSTALL.md) · [Guide HTTPS local](docs/LOCAL-HTTPS.md) · [Applications natives](mobile/README.md)
 

@@ -47,7 +47,7 @@ Create a separate space for each child. Set up repeating routines, individual or
 
 ### A calendar for the whole family
 
-Bring school, sports, appointments, holidays and camps together. Switch between day, week, month and year, or view the family calendar across children. Filter by child or household, see overlapping activities, and explicitly plan shared journeys. Edit, cancel or restore an individual occurrence without rebuilding its recurring series.
+Bring school, sports, appointments, holidays and camps together. Switch between day, week, month and year, or view the family calendar across children. Filter by child or household, distinguish simultaneous activities across siblings from actual scheduling conflicts, including return travel, and explicitly plan shared journeys. Edit, cancel or restore an individual occurrence without rebuilding its recurring series.
 
 <p align="center"><a href="docs/screenshots/parent-calendar.png"><img src="docs/screenshots/parent-calendar.png" width="580" alt="Monthly calendar, activity details and equipment"></a></p>
 
@@ -77,6 +77,9 @@ KidOnTrack runs on a server that you control, rather than requiring a hosted fam
 
 **Privacy by design.** Family accounts and data stay on your own server. Devices connect over trusted HTTPS. Parents with full permissions can export a backup; keep exported files secure, as the export is not itself encrypted. Optional weather, external calendars and remote push notifications use their respective online services. Local reminders and widgets depend on device capabilities and permissions.
 
+<p align="center"><a href="docs/screenshots/child-offline.png"><img src="docs/screenshots/child-offline.png" width="300" alt="Example of cached agenda and equipment checklist offline"></a></p>
+<p align="center"><em>Consult your agenda and equipment checklist offline.</em></p>
+
 ## Available languages
 
 **4 primary languages:** English (`en`), Français (`fr`), Nederlands (`nl`), Deutsch (`de`).
@@ -100,7 +103,7 @@ Choose one local server for your family and connect the children's and parents' 
 
 **What is a PWA?** A Progressive Web App is a web application that you can install on your home screen or desktop from a compatible browser. Open your family's trusted HTTPS address in Safari on iPhone or iPad, use Share → Add to Home Screen, then open the installed app and associate the device. No App Store download is needed. After an initial online setup and successful synchronization, the app is designed to work offline within its cached planning window. Local storage, background activity and web notifications remain subject to browser and operating-system limitations; do not assume guaranteed background delivery.
 
-**Native app versus PWA:** RC1 targets native Android and Windows clients. The native iOS/iPadOS app, including its native widgets and local reminders, is planned for RC2. The iPhone/iPad PWA remains an RC1 target, pending browser and physical-device acceptance; it is not the native app and does not provide its widgets. Native installation packages will be listed on the [release page](https://github.com/Cheetah350/KidOnTrack/releases) once approved.
+**Which app should I install?** Native Android and Windows clients are being prepared. On iPhone and iPad, use the Safari-installed web app; native Apple widgets and local reminders are not part of this release. Device qualification is still in progress. Installation packages and supported platforms will be confirmed on the [release page](https://github.com/Cheetah350/KidOnTrack/releases).
 
 [Installation overview](docs/INSTALL.md) · [Local HTTPS guide](docs/LOCAL-HTTPS.md) · [Native applications](mobile/README.md)
 

@@ -111,6 +111,7 @@ jobs:
             test-artifacts/parent-reward.png
             test-artifacts/family-calendar-en.png
             test-artifacts/family-calendar-fr.png
+            test-artifacts/presentation-*.png
           retention-days: 7
           if-no-files-found: warn
       - name: Screenshots

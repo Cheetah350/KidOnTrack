@@ -37,7 +37,8 @@ def conn(monkeypatch):
     CREATE TRIGGER custody_history_delete BEFORE DELETE ON custody BEGIN INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('custody',OLD.id,OLD.child_id,strftime('%Y-%m-%dT%H:%M:%SZ','now'),OLD.data,'delete'); END;
     CREATE TRIGGER event_history_update BEFORE UPDATE ON events WHEN OLD.data<>NEW.data OR OLD.archived<>NEW.archived BEGIN INSERT INTO history_log(entity,entity_id,child_id,changed,data,action) VALUES('event',OLD.id,OLD.child_id,strftime('%Y-%m-%dT%H:%M:%SZ','now'),OLD.data,'update'); END;
     CREATE TABLE sync_calls(marker INT);
-    CREATE TABLE holiday_links(event_id INT,profile_id INT,source_missing INT DEFAULT 0);
+    CREATE TABLE holiday_links(event_id INT,profile_id INT,source_missing INT DEFAULT 0,external_key TEXT DEFAULT 'fixture',source_data TEXT DEFAULT '{}');
+    CREATE TABLE holiday_changes(id INTEGER PRIMARY KEY,profile_id INT,detail TEXT,ack INT DEFAULT 0);
     CREATE TABLE school_profiles(id INTEGER PRIMARY KEY,data TEXT,enabled INT);
     ''')
     vacation_plans.migrate(c)
@@ -175,9 +176,10 @@ def test_named_annual_batch_refuses_mixed_source_and_stale_review(conn):
     other=e.model_copy(update={'repeat':e.repeat.model_copy(update={'start':date(2091,5,11)})})
     conn.execute('INSERT INTO events(id,child_id,data) VALUES(2,1,?)',(other.model_dump_json(),))
     body=Annual(child_id=1,event_ids=[1,2],home_a=1,home_b=2,transfer_day=2,transfer_time=time(12),reference_year=2090)
-    conn.execute('INSERT INTO holiday_links VALUES(1,1,0)')
+    conn.execute("INSERT INTO school_profiles VALUES(1,'profile-a',1)")
+    conn.execute('INSERT INTO holiday_links(event_id,profile_id,source_missing) VALUES(1,1,0)')
     rejected(lambda:review(conn,body,Body),422)
-    conn.execute('INSERT INTO holiday_links VALUES(2,1,0)')
+    conn.execute('INSERT INTO holiday_links(event_id,profile_id,source_missing) VALUES(2,1,0)')
     preview=review(conn,body,Body)
     conn.execute('UPDATE holiday_links SET source_missing=1 WHERE event_id=2')
     before=state(conn)
@@ -189,7 +191,7 @@ def test_persistent_annual_policy_only_proposes_matching_future_holidays(conn):
     from kidontrack.annual_vacations import Annual,review
     e,b=setup(conn)
     conn.execute("INSERT INTO school_profiles VALUES(1,'profile-a',1),(2,'profile-b',1)")
-    conn.execute('INSERT INTO holiday_links VALUES(1,1,0)')
+    conn.execute('INSERT INTO holiday_links(event_id,profile_id,source_missing) VALUES(1,1,0)')
     body=Annual(child_id=1,event_ids=[1],home_a=1,home_b=2,transfer_day=2,transfer_time=time(12),reference_year=2090,save_policy=True)
     p=review(conn,body,Body)
     assert conn.execute('SELECT COUNT(*) FROM annual_policies').fetchone()[0]==0
@@ -198,11 +200,16 @@ def test_persistent_annual_policy_only_proposes_matching_future_holidays(conn):
     for id,year,profile in ((2,2091,1),(3,2092,2),(4,2093,1)):
         event=e.model_copy(update={'repeat':e.repeat.model_copy(update={'start':date(year,5,11)})})
         conn.execute('INSERT INTO events(id,child_id,data) VALUES(?,1,?)',(id,event.model_dump_json()))
-        conn.execute('INSERT INTO holiday_links VALUES(?,?,?)',(id,profile,int(id==4)))
+        conn.execute('INSERT INTO holiday_links(event_id,profile_id,source_missing) VALUES(?,?,?)',(id,profile,int(id==4)))
     now=planner.local(date(2090,1,1),time(12),db.TZ)
     policy=annual_policies.list_policies(conn,1,planner,now)[0]
     assert [event['id'] for event in policy['candidates']]==[2]
     assert state(conn)==before
+    conn.execute("UPDATE holiday_links SET external_key='next' WHERE event_id=2")
+    conn.execute("INSERT INTO holiday_changes(profile_id,detail) VALUES(1,?)", ('{"external_id":"next"}',))
+    assert annual_policies.list_policies(conn,1,planner,now)[0]['candidates']==[]
+    conn.execute('UPDATE holiday_changes SET ack=1')
+    assert [event['id'] for event in annual_policies.list_policies(conn,1,planner,now)[0]['candidates']]==[2]
     following=body.model_copy(update={'event_ids':[2],'policy_id':policy['id'],'policy_revision':policy['revision']})
     proposed=review(conn,following,Body)
     assert not proposed['issues']

@@ -69,9 +69,10 @@ def proposals(c,row,planner,now):
         ORDER BY id LIMIT ?""",(uid,row['title'],first,MAX_MATCHES+1)).fetchall()
     if len(rows)>MAX_MATCHES:
         return [],True
+    from .vacation_plans import holiday_provenance
     result=[]
     for event in rows:
-        if source(c,event['id'])!=row['source']:
+        if source(c,event['id'])!=row['source'] or holiday_provenance(c,event['id']) is None:
             continue
         model=planner.Event.model_validate_json(event['data'])
         bounds=model.bounds(model.repeat.start)

@@ -36,6 +36,27 @@ def review_segments(segments,spans):
         if cursor!=end:planner.err('Resolve custody conflicts before applying vacation plan',409)
     return report
 
+def holiday_provenance(c,event_id):
+    """Use accepted dates only, and bind review to source-specific changes."""
+    links=c.execute("""SELECT l.profile_id,l.external_key,l.source_data,l.source_missing,
+        p.data profile_data,p.enabled FROM holiday_links l
+        LEFT JOIN school_profiles p ON p.id=l.profile_id
+        WHERE l.event_id=? ORDER BY l.profile_id,l.external_key""",(event_id,)).fetchall()
+    provenance=[]
+    for link in links:
+        changes=c.execute("""SELECT COALESCE(MAX(id),0) last_change,
+            COALESCE(MAX(CASE WHEN ack=0 THEN 1 ELSE 0 END),0) pending
+            FROM holiday_changes WHERE profile_id=?
+            AND COALESCE(json_extract(detail,'$.external_id'),json_extract(detail,'$.missing'))=?""",
+            (link['profile_id'],link['external_key'])).fetchone()
+        if link['source_missing'] or link['profile_data'] is None or changes['pending']:
+            return None
+        # Do not include last_attempt/last_success: an unchanged refresh must not
+        # invalidate the preview. Even a subsequently dismissed change must.
+        provenance.append([dict(link),changes['last_change']])
+    return provenance
+
+
 def split(c,b,*,sync=True):
     if b.confirm and b.revision is None:planner.err('Vacation preview changed; reload',409)
     if b.home_a==b.home_b:planner.err('Choose two different households')
@@ -47,6 +68,8 @@ def split(c,b,*,sync=True):
     if (e.kind!='holiday' or e.repeat.frequency!='once' or not e.repeat.matches(e.repeat.start)
         or c.execute('SELECT 1 FROM event_overrides WHERE event_id=?',(b.event_id,)).fetchone()):
         planner.err('Select one holiday interval')
+    provenance=holiday_provenance(c,b.event_id)
+    if provenance is None:planner.err('Provider holiday requires source review',409)
     bounds=e.bounds(e.repeat.start)
     if not bounds or b.transfer.tzinfo is None or not bounds[0]<b.transfer<bounds[1]:planner.err('Transfer must be inside holiday interval')
     if bounds[0]<=datetime.now(z):planner.err('Past vacation plans are read-only',409)
@@ -94,7 +117,7 @@ def split(c,b,*,sync=True):
     finally:
         c.execute('ROLLBACK TO vacation_preview');c.execute('RELEASE vacation_preview')
     issues=[v for v in segments if v['status']!='assigned']
-    revision=db.digest(stable([row['data'],payload,dict(existing) if existing else None,other,history,segments]))
+    revision=db.digest(stable([row['data'],payload,dict(existing) if existing else None,other,history,segments,provenance]))
     unchanged=bool(existing and existing['event_snapshot']==row['data'] and
                    json.loads(existing['data'])==payload and [rule['data'] for rule in old]==new)
     if b.confirm:

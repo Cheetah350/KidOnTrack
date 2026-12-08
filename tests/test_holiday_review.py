@@ -1,4 +1,5 @@
-from datetime import date,timedelta
+import json
+from datetime import date,time,timedelta
 from kidontrack import db,planner
 from test_app import clients,create_child
 
@@ -68,3 +69,50 @@ def test_missing_holiday_requires_explicit_archive_and_can_reappear(clients,monk
     preview=p.get(endpoint+'/preview').json()
     assert p.post(endpoint+'/accept',json={'revision':preview['revision']}).status_code==200
     assert len(p.get('/api/planner/series',params={'child_id':uid}).json())==2
+
+
+def test_vacation_preview_binds_provider_review_and_unrelated_changes(clients,monkeypatch):
+    p=clients;uid,first,data,base,sync=fixture(p,monkeypatch)
+    homes=[p.post('/api/planner/homes',json={'child_id':uid,'name':name}).json()['id'] for name in ('Home A','Home B')]
+    eid=next(e['id'] for e in p.get('/api/planner/series',params={'child_id':uid}).json() if e['title']=='Winter break')
+    transfer=planner.local(first+timedelta(days=2),time(12),db.TZ)
+    single={'child_id':uid,'event_id':eid,'home_a':homes[0],'home_b':homes[1],'transfer':transfer.isoformat()}
+    annual={'child_id':uid,'event_ids':[eid],'home_a':homes[0],'home_b':homes[1],'transfer_day':2,
+            'transfer_time':'12:00','reference_year':first.year,'save_policy':True}
+    paths=[('/api/family/vacation-split',single),('/api/family/vacation-annual-review',annual)]
+    def previews():
+        results=[]
+        for path,body in paths:
+            r=p.post(path,json=body);assert r.status_code==200,r.text
+            results.append(r.json()['revision'])
+        return results
+    old=previews()
+    sync();assert previews()==old
+    data[1]['endDate']=str(first+timedelta(days=28));sync()
+    assert previews()==old # another holiday does not invalidate this review
+    data[0]['endDate']=str(first+timedelta(days=6));sync()
+    def rejected(revisions):
+        for (path,body),revision in zip(paths,revisions):
+            assert p.post(path,json={**body,'confirm':True,'revision':revision}).status_code==409
+        assert not p.get('/api/planner/custody',params={'child_id':uid}).json()
+    rejected(old)
+    for path,body in paths:
+        r=p.post(path,json=body)
+        assert r.status_code==409 and r.json()['detail']=='Provider holiday requires source review'
+    change=next(x for x in pending(p,base) if json.loads(x['detail'])['external_id']=='one')
+    endpoint=base+'/changes/'+str(change['id'])
+    # Explicitly keep the accepted dates; an older review is still invalid.
+    assert p.put(endpoint).status_code==200
+    rejected(old)
+    assert previews()!=old
+    data[0]['endDate']=str(first+timedelta(days=7));sync()
+    change=next(x for x in pending(p,base) if json.loads(x['detail'])['external_id']=='one')
+    endpoint=base+'/changes/'+str(change['id'])
+    revision=p.get(endpoint+'/preview').json()['revision']
+    assert p.post(endpoint+'/accept',json={'revision':revision}).status_code==200
+    rejected(old)
+    fresh=previews()
+    path,body=paths[1]
+    r=p.post(path,json={**body,'confirm':True,'revision':fresh[1]})
+    assert r.status_code==200 and r.json()['changed'],r.text
+    assert len(p.get('/api/planner/custody',params={'child_id':uid}).json())==2

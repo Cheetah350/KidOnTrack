@@ -86,30 +86,48 @@ def all_navigation(p,role):
         section(p,name,role)
     REPORT['scenarios'].append(role+': all navigation buttons and family-tool sections')
 
+def presentation_screenshot(page, name, selector=None):
+    """Curated synthetic views, without a sticky header halfway down the image."""
+    target=os.getenv('SCREEN_DIR')
+    if not target:
+        return
+    directory=Path(target)
+    directory.mkdir(parents=True,exist_ok=True)
+    path=directory / f'presentation-{name}.png'
+    if selector:
+        page.locator(selector).screenshot(path=path,animations='disabled')
+    else:
+        page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
+        wait_for_predicate(page, 'window.scrollY === 0')
+        page.screenshot(path=path,full_page=True,animations='disabled')
+
+
 def transfer_model_review(page, uid, other, today):
     first = date.fromisoformat(today) + timedelta(days=1)
     last = first + timedelta(days=1)
-    for name, day in [('Departure', first), ('Arrival', last)]:
+    for name, day in [('A', first), ('B', last)]:
         home = api(page, 'POST', '/api/planner/homes', {'child_id': uid, 'name': name})
         api(page, 'POST', '/api/planner/custody', {
             'child_id': uid, 'home_id': home['id'], 'repeat': {'start': day.isoformat()}})
     base = '/api/family/structured-packing'
-    item = api(page, 'POST', base+'/materials', {'name': 'Transfer bottle'})
-    model = api(page, 'POST', base+'/models', {'name': 'Overnight bag', 'lines': [
+    item = api(page, 'POST', base+'/materials', {'name': 'T-shirt'})
+    model = api(page, 'POST', base+'/models', {'name': 'Sport', 'lines': [
         {'material_id': item['id'], 'material_revision': item['revision'], 'quantity': 2}]})
-    nav(page, 'extended', 'parent')
-    section(page, 'templates', 'parent')
     listing = f'/api/family/transfer-checklists?first={first}&last={last}&child_id='
-    for confirm in (False, True):
+    for lang,confirm in (('fr',False),('en',True)):
+        language(page,lang,'parent')
+        nav(page,'extended','parent')
+        section(page,'templates','parent')
         form(page, f'[data-structured-transfer="{model["id"]}"]')
         page.locator(f'input[name="transfer-child-{other}"]').uncheck()
         page.locator(f'input[name="transfer-child-{uid}"]').check()
         click(page, '#editor button[type="submit"]')
-        boundary = page.get_by_label('Departure → Arrival', exact=False)
+        boundary = page.get_by_label('A → B', exact=False)
         expect(boundary).to_have_count(1)
         boundary.check()
         click(page, '#editor button[type="submit"]')
-        expect(page.locator('#editor li')).to_contain_text('2 × Transfer bottle')
+        expect(page.locator('#editor li')).to_contain_text('2 × T-shirt')
+        presentation_screenshot(page,'transfer-'+lang,'#modal')
         assert api(page, 'GET', listing+str(uid)) == []
         if confirm:
             save(page)
@@ -152,6 +170,7 @@ def family_overlay_review(page, uid, other, today):
             expect(item).to_contain_text(locale['family_simultaneous'])
         expect(tennis).not_to_contain_text(locale['conflicts'])
         screenshot(page, 'family-calendar-'+lang)
+        presentation_screenshot(page,'family-calendar-'+lang)
         page.locator(f'[data-family-child="{other}"]').uncheck()
         click(page, '#family-calendar-load')
         expect(tennis).to_have_count(0)
@@ -244,12 +263,15 @@ def run(browser,url,uid,token):
     p.locator('#plan-home-filter').select_option(index=1);idle(p)
     assert 'home_id=' in p.locator('a[href*="/api/planner/export.ics"]').get_attribute('href')
     p.locator('#plan-home-filter').select_option('');idle(p)
-    for confirm in (False, True):
+    for lang,confirm in (('fr',False),('en',True)):
+        language(p,lang,'parent')
+        nav(p,'planner','parent')
         form(p,'#plan-add-rule')
         click(p,'#editor button[type="submit"]')
         expect(p.locator('#editor article')).to_have_count(1)
         expect(p.locator('#modal')).to_be_visible()
         assert api(p,'GET',f'/api/planner/custody?child_id={uid}')==[]
+        presentation_screenshot(p,'custody-'+lang,'#modal')
         if confirm:
             p.once('dialog',lambda dialog:dialog.accept())
             save(p)
