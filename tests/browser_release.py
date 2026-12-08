@@ -18,6 +18,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 from tests.browser_wait import wait_for_predicate
+from tests.browser_fault import FaultControl
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, EncodedStreamObject, NameObject, NumberObject
 
@@ -52,11 +53,19 @@ def webkit_trust(data):
     target = Path('/usr/local/share/ca-certificates') / ('kot-webkit-' + identity['sha256'] + '.crt')
     if target.exists():
         raise RuntimeError('Unexpected prior fixture trust')
+    previous_node_ca = os.environ.get('NODE_EXTRA_CA_CERTS')
     try:
         subprocess.run(['sudo', 'install', '-m', '0644', str(source), str(target)], check=True, timeout=15)
         subprocess.run(['sudo', 'update-ca-certificates'], check=True, timeout=60)
+        # Playwright's Node APIRequestContext has its own trust store.
+        # Add only the public ephemeral CA before the driver starts.
+        os.environ['NODE_EXTRA_CA_CERTS'] = str(source)
         yield {**identity, 'port': port, 'context': ssl.create_default_context(cadata=pem.decode('ascii'))}
     finally:
+        if previous_node_ca is None:
+            os.environ.pop('NODE_EXTRA_CA_CERTS', None)
+        else:
+            os.environ['NODE_EXTRA_CA_CERTS'] = previous_node_ca
         subprocess.run(['sudo', 'rm', '-f', '--', str(target)], check=True, timeout=15)
         subprocess.run(['sudo', 'update-ca-certificates', '--fresh'], check=True, timeout=60)
         assert not target.exists(), 'Fixture CA cleanup failed'
@@ -67,6 +76,8 @@ def start_server(data, *, tls=None):
         port = tls['port']
         url = tls['origin']
         env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='true', MYROUTINE_ORIGIN=url)
+        env['KOT_BROWSER_FAULT_ROOT'] = str(data)
+        app_args = ['tests.browser_fault:create_app', '--factory']
         ssl_args = ['--ssl-certfile', tls['certificate'], '--ssl-keyfile', tls['key']]
     else:
         with socket.socket() as sock:
@@ -74,9 +85,10 @@ def start_server(data, *, tls=None):
             port = sock.getsockname()[1]
         url = f'http://127.0.0.1:{port}'
         env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='false')
+        app_args = ['kidontrack.app:app']
         ssl_args = []
     process = subprocess.Popen(
-        [sys.executable, '-m', 'uvicorn', 'kidontrack.app:app', '--host', '127.0.0.1',
+        [sys.executable, '-m', 'uvicorn', *app_args, '--host', '127.0.0.1',
          '--port', str(port), '--no-access-log', *ssl_args], env=env, cwd=ROOT, stdout=subprocess.DEVNULL,
     )
     try:
@@ -160,7 +172,9 @@ def scan_fixture(jpeg):
     return result.getvalue()
 
 
-def run(browser, url, uid, token, *, webkit=False):
+def run(browser, url, uid, token, *, webkit=False, fault=None):
+    if webkit != (fault is not None):
+        raise RuntimeError('WebKit requires the real HTTPS fault fixture')
     parent = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
     alex_context = browser.new_context(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
     alex = alex_context.new_page()
@@ -187,22 +201,46 @@ def run(browser, url, uid, token, *, webkit=False):
     writes = []
     parent.on('request', lambda request: writes.append(request.url)
               if request.method == 'POST' and request.url.endswith('/api/routines') else None)
-    parent.route('**/api/me', lambda route: route.abort('failed'))
-    parent.evaluate('AdminConnection.probe()')
-    expect(save).to_be_disabled()
-    expect(parent.locator('#admin-server-status')).to_be_visible()
-    form.locator('#f-name').fill('Offline admin fixture')
-    form.evaluate("(form) => form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
-    assert not writes
-    assert not any(row['name'] == 'Offline admin fixture' for row in api(parent, 'GET', '/api/routines'))
-    parent.unroute('**/api/me')
-    parent.evaluate('AdminConnection.probe()')
+    # The Chromium contract remains unchanged. WebKit routing may not
+    # actually intercept the authenticated probe with a live worker.
+    # An actual HTTPS 503 and server-side receipts remove that ambiguity.
+    baseline_writes = fault.write_count() if fault else None
+    if not fault:
+        parent.route('**/api/me', lambda route: route.abort('failed'))
+    try:
+        with (fault.outage() if fault else nullcontext()):
+            if fault:
+                assert parent.evaluate('navigator.onLine'), 'Fixture must retain network connectivity'
+                # An existing successful probe can be in flight when the
+                # outage begins; require a fresh failed network observation.
+                wait_for_predicate(parent, 'async()=>!(await AdminConnection.probe())', timeout_ms=15000)
+                assert fault.observed.exists(), 'No real server probe encountered the outage'
+            else:
+                parent.evaluate('AdminConnection.probe()')
+            expect(save).to_be_disabled()
+            expect(parent.locator('#admin-server-status')).to_be_visible()
+            form.locator('#f-name').fill('Offline admin fixture')
+            form.evaluate("(form) => form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
+            assert not writes
+            if fault:
+                assert fault.write_count() == baseline_writes, 'Unexpected administrative request'
+            assert not any(row['name'] == 'Offline admin fixture' for row in api(parent, 'GET', '/api/routines'))
+    finally:
+        if not fault:
+            parent.unroute('**/api/me')
+    if fault:
+        wait_for_predicate(parent, 'AdminConnection.probe()', timeout_ms=15000)
+    else:
+        parent.evaluate('AdminConnection.probe()')
     expect(save).to_be_enabled()
     expect(form.locator('#f-name')).to_have_value('Offline admin fixture')
     assert not writes
     save.click()
     expect(form).not_to_be_visible()
     assert len(writes) == 1
+    if fault:
+        assert fault.write_count() == baseline_writes + 1, 'Expected exactly one explicit save'
+        print('WebKit HTTPS outage and exact administrative request count PASS', flush=True)
     assert any(row['name'] == 'Offline admin fixture' for row in api(parent, 'GET', '/api/routines'))
     # Cancel an unsaved form. A new form must not restore its contents.
     parent.locator('[data-action="edit-routine"][data-id=""]').click()
@@ -237,7 +275,7 @@ def run(browser, url, uid, token, *, webkit=False):
         alex.locator('#pair-token').fill(invitation['token'])
         assert alex.locator('#pair-token').input_value() == invitation['token'], 'Invitation input differs'
         alex.locator('#pair-form button').click()
-        alex.wait_for_function('(uid) => me?.id === uid && paired === true', arg=uid)
+        wait_for_predicate(alex, f'me?.id === {int(uid)} && paired === true')
         devices = [d for d in api(parent, 'GET', '/api/devices') if d['user_id'] == uid and d['paired']]
         assert len(devices) == 1, 'Expected exactly one associated child device'
         child_device = devices[0]['device_id']
@@ -473,7 +511,8 @@ def main():
                     browser = (playwright.webkit.launch() if args.webkit else
                                playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium')))
                     try:
-                        run(browser, url, uid, token, webkit=args.webkit)
+                        run(browser, url, uid, token, webkit=args.webkit,
+                            fault=FaultControl(root) if args.webkit else None)
                     finally:
                         browser.close()
             finally:
