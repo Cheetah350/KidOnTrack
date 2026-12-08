@@ -128,3 +128,17 @@ def test_v21_history_transport_and_usage_labels():
             assert any(labels[k]!=english[k] for k in keys),code
         else:
             assert all(labels[k]==english[k] for k in keys),code
+
+
+
+def test_event_batch_labels_in_all_active_locales():
+    root=Path(__file__).resolve().parents[1]/'kidontrack/static/locales'
+    languages=[row['code'] for row in json.loads((root/'manifest.json').read_text())['languages']]
+    keys=['batch_help','batch_duplicate','reminder_minutes','stage','manual_duplicate','all_homes','trip','camp']
+    english=json.loads((root/'en.json').read_text())
+    for code in languages:
+        labels=json.loads((root/(code+'.json')).read_text())
+        assert all(isinstance(labels.get(key),str) and labels[key].strip() for key in keys),code
+        assert '20' in labels['batch_help'],code
+        if code!='en':
+            assert all(labels[k]!=english[k] for k in ('batch_help','batch_duplicate')),code

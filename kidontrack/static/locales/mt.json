@@ -205,7 +205,7 @@
   "preparation": "Preparazzjoni (minuti qabel it-tluq)",
   "travel": "Safar (minuti)",
   "material": "Tagħmir (komuni-separat)",
-  "reminder_minutes": "Tfakkiriet qabel il-preparazzjoni (minuti, commas)",
+  "reminder_minutes": "Tfakkiriet qabel it-tħejjija (minuti, separati b’virgoli)",
   "new_event": "Avveniment ġdid",
   "edit_event": "Avveniment ta' Edit",
   "new_home": "Dar ġdida",
@@ -241,7 +241,7 @@
   "public_holiday": "Btala pubblika",
   "camp": "Kamp",
   "trip": "Vjaġġ",
-  "stage": "Kamp ta' ġurnata",
+  "stage": "Kamp ta’ matul il-jum",
   "personal": "Personali",
   "once": "Darba",
   "daily": "Kuljum",
@@ -587,7 +587,7 @@
   "manual_preview_help": "Review periods for each child. Identical intervals are skipped; overlaps require confirmation.",
   "manual_new": "Ġodda",
   "manual_duplicates": "Duplikates skipped",
-  "manual_duplicate": "L-isem u l-indirizz tal-manifattur",
+  "manual_duplicate": "Identiku",
   "manual_overlap": "Overlap",
   "manual_allow_overlap": "Ippermetti s-sovrappożizzjonijiet indikati",
   "manual_source_manual": "Dħul manwali",
@@ -675,5 +675,7 @@
   "material_usage_help": "Classify equipment without merging checklist validations. Existing confirmed lists keep their original classification.",
   "material_minimum": "Minimum for one occurrence (not total stock):",
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
-  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
+  "batch_help": "Għal aktar minn tifel wieħed, agħżel id-djar kollha (massimu ta’ 20 tifel u tifla).",
+  "batch_duplicate": "Diġà jeżisti avveniment identiku għal wieħed mit-tfal magħżula. Ma nħoloq l-ebda avveniment."
 }

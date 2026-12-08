@@ -205,7 +205,7 @@
   "preparation": "Sagatavošanās (minūtes pirms atkāpšanās)",
   "travel": "Ceļojums (minūtes)",
   "material": "Iekārtas (komma atdalītas)",
-  "reminder_minutes": "Atgādinājumi pirms sagatavošanas (minutes, commas)",
+  "reminder_minutes": "Atgādinājumi pirms sagatavošanās (minūtes, atdalītas ar komatiem)",
   "new_event": "Jauns notikums",
   "edit_event": "Edit notikums",
   "new_home": "Jaunā māja",
@@ -239,7 +239,7 @@
   "exam": "eksāmens",
   "holiday": "Skolas brīvdienas",
   "public_holiday": "Sabiedriskās brīvdienas",
-  "camp": "Kempings",
+  "camp": "Nometne",
   "trip": "Ceļojums",
   "stage": "Dienas nometne",
   "personal": "Personīgā",
@@ -587,7 +587,7 @@
   "manual_preview_help": "Review periods for each child. Identical intervals are skipped; overlaps require confirmation.",
   "manual_new": "Jaunā",
   "manual_duplicates": "Duplikāti izkliedēti",
-  "manual_duplicate": "Identifikācija",
+  "manual_duplicate": "Identisks",
   "manual_overlap": "Overlap",
   "manual_allow_overlap": "Atļaut norādītās pārklāšanās",
   "manual_source_manual": "Manu ieejas",
@@ -675,5 +675,7 @@
   "material_usage_help": "Classify equipment without merging checklist validations. Existing confirmed lists keep their original classification.",
   "material_minimum": "Minimum for one occurrence (not total stock):",
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
-  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
+  "batch_help": "Vairākiem bērniem izvēlieties visas mājas (ne vairāk kā 20 bērnu).",
+  "batch_duplicate": "Izvēlētajam bērnam jau ir identisks notikums. Neviens notikums netika izveidots."
 }

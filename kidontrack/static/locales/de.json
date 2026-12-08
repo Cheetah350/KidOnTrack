@@ -205,7 +205,7 @@
   "preparation": "Vorbereitung (Minuten vor Abfahrt)",
   "travel": "Fahrtzeit (Minuten)",
   "material": "Material (Kommas)",
-  "reminder_minutes": "Erinnerungen vor Vorbereitung (Minuten, Kommas)",
+  "reminder_minutes": "Erinnerungen vor der Vorbereitung (Minuten, durch Kommas getrennt)",
   "new_event": "Neuer Termin",
   "edit_event": "Termin bearbeiten",
   "new_home": "Neuer Haushalt",
@@ -675,5 +675,7 @@
   "material_usage_help": "Material einstufen, ohne Checklistenbestätigungen zusammenzuführen. Bestätigte Listen behalten ihre ursprüngliche Einstufung.",
   "material_minimum": "Mindestbedarf eines Termins (kein Gesamtbestand):",
   "oauth_native_instructions": "Öffne den Anbieter im Browser. Kehre nach der Zustimmung zu KidOnTrack zurück und wähle Speichern.",
-  "oauth_native_returned": "Autorisierung erhalten. Kehre zur KidOnTrack-App zurück und wähle Speichern."
+  "oauth_native_returned": "Autorisierung erhalten. Kehre zur KidOnTrack-App zurück und wähle Speichern.",
+  "batch_help": "Wähle für mehrere Kinder Alle Haushalte (höchstens 20 Kinder).",
+  "batch_duplicate": "Für ein ausgewähltes Kind existiert bereits ein identischer Termin. Es wurde kein Termin erstellt."
 }

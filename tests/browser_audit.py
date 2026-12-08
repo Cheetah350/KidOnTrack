@@ -256,6 +256,28 @@ def run(browser,url,uid,token):
         idle(p)
     for selector in ('#plan-add-event','#plan-import','#plan-holidays','#plan-task-context','#plan-catalog'):
         form(p,selector);cancel(p)
+    # Multi-child creation uses a single administrative request and creates
+    # independent series. Cancel must not persist a draft or any series.
+    batch_title='Synthetic shared stay'
+    batch_rows=lambda child_id: [row for row in api(p,'GET',f'/api/planner/series?child_id={child_id}')
+                                if row['title']==batch_title]
+    form(p,'#plan-add-event');p.locator('#f-title').fill(batch_title)
+    p.locator('#f-kind').select_option('trip')
+    p.locator(f'input[name="batch_child_ids"][value="{second}"]').check()
+    cancel(p)
+    assert not batch_rows(uid) and not batch_rows(second)
+    form(p,'#plan-add-event');p.locator('#f-title').fill(batch_title)
+    p.locator('#f-kind').select_option('trip')
+    p.locator(f'input[name="batch_child_ids"][value="{second}"]').check()
+    with p.expect_response(lambda response: response.url.endswith('/api/planner/series/batch') and response.request.method=='POST') as receipt:
+        save(p)
+    assert receipt.value.status==200
+    first_row,=batch_rows(uid);second_row,=batch_rows(second)
+    assert receipt.value.json()['ids']==[first_row['id'],second_row['id']]
+    assert first_row['id']!=second_row['id'] and first_row['timezone']==second_row['timezone']
+    for row in (first_row,second_row):api(p,'DELETE',f'/api/planner/series/{row["id"]}')
+    assert not batch_rows(uid) and not batch_rows(second)
+    REPORT['scenarios'].append('Atomic multi-child stay creation and cancellation of unsaved form')
     form(p,'#plan-add-home');p.locator('#f-name').fill('Home A');save(p)
     form(p,'#plan-add-home');p.locator('#f-name').fill('Home B');save(p)
     form(p,'[data-edit-home]',True);p.locator('#f-name').fill('Home A renamed');save(p)

@@ -163,6 +163,14 @@ class Event(Span):
         if any(not x.strip() or len(x)>100 for x in self.material):raise ValueError('Invalid material')
         if any(x<0 or x>10080 for x in self.reminder_minutes):raise ValueError('Invalid reminder')
         return self
+class EventBatch(BaseModel):
+    events:list[Event]=Field(min_length=2,max_length=20)
+    @model_validator(mode='after')
+    def distinct_children(self):
+        if len({event.child_id for event in self.events})!=len(self.events):
+            raise ValueError('Duplicate child')
+        return self
+
 class Catalog(BaseModel):
     kind:Literal['task','subject','activity','material']
     labels:dict[Language,str]=Field(min_length=1,max_length=64)
@@ -417,7 +425,7 @@ class HolidayQuery(BaseModel):
 def canonical(e):return json.dumps(e.model_dump(mode='json'),sort_keys=True,ensure_ascii=False)
 
 
-def save_event(c,event,event_id=None):
+def save_event(c,event,event_id=None,*,refresh=True):
     require_child(c,event.child_id)
     require_home(c,event.child_id,event.home_id)
     if event_id is None:
@@ -431,7 +439,7 @@ def save_event(c,event,event_id=None):
             if (original.home_id,original.kind,original.timezone,original.repeat)!=(event.home_id,event.kind,event.timezone,event.repeat):
                 err('Restore occurrence exceptions before changing series identity or recurrence',409)
         c.execute('UPDATE events SET data=? WHERE id=?',(event.model_dump_json(),event_id))
-    db.sync_pending(c)
+    if refresh:db.sync_pending(c)
     return {'id':event_id}
 
 
@@ -574,6 +582,20 @@ def router(actor,parent):
     @r.post('/series')
     def create_event(b:Event,u=Depends(parent)):
         with db.tx(True) as c:return save_event(c,b)
+    @r.post('/series/batch')
+    def create_event_batch(b:EventBatch,u=Depends(parent)):
+        # One explicit online action, all children or none. Preserve separate
+        # series, local clocks, home permissions and existing history IDs.
+        with db.tx(True) as c:
+            for event in b.events:
+                require_child(c,event.child_id)
+                require_home(c,event.child_id,event.home_id)
+                if c.execute('SELECT 1 FROM events WHERE child_id=? AND archived=0 AND data=?',
+                             (event.child_id,event.model_dump_json())).fetchone():
+                    err('batch_duplicate',409)
+            ids=[save_event(c,event,refresh=False)['id'] for event in b.events]
+            db.sync_pending(c)
+        return {'ids':ids}
     @r.put('/series/{id}')
     def update_event(id:int,b:Event,u=Depends(parent)):
         with db.tx(True) as c:return save_event(c,b,id)

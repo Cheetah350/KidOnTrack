@@ -43,10 +43,16 @@ async function attachPackingTemplates(form){
     }
 }
 
-function eventForm(event,{childId,homeId,homes,save}){
+function eventForm(event,{childId,homeId,homes,save,batchChildren=[]}){
     const fixedHome=homeId!=null;
     const homeField=fixedHome?'':planSelect('home_id',[['',P('all_homes')],...homes.map(home=>[home.id,home.name])],event.home_id??'');
+    const others=batchChildren.filter(u=>u.id!==childId);
+    const childField=others.length?`<fieldset class="full"><legend>${esc(P('Enfants concernés'))}</legend>
+        <div class="checks"><label><input type="checkbox" checked disabled> ${esc(batchChildren.find(u=>u.id===childId)?.name||P('Enfant'))}</label>
+        ${others.map(u=>`<label><input type="checkbox" name="batch_child_ids" value="${Number(u.id)}"> ${esc(u.name)}</label>`).join('')}</div>
+        <p class="muted small">${esc(P('batch_help'))}</p></fieldset>`:'';
     showForm(P(event.id?'edit_event':'new_event'),
+        childField+
         planInput('title',event.title||'','text','required maxlength="120"')+
         planSelect('kind',planKinds,event.kind||'activity')+
         planRepeat(event)+homeField+
@@ -62,15 +68,25 @@ function eventForm(event,{childId,homeId,homes,save}){
             color:s(form,'color'),preparation:Number(form.get('preparation')),travel:Number(form.get('travel')),
             material:s(form,'material').split(',').map(value=>value.trim()).filter(Boolean),
             reminder_minutes:s(form,'reminder_minutes').split(',').map(value=>value.trim()).filter(Boolean).map(Number)
-        })
+        },form)
     );
     void attachPackingTemplates(document.querySelector('#editor'));
 }
 
 function editPlanEvent(id){
     const event=planSeries.find(item=>item.id===id)||{};
-    eventForm(event,{childId:planChild,homes:planHomes,
-        save:body=>planApi('/series'+(id?'/'+id:''),id?'PUT':'POST',body)});
+    const childId=planChild;
+    const batchChildren=!id&&me?.role==='parent'&&!me.scoped?users.filter(u=>u.role==='child'&&u.active):[];
+    eventForm(event,{childId,homes:planHomes,batchChildren,
+        save:(body,form)=>{
+            const otherIds=form.getAll('batch_child_ids').map(Number);
+            if(!otherIds.length)return planApi('/series'+(id?'/'+id:''),id?'PUT':'POST',body);
+            const allowed=new Set(batchChildren.map(u=>u.id));
+            const ids=[childId,...otherIds];
+            if(body.home_id!==null||ids.length>20||new Set(ids).size!==ids.length||ids.some(uid=>!allowed.has(uid)))
+                throw new Error(P('batch_help'));
+            return planApi('/series/batch','POST',{events:ids.map(uid=>({...body,child_id:uid}))});
+        }});
 }
 
 const occurrencePath=(id,day)=>'/series/'+Number(id)+'/occurrence/'+encodeURIComponent(day);

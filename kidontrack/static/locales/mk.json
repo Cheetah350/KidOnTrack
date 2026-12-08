@@ -205,7 +205,7 @@
   "preparation": "Приготвување (минути пред одмор)",
   "travel": "Патување ( минути од патувањето )",
   "material": "Опрема (отделена од другата страна)",
-  "reminder_minutes": "Спомени пред подготовка (минути, комми)",
+  "reminder_minutes": "Потсетници пред подготовката (минути, одделени со запирки)",
   "new_event": "Нов настан",
   "edit_event": "Етикети Event",
   "new_home": "Нов дом",
@@ -240,8 +240,8 @@
   "holiday": "Школски празници",
   "public_holiday": "Јавен одмор",
   "camp": "Камп",
-  "trip": "патување",
-  "stage": "Ден на кампот",
+  "trip": "Патување",
+  "stage": "Дневен камп",
   "personal": "Личен",
   "once": "Еднаш",
   "daily": "секојдневно",
@@ -587,7 +587,7 @@
   "manual_preview_help": "Review periods for each child. Identical intervals are skipped; overlaps require confirmation.",
   "manual_new": "Нов",
   "manual_duplicates": "Двоструки прекинати",
-  "manual_duplicate": "Идентични",
+  "manual_duplicate": "Идентично",
   "manual_overlap": "Overlap",
   "manual_allow_overlap": "Дозволи ги наведените преклопувања",
   "manual_source_manual": "Ручни влез",
@@ -675,5 +675,7 @@
   "material_usage_help": "Classify equipment without merging checklist validations. Existing confirmed lists keep their original classification.",
   "material_minimum": "Minimum for one occurrence (not total stock):",
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
-  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
+  "batch_help": "За повеќе деца изберете ги сите домови (најмногу 20 деца).",
+  "batch_duplicate": "За избрано дете веќе постои идентичен настан. Не е создаден настан."
 }

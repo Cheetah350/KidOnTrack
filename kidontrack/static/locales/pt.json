@@ -205,7 +205,7 @@
   "preparation": "Preparação (minutos antes da partida)",
   "travel": "Viagem ( minutos de viagem )",
   "material": "Equipamento (comma separado)",
-  "reminder_minutes": "Recordações antes da preparação (minutos, commas)",
+  "reminder_minutes": "Lembretes antes da preparação (minutos separados por vírgulas)",
   "new_event": "Novo Evento",
   "edit_event": "Edit Evento",
   "new_home": "Nova casa",
@@ -239,9 +239,9 @@
   "exam": "Exame",
   "holiday": "Férias Escolares",
   "public_holiday": "Férias públicas",
-  "camp": "Campos",
+  "camp": "Campo de férias",
   "trip": "Viagem",
-  "stage": "Campos do Dia",
+  "stage": "Campo de férias diurno",
   "personal": "Pessoal",
   "once": "Uma vez",
   "daily": "Diariamente",
@@ -587,7 +587,7 @@
   "manual_preview_help": "Review periods for each child. Identical intervals are skipped; overlaps require confirmation.",
   "manual_new": "Novo",
   "manual_duplicates": "Duplicado em escape",
-  "manual_duplicate": "Identidade",
+  "manual_duplicate": "Idêntico",
   "manual_overlap": "Overlap",
   "manual_allow_overlap": "Permitir as sobreposições indicadas",
   "manual_source_manual": "Introdução manual",
@@ -675,5 +675,7 @@
   "material_usage_help": "Classifica o equipamento sem juntar as validações das listas. As listas confirmadas mantêm a classificação original.",
   "material_minimum": "Mínimo para uma ocorrência (não o stock total):",
   "oauth_native_instructions": "Open the provider in your browser. After consent, return to KidOnTrack and select Save.",
-  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save."
+  "oauth_native_returned": "Authorization received. Return to the KidOnTrack app and select Save.",
+  "batch_help": "Para várias crianças, escolhe todas as casas (máximo de 20 crianças).",
+  "batch_duplicate": "Já existe um evento idêntico para uma das crianças selecionadas. Não foi criado nenhum evento."
 }

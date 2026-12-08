@@ -190,14 +190,16 @@ def test_a15_two_children_timezones_checklists_and_cancelled_travel(clients):
     p=clients;ids=[create_child(p,name) for name in ('Alex','Casey')]
     day=date.fromisoformat(db.today())+timedelta(days=3)
     instant=datetime.combine(day,time(17),tzinfo=timezone.utc)
-    events=[]
+    entries=[]
     for uid,zone in zip(ids,('Europe/Lisbon','America/New_York')):
         start=instant.astimezone(planner.zone(zone));end=start+timedelta(hours=1)
         raw={'child_id':uid,'title':'Travel fixture','kind':'trip','repeat':{'start':start.date().isoformat()},
              'start_time':start.strftime('%H:%M'),'end_time':end.strftime('%H:%M'),'end_day_offset':0,
              'timezone':zone,'travel':20,'preparation':20,'reminder_minutes':[1440,0]}
-        response=p.post('/api/planner/series',json=raw);assert response.status_code==200,response.text
-        events.append(response.json()['id'])
+        entries.append(raw)
+    response=p.post('/api/planner/series/batch',json={'events':entries})
+    assert response.status_code==200,response.text
+    events=response.json()['ids'];assert len(set(events))==2
     material=p.post('/api/family/structured-packing/materials',json={'name':'Travel bottle'}).json()
     model=p.post('/api/family/structured-packing/models',json={'name':'Travel model','lines':[
         {'material_id':material['id'],'material_revision':material['revision'],'quantity':2}]}).json()
@@ -230,3 +232,56 @@ def test_a15_two_children_timezones_checklists_and_cancelled_travel(clients):
         assert clients_by_child[1].get('/api/planner/agenda',params={**query,'child_id':ids[1]}).json()['events'][0]['id']==events[1]
     finally:
         for c in clients_by_child:c.close()
+
+
+def test_event_batch_atomic_permissions_and_exact_retry(clients,monkeypatch):
+    from kidontrack import device_sync
+    from test_finalization_family import guest
+    from copy import deepcopy
+    p=clients;first,second=[create_child(p,name) for name in ('Alex','Casey')]
+    h1=home(p,first,'Home A');h2=home(p,second,'Home B')
+    date_start=(date.fromisoformat(db.today())+timedelta(days=3)).isoformat()
+    base={'title':'Synthetic travel batch','kind':'trip','repeat':{'start':date_start},
+          'start_time':'09:00','end_time':'18:00','end_day_offset':0,'timezone':'Europe/Brussels'}
+    rows=[{**base,'child_id':first,'home_id':h1},{**base,'child_id':second,'home_id':h2}]
+    path='/api/planner/series/batch'
+    calls=[]
+    original=db.sync_pending
+    def refresh(c):
+        calls.append('sync');return original(c)
+    monkeypatch.setattr(db,'sync_pending',refresh)
+    changes=[]
+    monkeypatch.setattr(device_sync,'invalidate_family',lambda:changes.append('invalidate'))
+    _,scoped=guest(p,[{'child_id':first,'home_id':h1,'can_edit':True}])
+    def series(uid):
+        return p.get('/api/planner/series',params={'child_id':uid}).json()
+    with scoped,child('Alex') as kid:
+        calls.clear();changes.clear()
+        for actor in (scoped,kid):
+            assert actor.post(path,json={'events':rows}).status_code==403
+    assert p.post(path,json={'events':[rows[0],rows[0]]}).status_code==422
+    assert p.post(path,json={'events':[rows[0]]}).status_code==422
+    assert p.post(path,json={'events':[dict(rows[0],child_id=n) for n in range(1,22)]}).status_code==422
+    for invalid in ({**rows[1],'home_id':h1},{**rows[1],'child_id':999999,'home_id':None}):
+        assert p.post(path,json={'events':[rows[0],invalid]}).status_code==404
+    assert series(first)==series(second)==[]
+    assert calls==changes==[]
+    # Failure after inserts must roll back both children and the refresh.
+    def fail(c):raise RuntimeError('synthetic refresh failure')
+    with monkeypatch.context() as m:
+        m.setattr(db,'sync_pending',fail)
+        with pytest.raises(RuntimeError,match='synthetic refresh failure'):
+            p.post(path,json={'events':rows})
+    assert series(first)==series(second)==[]
+    assert calls==changes==[]
+    result=p.post(path,json={'events':rows});assert result.status_code==200,result.text
+    ids=result.json()['ids'];assert len(set(ids))==2
+    assert [series(uid)[0]['id'] for uid in (first,second)]==ids
+    assert calls==['sync'] and changes==['invalidate']
+    # An explicit retry with identical records cannot duplicate any series.
+    retry=p.post(path,json={'events':rows})
+    assert retry.status_code==409 and retry.json()['detail']=='batch_duplicate'
+    altered=deepcopy(rows);altered[0]['title']='Another synthetic event'
+    assert p.post(path,json={'events':altered}).status_code==409
+    assert [len(series(uid)) for uid in (first,second)]==[1,1]
+    assert calls==['sync'] and changes==['invalidate']

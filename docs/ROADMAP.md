@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+**2026-12-09 — base `99132d9` : 5/5 workflows et 9/9 jobs verts sans relance, 934 pytest.** Candidat : création multi-enfants atomique par séries indépendantes (2–20), vérification des droits et doublons, 92 pytest ciblés verts, revue ciblée de huit clés web dans 34 langues (32 980 entrées structurellement valides), guides V21 et procédure de distribution actualisés. Chromium local bloqué par politique d'environnement; scénario intégré à valider en CI. Pas de validation linguistique exhaustive, d'entité d'itinéraire unique, de signatures de production ni de recette physique. Voir [preuves consolidées](RC1-PREPHYSICAL-QUALIFICATION.md).
+
 **Décision propriétaire du 08/12/2026 — finalisation RC1 consolidée.** Regrouper les travaux en une campagne technique (écarts fonctionnels, sécurité, robustesse, langues, documentation et distribution), puis un audit Astra différentiel final et ses corrections consolidées, puis une recette physique groupée et les CI sur le candidat exact. Réutiliser les preuves acquises sans les attribuer à un nouveau SHA. Aucun report de périmètre, aucune validation physique supposée, aucune publication sans autorisation. Ne solliciter Astra plus tôt que pour un risque majeur nécessitant un examen indépendant.
 
 Voir [registre consolidé et preuves](RC1-PREPHYSICAL-QUALIFICATION.md).

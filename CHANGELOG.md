@@ -1,5 +1,11 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — création multi-enfants, langues et distribution (2026-12-09)
+
+- Création transactionnelle de 2–20 séries enfant depuis l'Agenda, contrôle des droits et doublons; test A15 multi-fuseaux intégré au lot, rollback et test navigateur ajouté.
+- Relecture assistée ciblée de huit clés web dans 34 langues, sans changement du statut bêta. Deux nouvelles clés, inventaire structurel sans erreur.
+- Guide V21 et procédure unique de distribution/signatures; 92 pytest locaux verts, navigateur local bloqué par politique, CI intégrée restante. [Preuves](docs/RC1-PREPHYSICAL-QUALIFICATION.md).
+
 ## RC1 — documentation bilingue et fiabilisation du banc (2026-12-08)
 
 - Dix captures réelles FR/EN, issues du commit CI vert, intégrées aux README et à la galerie; transfert vérifié, workflow temporaire supprimé.

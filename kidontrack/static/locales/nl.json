@@ -200,12 +200,12 @@
   "title": "Titel",
   "kind": "Type",
   "home_id": "Woning",
-  "all_homes": "Alle woningen",
+  "all_homes": "Alle huishoudens",
   "color": "Kleur",
   "preparation": "Voorbereiding (minuten voor vertrek)",
   "travel": "Reistijd (minuten)",
   "material": "Materiaal (komma's)",
-  "reminder_minutes": "Herinneringen voor voorbereiding (minuten, komma's)",
+  "reminder_minutes": "Herinneringen vóór de voorbereiding (minuten, gescheiden door komma’s)",
   "new_event": "Nieuwe gebeurtenis",
   "edit_event": "Gebeurtenis bewerken",
   "new_home": "Nieuwe woning",
@@ -675,5 +675,7 @@
   "material_usage_help": "Classificeer materiaal zonder checklistvalidaties samen te voegen. Bevestigde lijsten behouden hun oorspronkelijke classificatie.",
   "material_minimum": "Minimum voor één gebeurtenis (niet de totale voorraad):",
   "oauth_native_instructions": "Open de aanbieder in je browser. Keer na toestemming terug naar KidOnTrack en kies Opslaan.",
-  "oauth_native_returned": "Autorisatie ontvangen. Keer terug naar de KidOnTrack-app en kies Opslaan."
+  "oauth_native_returned": "Autorisatie ontvangen. Keer terug naar de KidOnTrack-app en kies Opslaan.",
+  "batch_help": "Kies voor meerdere kinderen Alle huishoudens (maximaal 20 kinderen).",
+  "batch_duplicate": "Voor een geselecteerd kind bestaat al een identieke gebeurtenis. Er is niets aangemaakt."
 }
