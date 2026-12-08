@@ -489,8 +489,19 @@ final class AssociatedLifecycle: XCTestCase {
             try await openEditor()
             XCTAssertFalse(save.isEnabled, "Offline administrative Save must be disabled")
             XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Routine name must be empty")
-            field.tap(); field.typeText(draft)
-            XCTAssertTrue((field.value as? String) == draft && !save.isEnabled)
+            // WebKit may expose an enabled field before it can accept a
+            // keyboard event. Tap the actual visible editor, wait for the
+            // keyboard, and type via the app's focused descendant. The
+            // exact field value must be proven before acknowledging persist.
+            try await require("Routine name hittable") { fields.count == 1 && field.isEnabled && field.isHittable }
+            field.tap()
+            try await waitFor("Routine editor keyboard ready", timeout: 10, diagnostic: diagnostic) {
+                fields.count == 1 && field.isEnabled && app.keyboards.firstMatch.exists
+            }
+            app.typeText(draft)
+            try await waitFor("Exact offline draft entered", timeout: 10, diagnostic: diagnostic) {
+                fields.count == 1 && (field.value as? String) == draft && saves.count == 1 && !save.isEnabled
+            }
             print("Q2 parent UI: parent offline read-only")
             stage("terminate")
             stop(); try await checkpoint("parentPersist")
