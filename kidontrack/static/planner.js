@@ -133,27 +133,21 @@ async function manageExceptions(id){
 function newHome(home=null){const childId=planChild;showForm(P(home?'Modifier':'new_home'),planInput('name',home?.name||'','text','required maxlength="80"')+planInput('color',home?.color||'#229d78','color'),f=>planApi('/homes'+(home?'/'+home.id:''),home?'PUT':'POST',{child_id:childId,name:s(f,'name'),color:s(f,'color')}));}
 function newCustody(){
     if(!planHomes.length){toast(P('create_home_first'));return}
+    const childId=planChild,owner=me?.id;
     showForm(P('new_custody'),planSelect('home_id',planHomes.map(home=>[home.id,home.name]),planHomes[0].id)+
         planSelect('priority',[[0,P('usual')],[10,P('special')],[20,P('exception')]],0)+
         planRepeat({start_time:'00:00',end_time:'00:00',end_day_offset:1})+
         planSelect('start_anchor',['fixed','first_class','last_class'],'fixed')+
         planSelect('end_anchor',['fixed','first_class','last_class'],'fixed')+
-        planInput('start_offset',0,'number')+planInput('end_offset',0,'number')+
-        '<div class="full" id="custody-preview-result" aria-live="polite"></div>',
-        async form=>{
-            const rule={...readSpan(form),home_id:Number(form.get('home_id')),priority:Number(form.get('priority')),
+        planInput('start_offset',0,'number','min="-720" max="720" required')+
+        planInput('end_offset',0,'number','min="-720" max="720" required'),
+        form=>{
+            const rule={...readSpan(form,childId),home_id:Number(form.get('home_id')),priority:Number(form.get('priority')),
                 start_anchor:s(form,'start_anchor'),end_anchor:s(form,'end_anchor'),
                 start_offset:Number(form.get('start_offset')),end_offset:Number(form.get('end_offset'))};
-            const segments=await planApi('/custody/preview','POST',rule);
-            const issues=segments.filter(segment=>segment.status!=='assigned');
-            const preview=$('#custody-preview-result');
-            preview.innerHTML=`<h3>${P('custody_preview_heading')}</h3>${issues.length?
-                issues.slice(0,8).map(segment=>`<p>${esc(planClock(segment.start))} → ${esc(planClock(segment.end))} ·
-                    ${P(segment.status)}</p>`).join(''):`<p>${P('custody_preview_clear')}</p>`}`;
-            const counts=['conflict','unassigned'].map(status=>P(status)+' '+issues.filter(segment=>segment.status===status).length).join(' · ');
-            if(!confirm(P('custody_confirm')+'\n'+counts))return false;
-            return planApi('/custody','POST',rule);
+            return reviewCustody('/custody/create-review',{rule},$('#editor'),owner);
         });
+    $('#editor button[type="submit"]').textContent=P('preview');
 }
 const planViews=[[1,'calendar_day'],[7,'calendar_week'],[31,'calendar_month'],[365,'calendar_year']];
 let planView=7;
@@ -233,7 +227,7 @@ async function plannerView(){
  let top=hero(P('Agenda'),P('Agenda'),ctx.name||P(ctx.status));
  top+=`<section class="card planner-controls">${me.role==='parent'?`<label for="plan-child">${P('Enfant')}</label><select id="plan-child">${users.filter(u=>u.role==='child'&&u.active).map(u=>`<option value="${u.id}" ${u.id===planChild?'selected':''}>${esc(u.name)}</option>`).join('')}</select>`:''}${homes.length?`<label for="plan-home-filter">${P('home_id')}</label><select id="plan-home-filter"><option value="">${P('all_homes')}</option>${homes.map(h=>`<option value="${h.id}" ${h.id===planHomeFilter?'selected':''}>${esc(h.name)}</option>`).join('')}</select>`:''}<div class="row"><label>${P('start')} <input id="plan-first" type="date" value="${esc(planFirst)}"></label><label>${P('until')} <input id="plan-last" type="date" value="${esc(planLast)}"></label></div><div class="actions">${planViews.map(([n,key])=>`<button class="secondary" data-span="${n}" aria-pressed="${n===planView}">${P(key)}</button>`).join('')}<a class="secondary" href="/api/planner/export.ics?${esc(q.toString())}">${P('export_ics')}</a></div></section>`;
  top+=calendarOverview(a.events);
- if(a.conflicts.length)top+=`<section class="card error">${P('conflicts')}: ${a.conflicts.length}</section>`;
+ if(a.conflicts.length)top+=`<section class="card error">${P('conflicts')}: ${a.conflicts.length}${a.conflicts_limited?'+ · '+esc(P('family_overlay_limit')):''}</section>`;
  top+=`<section class="planner-events">${a.events.length?a.events.map(e=>`<article class="card plan-event" style="--event:${esc(e.color)}"><div class="row"><div class="grow"><span class="eyebrow">${esc(P(e.kind))}</span><h2>${esc(e.title)}</h2><p>${esc(planClock(e.start))} → ${esc(planClock(e.end))}</p></div><span class="pill">${esc(e.context.name||P(e.context.status))}</span></div>${['holiday','public_holiday'].includes(e.kind)?'':`<div class="plan-times"><span>${P('prep_label')} <b>${esc(planClock(e.preparation))}</b></span><span>${P('departure')} <b>${esc(planClock(e.departure))}</b></span></div>`}${e.material.length?`<h3>${P('material')}</h3>${e.material.map((m,i)=>`<label class="plan-pack"><input type="checkbox" data-pack="${e.id}" data-day="${esc(e.day)}" data-item="${esc(m.name)}" ${m.checked?'checked':''}> ${esc(m.name)}</label>`).join('')}`:''}${e.reminders.length?`<p class="muted small">${P('scheduled_only')}: ${e.reminders.map(x=>esc(planClock(x))).join(' · ')}</p>`:''}${occurrenceActions(e)}</article>`).join(''):`<p class="card">${P('no_events')}</p>`}</section>`;
  const completed=stats.reduce((n,x)=>n+x.completed,0),total=stats.reduce((n,x)=>n+x.total,0);top+=`<section class="card"><h2>${P('personal_progress')}</h2>${progress(completed,total)}</section>`;
  if(me.role==='parent'){[planSeries,planRules]=await Promise.all([planApi('/series'+hq),planApi('/custody'+hq)]);top+=`<section class="card"><h2>${P('series')}</h2><div class="actions"><button id="plan-add-event">${P('new_event')}</button><button class="secondary" id="plan-import">${P('import_csv')}</button><button class="secondary" id="plan-holidays">${P('import_holidays')}</button><button class="secondary" id="plan-task-context">${P('task_context')}</button><button class="secondary" id="plan-catalog">${P('custom_catalog')}</button></div>${planSeries.map(x=>`<div class="task row"><span class="grow">${esc(x.title)} · ${P(x.repeat.frequency)}</span><button class="secondary" data-edit-event="${x.id}">${P('Modifier')}</button><button class="secondary" data-occ-exceptions="${x.id}">${P('occ_exceptions')}</button><button class="secondary" data-series-history="${x.id}">${P('series_history')}</button><button class="danger" data-delete-event="${x.id}">${P('Archiver')}</button></div>`).join('')}</section><section class="card"><h2>${P('homes')}</h2><button id="plan-add-home">${P('new_home')}</button>${homes.map(h=>`<div class="task row"><span class="avatar" style="background:${esc(h.color)}" aria-hidden="true">⌂</span><span class="grow">${esc(h.name)}</span><button class="secondary" data-edit-home="${h.id}">${P('Modifier')}</button></div>`).join('')}<h2>${P('custody')}</h2><button id="plan-add-rule">${P('new_custody')}</button>${planRules.map(x=>`<div class="task row"><span class="grow">${esc(homes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} · ${P(x.repeat.frequency)} × ${x.repeat.interval} · ${esc(x.start_time)} → +${x.end_day_offset} ${P('days')} ${esc(x.end_time)}</span><button class="danger" data-delete-rule="${x.id}">${P('Supprimer')}</button></div>`).join('')}</section>`;}

@@ -995,6 +995,7 @@ async function renderFamilyCalendar(element){
             const query=new URLSearchParams({...range,child_ids:selected.join(',')});
             const families=await fam('/agenda-overlay?'+query);
             if(!live())return;
+            if(families.some(family=>family.conflicts_limited))error.textContent=F('family_overlay_limit');
             const rows=familyTransportOverlaps(familyCalendarRows(families,selected));
             const timeZone=families[0]?.family_timezone;
             const dayFormat=new Intl.DateTimeFormat(language,{timeZone:'UTC',weekday:'long',year:'numeric',month:'long',day:'numeric'});

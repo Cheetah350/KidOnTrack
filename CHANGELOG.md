@@ -1,5 +1,12 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — candidat de finalisation (2026-12-08)
+
+- Prévisualisation de création de garde liée à une révision, confirmation transactionnelle et protection contre le rejeu.
+- Détection des conflits avec trajet de retour et indication de résultats bornés.
+- Projection agenda co-parent filtrée avant expansion et plafond agrégé.
+- Régressions API/SQLite et scénario navigateur familial FR/EN ajoutés; validation intégrée requise.
+
 **Décision propriétaire du 08/12/2026 — périmètre de publication RC1.** Le client natif iOS/iPadOS (WKWebView, Keychain, migration native, App Group, widgets, rappels natifs et distribution Apple) est reporté en RC2, sans suppression du code, des tests ni des preuves et échecs historiques. La PWA iPhone/iPad demeure obligatoire en RC1 : installation Safari sur écran d'accueil, HTTPS de confiance, association, isolation/révocation, cold-start hors ligne, file et rejeu, Web Push compatible et recette physique. Les exigences communes et celles des autres plateformes restent inchangées. Ce report ne constitue ni une validation iOS native, ni une autorisation de développer RC2, ni une autorisation de publication. Les passages historiques contradictoires ci-dessous sont conservés comme historique.
 
 **RC1 — suite audit indépendant Astra (2026-12-07).** Sur `a727470` : cinq CI vertes, enfant iOS 13/13, première invocation parent échoue malgré trois reçus serveur. Défaut démontré du diagnostic, cause native indéterminée. Banc enrichi : retour xcodebuild, état contrôleur sous verrou, reçus d'arrêt/HTTP 204/nettoyage et résultats XCTest individuels filtrés, sans modification des assertions métier. 64 pytest ciblés, 52 contrats Swift et syntaxe/diff verts localement. P1 qualification iOS ouverte, validation native requise. [Preuves et audit](docs/RC1-PREPHYSICAL-QUALIFICATION.md).

@@ -121,6 +121,47 @@ def transfer_model_review(page, uid, other, today):
     REPORT['scenarios'].append('custody transfer checklist preview, cancel and confirm for one sibling')
 
 
+def family_overlay_review(page, uid, other, today):
+    # Use names shared by FR and EN, with a date outside the other fixtures.
+    day = str(date.fromisoformat(today) + timedelta(days=180))
+    for child_id, title, start, end in [(uid, 'Piano', '09:00', '10:00'),
+                                       (uid, 'Judo', '10:15', '11:00'),
+                                       (other, 'Tennis', '10:15', '11:00')]:
+        event = api(page, 'POST', '/api/planner/series', {
+            'child_id': child_id, 'title': title, 'repeat': {'start': day},
+            'start_time': start, 'end_time': end, 'end_day_offset': 0})
+        if title == 'Piano':
+            api(page, 'PUT', '/api/family/event-options/'+str(event['id']), {'pickup_minutes': 30})
+    for lang in ('en', 'fr'):
+        language(page, lang, 'parent')
+        nav(page, 'extended', 'parent')
+        section(page, 'family_calendar', 'parent')
+        page.locator('#f-start').fill(day)
+        page.locator('#f-calendar_overview').select_option('1')
+        click(page, '#family-calendar-load')
+        detail = page.locator('#family-calendar-day-detail')
+        piano = detail.locator('article').filter(has_text='Piano')
+        judo = detail.locator('article').filter(has_text='Judo')
+        tennis = detail.locator('article').filter(has_text='Tennis')
+        for item in (piano, judo, tennis):
+            expect(item).to_have_count(1)
+        locale = catalog(lang)
+        for item in (piano, judo):
+            expect(item).to_contain_text(locale['conflicts'])
+        for item in (judo, tennis):
+            expect(item).to_contain_text(locale['family_simultaneous'])
+        expect(tennis).not_to_contain_text(locale['conflicts'])
+        screenshot(page, 'family-calendar-'+lang)
+        page.locator(f'[data-family-child="{other}"]').uncheck()
+        click(page, '#family-calendar-load')
+        expect(tennis).to_have_count(0)
+        expect(judo).to_have_count(1)
+        expect(judo).not_to_contain_text(locale['family_simultaneous'])
+        expect(judo).to_contain_text(locale['conflicts'])
+    language(page, 'en', 'parent')
+    REPORT['scenarios'].append('family calendar two children, return travel conflict, sibling overlap and child filter in EN/FR')
+
+
 def run(browser,url,uid,token):
     p=browser.new_page(base_url=url,locale='en-GB',viewport={'width':1280,'height':900})
     c=browser.new_page(base_url=url,locale='en-GB',viewport={'width':390,'height':844})
@@ -203,14 +244,17 @@ def run(browser,url,uid,token):
     p.locator('#plan-home-filter').select_option(index=1);idle(p)
     assert 'home_id=' in p.locator('a[href*="/api/planner/export.ics"]').get_attribute('href')
     p.locator('#plan-home-filter').select_option('');idle(p)
-    form(p,'#plan-add-rule')
-    p.once('dialog',lambda dialog:dialog.dismiss())
-    click(p,'#editor button[type="submit"]')
-    expect(p.locator('#custody-preview-result')).not_to_be_empty()
-    expect(p.locator('#modal')).to_be_visible()
-    assert api(p,'GET',f'/api/planner/custody?child_id={uid}')==[]
-    p.once('dialog',lambda dialog:dialog.accept())
-    save(p)
+    for confirm in (False, True):
+        form(p,'#plan-add-rule')
+        click(p,'#editor button[type="submit"]')
+        expect(p.locator('#editor article')).to_have_count(1)
+        expect(p.locator('#modal')).to_be_visible()
+        assert api(p,'GET',f'/api/planner/custody?child_id={uid}')==[]
+        if confirm:
+            p.once('dialog',lambda dialog:dialog.accept())
+            save(p)
+        else:
+            cancel(p)
     assert len(api(p,'GET',f'/api/planner/custody?child_id={uid}'))==1
     REPORT['scenarios'].append('calendar modes, primary forms, custody preview cancel then commit')
 
@@ -369,6 +413,7 @@ def run(browser,url,uid,token):
     response=c.request.get(base+f'?child_id={uid}',headers={'X-KidOnTrack':'1'})
     assert response.status==403
     transfer_model_review(p, second, uid, today)
+    family_overlay_review(p, uid, second, today)
     for page,role,width in [(p,'parent',768),(p,'parent',390),(c,'child',320)]:
         page.set_viewport_size({'width':width,'height':844})
         nav(page,'today',role)

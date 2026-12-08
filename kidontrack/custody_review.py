@@ -109,6 +109,43 @@ def review_rules(c, rule_id, source, proposals, *, copy, confirm, review, planne
             'reports': reports, 'ids': ids}
 
 
+def create_rule(c, body, planner, today, sync):
+    """Review a new rule against the exact committed child configuration."""
+    rule = body.rule
+    planner.require_child(c, rule.child_id)
+    planner.require_home(c, rule.child_id, rule.home_id)
+    # Preserve the review of the original start, including historical rules.
+    # If that window misses the coming quarter, also review the current year.
+    first = rule.repeat.start
+    last = min(first + timedelta(days=365), date(2200, 12, 31))
+    if first > last:
+        fail('Date hors limites', 422)
+    ranges = [(first, last)]
+    if (first < today and rule.repeat.frequency != 'once'
+            and last < min(today + timedelta(days=92), date(2200, 12, 31))):
+        ranges.append((today, min(today + timedelta(days=365), date(2200, 12, 31))))
+    # V21 journals homes, rules, events, exceptions and school options. Bind
+    # the preview even to changes later reverted to their original values.
+    revision = c.execute('SELECT COALESCE(MAX(id),0) FROM custody_versions WHERE child_id=?',
+                         (rule.child_id,)).fetchone()[0]
+    reports = [{'child_id': rule.child_id, 'home_id': rule.home_id,
+                'first': lo.isoformat(), 'last': hi.isoformat(),
+                'segments': planner.preview_custody(c, rule.child_id, lo, hi, rule)}
+               for lo, hi in ranges]
+    payload = ['create', revision, rule.model_dump(mode='json'), reports]
+    token = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=True,
+                                     separators=(',', ':')).encode('ascii')).hexdigest()
+    ids = []
+    if body.confirm:
+        if body.review != token:
+            fail()
+        ids.append(c.execute('INSERT INTO custody(child_id,home_id,data) VALUES(?,?,?)',
+                             (rule.child_id, rule.home_id, rule.model_dump_json())).lastrowid)
+        sync(c)
+    return {'review': token, 'confirmed': body.confirm, 'changed': body.confirm,
+            'reports': reports, 'ids': ids}
+
+
 def edit(c, rule_id, body, planner, today, sync):
     source = current_rule(c, rule_id, body.revision)
     if source['rule']['child_id'] != body.rule.child_id:

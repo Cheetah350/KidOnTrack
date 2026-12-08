@@ -14,6 +14,7 @@ log=logging.getLogger(__name__)
 PDF_LOCK = Lock()
 IMPORT_LOCK = Lock()
 DOCUMENT_TEXT_LIMIT = 500_000
+SHARED_AGENDA_MAX_EVENTS = 2000
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS scoped_parents(parent_id INTEGER PRIMARY KEY REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS parent_grants(parent_id INTEGER NOT NULL REFERENCES scoped_parents(parent_id) ON DELETE CASCADE,child_id INTEGER NOT NULL REFERENCES users(id),home_id INTEGER NOT NULL REFERENCES homes(id),PRIMARY KEY(parent_id,child_id,home_id));
@@ -145,6 +146,14 @@ class CustodyRevision(BaseModel):
 class CustodyReview(CustodyRevision):
     confirm:bool=False
     review:str|None=Field(None,pattern='^[a-f0-9]{64}$')
+class CustodyCreateReview(BaseModel):
+    rule:planner.Custody
+    confirm:bool=False
+    review:str|None=Field(None,pattern='^[a-f0-9]{64}$')
+    @model_validator(mode='after')
+    def valid(self):
+        if self.confirm and self.review is None:raise ValueError('Preview required')
+        return self
 class VacationSplit(BaseModel):
     child_id:int;event_id:int;home_a:int;home_b:int;transfer:datetime;alternate_year:bool=False;reference_year:int=Field(2026,ge=1900,le=2200);first_home_a:bool=True;confirm:bool=False;revision:str|None=Field(None,pattern='^[a-f0-9]{64}$')
 
@@ -586,15 +595,21 @@ def router(actor,parent):
         return {'ok':True}
     @r.get('/shared')
     def shared(first:date,last:date,u=Depends(actor)):
-        with db.tx() as c:
+        # A single read snapshot for the grants and all projected events.
+        with db.tx(snapshot=True) as c:
             grants=c.execute("""SELECT g.*,u.name,h.name home,edit.parent_id IS NOT NULL can_edit
-                FROM parent_grants g JOIN users u ON u.id=g.child_id JOIN homes h ON h.id=g.home_id
+                FROM parent_grants g JOIN users u ON u.id=g.child_id JOIN homes h ON h.id=g.home_id AND h.child_id=g.child_id
                 LEFT JOIN parent_edit_grants edit ON edit.parent_id=g.parent_id AND edit.child_id=g.child_id AND edit.home_id=g.home_id
-                WHERE g.parent_id=? AND u.active=1 AND h.archived=0""",(u['id'],)).fetchall();out=[]
+                WHERE g.parent_id=? AND u.active=1 AND u.role='child' AND h.archived=0""",(u['id'],)).fetchall();out=[]
+            total=0
             for g in grants:
-                e=planner.agenda(c,g['child_id'],first,last)['events'];allowed={x[0] for x in c.execute('SELECT id FROM events WHERE child_id=? AND archived=0 AND (json_extract(data,\'$.home_id\') IS NULL OR json_extract(data,\'$.home_id\')=?)',(g['child_id'],g['home_id']))}
+                # Filter by granted household before materializing occurrences;
+                # hidden events cannot consume the shared response budget.
+                e=planner.agenda(c,g['child_id'],first,last,home_id=g['home_id'],
+                                 max_events=SHARED_AGENDA_MAX_EVENTS-total)['events']
                 # No other household location, travel, notes or material in shared read-only view.
-                events=[{k:x[k] for k in ('id','title','kind','start','end','day')} for x in e if x['id'] in allowed and x['home_id'] in (None,g['home_id'])]
+                events=[{k:x[k] for k in ('id','title','kind','start','end','day')} for x in e if x['home_id'] in (None,g['home_id'])]
+                total+=len(events)
                 out.append({'child':g['name'],'home':g['home'],'child_id':g['child_id'],
                             'home_id':g['home_id'],'can_edit':bool(g['can_edit']),'events':events})
             return out
@@ -659,6 +674,7 @@ def router(actor,parent):
                 if total>2000:err('family_overlay_limit',413)
                 fields=('id','day','title','kind','start','end','driver','start_home','preparation','departure','pickup','pickup_minutes','driver_id','pickup_id','driver_trip','pickup_trip')
                 result.append({'child_id':uid,'name':name,'family_timezone':db.TZ.key,'conflicts':agenda['conflicts'],
+                               'conflicts_limited':agenda.get('conflicts_limited',False),
                                'events':[{key:event[key] for key in fields} for event in agenda['events']]})
             # Account IDs only appear in the full-parent overlay, never in the
             # shared child/co-parent agenda or offline grants. Revocation or
@@ -673,6 +689,12 @@ def router(actor,parent):
                         elif assigned is not None:
                             event[key]=None
                             event[label]=''
+        return result
+    @r.post('/custody/create-review')
+    def custody_create_review(b:CustodyCreateReview,request:Request,u=Depends(parent)):
+        with db.tx(b.confirm,snapshot=not b.confirm) as c:
+            result=custody_review.create_rule(c,b,planner,date.fromisoformat(db.today()),db.sync_pending)
+        request.state.family_read_only=not result['changed']
         return result
     @r.put('/custody/{id}')
     def custody_edit(id:int,b:CustodyEdit,u=Depends(parent)):

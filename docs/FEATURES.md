@@ -1,5 +1,7 @@
 # What can KidOnTrack do?
 
+**RC1 platform scope / Périmètre RC1 :** Android and Windows native clients; iPhone/iPad uses the Safari-installed PWA (Progressive Web App, home-screen web application). Native iOS is deferred to RC2. Automated WebKit qualification passed on `3661b93`; physical acceptance is pending. / Clients natifs Android et Windows ; sur iPhone/iPad, PWA installable depuis Safari, sans application native RC1. Recette physique restante. No release or store availability is claimed.
+
 [English home](../README.md) · [Accueil français](../README.fr.md)
 
 | Everyday need | What KidOnTrack brings together |

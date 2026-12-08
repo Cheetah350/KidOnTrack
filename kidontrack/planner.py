@@ -7,7 +7,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.parse import urlencode
 from urllib.error import HTTPError
 from pydantic import BaseModel, Field, model_validator
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, Request as ASGIRequest
 from . import db
 from .localization import Language
 
@@ -373,18 +373,22 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
             checked=checked_items(d) if material else set()
             out.append({'id':row['id'],'day':d.isoformat(),'home_id':e.home_id,'timezone':e.timezone,'title':e.title,'kind':e.kind,'color':e.color,'start':start.isoformat(),'end':end.isoformat(),'departure':departure.isoformat(),'preparation':prep.isoformat(),'context':prep_context,'departure_context':departure_context,'presence':extra.get('presence',''),'driver':extra.get('driver',''),'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),'material':[{'name':m,'checked':m in checked} for m in dict.fromkeys(material)],'reminders':[ (prep-timedelta(minutes=n)).isoformat() for n in sorted(set(e.reminder_minutes))]})
     out.sort(key=lambda x:x['start']); busy=[x for x in out if x['kind'] not in ('holiday','public_holiday')]; conflicts=[]
-    # All agenda timestamps are normalized UTC. Precompute the bounded lookahead
-    # once per event and avoid repeatedly slicing the list in the inner loop.
+    # All agenda timestamps are normalized UTC. Occupancy includes preparation,
+    # outbound travel and the configured return/pickup duration. Touching
+    # endpoints are not conflicts. The two-day lookahead bounds preparation.
     lookahead=[(datetime.fromisoformat(x['start'])-timedelta(days=2)).isoformat() for x in busy]
     for i,x in enumerate(busy):
-        if len(conflicts)>=1000:break
+        if len(conflicts)>1000:break
+        occupied_end=(datetime.fromisoformat(x['end'])+timedelta(minutes=x['pickup_minutes'])).isoformat()
         for j in range(i+1,len(busy)):
-            if lookahead[j]>=x['end']:break
+            if lookahead[j]>=occupied_end:break
             y=busy[j]
-            if y['preparation']<x['end']:conflicts.append([f"{x['id']}:{x['day']}",f"{y['id']}:{y['day']}"])
-            if len(conflicts)>=1000:break
-    # Closures suppress ordinary lessons, not series definitions or custody rules.
-    return {'events':out,'conflicts':conflicts}
+            if y['preparation']<occupied_end:conflicts.append([f"{x['id']}:{x['day']}",f"{y['id']}:{y['day']}"])
+            if len(conflicts)>1000:break
+    # Never present a truncated conflict report as complete.
+    result={'events':out,'conflicts':conflicts[:1000]}
+    if len(conflicts)>1000:result['conflicts_limited']=True
+    return result
 
 class CSVImport(BaseModel):
     child_id:int
@@ -545,12 +549,14 @@ def router(actor,parent):
             i=c.execute('INSERT INTO custody(child_id,home_id,data) VALUES(?,?,?)',(b.child_id,b.home_id,b.model_dump_json())).lastrowid;db.sync_pending(c)
         return {'id':i}
     @r.post('/custody/preview')
-    def preview_rule(b:Custody,u=Depends(parent)):
-        with db.tx() as c:
+    def preview_rule(b:Custody,request:ASGIRequest,u=Depends(parent)):
+        with db.tx(snapshot=True) as c:
             require_child(c,b.child_id)
             require_home(c,b.child_id,b.home_id)
             last = min(b.repeat.start + timedelta(days=92),date(2200,12,31))
-            return preview_custody(c,b.child_id,b.repeat.start,last,b)
+            result=preview_custody(c,b.child_id,b.repeat.start,last,b)
+        request.state.family_read_only=True
+        return result
     @r.delete('/custody/{id}')
     def remove_custody(id:int,u=Depends(parent)):
         with db.tx(True) as c:
