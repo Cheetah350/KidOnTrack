@@ -13,8 +13,9 @@ def main():
     script = SOURCE.read_text().split('static let storageScript = #"""\n')[1].split('\n"""#')[0]
     marker = {'kot-offline-generation': 'generation-1'}
     op = {'id': 'pending-1', 'grant': 'synthetic'}
+    conflict = {'id': 'conflict-1', 'grant': 'already-quarantined'}
     state = {'generation': 'generation-1', 'local_revision': 2, 'user': {'id': 3, 'role': 'child'},
-             'paired': True, 'window': {'protocol': 1, 'user_id': 3}, 'queue': [op], 'conflicts': []}
+             'paired': True, 'window': {'protocol': 1, 'user_id': 3}, 'queue': [op], 'conflicts': [conflict]}
     raw = json.dumps({'local': marker, 'state': state}, separators=(',', ':'))
     with TemporaryDirectory() as directory, sync_playwright() as pw:
         def launch():
@@ -47,22 +48,54 @@ def main():
         dest = document(ctx, 'signed')
         result = dest.evaluate('() => migration.snapshot()')
         copied = json.loads(result)['state']
-        assert copied['user'] == state['user'] and copied['conflicts'] == [op] and copied['queue'] == []
+        assert copied['user'] == state['user'] and copied['conflicts'] == [conflict, op] and copied['queue'] == []
         assert copied['needsRefresh'] and copied['window']['expires_at'] == '1970-01-01T00:00:00Z'
         dest.evaluate('raw => migration.restore(raw,true)', raw)
         assert dest.evaluate('() => migration.snapshot()') == result
+        def assert_refused(page, candidate, unchanged):
+            try:
+                page.evaluate('raw => migration.restore(raw,true)', json.dumps(candidate, separators=(',', ':')))
+            except Error as error:
+                assert 'Profile migration refused' in str(error)
+            else:
+                raise AssertionError('Incompatible migration admitted')
+            assert page.evaluate('() => migration.snapshot()') == unchanged
+
         other = json.loads(raw)
         other['state']['user']['id'] = other['state']['window']['user_id'] = 7
-        try:
-            dest.evaluate('raw => migration.restore(raw,true)', json.dumps(other, separators=(',', ':')))
-        except Error as error:
-            assert 'Profile migration refused' in str(error)
-        else:
-            raise AssertionError('Unrelated account admitted')
-        assert dest.evaluate('() => migration.snapshot()') == result
+        assert_refused(dest, other, result)
+        changed = json.loads(raw)
+        changed['state']['queue'][0]['grant'] = 'different-payload-same-id'
+        assert_refused(dest, changed, result)
+        duplicate = json.loads(raw)
+        duplicate['state']['conflicts'].append(op)
+        assert_refused(dest, duplicate, result)
+
+        # A complete prior copy using the old session can also be resumed,
+        # but only from its exact original bytes, never a changed intention.
+        full = document(ctx, 'signed-full')
+        full.evaluate('raw => migration.restore(raw)', raw)
+        assert full.evaluate('() => migration.snapshot()') == raw
+        assert_refused(full, changed, raw)
+        ctx.close()
+
+        ctx = launch()
+        full = document(ctx, 'signed-full')
+        assert full.evaluate('() => migration.snapshot()') == raw
+        full.evaluate('raw => migration.restore(raw,true)', raw)
+        assert full.evaluate('() => migration.snapshot()') == result
+        ctx.close()
+
+        ctx = launch()
+        full = document(ctx, 'signed-full')
+        assert full.evaluate('() => migration.snapshot()') == result
+        full.evaluate('raw => migration.restore(raw,true)', raw)
+        assert full.evaluate('() => migration.snapshot()') == result
+        assert_refused(full, changed, result)
+        assert document(ctx, 'signed').evaluate('() => migration.snapshot()') == result
         assert document(ctx, 'legacy').evaluate('() => migration.snapshot()') == raw
         ctx.close()
-    print('Chromium IndexedDB migration passed: persistent partial copy, quarantine, idempotence, account isolation')
+    print('Chromium IndexedDB migration passed: persistent partial and complete copy, exact quarantine, idempotence, account and intention isolation')
 
 
 if __name__ == '__main__':
