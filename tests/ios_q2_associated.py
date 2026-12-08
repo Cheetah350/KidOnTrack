@@ -59,7 +59,7 @@ def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
-PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|stopStateVerified|persistHTTP204Verified|cleanupEntered|cleanupAppFinished|cleanupFinished|step (?:offline|persist|reconnect|switched)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect|switched), bits=[01]{12}|Q2 parent checkpoint: (?:parentAssociated|parentOffline|parentPersist|parentReconnect|parentSwitched|switchedOffline|parentFinished) (?:status=[0-9]{1,3}|urlError=-?[0-9]{1,10}|otherError))')
+PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|stopStateVerified|persistHTTP204Verified|cleanupEntered|cleanupAppFinished|cleanupFinished|step (?:offline|persist|reconnect|switched)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft|fieldLocate|fieldTap|fieldTapped|keyboardWait|keyboardReady|draftTyped|draftVerified))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect|switched), bits=[01]{12}|Q2 parent checkpoint: (?:parentAssociated|parentOffline|parentPersist|parentReconnect|parentSwitched|switchedOffline|parentFinished) (?:status=[0-9]{1,3}|urlError=-?[0-9]{1,10}|otherError))')
 
 
 def parent_ui_receipts(output):
@@ -83,6 +83,9 @@ _PARENT_FAILURES = (
     ('application-not-running', 'Application is not running'),
     ('application-not-running', 'not running, cannot get snapshot'),
     ('idle-timeout', 'Timed out waiting for app to idle'),
+    ('field-unavailable', 'Routine name available'),
+    ('keyboard-not-ready', 'Routine editor keyboard ready'),
+    ('draft-not-entered', 'Exact offline draft entered'),
     ('keyboard-focus', 'keyboard focus'),
     ('synthesize-event', 'Failed to synthesize event'),
     ('not-hittable', 'not hittable'),

@@ -34,6 +34,18 @@ enum AssociatedUIContract {
         return towardEarlier ? (left, right) : (right, left)
     }
 
+    // Real touch point, derived only from the visible part of a field.
+    static func visibleFieldPoint(viewport: CGRect, field: CGRect) -> CGPoint? {
+        guard !viewport.isInfinite, !field.isInfinite, !viewport.isNull, !field.isNull,
+              [viewport.minX, viewport.minY, viewport.width, viewport.height,
+               field.minX, field.minY, field.width, field.height].allSatisfy({ $0.isFinite }),
+              viewport.width > 0, viewport.height > 0, field.width > 0, field.height > 0 else { return nil }
+        let visible = viewport.intersection(field)
+        guard !visible.isNull, visible.width >= 24, visible.height >= 18 else { return nil }
+        return CGPoint(x: (visible.midX - viewport.minX) / viewport.width,
+                       y: (visible.midY - viewport.minY) / viewport.height)
+    }
+
     // An existing text field without a placeholder may expose nil or an
     // empty string in AX. Unexpected non-text values must not count as empty.
     static func emptyTextValue(_ value: Any?) -> Bool {

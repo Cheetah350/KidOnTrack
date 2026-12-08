@@ -297,6 +297,8 @@ def test_parent_ui_receipts_are_strict_and_value_free():
             'Q2 parent UI: step persist.terminate', 'Q2 parent UI: step persist.launch',
             'Q2 parent UI: step persist.documentReady', 'Q2 parent UI: step persist.planningVisible',
             'Q2 parent UI: step persist.dashboardReady', 'Q2 parent UI: step persist.verifyDraft',
+            *['Q2 parent UI: step offline.' + stage for stage in
+              ('fieldLocate', 'fieldTap', 'fieldTapped', 'keyboardWait', 'keyboardReady', 'draftTyped', 'draftVerified')],
             'Q2 UI: diagnostic phase=persist, bits=110100010101',
             'Q2 parent UI: parent draft absent after restart',
             'Q2 parent UI: stopStateVerified', 'Q2 parent UI: persistHTTP204Verified',
@@ -393,6 +395,11 @@ def test_parent_failure_classification_never_returns_raw_values():
         'error: unrelated synthetic secret'])
     assert harness.parent_failure_categories(output) == ['ambiguous-element', 'editor-restored', 'snapshot-unavailable']
     assert harness.parent_failure_categories('Checking Offline draft must not persist') == []
+    for label, category in [('Routine name available', 'field-unavailable'),
+                            ('Routine editor keyboard ready', 'keyboard-not-ready'),
+                            ('Exact offline draft entered', 'draft-not-entered')]:
+        assert harness.parent_failure_categories('error: ' + label + ' synthetic-secret') == [category]
+        assert harness.parent_failure_categories('Waiting for ' + label) == []
 
 
 @pytest.mark.parametrize('outcome', ['Passed', 'Failed', 'synthetic-secret'])

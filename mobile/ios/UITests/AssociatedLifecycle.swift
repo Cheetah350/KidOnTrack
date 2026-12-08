@@ -489,19 +489,46 @@ final class AssociatedLifecycle: XCTestCase {
             try await openEditor()
             XCTAssertFalse(save.isEnabled, "Offline administrative Save must be disabled")
             XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Routine name must be empty")
-            // WebKit may expose an enabled field before it can accept a
-            // keyboard event. Tap the actual visible editor, wait for the
-            // keyboard, and type via the app's focused descendant. The
-            // exact field value must be proven before acknowledging persist.
-            try await require("Routine name hittable") { fields.count == 1 && field.isEnabled && field.isHittable }
-            field.tap()
+            // A WebKit modal can expose a real field but no AX hit point.
+            // Use the visible portion of that unique field, not a guessed
+            // screen coordinate. If offscreen, let XCTest scroll it first.
+            stage("fieldLocate")
+            try await waitFor("Routine name available", timeout: 10, diagnostic: diagnostic) {
+                fields.count == 1 && field.exists && field.isEnabled
+            }
+            func tapName() {
+                if let point = AssociatedUIContract.visibleFieldPoint(viewport: web.frame, field: field.frame) {
+                    web.coordinate(withNormalizedOffset: CGVector(dx: point.x, dy: point.y)).tap()
+                } else {
+                    field.tap()
+                }
+            }
+            stage("fieldTap")
+            tapName()
+            stage("fieldTapped")
+            // Give WebKit time to present the keyboard before a single
+            // bounded refocus; never repeat a text synthesis event.
+            let focusDeadline = ProcessInfo.processInfo.systemUptime + 3
+            while !app.keyboards.firstMatch.exists && ProcessInfo.processInfo.systemUptime < focusDeadline {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            }
+            if !app.keyboards.firstMatch.exists {
+                try await waitFor("Routine name available", timeout: 10, diagnostic: diagnostic) {
+                    fields.count == 1 && field.exists && field.isEnabled
+                }
+                tapName()
+            }
+            stage("keyboardWait")
             try await waitFor("Routine editor keyboard ready", timeout: 10, diagnostic: diagnostic) {
                 fields.count == 1 && field.isEnabled && app.keyboards.firstMatch.exists
             }
+            stage("keyboardReady")
             app.typeText(draft)
+            stage("draftTyped")
             try await waitFor("Exact offline draft entered", timeout: 10, diagnostic: diagnostic) {
                 fields.count == 1 && (field.value as? String) == draft && saves.count == 1 && !save.isEnabled
             }
+            stage("draftVerified")
             print("Q2 parent UI: parent offline read-only")
             stage("terminate")
             stop(); try await checkpoint("parentPersist")

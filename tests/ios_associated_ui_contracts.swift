@@ -42,6 +42,17 @@ import CoreGraphics
         check(AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: CGRect(x: 395, y: 130, width: 80, height: 44), towardEarlier: true) == nil)
         check(AssociatedUIContract.navigationSwipe(viewport: .zero, anchor: anchor, towardEarlier: false) == nil)
         check(AssociatedUIContract.navigationSwipe(viewport: viewport, anchor: CGRect(x: 0, y: 130, width: 40, height: 44), towardEarlier: true) != nil)
+        let field = CGRect(x: 30, y: 200, width: 300, height: 44)
+        let point = AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: field)!
+        check(point == CGPoint(x: (field.midX - viewport.minX) / viewport.width, y: (field.midY - viewport.minY) / viewport.height))
+        let clipped = CGRect(x: 0, y: 200, width: 40, height: 44)
+        check(AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: clipped) == CGPoint(x: 15.0 / 390, y: (clipped.midY - viewport.minY) / viewport.height))
+        check(AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: CGRect(x: 30, y: 820, width: 300, height: 44)) == nil)
+        check(AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: CGRect(x: 395, y: 200, width: 300, height: 44)) == nil)
+        check(AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: CGRect(x: 30, y: 790, width: 300, height: 44)) == nil)
+        check(AssociatedUIContract.visibleFieldPoint(viewport: .zero, field: field) == nil)
+        check(AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: .null) == nil)
+        check(AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: .infinite) == nil)
         for value: Any? in [nil, ""] { check(AssociatedUIContract.emptyTextValue(value)) }
         for value: Any in [" ", "Q2 offline draft sentinel", NSNumber(value: 0), true] { check(!AssociatedUIContract.emptyTextValue(value)) }
         print("iOS associated UI selector grammar: \(count) contracts passed")
