@@ -19,6 +19,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 from tests.browser_wait import wait_for_predicate
 from tests.browser_fault import FaultControl
+from tests.browser_origin import LoopbackOrigin
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, EncodedStreamObject, NameObject, NumberObject
 
@@ -172,9 +173,33 @@ def scan_fixture(jpeg):
     return result.getvalue()
 
 
-def run(browser, url, uid, token, *, webkit=False, fault=None):
-    if webkit != (fault is not None):
-        raise RuntimeError('WebKit requires the real HTTPS fault fixture')
+def offline_identity(page):
+    return page.evaluate("""() => ({
+        generation: localStorage.getItem('kot-offline-generation'),
+        user: OfflineWindow.get()?.user?.id,
+        role: OfflineWindow.get()?.user?.role
+    })""")
+
+
+def attest_offline(page, origin, identity):
+    # The origin must be genuinely unreachable, not just reported offline
+    # by navigator.onLine. Never inject a shell or reconstruct its storage.
+    origin.assert_stopped()
+    wait_for_predicate(page, 'navigator.serviceWorker.controller !== null')
+    assert page.evaluate('navigator.onLine'), 'Fixture must retain network connectivity'
+    assert page.evaluate("""async () => {
+        try {
+            await fetch('/api/health', {cache:'no-store'});
+            return false;
+        } catch { return true; }
+    }"""), 'Origin unexpectedly responded to a fresh network request'
+    assert identity['generation'] and identity['user'], 'Missing original local identity'
+    assert offline_identity(page) == identity, 'Offline identity or generation changed'
+
+
+def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
+    if webkit != (fault is not None) or webkit != (origin is not None):
+        raise RuntimeError('WebKit requires the real HTTPS fault and origin fixtures')
     parent = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
     alex_context = browser.new_context(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
     alex = alex_context.new_page()
@@ -254,14 +279,36 @@ def run(browser, url, uid, token, *, webkit=False, fault=None):
     print('Browser admin connectivity PASS: disabled save, no replay, explicit save after reconnect')
     wait_for_predicate(parent, "OfflineWindow.get()?.user?.role === 'parent'")
     wait_for_predicate(parent, 'navigator.serviceWorker.controller !== null')
-    parent.context.set_offline(True)
-    parent.reload()
+    if origin:
+        # Playwright issue #42775: setOffline(true) can abort a WebKit
+        # navigation even when its service worker could serve it locally.
+        # Stop the real origin instead, retaining TLS, URL and database.
+        parent_identity = offline_identity(parent)
+        origin.stop()
+        print('WebKit parent origin stopped; TCP refusal attested', flush=True)
+    else:
+        parent.context.set_offline(True)
+    navigation = parent.reload()
+    if origin:
+        assert navigation is not None and navigation.status == 200
     expect(parent.get_by_role('heading', name=french['offline'], exact=True)).to_be_visible()
+    if origin:
+        attest_offline(parent, origin, parent_identity)
+        print('WebKit parent offline reload and unchanged local identity PASS', flush=True)
     parent.locator('#nav a[href="#routines"]').click()
     parent.locator('[data-action="edit-routine"][data-id=""]').click()
     expect(parent.locator('#editor button[type="submit"]')).to_be_disabled()
     parent.locator('#cancel').click()
-    parent.context.set_offline(False)
+    if origin:
+        origin.assert_stopped()
+        origin.start()
+        # A server restart does not generate a Wi-Fi event. Require the real
+        # periodic parent connection probe to restore online availability.
+        wait_for_predicate(parent, '!offlineMode && AdminConnection.current()', timeout_ms=45000)
+        assert fault.write_count() == baseline_writes + 1
+        print('WebKit parent automatic recovery after origin restart PASS', flush=True)
+    else:
+        parent.context.set_offline(False)
     parent.locator('#nav a[href="#today"]').click()
     dashboard(parent,french)
     child_device = 'release-browser'
@@ -331,9 +378,19 @@ def run(browser, url, uid, token, *, webkit=False, fault=None):
     wait_for_predicate(alex, "OfflineWindow.get()?.window?.events?.some(e=>e.material.some(m=>m.name==='Calculator'))")
     assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
     wait_for_predicate(alex, "OfflineWindow.get()?.window?.tasks?.length > 0")
-    alex.context.set_offline(True)
-    alex.reload()
+    if origin:
+        child_identity = offline_identity(alex)
+        origin.stop()
+        print('WebKit child origin stopped; TCP refusal attested', flush=True)
+    else:
+        alex.context.set_offline(True)
+    navigation = alex.reload()
+    if origin:
+        assert navigation is not None and navigation.status == 200
     expect(alex.get_by_role('heading', name=english['offline'], exact=True)).to_be_visible()
+    if origin:
+        attest_offline(alex, origin, child_identity)
+        print('WebKit child offline reload and unchanged local identity PASS', flush=True)
     expect(alex.get_by_text('Algebra', exact=True)).to_be_visible()
     expect(alex.get_by_text('Calculator', exact=True)).to_be_visible()
     alex.locator('#off-day').select_option(later)
@@ -346,8 +403,12 @@ def run(browser, url, uid, token, *, webkit=False, fault=None):
     expect(ready).to_be_enabled()
     ready.check()
     wait_for_predicate(alex, "OfflineWindow.get()?.queue.some(x=>x.ready_anchor==='preparation')")
-    alex.reload()
+    navigation = alex.reload()
+    if origin:
+        assert navigation is not None and navigation.status == 200
     expect(ready).to_be_checked()
+    if origin:
+        attest_offline(alex, origin, child_identity)
     ready.uncheck()
     wait_for_predicate(alex, "OfflineWindow.get()?.queue.length === 0")
     checkbox=alex.get_by_role('checkbox', name=labels['en'], exact=True)
@@ -355,8 +416,12 @@ def run(browser, url, uid, token, *, webkit=False, fault=None):
     wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 1')
     checkbox.uncheck()
     wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 0')
-    alex.reload()
+    navigation = alex.reload()
+    if origin:
+        assert navigation is not None and navigation.status == 200
     expect(checkbox).not_to_be_checked()
+    if origin:
+        attest_offline(alex, origin, child_identity)
     checkbox.check()
     wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 1')
     screenshot(alex, 'child-offline')
@@ -369,14 +434,34 @@ def run(browser, url, uid, token, *, webkit=False, fault=None):
     alex.on('pageerror', lambda error: errors.append(str(error)))
     alex.on('request', lambda request: external.append(request.url)
             if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
-    alex.goto('/')
+    navigation = alex.goto('/')
+    if origin:
+        assert navigation is not None and navigation.status == 200
     expect(alex.get_by_role('heading', name=english['offline'], exact=True)).to_be_visible()
+    if origin:
+        attest_offline(alex, origin, child_identity)
     wait_for_predicate(alex, "OfflineWindow.get()?.queue.length === 1")
     assert alex.evaluate("OfflineWindow.get().queue.map(x=>x.id)") == pending
     expect(alex.get_by_role('checkbox', name=labels['en'], exact=True)).to_be_checked()
-    alex.context.set_offline(False)
+    if origin:
+        origin.assert_stopped()
+        print('WebKit child fresh offline document and exact pending operation PASS', flush=True)
+        origin.start()
+        # No manual reload or injected online event: the application's
+        # 30-second periodic probe must recover from the absent server.
+        expect(alex.get_by_role('heading', name=f'{english["Bonjour"]} Alex', exact=True)).to_be_visible(timeout=45000)
+    else:
+        alex.context.set_offline(False)
     dashboard(alex, english, child=True)
     expect(alex.get_by_role('button', name=f'{english["Annuler"]} : {labels["en"]}')).to_be_visible()
+    if origin:
+        wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 0', timeout_ms=30000)
+        with db.tx() as connection:
+            count = connection.execute('SELECT COUNT(*) FROM sync_ops WHERE user_id=? AND op_id=?',
+                                       (uid, 'v1:' + pending[0])).fetchone()[0]
+            assert count == 1, 'Expected exactly one server replay receipt'
+        wait_for_predicate(parent, '!offlineMode && AdminConnection.current()', timeout_ms=45000)
+        print('WebKit automatic reconnection and exact server replay receipt PASS', flush=True)
     alex.locator('#nav a[href="#extended"]').click()
     alex.get_by_role('button', name=english['rewards'], exact=True).click()
     expect(alex.get_by_role('heading', name='My milestone', exact=True)).to_be_visible()
@@ -505,19 +590,22 @@ def main():
         root = Path(tmp)
         uid, token = seed_accounts(root, seed_session=not args.webkit)
         with (webkit_trust(root) if args.webkit else nullcontext()) as tls:
-            process, url = start_server(root, tls=tls)
-            try:
-                with sync_playwright() as playwright:
-                    browser = (playwright.webkit.launch() if args.webkit else
-                               playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium')))
-                    try:
-                        run(browser, url, uid, token, webkit=args.webkit,
-                            fault=FaultControl(root) if args.webkit else None)
-                    finally:
-                        browser.close()
-            finally:
-                process.terminate()
-                process.wait(timeout=10)
+            origin = LoopbackOrigin(tls['origin'], lambda: start_server(root, tls=tls)) if tls else None
+            with (origin if origin else nullcontext()):
+                process, url = (None, origin.origin) if origin else start_server(root)
+                try:
+                    with sync_playwright() as playwright:
+                        browser = (playwright.webkit.launch() if args.webkit else
+                                   playwright.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium')))
+                        try:
+                            run(browser, url, uid, token, webkit=args.webkit,
+                                fault=FaultControl(root) if args.webkit else None, origin=origin)
+                        finally:
+                            browser.close()
+                finally:
+                    if process is not None:
+                        process.terminate()
+                        process.wait(timeout=10)
 
 
 if __name__ == '__main__':
