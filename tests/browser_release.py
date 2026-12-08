@@ -25,6 +25,7 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, EncodedStreamOb
 
 from kidontrack import db
 from kidontrack.app import PAIRED_EXP
+from kidontrack.web_bundle import bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ('fr', 'nl', 'en', 'de')
@@ -143,6 +144,50 @@ def dashboard(page, locale, child=False):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
 
+def settled_dashboard(page, locale, child=False):
+    dashboard(page, locale, child)
+    wait_for_predicate(page, "!!me && !busy && !pendingRender && !authenticating")
+
+
+def reload_preference(page, lang, child=False):
+    # WebKit can report aborted same-origin loads as access-control errors
+    # during document replacement (Playwright #43120). Do not start a second
+    # navigation while the first document is still loading its dictionaries.
+    current = page.locator('html').get_attribute('lang')
+    settled_dashboard(page, catalog(current), child)
+    api(page, 'PUT', '/api/preferences', {'language': lang})
+    navigation = page.reload()
+    assert navigation is not None and navigation.status == 200
+    settled_dashboard(page, catalog(lang), child)
+    assert page.locator('html').get_attribute('lang') == lang
+
+
+def attest_shell_json(page, lang):
+    # Verify the actual response bytes, not just a translated heading or a
+    # fallback dictionary. Expected hashes come from the candidate sources.
+    paths = {'/static/locales/manifest.json', '/static/locales/en.json',
+             f'/static/locales/{lang}.json'}
+    manifest, _ = bundle()
+    entries = [entry for entry in manifest['assets']
+               if entry['url'] in paths or entry['url'].startswith('/static/catalog.json?')]
+    assert len(entries) == len(paths) + 1, 'Missing candidate JSON asset'
+    actual = page.evaluate("""async entries => {
+        const result = [];
+        for (const entry of entries) {
+            const response = await fetch(entry.url, {cache:'no-store'});
+            if (!response.ok || response.redirected) throw Error('Shell JSON unavailable: '+entry.url);
+            const bytes = await response.arrayBuffer();
+            const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+                b=>b.toString(16).padStart(2,'0')).join('');
+            result.push({url:entry.url,bytes:bytes.byteLength,sha256:hash});
+        }
+        return result;
+    }""", entries)
+    assert actual == entries, 'Shell JSON differs from the candidate manifest'
+    assert page.evaluate('catalog.tasks.some(t=>t.key === "dishwasher")'), 'Catalog not loaded'
+    assert page.evaluate('tr("Connexion")') == catalog(lang)['Connexion'], 'Incorrect active dictionary'
+
+
 def screenshot(page, name):
     if SCREENS:
         directory = Path(SCREENS)
@@ -178,7 +223,8 @@ def offline_identity(page):
     return page.evaluate("""() => ({
         generation: localStorage.getItem('kot-offline-generation'),
         user: OfflineWindow.get()?.user?.id,
-        role: OfflineWindow.get()?.user?.role
+        role: OfflineWindow.get()?.user?.role,
+        language: document.documentElement.lang
     })""")
 
 
@@ -195,7 +241,8 @@ def attest_offline(page, origin, identity):
         } catch { return true; }
     }"""), 'Origin unexpectedly responded to a fresh network request'
     assert identity['generation'] and identity['user'], 'Missing original local identity'
-    assert offline_identity(page) == identity, 'Offline identity or generation changed'
+    assert offline_identity(page) == identity, 'Offline identity, generation or language changed'
+    attest_shell_json(page, identity['language'])
 
 
 def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
@@ -206,8 +253,15 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     alex = alex_context.new_page()
     errors = []
     external = []
-    for page in (parent, alex):
-        page.on('pageerror', lambda error: errors.append(str(error)))
+    stage = 'parent login and administration'
+
+    def record_error(role, error):
+        # Preserve every error; attribute it to a stage without logging URLs
+        # containing invitation codes or other credentials.
+        errors.append((stage, role, str(error)) if webkit else str(error))
+
+    for page, role in ((parent, 'parent'), (alex, 'child')):
+        page.on('pageerror', lambda error, role=role: record_error(role, error))
         page.on('request', lambda request: external.append(request.url)
                 if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
 
@@ -280,7 +334,9 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     print('Browser admin connectivity PASS: disabled save, no replay, explicit save after reconnect')
     wait_for_predicate(parent, "OfflineWindow.get()?.user?.role === 'parent'")
     wait_for_predicate(parent, 'navigator.serviceWorker.controller !== null')
+    stage = 'parent offline and reconnect'
     if origin:
+        settled_dashboard(parent, french)
         # Playwright issue #42775: setOffline(true) can abort a WebKit
         # navigation even when its service worker could serve it locally.
         # Stop the real origin instead, retaining TLS, URL and database.
@@ -313,6 +369,7 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     parent.locator('#nav a[href="#today"]').click()
     dashboard(parent,french)
     child_device = 'release-browser'
+    stage = 'child invitation and fixture preparation'
     if webkit:
         # A fresh browser context must redeem an actual one-use invitation.
         # Do not inject a cookie or print the synthetic token.
@@ -324,6 +381,8 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
         assert alex.locator('#pair-token').input_value() == invitation['token'], 'Invitation input differs'
         alex.locator('#pair-form button').click()
         wait_for_predicate(alex, f'me?.id === {int(uid)} && paired === true')
+        child_lang = api(alex, 'GET', '/api/me')['user']['language']
+        settled_dashboard(alex, catalog(child_lang), child=True)
         devices = [d for d in api(parent, 'GET', '/api/devices') if d['user_id'] == uid and d['paired']]
         assert len(devices) == 1, 'Expected exactly one associated child device'
         child_device = devices[0]['device_id']
@@ -360,10 +419,14 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     for lang in LANGUAGES:
         locale = catalog(lang)
         for page, role in ((parent, 'parent'), (alex, 'child')):
-            api(page, 'PUT', '/api/preferences', {'language': lang})
-            page.goto('/#today')
-            page.reload()
-            dashboard(page, locale, role == 'child')
+            stage = f'{role} locale {lang}'
+            if webkit:
+                reload_preference(page, lang, child=role == 'child')
+            else:
+                api(page, 'PUT', '/api/preferences', {'language': lang})
+                page.goto('/#today')
+                page.reload()
+                dashboard(page, locale, role == 'child')
             expect(page.get_by_role('heading', name=labels[lang], exact=True)).to_be_visible()
             expect(page.get_by_role('heading', name={'fr':'Matin','nl':'Ochtend','en':'Morning','de':'Morgen'}[lang], exact=True)).to_be_visible()
             assert page.locator('html').get_attribute('lang') == lang
@@ -371,10 +434,15 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     print('Browser locales PASS (FR / NL / EN / DE, desktop parent and mobile child)')
 
     english = catalog('en')
-    for page in (parent, alex):
-        api(page, 'PUT', '/api/preferences', {'language': 'en'})
-        page.reload()
+    for page, role in ((parent, 'parent'), (alex, 'child')):
+        stage = f'{role} final English reload'
+        if webkit:
+            reload_preference(page, 'en', child=role == 'child')
+        else:
+            api(page, 'PUT', '/api/preferences', {'language': 'en'})
+            page.reload()
     dashboard(alex, english, child=True)
+    stage = 'child offline and reconnect'
     wait_for_predicate(alex, 'navigator.serviceWorker.controller !== null')
     wait_for_predicate(alex, "OfflineWindow.get()?.window?.events?.some(e=>e.material.some(m=>m.name==='Calculator'))")
     assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
@@ -432,7 +500,7 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     assert len(pending)==1
     alex.close()
     alex = alex_context.new_page()
-    alex.on('pageerror', lambda error: errors.append(str(error)))
+    alex.on('pageerror', lambda error: record_error('child reopened', error))
     alex.on('request', lambda request: external.append(request.url)
             if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
     navigation = alex.goto('/')
@@ -463,6 +531,7 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
             assert count == 1, 'Expected exactly one server replay receipt'
         wait_for_predicate(parent, '!offlineMode && AdminConnection.current()', timeout_ms=45000)
         print('WebKit automatic reconnection and exact server replay receipt PASS', flush=True)
+    stage = 'rewards'
     alex.locator('#nav a[href="#extended"]').click()
     alex.get_by_role('button', name=english['rewards'], exact=True).click()
     expect(alex.get_by_role('heading', name='My milestone', exact=True)).to_be_visible()
@@ -478,6 +547,9 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     expect(parent.get_by_text(english['reward_granted'],exact=True)).to_be_visible()
     screenshot(parent,'parent-reward')
     print('Browser rewards PASS (request, grant, private progress)')
+    stage = 'revocation'
+    if webkit:
+        wait_for_predicate(alex, '!busy && !pendingRender && !authenticating')
     api(parent, 'DELETE', '/api/devices/' + child_device)
     alex.reload()
     expect(alex.get_by_role('heading', name=english['Connexion'], exact=True)).to_be_visible()
