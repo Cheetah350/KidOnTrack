@@ -1,8 +1,7 @@
 name: iOS simulator
+# Native iOS is deferred to RC2 by the owner (2026-12-08).
+# Preserve the complete manual qualification workflow and its failures.
 "on":
-  push:
-    branches:
-      - release/v0.9RC1
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

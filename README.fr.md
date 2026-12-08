@@ -94,11 +94,13 @@ Choisissez un serveur local pour la famille et connectez-y les appareils des enf
 | Serveur | Client |
 |---|---|
 | NAS Synology et QNAP | Navigateur / application web installable (PWA) |
-| Linux / Docker (AMD64) | Android |
-| Raspberry Pi 64 bits (ARM64) | iPhone / iPad (iOS) |
-| PC Windows | PC / portable Windows |
+| Linux / Docker (AMD64) | Application native Android ou PWA |
+| Raspberry Pi 64 bits (ARM64) | iPhone / iPad : PWA via Safari |
+| PC Windows | Client natif Windows ou application web |
 
-Les clients natifs partagent l'interface web. Les installateurs seront disponibles sur la [page des versions](https://github.com/Cheetah350/KidOnTrack/releases) lorsque la première version sera prête.
+**Qu'est-ce qu'une PWA ?** Une Progressive Web App est une application web installable depuis un navigateur compatible sur l'écran d'accueil ou le bureau. Sur iPhone ou iPad, ouvrez l'adresse HTTPS de confiance de votre serveur familial dans Safari, choisissez Partager → Ajouter à l'écran d'accueil, puis ouvrez l'application installée et associez l'appareil. Aucun téléchargement depuis l'App Store n'est nécessaire. Après une première configuration et une synchronisation réussies en ligne, l'application est conçue pour fonctionner hors connexion dans la fenêtre de planning conservée localement. Le stockage, l'activité en arrière-plan et les notifications web dépendent du navigateur et du système ; la livraison en arrière-plan n'est pas garantie.
+
+**Application native ou PWA :** RC1 cible les clients natifs Android et Windows. L'application native iOS/iPadOS, avec ses widgets et rappels locaux natifs, est prévue pour RC2. La PWA iPhone/iPad reste un objectif RC1, sous réserve de validation navigateur et sur appareil physique ; elle ne constitue pas l'application native et ne propose pas ses widgets. Les installateurs natifs seront disponibles sur la [page des versions](https://github.com/Cheetah350/KidOnTrack/releases) après approbation.
 
 [Vue d'ensemble de l'installation](docs/INSTALL.md) · [Guide HTTPS local](docs/LOCAL-HTTPS.md) · [Applications natives](mobile/README.md)
 

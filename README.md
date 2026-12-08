@@ -94,11 +94,13 @@ Choose one local server for your family and connect the children's and parents' 
 | Server | Client |
 |---|---|
 | Synology and QNAP NAS | Web browser / installable web app (PWA) |
-| Linux / Docker (AMD64) | Android |
-| Raspberry Pi 64-bit (ARM64) | iPhone / iPad (iOS) |
-| Windows PC | Windows PC / laptop |
+| Linux / Docker (AMD64) | Android native app or PWA |
+| Raspberry Pi 64-bit (ARM64) | iPhone / iPad: PWA via Safari |
+| Windows PC | Windows native client or web app |
 
-The native clients share the web interface. Installation packages will be listed on the [release page](https://github.com/Cheetah350/KidOnTrack/releases) when the first release is ready.
+**What is a PWA?** A Progressive Web App is a web application that you can install on your home screen or desktop from a compatible browser. Open your family's trusted HTTPS address in Safari on iPhone or iPad, use Share → Add to Home Screen, then open the installed app and associate the device. No App Store download is needed. After an initial online setup and successful synchronization, the app is designed to work offline within its cached planning window. Local storage, background activity and web notifications remain subject to browser and operating-system limitations; do not assume guaranteed background delivery.
+
+**Native app versus PWA:** RC1 targets native Android and Windows clients. The native iOS/iPadOS app, including its native widgets and local reminders, is planned for RC2. The iPhone/iPad PWA remains an RC1 target, pending browser and physical-device acceptance; it is not the native app and does not provide its widgets. Native installation packages will be listed on the [release page](https://github.com/Cheetah350/KidOnTrack/releases) once approved.
 
 [Installation overview](docs/INSTALL.md) · [Local HTTPS guide](docs/LOCAL-HTTPS.md) · [Native applications](mobile/README.md)
 
