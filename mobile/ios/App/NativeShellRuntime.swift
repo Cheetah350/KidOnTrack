@@ -329,10 +329,18 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             return
         }
         let requestedEpoch = documentState.epoch
-        guard !changing, documentState.canDispatch(requestedEpoch) else { replyHandler(nil, "Native storage unavailable"); return }
+        let isLogout = target == "/api/logout" && method == "POST"
+        if isLogout { NativeShellStartupTrace.record("logout-bridge-admitted") }
+        guard !changing, documentState.canDispatch(requestedEpoch) else {
+            if isLogout { NativeShellStartupTrace.record("logout-storage-rejected") }
+            replyHandler(nil, "Native storage unavailable"); return
+        }
         Task { @MainActor in
             do { replyHandler(try await fetch(target: target, method: method, payload: payload, csrf: csrf, requestedEpoch: requestedEpoch), nil) }
-            catch { replyHandler(nil, "Native HTTPS request unavailable") }
+            catch {
+                if isLogout { NativeShellStartupTrace.record("logout-fetch-failed") }
+                replyHandler(nil, "Native HTTPS request unavailable")
+            }
         }
     }
     private func result(status: Int, type: String, data: Data) -> [String: Any] {
@@ -353,9 +361,11 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         }
         defer { if auth { changing = false } }
         if logout {
+            NativeShellStartupTrace.record("logout-drain-started")
             try await NativeShellPolicy.drainForLogout(current: {
                 self.allowed && self.changing && self.documentState.canDispatch(requestedEpoch)
             }, active: { self.inFlight })
+            NativeShellStartupTrace.record("logout-drain-finished")
         }
         if auth {
             guard allowed, inFlight == 0, documentState.canDispatch(requestedEpoch) else { throw NativeShellPolicy.Rejected.request }
@@ -370,6 +380,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         request.setValue(origin, forHTTPHeaderField: "Origin")
         if payload != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let prior, prior.valid(at: Date()) { request.setValue(NativeShellPolicy.cookieName + "=" + prior.value, forHTTPHeaderField: "Cookie") }
+        if logout { NativeShellStartupTrace.record("logout-request-started") }
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, http.url == url, (200...599).contains(http.statusCode),
               !(300...399).contains(http.statusCode) else { throw NativeShellPolicy.Rejected.response }
@@ -389,6 +400,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
             guard auth, path == "/api/logout", (200...299).contains(http.statusCode) else { throw NativeShellPolicy.Rejected.session }
             do { try NativeShellVault.write(nil, profile: profile, origin: origin); cookie = nil }
             catch { detach(); throw error }
+            NativeShellStartupTrace.record("logout-vault-cleared")
             // The admitted successful deletion cookie is authoritative for
             // logout, including a bodyless 204/205. The shared UI expects JSON.
             return result(status: 200, type: "application/json", data: Data(#"{"ok":true}"#.utf8))

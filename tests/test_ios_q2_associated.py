@@ -299,6 +299,9 @@ def test_parent_ui_receipts_are_strict_and_value_free():
             'Q2 parent UI: step persist.dashboardReady', 'Q2 parent UI: step persist.verifyDraft',
             *['Q2 parent UI: step offline.' + stage for stage in
               ('fieldLocate', 'fieldTap', 'fieldTapped', 'keyboardWait', 'keyboardReady', 'draftTyped', 'draftVerified')],
+            *['Q2 parent UI: step reconnect.' + stage for stage in
+              ('cancelTap', 'cancelTapped', 'editorClosed', 'logoutTap', 'logoutTapped', 'loginReady', 'pairOpenTapped', 'codeLocate', 'codeTapped', 'switchKeyboardWait', 'switchKeyboardReady', 'switchCodeTyped', 'switchCodeVerified', 'pairSubmitted', 'childReady')],
+            'Q2 UI: diagnostic phase=reconnect, switchBits=010101010101010',
             'Q2 UI: diagnostic phase=persist, bits=110100010101',
             'Q2 parent UI: parent draft absent after restart',
             'Q2 parent UI: stopStateVerified', 'Q2 parent UI: persistHTTP204Verified',
@@ -308,6 +311,12 @@ def test_parent_ui_receipts_are_strict_and_value_free():
             'Q2 parent checkpoint: parentPersist otherError']
     noise = ['Q2 parent UI: step persist.unknown', 'Q2 parent UI: step secret.launch',
              'Q2 parent UI: step persist.launch invitation=secret',
+             'Q2 parent UI: step reconnect.logoutTapped synthetic-secret',
+             'Q2 UI: diagnostic phase=reconnect, switchBits=010101010101010 secret',
+             'Q2 UI: diagnostic phase=reconnect, switchBits=01010101010101',
+             'Q2 UI: diagnostic phase=reconnect, switchBits=0101010101010101',
+             'Q2 UI: diagnostic phase=reconnect, switchBits=01010101010101x',
+             'Q2 UI: diagnostic phase=offline, switchBits=010101010101010',
              'Q2 UI: diagnostic phase=persist, bits=1101000101010',
              'Q2 UI: diagnostic phase=persist, bits=11010001010x',
              'Q2 UI: diagnostic phase=persist, bits=110100010101 token=secret',
@@ -325,10 +334,12 @@ def test_native_receipts_reject_raw_log_values():
                'document-served', 'transport-script-served', 'app-script-served', 'resource-rejected',
                'resource-failed', 'bridge-rejected', 'storage-ready', 'document-probe 1111100000',
                'document-probe-unavailable', 'dashboard-probe 1001000000',
-               'parent-probe 11111110000001', 'parent-probe-unavailable']
+               'parent-probe 11111110000001', 'parent-probe-unavailable',
+               'logout-bridge-admitted', 'logout-storage-rejected', 'logout-drain-started', 'logout-drain-finished', 'logout-request-started', 'logout-vault-cleared', 'logout-fetch-failed']
     def record(event, subsystem='org.kidontrack.app', category='signed-startup'):
         return {'eventMessage': event, 'subsystem': subsystem, 'category': category}
-    noise = [record('vault-read synthetic-secret'), record('document-probe 1111100000 synthetic-secret'),
+    noise = [record('logout-bridge-admitted synthetic-secret'), record('logout-unknown'),
+             record('vault-read synthetic-secret'), record('document-probe 1111100000 synthetic-secret'),
              record('https://fixture.invalid/#pair=synthetic-secret'), record('storage-ready', 'other'),
              record('storage-ready', category='other'), record('document-probe 1111'), record('dashboard-probe 1001000000 synthetic-secret'), record('parent-probe 11111110000001 secret'), record('parent-probe 1111111000000'), record(None), None]
     assert harness.native_receipts(json.dumps(noise + [record(event) for event in allowed])) == allowed
@@ -397,7 +408,17 @@ def test_parent_failure_classification_never_returns_raw_values():
     assert harness.parent_failure_categories('Checking Offline draft must not persist') == []
     for label, category in [('Routine name available', 'field-unavailable'),
                             ('Routine editor keyboard ready', 'keyboard-not-ready'),
-                            ('Exact offline draft entered', 'draft-not-entered')]:
+                            ('Exact offline draft entered', 'draft-not-entered'),
+                            ('Cancel the empty online editor', 'cancel-unavailable'),
+                            ('Online editor dismissed', 'editor-not-dismissed'),
+                            ('Parent explicit logout', 'logout-unavailable'),
+                            ('Logged out and private planning absent', 'login-not-restored'),
+                            ('Open child association form', 'association-form-unavailable'),
+                            ('Child association input', 'association-input-unavailable'),
+                            ('Child association keyboard ready', 'association-keyboard-unavailable'),
+                            ('Exact switched invitation entered', 'association-token-mismatch'),
+                            ('Child association action', 'association-submit-unavailable'),
+                            ('Other child only', 'child-switch-unverified')]:
         assert harness.parent_failure_categories('error: ' + label + ' synthetic-secret') == [category]
         assert harness.parent_failure_categories('Waiting for ' + label) == []
 

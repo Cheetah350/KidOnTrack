@@ -60,7 +60,7 @@ def ui_receipts(output):
     return [line.strip() for line in output.splitlines() if UI_RECEIPT.fullmatch(line.strip())]
 
 
-PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|stopStateVerified|persistHTTP204Verified|cleanupEntered|cleanupAppFinished|cleanupFinished|step (?:offline|persist|reconnect|switched)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft|fieldLocate|fieldTap|fieldTapped|keyboardWait|keyboardReady|draftTyped|draftVerified))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect|switched), bits=[01]{12}|Q2 parent checkpoint: (?:parentAssociated|parentOffline|parentPersist|parentReconnect|parentSwitched|switchedOffline|parentFinished) (?:status=[0-9]{1,3}|urlError=-?[0-9]{1,10}|otherError))')
+PARENT_UI_RECEIPT = re.compile(r'(?:Q2 parent UI: (?:parent associated UI|parent offline read-only|parent draft absent after restart|parent reconnected editor|parent switched child|switched child offline|stopStateVerified|persistHTTP204Verified|cleanupEntered|cleanupAppFinished|cleanupFinished|step (?:offline|persist|reconnect|switched)\.(?:terminate|launch|dashboard|documentReady|planningVisible|dashboardReady|routines|newRoutine|editor|editorReady|verifyDraft|fieldLocate|fieldTap|fieldTapped|keyboardWait|keyboardReady|draftTyped|draftVerified|cancelTap|cancelTapped|editorClosed|logoutTap|logoutTapped|loginReady|pairOpenTapped|codeLocate|codeTapped|switchKeyboardWait|switchKeyboardReady|switchCodeTyped|switchCodeVerified|pairSubmitted|childReady))|Q2 UI: diagnostic phase=(?:offline|persist|reconnect|switched), bits=[01]{12}|Q2 UI: diagnostic phase=reconnect, switchBits=[01]{15}|Q2 parent checkpoint: (?:parentAssociated|parentOffline|parentPersist|parentReconnect|parentSwitched|switchedOffline|parentFinished) (?:status=[0-9]{1,3}|urlError=-?[0-9]{1,10}|otherError))')
 
 
 def parent_ui_receipts(output):
@@ -87,6 +87,16 @@ _PARENT_FAILURES = (
     ('field-unavailable', 'Routine name available'),
     ('keyboard-not-ready', 'Routine editor keyboard ready'),
     ('draft-not-entered', 'Exact offline draft entered'),
+    ('cancel-unavailable', 'Cancel the empty online editor'),
+    ('editor-not-dismissed', 'Online editor dismissed'),
+    ('logout-unavailable', 'Parent explicit logout'),
+    ('login-not-restored', 'Logged out and private planning absent'),
+    ('association-form-unavailable', 'Open child association form'),
+    ('association-input-unavailable', 'Child association input'),
+    ('association-keyboard-unavailable', 'Child association keyboard ready'),
+    ('association-token-mismatch', 'Exact switched invitation entered'),
+    ('association-submit-unavailable', 'Child association action'),
+    ('child-switch-unverified', 'Other child only'),
     ('keyboard-focus', 'keyboard focus'),
     ('synthesize-event', 'Failed to synthesize event'),
     ('not-hittable', 'not hittable'),
@@ -230,7 +240,7 @@ def report_parent_failure(output, bundle, method):
     annotate_parent(' | '.join(receipts))
 
 
-NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|document-probe [01]{10}|dashboard-probe [01]{10}|parent-probe [01]{14}|parent-probe-unavailable|document-probe-unavailable)')
+NATIVE_RECEIPT = re.compile(r'(?:vault-read -?\d{1,10}|transport-created|transport-init-failed|navigation-started|navigation-committed|navigation-finished|navigation-failed|document-served|transport-script-served|app-script-served|resource-rejected|resource-failed|bridge-rejected|storage-ready|logout-bridge-admitted|logout-storage-rejected|logout-drain-started|logout-drain-finished|logout-request-started|logout-vault-cleared|logout-fetch-failed|document-probe [01]{10}|dashboard-probe [01]{10}|parent-probe [01]{14}|parent-probe-unavailable|document-probe-unavailable)')
 
 
 def native_receipts(output):

@@ -546,35 +546,113 @@ final class AssociatedLifecycle: XCTestCase {
         }
         let childTitle = "Other private routine"
         if leg == .reconnect {
+            let logouts = web.buttons.matching(NSPredicate(format: "label == %@", "Sign out"))
+            let logout = logouts.firstMatch
+            let usernames = web.textFields.matching(NSPredicate(format: "label == %@", "Username"))
+            let passwords = web.secureTextFields.matching(NSPredicate(format: "label == %@", "Password"))
+            let pairOpens = web.buttons.matching(NSPredicate(format: "label == %@", "Pair a device"))
+            let codes = web.textFields.matching(NSPredicate(format: "label == %@", "Pairing code"))
+            let code = codes.firstMatch
+            let pairActions = web.buttons.matching(NSPredicate(format: "label IN %@", pairLabels))
+            let keyboard = app.keyboards.firstMatch
+            func switchDiagnostic() -> String {
+                let bits = [web.exists, field.exists, cancel.exists, logout.exists, logout.exists && logout.isHittable,
+                            usernames.firstMatch.exists, passwords.firstMatch.exists, pairOpens.firstMatch.exists,
+                            pairOpens.firstMatch.exists && pairOpens.firstMatch.isHittable, code.exists,
+                            pair.exists, pair.exists && pair.isHittable, containsTitle(web, "Q2 routine"),
+                            containsTitle(web, childTitle), keyboard.exists]
+                return "phase=reconnect, switchBits=" + bits.map { $0 ? "1" : "0" }.joined()
+            }
+            // Use an actual unique, enabled control. WebKit can report no AX
+            // hit point for visible content; never tap a guessed screen point
+            // or a point covered by the software keyboard.
+            func pointFor(_ target: XCUIElement) -> CGPoint? {
+                let viewport = web.frame
+                guard let point = AssociatedUIContract.visibleFieldPoint(viewport: viewport, field: target.frame) else { return nil }
+                let absolute = CGPoint(x: viewport.minX + viewport.width * point.x,
+                                       y: viewport.minY + viewport.height * point.y)
+                guard !keyboard.exists || !keyboard.frame.contains(absolute) else { return nil }
+                return point
+            }
+            func tapControl(_ query: XCUIElementQuery, _ label: String, towardTop: Bool = false,
+                            preferPoint: Bool = false) async throws {
+                let target = query.firstMatch
+                func available() -> Bool { query.count == 1 && target.exists && target.isEnabled }
+                func tapIfVisible() -> Bool {
+                    guard available() else { return false }
+                    if !preferPoint && target.isHittable { target.tap(); return true }
+                    if let point = pointFor(target) {
+                        web.coordinate(withNormalizedOffset: CGVector(dx: point.x, dy: point.y)).tap()
+                        return true
+                    }
+                    if target.isHittable { target.tap(); return true }
+                    return false
+                }
+                try await waitFor(label, timeout: 15, diagnostic: switchDiagnostic) { available() }
+                for attempt in 0...4 {
+                    if tapIfVisible() { return }
+                    if attempt < 4 {
+                        if towardTop { web.swipeDown() } else { web.swipeUp() }
+                        try await Task.sleep(nanoseconds: 300_000_000)
+                    }
+                }
+                try await waitFor(label, timeout: 10, diagnostic: switchDiagnostic) {
+                    available() && (target.isHittable || pointFor(target) != nil)
+                }
+                guard tapIfVisible() else { XCTFail(label); throw NSError(domain: "Q2UITest", code: 1) }
+            }
             try await openToday(offline: false)
             try await openEditor()
-            try await waitFor("Authenticated online Save") { save.exists && save.isEnabled }
+            try await waitFor("Authenticated online Save", diagnostic: switchDiagnostic) { save.exists && save.isEnabled }
             stage("verifyDraft")
             XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Offline draft must not replay")
-            for _ in 0..<4 {
-                if cancel.isHittable { break }
-                web.swipeUp()
+            stage("cancelTap")
+            try await tapControl(cancels, "Cancel the empty online editor", preferPoint: true)
+            stage("cancelTapped")
+            try await waitFor("Online editor dismissed", timeout: 20, diagnostic: switchDiagnostic) {
+                fields.count == 0 && saves.count == 0 && cancels.count == 0
             }
-            try await waitFor("Cancel the empty online editor") { cancel.isHittable && cancel.isEnabled }
-            cancel.tap()
+            stage("editorClosed")
             print("Q2 parent UI: parent reconnected editor")
-            let logout = signOut
-            try await waitFor("Parent explicit logout") { logout.exists && logout.isHittable && logout.isEnabled }
-            logout.tap()
-            let pairOpen = web.buttons["Pair a device"]
-            try await waitFor("Logged out and private planning absent") {
-                web.textFields["Username"].exists && web.secureTextFields["Password"].exists && pairOpen.isHittable && !containsTitle(web, "Q2 routine") && !containsTitle(web, "Other private routine")
+            stage("logoutTap")
+            try await tapControl(logouts, "Parent explicit logout", towardTop: true, preferPoint: true)
+            stage("logoutTapped")
+            try await waitFor("Logged out and private planning absent", diagnostic: switchDiagnostic) {
+                usernames.count == 1 && passwords.count == 1 && pairOpens.count == 1 && !logout.exists &&
+                    !containsTitle(web, "Q2 routine") && !containsTitle(web, childTitle)
             }
-            pairOpen.tap()
-            let code = web.textFields["Pairing code"]
-            try await waitFor("Child association input") { code.exists && code.isEnabled && code.isHittable }
-            code.tap(); code.typeText(switchToken)
-            XCTAssertTrue((code.value as? String) == switchToken, "Child invitation input differs")
-            if !pair.isHittable { web.swipeUp() }
-            try await waitFor("Child association action") { pair.exists && pair.isEnabled && pair.isHittable }
-            pair.tap()
+            stage("loginReady")
+            try await tapControl(pairOpens, "Open child association form")
+            stage("pairOpenTapped")
+            try await waitFor("Child association input", timeout: 20, diagnostic: switchDiagnostic) {
+                codes.count == 1 && code.isEnabled && !usernames.firstMatch.exists && !passwords.firstMatch.exists
+            }
+            stage("codeLocate")
+            try await tapControl(codes, "Child association input", preferPoint: true)
+            stage("codeTapped")
+            let focusDeadline = ProcessInfo.processInfo.systemUptime + 3
+            while !keyboard.exists && ProcessInfo.processInfo.systemUptime < focusDeadline {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            }
+            if !keyboard.exists { try await tapControl(codes, "Child association input", preferPoint: true) }
+            stage("switchKeyboardWait")
+            try await waitFor("Child association keyboard ready", timeout: 10, diagnostic: switchDiagnostic) {
+                codes.count == 1 && code.isEnabled && keyboard.exists
+            }
+            stage("switchKeyboardReady")
+            app.typeText(switchToken)
+            stage("switchCodeTyped")
+            try await waitFor("Exact switched invitation entered", timeout: 10, diagnostic: switchDiagnostic) {
+                codes.count == 1 && (code.value as? String) == switchToken
+            }
+            stage("switchCodeVerified")
+            try await tapControl(pairActions, "Child association action")
+            stage("pairSubmitted")
             let open = AssociatedUIContract.actionLabels(["Complete"], title: childTitle)
-            try await waitFor("Other child only") { childControls(childTitle, open).count == 1 && !containsTitle(web, "Q2 routine") }
+            try await waitFor("Other child only", diagnostic: switchDiagnostic) {
+                childControls(childTitle, open).count == 1 && !containsTitle(web, "Q2 routine")
+            }
+            stage("childReady")
             print("Q2 parent UI: parent switched child")
             try await checkpoint("parentSwitched")
             stop(); try await checkpoint("switchedOffline")
