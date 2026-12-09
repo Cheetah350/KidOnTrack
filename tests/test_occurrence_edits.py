@@ -121,3 +121,51 @@ def test_schema7_migration_preserves_occurrences(clients):
         assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
         assert not c.execute('PRAGMA foreign_key_check').fetchone()
     assert state(p,eid,d)['status']=='original'
+
+
+def test_occurrence_review_rejects_edit_restore_aba(clients):
+    p=clients;uid=create_child(p,'Alex');d=date.fromisoformat(db.today())+timedelta(days=7)
+    eid,body=series(p,uid,d)
+    original=state(p,eid,d)
+    edit(p,eid,d,title='Temporary edit')
+    restore(p,eid,d)
+    current=state(p,eid,d)
+    assert current['event']==original['event']
+    assert p.delete(path(eid,d),params={'revision':original['revision']}).status_code==409
+    assert state(p,eid,d)==current
+    assert cancel(p,eid,d)['status']=='cancelled'
+    restore(p,eid,d)
+    # A change on a different civil day does not invalidate this day's review.
+    current=state(p,eid,d)
+    edit(p,eid,d+timedelta(days=7),title='Other occurrence')
+    assert state(p,eid,d)==current
+    # A series edit followed by a revert invalidates all its occurrence reviews.
+    for title in ('Temporary series edit',body['title']):
+        assert p.put(f'/api/planner/series/{eid}',json={**body,'title':title}).status_code==200
+    assert p.delete(path(eid,d),params={'revision':current['revision']}).status_code==409
+
+
+def test_stay_profile_does_not_activate_invisible_home_event(clients):
+    from test_spec_acceptance import home,rule
+    p=clients;uid=create_child(p,'Alex');d=date.fromisoformat(db.today())
+    a,b=home(p,uid,'A'),home(p,uid,'B')
+    # At the event start the child belongs to B; transfer to A occurs at noon.
+    rule(p,uid,b,{'start':str(d)},'00:00','12:00',0)
+    rule(p,uid,a,{'start':str(d)},'12:00','00:00',1)
+    eid,_=series(p,uid,d,kind='stage',home_id=a,start_time='09:00',end_time='16:00',material=[])
+    normal,_=make_task(p,[uid],title='Ordinary noon',due_time='13:00')
+    profile,_=make_task(p,[uid],title='Stage profile',due_time='13:00')
+    specific,_=make_task(p,[uid],title='Specific stage',due_time='13:00')
+    assert p.put(f'/api/family/task-options/{profile}',json={'stay_kinds':['stage']}).status_code==200
+    assert p.put(f'/api/family/task-options/{specific}',json={'stay_event_id':eid}).status_code==200
+    assert p.put(f'/api/family/event-options/{eid}',json={'routine':'replace'}).status_code==200
+    with child('Alex') as alex:
+        assert not agenda(alex,uid,d,d)
+        assert {x['task_id'] for x in items(alex)}=={normal}
+        # An exception that moves the start into the correct home activates it.
+        edit(p,eid,d,start_time='12:30')
+        assert len(agenda(alex,uid,d,d))==1
+        assert {x['task_id'] for x in items(alex)}=={profile,specific}
+        restore(p,eid,d)
+        assert not agenda(alex,uid,d,d)
+        assert {x['task_id'] for x in items(alex)}=={normal}

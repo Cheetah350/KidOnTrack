@@ -499,14 +499,23 @@ def task_permitted(c,t,uid,d):
     if not raw:return not (o.get('event_id') or o.get('stay_event_id') or o.get('stay_kinds'))
     at=planner.local(d,time.fromisoformat(raw),db.TZ)
     if not at:return False
+    # Match the agenda's occurrence-start home admission in addition to the
+    # task's own home at its due time. A stay filtered out of the agenda must
+    # never activate replacement tasks or suppress an ordinary routine.
+    homes={}
+    def home_at(instant):
+        if instant not in homes:homes[instant]=planner.context_at(c,uid,instant)['home_id']
+        return homes[instant]
+    def effective_stay(event_id,event):
+        if event.home_id is not None and home_at(at)!=event.home_id:return False
+        return any(left<=at<right and (effective.home_id is None or home_at(left)==effective.home_id)
+                   for effective,_,left,right in overlapping(c,event_id,event,at,at+timedelta(seconds=1)))
     if stay_id := o.get('stay_event_id'):
         stay = c.execute('SELECT data FROM events WHERE id=? AND child_id=? AND archived=0',(stay_id,uid)).fetchone()
         if not stay:
             return False
         event = planner.Event.model_validate_json(stay['data'])
-        return (event.home_id is None or planner.context_at(c,uid,at)['home_id'] == event.home_id) and any(
-            left <= at < right for _,_,left,right in overlapping(c,stay_id,event,at,at+timedelta(seconds=1))
-        )
+        return effective_stay(stay_id,event)
     if kinds := o.get('stay_kinds'):
         # Reusable profile: tasks are enabled only by a matching, effective
         # stay explicitly configured to replace the ordinary routine.
@@ -514,8 +523,7 @@ def task_permitted(c,t,uid,d):
                 WHERE e.child_id=? AND e.archived=0 AND json_extract(o.data,'$.routine')='replace'
                 AND json_extract(e.data,'$.kind') IN ('camp','trip','stage')""",(uid,)):
             event=planner.Event.model_validate_json(row['data'])
-            if event.kind in kinds and (event.home_id is None or planner.context_at(c,uid,at)['home_id']==event.home_id) and any(
-                left<=at<right for _,_,left,right in overlapping(c,row['id'],event,at,at+timedelta(seconds=1))):
+            if event.kind in kinds and effective_stay(row['id'],event):
                 return True
         return False
     if not o.get('during_stay'):
@@ -524,8 +532,7 @@ def task_permitted(c,t,uid,d):
         for row in c.execute("""SELECT e.id,e.data FROM events e JOIN event_options o ON o.event_id=e.id
                 WHERE e.child_id=? AND e.archived=0 AND json_extract(o.data,'$.routine') IN ('suspend','replace')""",(uid,)):
             e=planner.Event.model_validate_json(row['data'])
-            if ((e.home_id is None or planner.context_at(c,uid,at)['home_id']==e.home_id)
-                    and any(a<=at<b for _,_,a,b in overlapping(c,row['id'],e,at,at+timedelta(seconds=1)))):return False
+            if effective_stay(row['id'],e):return False
     return True
 
 def router(actor,parent):

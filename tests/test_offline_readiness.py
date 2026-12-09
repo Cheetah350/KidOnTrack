@@ -17,8 +17,12 @@ EVENT = dict(id=1, day='2026-12-03', title='Training', kind='sport',
 def c():
     with sqlite3.connect(':memory:') as conn:
         conn.execute('PRAGMA foreign_keys=ON')
-        conn.execute('CREATE TABLE events(id INTEGER PRIMARY KEY)')
-        conn.execute('INSERT INTO events VALUES(1)')
+        conn.execute('CREATE TABLE events(id INTEGER PRIMARY KEY,data TEXT,archived INTEGER NOT NULL DEFAULT 0)')
+        conn.execute("INSERT INTO events(id,data) VALUES(1,'{}')")
+        conn.execute('CREATE TABLE event_overrides(event_id INTEGER,day TEXT,data TEXT)')
+        conn.execute('CREATE TABLE history_log(id INTEGER PRIMARY KEY,entity TEXT,entity_id INTEGER)')
+        from kidontrack.series_history import migrate as migrate_series
+        migrate_series(conn)
         conn.execute('''CREATE TABLE ready_states(event_id INTEGER, day TEXT, anchor TEXT,
             anchor_time TEXT, PRIMARY KEY(event_id,day,anchor))''')
         migrate(conn)
@@ -80,5 +84,8 @@ def test_reset_and_cascade(c):
     reset_occurrence(c, 1, EVENT['day'])
     assert not describe(c, EVENT, 'departure', ZONE)['ready']
     assert c.execute('SELECT COUNT(*) FROM ready_revisions').fetchone()[0] == 2
+    # Production retains series history and archives events. Remove the test
+    # history explicitly to exercise the readiness foreign-key cascade.
+    c.execute('DELETE FROM series_versions WHERE event_id=1')
     c.execute('DELETE FROM events WHERE id=1')
     assert c.execute('SELECT COUNT(*) FROM ready_revisions').fetchone()[0] == 0

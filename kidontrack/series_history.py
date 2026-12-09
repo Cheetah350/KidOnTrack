@@ -34,6 +34,13 @@ def migrate(c):
         VALUES(OLD.event_id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'restore',OLD.day,NULL,0); END""",
     ):c.execute(sql)
 
+def occurrence_revision(c,event_id,day):
+    """Monotonic history identity for a series and the selected civil date."""
+    return tuple(c.execute("""SELECT
+        (SELECT MAX(id) FROM series_versions WHERE event_id=? AND (day IS NULL OR day=?)),
+        (SELECT MAX(id) FROM history_log WHERE entity='event_options' AND entity_id=?)""",
+        (event_id,str(day),event_id)).fetchone())
+
 def versions(c,event_id,before=None,limit=100):
     if not c.execute('SELECT 1 FROM events WHERE id=?',(event_id,)).fetchone():planner.err('Not found',404)
     return [dict(r) for r in c.execute('SELECT * FROM series_versions WHERE event_id=? AND (? IS NULL OR id<?) ORDER BY id DESC LIMIT ?',(event_id,before,before,limit))]

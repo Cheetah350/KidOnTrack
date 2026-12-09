@@ -40,7 +40,8 @@ def state(c,event_id,day):
     raw=override['data'] if override is not None else row['data']
     effective=planner.Event.model_validate_json(raw) if raw is not None else None
     single=(effective or series).model_copy(update={'repeat':planner.Repeat(start=day)})
-    revision=db.digest(json.dumps([row['data'],override is not None,raw],ensure_ascii=False))
+    from .series_history import occurrence_revision
+    revision=db.digest(json.dumps([row['data'],override is not None,raw,occurrence_revision(c,event_id,day)],ensure_ascii=False))
     editable=(day>=datetime.now(planner.zone(series.timezone)).date() and series.kind not in ('holiday','public_holiday'))
     return series,{'event':single.model_dump(mode='json'),
                    'status':'cancelled' if effective is None else 'modified' if override is not None else 'original',
@@ -92,14 +93,14 @@ def register(router,parent):
     from fastapi import Depends
     @router.get('/series/{id}/exceptions')
     def exceptions(id:int,u=Depends(parent)):
-        with db.tx() as c:
+        with db.tx(snapshot=True) as c:
             if not c.execute('SELECT 1 FROM events WHERE id=? AND archived=0',(id,)).fetchone():planner.err('Not found',404)
             return [{'day':row['day'],**state(c,id,date.fromisoformat(row['day']))[1]}
                     for row in c.execute('SELECT day FROM event_overrides WHERE event_id=? ORDER BY day',(id,))]
 
     @router.get('/series/{id}/occurrence/{day}')
     def get_occurrence(id:int,day:date,u=Depends(parent)):
-        with db.tx() as c:return state(c,id,day)[1]
+        with db.tx(snapshot=True) as c:return state(c,id,day)[1]
 
     @router.put('/series/{id}/occurrence/{day}')
     def edit_occurrence(id:int,day:date,b:Edit,u=Depends(parent)):

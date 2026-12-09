@@ -565,3 +565,28 @@ def test_structured_checklist_grants_scoped_retry_and_independent_lines(clients,
     new=next(row for row in window(device)['structured_checklists'] if row['kind']=='event' and row['id']==sid)
     assert p.post(path+'/'+str(sid)+'/cancel',json={'revision':3}).status_code==200
     assert send(device,new['lines'][0]['grant'],'structured-check-004',False)=='conflict'
+
+
+def test_offline_readiness_rejects_series_and_options_aba(clients,monkeypatch):
+    p=clients;uid=create_child(p,'Alex');today=db.today()
+    event={'child_id':uid,'title':'Training','kind':'activity','repeat':{'start':today,'frequency':'weekly'},
+           'start_time':'18:00','end_time':'19:00','end_day_offset':0,'travel':20,'preparation':10}
+    eid=p.post('/api/planner/series',json=event).json()['id']
+    device=pair(p,uid,monkeypatch)
+    def grant(anchor):
+        return next(x['grant'] for row in window(device)['events'] if row['id']==eid
+                    for x in row['readiness'] if x['anchor']==anchor)
+    old=grant('preparation')
+    for title in ('Temporary title','Training'):
+        assert p.put(f'/api/planner/series/{eid}',json={**event,'title':title}).status_code==200
+    assert replay(device,old,'ready-series-aba-001')=='conflict'
+    old=grant('departure')
+    for travel in (30,0):
+        # A home-independent pickup option can change the event context without
+        # altering series JSON. The old review must still be invalidated.
+        assert p.put(f'/api/family/event-options/{eid}',json={'pickup_minutes':travel}).status_code==200
+    assert replay(device,old,'ready-options-aba-001')=='conflict'
+    fresh=grant('preparation')
+    from test_occurrence_edits import edit
+    edit(p,eid,date.fromisoformat(today)+timedelta(days=7),title='Unrelated occurrence')
+    assert replay(device,fresh,'ready-series-fresh-001')=='applied'

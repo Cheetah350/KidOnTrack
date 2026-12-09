@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — internal review of occurrence revisions and stay scope
+
+- Bind occurrence reviews and offline readiness grants to recorded revision history, prevent stale actions after edit/revert, align stay routines with agenda home admission. Three reproduced regressions corrected; 197 distinct local tests passed. Exact-candidate CI pending. [Audit dossier](docs/RC1-INTERNAL-AUDIT-HANDOFF.md).
+
 ## RC1 — reusable stay tasks and differential qualification
 
 - Configure tasks by stay type for routine replacement, preserve home/child/time scope and existing history. Invalidate group confirmations after an occurrence edit or restore. Add bilingual simultaneous private reminder integration coverage. 186 targeted pytest tests passed; pinned full CI and browser acceptance remain required. [Evidence](docs/RC1-PREPHYSICAL-QUALIFICATION.md).
