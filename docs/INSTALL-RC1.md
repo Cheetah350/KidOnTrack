@@ -110,3 +110,26 @@ Use a new controlled output directory for each acquisition; the two collectors m
     python3 scripts/verify_distribution_sources.py ocr /trusted/source-output
 
 Preserve the complete output on the controlled distribution build host. The verification checks all source identities, DSC and file hashes against original trusted acquisition receipts, retained index hashes and the exact pinned OCR archives/core gitlinks. It refuses receipt-only outputs, missing or changed files, stale source versions and checksum-only Debian acquisition without an original download receipt. Treat the receipts as trusted, immutable acquisition records, not independent signatures. Non-core OCR gitlinks are explicitly reported as unverified. A passing retention check is not independent APT signature revalidation, a reproducible build or legal clearance. The CI jobs retain only small receipts; successful re-verification on a disposable runner does not constitute durable delivery. Store actual sources and make the required sources available alongside the exact approved binaries before publication. No additional work on the family NAS is needed.
+
+### Bind source retention to the exact authenticated Linux distribution (Devel 30)
+
+Run from an independently trusted checkout of the exact candidate, on the distribution build host with Python 3.11+ and OpenSSL 3. Use a protected directory without concurrent writers. The following example assumes both final Linux ZIPs and detached signatures, the independently trusted public key and its externally recorded fingerprint, and an authorized candidate commit. Substitute real paths and values; no production key is generated here.
+
+```bash
+args=(--amd64-kit /trusted/amd64.zip --amd64-signature /trusted/amd64.sig.json
+      --arm64-kit /trusted/arm64.zip --arm64-signature /trusted/arm64.sig.json
+      --public-key /trusted/public.pem --commit "$CANDIDATE_SHA"
+      --expected-key-sha256 "$TRUSTED_FINGERPRINT")
+python3 scripts/verify_release_sources.py inventory "${args[@]}" > /trusted/debian-source-union.tsv
+bash scripts/collect_debian_image_sources.sh /trusted/debian-source-union.tsv /trusted/source-output
+bash scripts/collect_ocr_sources.sh /trusted/source-output
+```
+
+Preserve the actual Unicode source evidence (not only the JSON receipt) in /trusted/source-output/unicode: IdnaMappingTable.txt, mappingTable.json and LICENSE-Unicode-DFS-2015.txt, plus NOTICE.txt and the original evidence/receipt. The exact verified Devel 29 artifact is [16344853647](https://github.com/Cheetah350/KidOnTrack/actions/runs/48427013027/artifacts/16344853647); the source and table SHA256 and the npm lock identity are independently pinned in the verifier. If the artifact expires, repeat the versioned acquisition and exact table comparison described in OCR-SOURCE-PROVENANCE.md. Do not fetch a moving Unicode URL or accept a changed lock without requalification.
+
+```bash
+python3 scripts/verify_release_sources.py verify "${args[@]}" \
+    --sources /trusted/source-output > /trusted/retention-report.json
+```
+
+The report binds the verified Linux kit digests, commit, architectures, key fingerprint and inventory digest to the actual retained source checks. It is not a signature itself, nor a distribution authorization. The inventories are read only after detached authentication, with no ZIP extraction; the two source plans must match the inventories and the merged inventory must be consistent. The verifier rejects receipt-only outputs. Keep the actual source directories and original trusted acquisition receipts durably, and make corresponding sources available alongside the exact approved binaries as required by the licenses. Non-core OCR gitlinks are still reported, not automatically closed; full linked-object/source correspondence, independent APT signature revalidation, other platform distribution checks, semantic review, production signing and physical acceptance remain separate gates. The fixture-signed CI/development kits do not prove publisher identity.
