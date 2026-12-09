@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — 2026-12-09: Devel 18 CI harness correction
+
+- Initial `fceba33` CI: four workflows, seven jobs and 956 pytest tests passed; three compact-agenda tests and Chromium weather scenario failed. WebKit did not run. Update the synthetic event fixture and explicitly navigate back to Today before the weather response assertion; retain all existing checks. Eleven targeted tests passed locally. Full CI on the correction commit remains required.
+
 ## RC1 — 2026-12-09: Devel 18 functional qualification increment
 
 - Add explicit same-child/household one-off stay subevents, effective visibility and revision-bound offline capabilities; strengthen stay task assignment constraints.

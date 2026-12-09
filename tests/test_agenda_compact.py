@@ -22,7 +22,7 @@ def fixture(monkeypatch):
     INSERT INTO packing_checks VALUES(1,'2026-12-03','Bottle',1);''')
     for i,h,kind in [(1,None,'activity'),(2,None,'school'),(3,9,'activity'),(4,None,'holiday')]:
         raw=dict(home_id=h,kind=kind,title=f'Fixture {i}',timezone='Europe/Brussels',color='#4385dc',
-                 travel=15,preparation=10,material=['Bottle'],reminder_minutes=[5,10])
+                 travel=15,preparation=10,material=['Bottle'],reminder_minutes=[5,10],parent_stay_id=None)
         c.execute('INSERT INTO events VALUES(?,1,0,?)',(i,json.dumps(raw)))
     monkeypatch.setattr(planner,'Event',SimpleNamespace(model_validate_json=lambda raw:SimpleNamespace(**json.loads(raw))))
     monkeypatch.setattr(planner,'context_rules',lambda *_:[])

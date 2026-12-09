@@ -500,8 +500,12 @@ def run(browser,url,uid,token):
     settings=api(p,'GET','/api/weather/settings')
     assert sum(h['label']=='Synthetic town' for h in settings)==1
     from time import time
+    # The preceding language checks leave the child on Today. Clicking its
+    # current hash does not remount the dashboard or request a new forecast.
+    nav(c,'settings','child')
     c.route('**/api/weather/today',lambda route:route.fulfill(json={'weather':{'temperature':6,'min':3,'max':9,'icon':'rain','advice':['wet'],'fetched':int(time()),'stale':False}}))
-    nav(c,'today','child')
+    with c.expect_response(lambda response: response.url == url+'/api/weather/today' and response.status == 200):
+        nav(c,'today','child')
     expect(c.locator('#child-weather')).to_contain_text('6 °C')
     expect(c.locator('#child-weather .weather-icon svg')).to_be_visible()
     expect(c.locator('#child-weather .weather-icon')).to_have_attribute('role','img')
