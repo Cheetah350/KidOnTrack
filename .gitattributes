@@ -7,3 +7,4 @@
 
 # Third-party notices pinned by exact upstream SHA-256.
 /licenses/** -text
+/scripts/ocr/licenses/native/** -text

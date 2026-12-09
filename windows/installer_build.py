@@ -113,11 +113,13 @@ def main(argv=None):
             verify_frozen(ROOT / 'out' / role, role)
         verify_sources = run_path(str(ROOT / 'scripts' / 'stage_mpl_sources.py'))['verify']
         mpl = run_path(str(ROOT / 'scripts' / 'verify_mpl_runtime.py'))
+        verify_vapid = run_path(str(ROOT / 'scripts' / 'stage_vapid_source.py'))['verify']
         frozen_mpl = run_path(str(ROOT / 'scripts' / 'verify_windows_mpl.py'))['report']
         for role in roles:
             sources = ROOT / 'out' / role / 'licenses' / 'sources'
             verify_sources(sources)
             mpl['verify_wheel'](sources)
+            verify_vapid(sources)
             # This proves correspondence of build inputs, not frozen bytecode.
             report = ROOT / 'out' / role / 'licenses' / 'mpl-build-inputs.json'
             if not report.is_file() or report.stat().st_size > 1024 * 1024:

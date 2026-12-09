@@ -81,3 +81,5 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
 The installer preflight recomputes this evidence, in addition to the prior frozen inventory, LGPL replacement and source checks. The new report covers actual PYZ code and external package data for the three staged pure-Python MPL packages. It is not complete DLL/native/.NET source correspondence or a release signature.
+
+Devel 26: the installer source staging now also includes the actual 17-file py-vapid upstream Python archive and verifies the installed wheel package against it. Candidate Windows CI required; other native/.NET obligations remain open.

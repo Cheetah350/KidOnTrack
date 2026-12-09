@@ -8,9 +8,11 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+from urllib.parse import urlsplit
 
 NAME = re.compile(r'[a-z0-9][a-z0-9+.-]*')
 VERSION = re.compile(r'[0-9][A-Za-z0-9.+:~\-]*')
@@ -79,7 +81,7 @@ def verify_set(directory, source, version):
     return dict(sorted(files.items()))
 
 
-def collect(rows, destination):
+def collect(rows, destination, keep_going=False):
     destination.mkdir(parents=True, exist_ok=True)
     if destination.is_symlink():
         raise ValueError('Redirected source destination')
@@ -87,20 +89,41 @@ def collect(rows, destination):
     for i, row in enumerate(rows):
         source, version = row['source'], row['version']
         target = destination / f'{i:04d}-{source}'
-        downloaded = not target.exists()
-        if downloaded:
-            with tempfile.TemporaryDirectory(prefix='.source-', dir=destination) as tmp:
-                work = Path(tmp) / 'files'
-                work.mkdir()
-                subprocess.run(['apt-get', '-o', 'APT::Get::AllowUnauthenticated=false',
-                                '-o', 'Acquire::AllowInsecureRepositories=false',
-                                '-o', 'Acquire::AllowDowngradeToInsecureRepositories=false',
-                                'source', '--download-only', '--only-source', source + '=' + version],
-                               cwd=work, check=True, timeout=600, stdout=sys.stderr)
-                verify_set(work, source, version)
-                work.rename(target)
-        results.append({**row, 'directory': target.name, 'files': verify_set(target, source, version),
-                        'retrieval': 'apt-download' if downloaded else 'preexisting-checksum-only'})
+        try:
+            downloaded = not target.exists()
+            uris = []
+            if downloaded:
+                with tempfile.TemporaryDirectory(prefix='.source-', dir=destination) as tmp:
+                    work = Path(tmp) / 'files'
+                    work.mkdir()
+                    command = ['apt-get', '-o', 'APT::Get::AllowUnauthenticated=false',
+                               '-o', 'Acquire::AllowInsecureRepositories=false',
+                               '-o', 'Acquire::AllowDowngradeToInsecureRepositories=false',
+                               'source', '--download-only', '--only-source', source + '=' + version]
+                    # Capture public exact URLs from authenticated indexes. The
+                    # actual download and DSC verification remain mandatory.
+                    preview = subprocess.check_output([command[0], '--print-uris', *command[1:]],
+                                                      cwd=work, timeout=60, text=True)
+                    for line in preview.splitlines():
+                        if not line.startswith("'https://"):
+                            continue
+                        parts = shlex.split(line)
+                        if len(parts) < 3 or not FILE.fullmatch(parts[1]):
+                            continue
+                        url = urlsplit(parts[0])
+                        if url.scheme == 'https' and url.hostname and not (url.username or url.password or url.query or url.fragment):
+                            uris.append({'url': parts[0], 'file': parts[1]})
+                    subprocess.run(command, cwd=work, check=True, timeout=600, stdout=sys.stderr)
+                    verify_set(work, source, version)
+                    work.rename(target)
+            results.append({**row, 'directory': target.name, 'files': verify_set(target, source, version),
+                            'retrieval': 'apt-download' if downloaded else 'preexisting-checksum-only',
+                            'public_source_uris': uris})
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            if not keep_going:
+                raise
+            results.append({**row, 'error': type(error).__name__})
+            print(f'Could not collect {source}={version}: {type(error).__name__}', file=sys.stderr)
     return results
 
 
@@ -108,10 +131,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('inventory', type=Path)
     parser.add_argument('--collect', type=Path, help='Explicitly download exact sources using authenticated apt indexes')
+    parser.add_argument('--keep-going', action='store_true', help='Retain successful source sets and report all failures')
     args = parser.parse_args()
     rows = plan(args.inventory)
-    print(json.dumps(collect(rows, args.collect) if args.collect else rows, indent=2, sort_keys=True))
+    result = collect(rows, args.collect, args.keep_going) if args.collect else rows
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 1 if any('error' in row for row in result) else 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

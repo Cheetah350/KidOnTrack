@@ -22,6 +22,7 @@ rm -rf -- "$auth"
 unzip -q "$archive" -d "$work"
 python3 scripts/stage_mpl_sources.py verify "$work/licenses/sources"
 python3 scripts/verify_mpl_runtime.py verify-wheel "$work/licenses/sources"
+python3 scripts/stage_vapid_source.py "$work/licenses/sources"
 docker image rm kidontrack:0.9.0-rc1
 python3 packaging/rc1/test_setup.py "$work"
 for i in $(seq 1 60); do
