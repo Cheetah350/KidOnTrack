@@ -328,8 +328,10 @@ def save_task(b,id,owner=None):
             if not model or (not unchanged and b.title not in model['labels'].values()) or (archived and not same_model):
                 fail('Modèle de tâche invalide',422)
         if id is not None:
-            from .family import opts
+            from .family import opts,store
+            from .task_text import bump
             options=opts(c,'task_options','task_id',id)
+            previous_text=c.execute('SELECT title,description FROM tasks WHERE id=?',(id,)).fetchone()
             linked=options.get('event_id')
             if options.get('once_per_custody'):
                 routine=c.execute('SELECT start_time FROM routines WHERE id=?',(b.routine_id,)).fetchone()
@@ -355,6 +357,8 @@ def save_task(b,id,owner=None):
         if id is None: id=c.execute('INSERT INTO tasks(routine_id,title,description,due_time,recurrence,days,start_date,end_date,mode,position,active,personal_owner) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(*vals,owner)).lastrowid
         else:
             if not c.execute('UPDATE tasks SET routine_id=?,title=?,description=?,due_time=?,recurrence=?,days=?,start_date=?,end_date=?,mode=?,position=?,active=? WHERE id=?',(*vals,id)).rowcount: fail('Tâche introuvable',404)
+            if previous_text and (previous_text['title'],previous_text['description'])!=(b.title,b.description):
+                store(c,'task_options','task_id',id,bump(options))
             c.execute('DELETE FROM assignments WHERE task_id=?',(id,))
         c.execute('UPDATE tasks SET catalog_key=? WHERE id=?',(b.catalog_key,id))
         c.execute('DELETE FROM task_context WHERE task_id=? AND child_id NOT IN (SELECT value FROM json_each(?))',(id,json.dumps(b.user_ids)))

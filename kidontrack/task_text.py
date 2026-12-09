@@ -4,7 +4,35 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import db
 
 KEY = 'manual_text_variants'
+REVISION_KEY = 'manual_text_revision'
 MAX_VARIANT_BYTES = 4096
+
+
+def bump(options):
+    return {**options, REVISION_KEY: options.get(REVISION_KEY, 0) + 1}
+
+
+def preserve(previous, current):
+    return {**current, **{k: previous[k] for k in (KEY, REVISION_KEY) if k in previous}}
+
+
+def operational_options(raw):
+    """Exclude presentation-only metadata without rewriting old operational bytes."""
+    options = json.loads(raw)
+    if not any(k in options for k in (KEY, REVISION_KEY)):
+        return raw
+    operational = {k:v for k,v in options.items() if k not in (KEY, REVISION_KEY)}
+    return json.dumps(operational, ensure_ascii=False) if operational else None
+
+
+def operational_snapshot(raw):
+    if not raw:
+        return raw
+    model = json.loads(raw)
+    if 'manual_text' not in model:
+        return raw
+    model.pop('manual_text')
+    return json.dumps(model, ensure_ascii=False) if model else None
 
 
 class Edit(BaseModel):
@@ -35,7 +63,7 @@ def state(task, options):
     original=source(task,options)
     variants=options.get(KEY,{})
     return {'original':original,'variants':variants,'source':digest(original),
-            'revision':digest([original,variants])}
+            'revision':digest([original,variants,options.get(REVISION_KEY,0)])}
 
 
 def change(task, options, language, edit):
@@ -52,7 +80,7 @@ def change(task, options, language, edit):
         variants.pop(language,None)
     if len(json.dumps(variants,ensure_ascii=False,separators=(',',':')).encode())>MAX_VARIANT_BYTES:
         raise HTTPException(413,'task_text_limit')
-    return {**options,KEY:variants}
+    return bump({**options,KEY:variants}) if variants != current['variants'] else options
 
 
 def snapshot(task, options, model):
@@ -76,7 +104,6 @@ def trim_window(result):
         if not has_variants(raw):continue
         model=json.loads(raw);model.pop('manual_text')
         item['catalog_snapshot']=json.dumps(model,ensure_ascii=False) if model else None
-        if result['role']=='child':item.pop('description',None)
         removed=True
     for event in result.get('events',[]):
         if event.pop('text_variants',None):removed=True

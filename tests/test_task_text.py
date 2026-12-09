@@ -50,9 +50,9 @@ def test_variants_follow_source_and_pruning_preserves_identity(clients):
     path=f'/api/family/task-text/{tid}';state=p.get(path).json()
     assert p.put(path+'/fr',json={'revision':state['revision'],'title':'Traduction'}).status_code==200
     row=items(p)[0];oid=row['id'];saved=row['catalog_snapshot']
-    projected={'role':'child','tasks':[{'id':oid,'title':'Original','description':'','catalog_snapshot':saved,'grant':'unchanged'}]}
+    projected={'role':'child','tasks':[{'id':oid,'title':'Original','description':'Original details','catalog_snapshot':saved,'grant':'unchanged'}]}
     task_text.trim_window(projected)
-    assert projected['manual_text_limited'] and projected['tasks']==[{'id':oid,'title':'Original','catalog_snapshot':None,'grant':'unchanged'}]
+    assert projected['manual_text_limited'] and projected['tasks']==[{'id':oid,'title':'Original','description':'Original details','catalog_snapshot':None,'grant':'unchanged'}]
     old=p.get(path).json()
     assert p.put(f'/api/tasks/{tid}',json={**body,'title':'Changed source'}).status_code==200
     assert items(p)[0]['catalog_snapshot'] is None

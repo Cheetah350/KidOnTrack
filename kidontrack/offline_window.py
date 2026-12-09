@@ -119,7 +119,7 @@ def _checklist_apply(c,key,session,op,user,now,current):
     row=c.execute('SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id '
                   'WHERE o.id=? AND o.day=? AND o.archived=0 AND m.user_id=?',
                   (occurrence,str(day),user['id'])).fetchone()
-    if not row or not _checklist_eligible(c,row) or db.occurrence_revision(c,row)!=revision:
+    if not row or not _checklist_eligible(c,row) or not db.matches_occurrence_revision(c,row,revision):
         return 'conflict'
     steps=_steps(c,occurrence)
     if not steps or len(steps)!=len(op.steps) or (op.finish and not all(op.steps)):
@@ -137,19 +137,24 @@ def _checklist_apply(c,key,session,op,user,now,current):
     return 'applied'
 
 
-def _policy_digest(c, queries):
+def _policy_digest(c, queries, *, legacy_text=False):
     # Stream rows to avoid materializing a family's entire policy in RAM.
     h=hashlib.sha256()
     for sql,args in queries:
         h.update(b'[')
         for row in c.execute(sql,args):
+            if not legacy_text and sql.startswith('SELECT * FROM task_options '):
+                from .task_text import operational_options
+                raw=operational_options(row['data'])
+                if raw is None:continue
+                row=(row['task_id'],raw)
             h.update(json.dumps(list(row),ensure_ascii=False,separators=(',',':')).encode())
             h.update(b'\n')
         h.update(b']')
     return h.hexdigest()
 
 
-def _custody_policy(c, task_id, uid, memo):
+def _custody_policy(c, task_id, uid, memo, *, legacy_text=False):
     family=('offline-policy-family',uid)
     if family not in memo:
         memo[family]=_policy_digest(c,[
@@ -159,7 +164,7 @@ def _custody_policy(c, task_id, uid, memo):
             ('SELECT o.* FROM event_overrides o JOIN events e ON e.id=o.event_id WHERE e.child_id=? ORDER BY o.event_id,o.day',(uid,)),
             ('SELECT o.* FROM event_options o JOIN events e ON e.id=o.event_id WHERE e.child_id=? ORDER BY o.event_id',(uid,)),
         ])
-    task=('offline-policy-task',task_id,uid)
+    task=('offline-policy-task',task_id,uid,legacy_text)
     if task not in memo:
         memo[task]=_policy_digest(c,[
             ('SELECT * FROM tasks WHERE id=?',(task_id,)),
@@ -167,15 +172,15 @@ def _custody_policy(c, task_id, uid, memo):
             ('SELECT * FROM task_options WHERE task_id=?',(task_id,)),
             ('SELECT * FROM assignments WHERE task_id=? ORDER BY user_id',(task_id,)),
             ('SELECT * FROM task_context WHERE task_id=? ORDER BY child_id',(task_id,)),
-        ])
+        ], legacy_text=legacy_text)
     return db.digest(json.dumps([str(db.TZ),memo[family],memo[task]],separators=(',',':')))
 
 
-def _custody_revision(c,row,uid,memo):
+def _custody_revision(c,row,uid,memo,*,legacy_text=False):
     normalized=dict(row)
     normalized['archived']=0
-    return db.digest(json.dumps([db.occurrence_revision(c,normalized),
-        _custody_policy(c,row['task_id'],uid,memo)],separators=(',',':')))
+    return db.digest(json.dumps([db.occurrence_revision(c,normalized,legacy_text=legacy_text),
+        _custody_policy(c,row['task_id'],uid,memo,legacy_text=legacy_text)],separators=(',',':')))
 
 
 def _projection_groups(c,rows,uid,first,last):
@@ -228,11 +233,11 @@ def _undo_eligible(c,row,uid,day,memo):
     return True
 
 
-def _undo_revision(c,row,uid,memo):
+def _undo_revision(c,row,uid,memo,*,legacy_text=False):
     # Completed snapshots are immutable even if a parent changes the live task.
     # Bind the live policy too, not just the occurrence and checklist state.
-    return db.digest(json.dumps([db.occurrence_revision(c,row),
-        _custody_policy(c,row['task_id'],uid,memo)],separators=(',',':')))
+    return db.digest(json.dumps([db.occurrence_revision(c,row,legacy_text=legacy_text),
+        _custody_policy(c,row['task_id'],uid,memo,legacy_text=legacy_text)],separators=(',',':')))
 
 
 def _undo_apply(c,user,grant,op,current):
@@ -245,7 +250,8 @@ def _undo_apply(c,user,grant,op,current):
                   (occurrence,str(day),user['id'])).fetchone()
     memo={}
     if (not row or not _undo_eligible(c,row,user['id'],current,memo)
-            or _undo_revision(c,row,user['id'],memo)!=revision):
+            or (revision!=_undo_revision(c,row,user['id'],memo)
+                and revision!=_undo_revision(c,row,user['id'],memo,legacy_text=True))):
         return 'conflict'
     received=db.now()
     # Keep checklist checks, as in the online undo path. The next fresh
@@ -280,7 +286,7 @@ def _custody_apply(c,user,grant,op,current,checklist):
             or not custody_enabled(c,row['task_id'])):
         return 'conflict',False
     memo={}
-    if _custody_revision(c,row,uid,memo)!=revision:
+    if revision!=_custody_revision(c,row,uid,memo) and revision!=_custody_revision(c,row,uid,memo,legacy_text=True):
         return 'conflict',False
     task=c.execute('SELECT t.*,r.start_time FROM tasks t JOIN routines r ON r.id=t.routine_id '
                    'JOIN assignments a ON a.task_id=t.id WHERE t.id=? AND t.active=1 AND r.active=1 AND a.user_id=?',
@@ -428,6 +434,9 @@ def _event_revision(c,event):
     from .series_history import occurrence_revision,linked_revision
     fields.append(occurrence_revision(c,event['id'],event['day']))
     if event.get('parent_stay_id') is not None:fields.append(linked_revision(c,event['id']))
+    if event.get('home_id') is not None:
+        from .custody_history import readiness_revision
+        fields.append(readiness_revision(c,event['id']))
     return db.digest(json.dumps(fields,ensure_ascii=False,separators=(',',':')))
 
 
@@ -546,8 +555,7 @@ def router(actor, cookie):
                 revision = db.occurrence_revision(c, row)
                 item = {k: row[k] for k in (
                     'id', 'day', 'title', 'catalog_key', 'catalog_snapshot',
-                    'due_time', 'completed_at', 'completed_by')}
-                if task_text.has_variants(row['catalog_snapshot']):item['description']=row['description']
+                    'due_time', 'completed_at', 'completed_by', 'description')}
                 item['revision'] = revision
                 # Server reward baseline includes this child's accepted work;
                 # parent-attributed completions remain in the immutable baseline.
@@ -890,7 +898,7 @@ def router(actor, cookie):
                             'SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id '
                             'WHERE o.id=? AND o.day=? AND o.archived=0 AND m.user_id=?',
                             (occurrence, str(day), u['id'])).fetchone()
-                        if row and _eligible(c, row) and revision == db.occurrence_revision(c, row):
+                        if row and _eligible(c, row) and db.matches_occurrence_revision(c,row,revision):
                             received = db.now()
                             c.execute('UPDATE occurrences SET completed_at=?,completed_by=? WHERE id=?',
                                       (received, u['id'], occurrence))

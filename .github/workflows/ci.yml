@@ -246,7 +246,7 @@ jobs:
           set -euo pipefail
           mapfile -t apks < <(find mobile/android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk')
           test "${#apks[@]}" = 1
-          python scripts/check-android-notices.py "${apks[0]}" --output "$RUNNER_TEMP/android-notices.json"
+          python scripts/check-android-notices.py "${apks[0]}" --expected-inventory mobile/android/app/build/generated/kot-notice-assets/kot-notices/runtime-inventory.json --output "$RUNNER_TEMP/android-notices.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rc1-android-runtime-notices

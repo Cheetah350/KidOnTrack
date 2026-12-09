@@ -1,0 +1,128 @@
+{
+  "androidx.annotation:annotation-experimental:1.4.1:annotation-experimental::aar": {
+    "artifact": "annotation-experimental-1.4.1.aar",
+    "sha256": "6bd4c7c7476f8260cd3bdbb81183583e93fc9f790c27dea7dc314181cbf87aa0",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-experimental/1.4.1/annotation-experimental-1.4.1.pom"
+  },
+  "androidx.annotation:annotation-jvm:1.8.1:annotation-jvm::jar": {
+    "artifact": "annotation-jvm-1.8.1.jar",
+    "sha256": "9aab326d9492800991854360ac248f493ce7f7c3183519309b78ace9e240f6f6",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/annotation/annotation-jvm/1.8.1/annotation-jvm-1.8.1.pom"
+  },
+  "androidx.arch.core:core-common:2.0.0:core-common::jar": {
+    "artifact": "core-common-2.0.0.jar",
+    "sha256": "4b80b337779b526e64b0ee0ca9e0df43b808344d145f8e9b1c42a134dac57ad8",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/arch/core/core-common/2.0.0/core-common-2.0.0.pom"
+  },
+  "androidx.collection:collection:1.0.0:collection::jar": {
+    "artifact": "collection-1.0.0.jar",
+    "sha256": "9c8d117b5c2bc120a1cdfeb857e05b495b16c36013570372a708f7827e3ac9f9",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/collection/collection/1.0.0/collection-1.0.0.pom"
+  },
+  "androidx.core:core:1.1.0:core::aar": {
+    "artifact": "core-1.1.0.aar",
+    "sha256": "76c7cfbe596fe3c09a6983bf1c89e889299c08ac9a3b52ce5182a088d056647e",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/core/core/1.1.0/core-1.1.0.pom"
+  },
+  "androidx.lifecycle:lifecycle-common:2.0.0:lifecycle-common::jar": {
+    "artifact": "lifecycle-common-2.0.0.jar",
+    "sha256": "7bad7a188804adea6fa1f35d5ef99b705f20bd93ecadde484760ff86b535fefc",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-common/2.0.0/lifecycle-common-2.0.0.pom"
+  },
+  "androidx.lifecycle:lifecycle-runtime:2.0.0:lifecycle-runtime::aar": {
+    "artifact": "lifecycle-runtime-2.0.0.aar",
+    "sha256": "e4afc9e636183f6f3e0edf1cf46121a492ffd2c673075bb07f55c7a99dd43cfb",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/lifecycle/lifecycle-runtime/2.0.0/lifecycle-runtime-2.0.0.pom"
+  },
+  "androidx.versionedparcelable:versionedparcelable:1.1.0:versionedparcelable::aar": {
+    "artifact": "versionedparcelable-1.1.0.aar",
+    "sha256": "9a1d77140ac222b7866b5054ee7d159bc1800987ed2d46dd6afdd145abb710c1",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/versionedparcelable/versionedparcelable/1.1.0/versionedparcelable-1.1.0.pom"
+  },
+  "androidx.webkit:webkit:1.13.0:webkit::aar": {
+    "artifact": "webkit-1.13.0.aar",
+    "sha256": "001c836ea612e835991288a7a66877f25288e4cf5ec89729ee7ae066e3491a35",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.13.0/webkit-1.13.0.pom"
+  },
+  "org.bouncycastle:bcprov-jdk15to18:1.87:bcprov-jdk15to18::jar": {
+    "artifact": "bcprov-jdk15to18-1.87.jar",
+    "sha256": "0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d",
+    "license": "MIT (Bouncy Castle)",
+    "license_file": "BouncyCastle-1.87.txt",
+    "license_sha256": "0e01f1549c9022f406392ac2947d32223b7c2e977d21ea2f8c182fdeb4dae5fd",
+    "license_source": "https://github.com/bcgit/bc-java/blob/r1rv87/LICENSE.md",
+    "version_metadata": "https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk15to18/1.87/bcprov-jdk15to18-1.87.pom"
+  },
+  "org.jetbrains.kotlin:kotlin-stdlib-common:1.7.10:kotlin-stdlib-common::jar": {
+    "artifact": "kotlin-stdlib-common-1.7.10.jar",
+    "sha256": "19f102efe9629f8eabc63853ad15c533e47c47f91fca09285c5bde86e59f91d4",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://github.com/JetBrains/kotlin/blob/v1.7.10/license/LICENSE.txt",
+    "version_metadata": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-common/1.7.10/kotlin-stdlib-common-1.7.10.pom"
+  },
+  "org.jetbrains.kotlin:kotlin-stdlib:1.7.10:kotlin-stdlib::jar": {
+    "artifact": "kotlin-stdlib-1.7.10.jar",
+    "sha256": "e771fe74250a943e8f6346713201ff1d8cb95c3a5d1a91a22b65a9e04f6a8901",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://github.com/JetBrains/kotlin/blob/v1.7.10/license/LICENSE.txt",
+    "version_metadata": "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.7.10/kotlin-stdlib-1.7.10.pom"
+  },
+  "org.jetbrains:annotations:13.0:annotations::jar": {
+    "artifact": "annotations-13.0.jar",
+    "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.pom"
+  },
+  "org.jspecify:jspecify:1.0.0:jspecify::jar": {
+    "artifact": "jspecify-1.0.0.jar",
+    "sha256": "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://github.com/jspecify/jspecify/blob/v1.0.0/LICENSE",
+    "version_metadata": "https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.pom"
+  }
+}

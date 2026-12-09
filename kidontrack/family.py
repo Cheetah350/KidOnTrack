@@ -964,10 +964,11 @@ def router(actor,parent):
                     WHERE a.task_id=? AND e.id=? AND e.archived=0""",(id,b.stay_event_id)).fetchone()
                 if not stay or planner.Event.model_validate_json(stay['data']).kind not in ('camp','trip','stage') or c.execute('SELECT count(*) FROM assignments WHERE task_id=?',(id,)).fetchone()[0]!=1:
                     err('Choose a stay for an assigned child')
-            from .task_text import KEY
+            from .task_text import preserve,bump
             raw=opts(c,'task_options','task_id',id)
             current=b.model_dump(mode='json')
-            if KEY in raw:current[KEY]=raw[KEY]
+            current=preserve(raw,current)
+            if raw.get('steps',[])!=current.get('steps',[]):current=bump(current)
             store(c,'task_options','task_id',id,current);db.sync_pending(c)
         return {'ok':True}
     from . import free_text,task_text
@@ -1037,7 +1038,7 @@ def router(actor,parent):
                     results.append({'id':op.id,'status':previous['status'] if previous.get('request_hash')==request_hash else 'conflict'})
                     continue
                 o=c.execute('SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id WHERE o.id=? AND m.user_id=? AND o.archived=0',(op.occurrence,u['id'])).fetchone();res={'id':op.id,'status':'conflict'}
-                if o and o['day']==db.today() and o['completed_at']==op.expected and ((op.expected_revision is None and not o['undo_revision']) or op.expected_revision==db.occurrence_revision(c,o)) and (op.completed or not o['completed_at'] or o['completed_by']==u['id']):
+                if o and o['day']==db.today() and o['completed_at']==op.expected and ((op.expected_revision is None and not o['undo_revision']) or db.matches_occurrence_revision(c,o,op.expected_revision)) and (op.completed or not o['completed_at'] or o['completed_by']==u['id']):
                     incomplete = c.execute('SELECT 1 FROM task_steps WHERE occurrence_id=? AND done=0',(op.occurrence,)).fetchone()
                     if not op.completed or not incomplete:
                         if op.completed:

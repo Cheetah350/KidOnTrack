@@ -303,7 +303,7 @@ def clear_completion(c, occurrence_id):
               (secrets.token_hex(16),occurrence_id))
 
 
-def occurrence_revision(c,row,*,members=None):
+def occurrence_revision(c,row,*,members=None,legacy_text=False):
     fields=('id','task_id','day','slot','title','description','routine_name','start_time',
             'due_time','routine_position','position','mode','completed_at','completed_by','archived','catalog_key','catalog_snapshot','custody_snapshot')
     # Preserve the old revision hash for untagged rows and outstanding old grants.
@@ -313,7 +313,14 @@ def occurrence_revision(c,row,*,members=None):
         fields += ('undo_revision',)
     if members is None:members=[r[0] for r in c.execute('SELECT user_id FROM occurrence_users WHERE occurrence_id=? ORDER BY user_id',(row['id'],))]
     steps=[list(r) for r in c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(row['id'],))]
-    return digest(json.dumps([[row[f] for f in fields],members,steps],ensure_ascii=False,separators=(',',':')))
+    from .task_text import operational_snapshot
+    values = [operational_snapshot(row[f]) if f=='catalog_snapshot' and not legacy_text else row[f] for f in fields]
+    return digest(json.dumps([values,members,steps],ensure_ascii=False,separators=(',',':')))
+
+def matches_occurrence_revision(c,row,revision):
+    # Old signed capabilities can match the exact unchanged pre-upgrade snapshot.
+    # Never infer a previous translation from mutable presentation history.
+    return revision == occurrence_revision(c,row) or revision == occurrence_revision(c,row,legacy_text=True)
 
 def public_user(row): return {k:row[k] for k in ('id','username','name','role','active','color','language','password_login')}
 

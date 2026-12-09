@@ -61,25 +61,73 @@ def test_android_archive_notices_reject_missing_and_tampered_entries(tmp_path):
     import json
     import zipfile
     verify = runpy.run_path(str(ROOT / 'scripts/check-android-notices.py'))['verify']
+    policy_path = ROOT / 'licenses/android/runtime-policy.json'
+    policy = json.loads(policy_path.read_bytes())
     apk = tmp_path / 'fixture.apk'
-    notice = b'Synthetic dependency notice'
-    inventory = [{'component': 'org.bouncycastle:bcprov-jdk15to18:1.87:fixture',
-                  'sha256': 'a' * 64, 'notices': [{'file': 'bc.txt', 'sha256': hashlib.sha256(notice).hexdigest()}]}]
-    def package(payload):
+    inventory = []
+    payload = {}
+    for i,(component,decision) in enumerate(policy.items()):
+        name = f'{i}.txt'
+        raw = (policy_path.parent/decision['license_file']).read_bytes()
+        payload[name] = raw
+        inventory.append({'component':component,'artifact':decision['artifact'],'sha256':decision['sha256'],
+            'notices':[{'kind':'license','entry':'reviewed:'+decision['license_file'],'file':name,'sha256':hashlib.sha256(raw).hexdigest()}]})
+    def package(rows,files):
         with zipfile.ZipFile(apk, 'w') as archive:
             for name in ('LICENSE', 'THIRD-PARTY-NOTICES.md'):
                 archive.writestr('assets/kot-notices/' + name, (ROOT / name).read_bytes())
-            archive.writestr('assets/kot-notices/runtime-inventory.json', json.dumps(inventory))
-            if payload is not None:
-                archive.writestr('assets/kot-notices/bc.txt', payload)
-    package(notice)
-    assert verify(apk)['notice_count'] == 1
-    package(b'tampered')
-    with pytest.raises(ValueError, match='Dependency notice mismatch'):
-        verify(apk)
-    package(None)
-    with pytest.raises(KeyError):
-        verify(apk)
+            archive.writestr('assets/kot-notices/runtime-policy.json',policy_path.read_bytes())
+            archive.writestr('assets/kot-notices/runtime-inventory.json', json.dumps(rows))
+            for name,raw in files.items():archive.writestr('assets/kot-notices/'+name,raw)
+    package(inventory,payload)
+    assert verify(apk)['notice_count']==len(policy)==14
+    name=inventory[0]['notices'][0]['file']
+    package(inventory,{**payload,name:b'tampered'})
+    with pytest.raises(ValueError,match='Dependency notice mismatch'):verify(apk)
+    package(inventory,{k:v for k,v in payload.items() if k!=name})
+    with pytest.raises(KeyError):verify(apk)
+    package(inventory[1:],{k:v for k,v in payload.items() if k!=name})
+    with pytest.raises(ValueError,match='Missing or unexpected runtime component'):verify(apk)
+    package([{**inventory[0],'notices':[]},*inventory[1:]],{k:v for k,v in payload.items() if k!=name})
+    with pytest.raises(ValueError,match='Missing dependency license'):verify(apk)
+    binary=b'\xca\xfe\xba\xbe\x00\x00\x00\x00'
+    fake={**inventory[0]['notices'][0],'sha256':hashlib.sha256(binary).hexdigest()}
+    package([{**inventory[0],'notices':[fake]},*inventory[1:]],{**payload,name:binary})
+    with pytest.raises(ValueError,match='not UTF-8 text'):verify(apk)
+    fake={**fake,'sha256':hashlib.sha256(b'Fake license').hexdigest()}
+    package([{**inventory[0],'notices':[fake]},*inventory[1:]],{**payload,name:b'Fake license'})
+    with pytest.raises(ValueError,match='differs from reviewed text'):verify(apk)
+    package(inventory,payload)
+    external=tmp_path/'expected.json';external.write_text(json.dumps(inventory[1:]))
+    with pytest.raises(ValueError,match='differs from resolved staging'):verify(apk,external)
+
+
+def test_android_stage_rejects_unreviewed_bytes_and_collects_nested_text(tmp_path,monkeypatch):
+    import io,json,zipfile
+    m=runpy.run_path(str(ROOT/'scripts/check-android-notices.py'))
+    stage=m['stage'];policy_file=tmp_path/'runtime-policy.json'
+    monkeypatch.setitem(stage.__globals__,'POLICY',policy_file)
+    license_file=tmp_path/'Apache-2.0.txt'
+    license_file.write_bytes((ROOT/'licenses/android/Apache-2.0.txt').read_bytes())
+    component='fixture:example:1.0:example::aar';artifact=tmp_path/'example.aar'
+    jar=io.BytesIO()
+    with zipfile.ZipFile(jar,'w') as z:
+        z.writestr('org/example/LICENSE.class',b'\xca\xfe\xba\xbe')
+        z.writestr('META-INF/NOTICE.txt',b'Example copyright notice')
+    with zipfile.ZipFile(artifact,'w') as z:
+        z.writestr('classes.jar',jar.getvalue())
+        z.writestr('META-INF/LICENSE.txt',b'Example included license')
+    policy={component:{'artifact':artifact.name,'sha256':hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                      'license':'Apache-2.0','license_file':license_file.name,'license_sha256':hashlib.sha256(license_file.read_bytes()).hexdigest()}}
+    policy_file.write_text(json.dumps(policy))
+    with pytest.raises(ValueError,match='component set'):stage({},tmp_path/'missing')
+    out=tmp_path/'stage'
+    rows=stage({component:str(artifact)},out)
+    assert len(rows[0]['notices'])==3
+    assert {x['entry'] for x in rows[0]['notices']}=={'reviewed:Apache-2.0.txt','META-INF/LICENSE.txt','classes.jar!/META-INF/NOTICE.txt'}
+    assert (out/'runtime-policy.json').read_bytes()==policy_file.read_bytes()
+    artifact.write_bytes(artifact.read_bytes()+b'tamper')
+    with pytest.raises(ValueError,match='Unreviewed runtime artifact bytes'):stage({component:str(artifact)},tmp_path/'bad')
 
 
 def test_windows_nuget_notice_inventory_from_published_manifest(tmp_path):

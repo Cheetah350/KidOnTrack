@@ -77,6 +77,13 @@ async function run(){
     await assert.rejects(gateway.api('/tasks'),e=>e.message==='Session expirée');
     // Render user-authored text only from the selected language's own field.
     const free=source.split('\n').find(line=>line.startsWith('const freeTextLabel='));
+    const taskPresentation=source.slice(source.indexOf('const taskModel='),source.indexOf('const taskTitle='));
+    for(const language of ['fr','nl','de']){
+        const {taskDescription}=new Function('language','catalogItem',taskPresentation+'\nreturn {taskDescription};')(language,()=>null);
+        const original={description:'Original instruction',catalog_snapshot:null};
+        assert.equal(taskDescription(original),'Original instruction');
+        assert.equal(taskDescription({...original,catalog_snapshot:JSON.stringify({manual_text:{fr:{description:'Consigne'}}})}),language==='fr'?'Consigne':'Original instruction');
+    }
     const counts=source.slice(source.indexOf('function localizedCount('),source.indexOf('// Explicit system identity'));
     for(const code of ['en','fr','nl','de','es']){
         const dict=JSON.parse(fs.readFileSync(path.join(__dirname,'../kidontrack/static/locales/'+code+'.json'),'utf8'));
