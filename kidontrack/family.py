@@ -507,8 +507,10 @@ def task_permitted(c,t,uid,d):
         if instant not in homes:homes[instant]=planner.context_at(c,uid,instant)['home_id']
         return homes[instant]
     def effective_stay(event_id,event):
+        if event.kind not in ('camp','trip','stage'):return False
         if event.home_id is not None and home_at(at)!=event.home_id:return False
-        return any(left<=at<right and (effective.home_id is None or home_at(left)==effective.home_id)
+        return any(effective.kind in ('camp','trip','stage') and left<=at<right
+                   and (effective.home_id is None or home_at(left)==effective.home_id)
                    for effective,_,left,right in overlapping(c,event_id,event,at,at+timedelta(seconds=1)))
     if stay_id := o.get('stay_event_id'):
         stay = c.execute('SELECT data FROM events WHERE id=? AND child_id=? AND archived=0',(stay_id,uid)).fetchone()
@@ -530,7 +532,8 @@ def task_permitted(c,t,uid,d):
         # Ordinary lessons and activities cannot suspend a routine. Avoid parsing
         # their JSON and fetching an options row for every task on every day.
         for row in c.execute("""SELECT e.id,e.data FROM events e JOIN event_options o ON o.event_id=e.id
-                WHERE e.child_id=? AND e.archived=0 AND json_extract(o.data,'$.routine') IN ('suspend','replace')""",(uid,)):
+                WHERE e.child_id=? AND e.archived=0 AND json_extract(o.data,'$.routine') IN ('suspend','replace')
+                AND json_extract(e.data,'$.kind') IN ('camp','trip','stage')""",(uid,)):
             e=planner.Event.model_validate_json(row['data'])
             if effective_stay(row['id'],e):return False
     return True

@@ -68,6 +68,7 @@ def migrate(c):
         recorded TEXT, data TEXT)""")
     c.execute('CREATE INDEX IF NOT EXISTS idx_custody_versions_child ON custody_versions(child_id,recorded DESC,id DESC)')
     c.execute('CREATE INDEX IF NOT EXISTS idx_custody_versions_pending ON custody_versions(recorded,id)')
+    c.execute('CREATE INDEX IF NOT EXISTS idx_custody_versions_entity_revision ON custody_versions(child_id,entity,id)')
     baseline=c.execute('INSERT OR IGNORE INTO custody_history_meta(id,baseline) VALUES(1,NULL)').rowcount
     for table in TABLES:
         child,key,day,data=parts(table,'r')
@@ -97,6 +98,23 @@ def migrate(c):
     # because it would otherwise move dependent option/override ownership.
     c.execute("""CREATE TRIGGER IF NOT EXISTS kot_history_event_owner BEFORE UPDATE OF child_id ON events
         WHEN OLD.child_id<>NEW.child_id BEGIN SELECT RAISE(ABORT,'Event owner is immutable'); END""")
+
+
+def readiness_revision(c, event_id):
+    """Monotonic configuration identity for the event's own child.
+
+    Fixed custody depends on homes and rules. School-relative custody also
+    depends on the child's journaled planner inputs. Conservatively invalidate
+    that child's grants on any such edit; never use another child's history.
+    Exact entity lookups keep work independent of journal length.
+    """
+    uid = c.execute('SELECT child_id FROM events WHERE id=?', (event_id,)).fetchone()[0]
+    school_bound = c.execute("""SELECT 1 FROM custody WHERE child_id=? AND (
+        COALESCE(json_extract(data,'$.start_anchor'),'fixed')<>'fixed' OR
+        COALESCE(json_extract(data,'$.end_anchor'),'fixed')<>'fixed') LIMIT 1""", (uid,)).fetchone()
+    entities = TABLES if school_bound else ('homes', 'custody')
+    return max(c.execute('SELECT COALESCE(MAX(id),0) FROM custody_versions WHERE child_id=? AND entity=?',
+                         (uid, entity)).fetchone()[0] for entity in entities)
 
 
 def finalize(c,at=None):

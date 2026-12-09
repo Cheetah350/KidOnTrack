@@ -1,5 +1,11 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — 2026-12-09: Astra differential corrective candidate
+
+- Bind offline readiness grants to monotonic child custody history; prevent converted stays from replacing routines; index exact series/date history lookups; compare batch duplicate events semantically.
+- Strengthen WebKit qualification of revoked offline profiles and unsaved administrative drafts; candidate browser execution pending CI.
+- Record the [independent audit](docs/ASTRA-AUDIT-RC1-DIFFERENTIAL.md) and [resolution evidence](docs/ASTRA-AUDIT-RC1-DIFFERENTIAL-RESOLUTION.md). No release authorization.
+
 ## RC1 — internal review of occurrence revisions and stay scope
 
 - Bind occurrence reviews and offline readiness grants to recorded revision history, prevent stale actions after edit/revert, align stay routines with agenda home admission. Three reproduced regressions corrected; 197 distinct local tests passed. Exact-candidate CI pending. [Audit dossier](docs/RC1-INTERNAL-AUDIT-HANDOFF.md).

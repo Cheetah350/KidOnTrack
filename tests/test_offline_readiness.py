@@ -17,10 +17,12 @@ EVENT = dict(id=1, day='2026-12-03', title='Training', kind='sport',
 def c():
     with sqlite3.connect(':memory:') as conn:
         conn.execute('PRAGMA foreign_keys=ON')
-        conn.execute('CREATE TABLE events(id INTEGER PRIMARY KEY,data TEXT,archived INTEGER NOT NULL DEFAULT 0)')
+        conn.execute('CREATE TABLE events(id INTEGER PRIMARY KEY,child_id INTEGER NOT NULL DEFAULT 1,data TEXT,archived INTEGER NOT NULL DEFAULT 0)')
         conn.execute("INSERT INTO events(id,data) VALUES(1,'{}')")
         conn.execute('CREATE TABLE event_overrides(event_id INTEGER,day TEXT,data TEXT)')
         conn.execute('CREATE TABLE history_log(id INTEGER PRIMARY KEY,entity TEXT,entity_id INTEGER)')
+        conn.execute('CREATE TABLE custody(child_id INTEGER,data TEXT)')
+        conn.execute('CREATE TABLE custody_versions(id INTEGER PRIMARY KEY,child_id INTEGER,entity TEXT)')
         from kidontrack.series_history import migrate as migrate_series
         migrate_series(conn)
         conn.execute('''CREATE TABLE ready_states(event_id INTEGER, day TEXT, anchor TEXT,

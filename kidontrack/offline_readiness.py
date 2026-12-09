@@ -52,8 +52,10 @@ def describe(c, event, anchor, zone):
         LEFT JOIN ready_revisions r ON r.event_id=? AND r.day=? AND r.anchor=?''', (*args, *args)).fetchone()
     fields = [event[k] for k in ('id','day','title','kind','start','end','preparation','departure','home_id')]
     from .series_history import occurrence_revision
+    from .custody_history import readiness_revision
     fields.extend((anchor, str(zone), context.get('home_id'), row[0], row[1],
-                   occurrence_revision(c,event['id'],event['day'])))
+                   occurrence_revision(c,event['id'],event['day']),
+                   readiness_revision(c,event['id'])))
     revision = hashlib.sha256(json.dumps(fields, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
     return {'anchor': anchor, 'day': at.astimezone(zone).date().isoformat(),
             'at': at.isoformat(), 'ready': row[0] == stamp(event[anchor]), 'revision': revision}

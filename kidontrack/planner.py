@@ -693,9 +693,13 @@ def router(actor,parent):
             for event in b.events:
                 require_child(c,event.child_id)
                 require_home(c,event.child_id,event.home_id)
-                if c.execute('SELECT 1 FROM events WHERE child_id=? AND archived=0 AND data=?',
-                             (event.child_id,event.model_dump_json())).fetchone():
-                    err('batch_duplicate',409)
+                key=canonical(event)
+                # Required title prefilter; compare validated semantic values,
+                # including defaults, independently of JSON representation.
+                for row in c.execute("""SELECT data FROM events WHERE child_id=? AND archived=0
+                    AND json_extract(data,'$.title')=?""",(event.child_id,event.title)):
+                    if canonical(Event.model_validate_json(row['data']))==key:
+                        err('batch_duplicate',409)
             ids=[save_event(c,event,refresh=False)['id'] for event in b.events]
             db.sync_pending(c)
         return {'ids':ids}

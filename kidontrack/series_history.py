@@ -7,6 +7,7 @@ def migrate(c):
         id INTEGER PRIMARY KEY,event_id INTEGER NOT NULL REFERENCES events(id),
         changed TEXT NOT NULL,action TEXT NOT NULL,day TEXT,data TEXT,archived INTEGER NOT NULL)""")
     c.execute('CREATE INDEX IF NOT EXISTS series_versions_event ON series_versions(event_id,id)')
+    c.execute('CREATE INDEX IF NOT EXISTS series_versions_event_day ON series_versions(event_id,day,id)')
     # Baseline snapshots are distinguishable from historically observed edits.
     c.execute("""INSERT INTO series_versions(event_id,changed,action,data,archived)
         SELECT e.id,?,'baseline',e.data,e.archived FROM events e
@@ -36,10 +37,13 @@ def migrate(c):
 
 def occurrence_revision(c,event_id,day):
     """Monotonic history identity for a series and the selected civil date."""
-    return tuple(c.execute("""SELECT
-        (SELECT MAX(id) FROM series_versions WHERE event_id=? AND (day IS NULL OR day=?)),
+    # Two exact index lookups instead of walking unrelated exception dates.
+    series, selected, options = c.execute("""SELECT
+        (SELECT MAX(id) FROM series_versions WHERE event_id=? AND day IS NULL),
+        (SELECT MAX(id) FROM series_versions WHERE event_id=? AND day=?),
         (SELECT MAX(id) FROM history_log WHERE entity='event_options' AND entity_id=?)""",
-        (event_id,str(day),event_id)).fetchone())
+        (event_id,event_id,str(day),event_id)).fetchone()
+    return max((v for v in (series, selected) if v is not None), default=None), options
 
 def versions(c,event_id,before=None,limit=100):
     if not c.execute('SELECT 1 FROM events WHERE id=?',(event_id,)).fetchone():planner.err('Not found',404)

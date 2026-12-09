@@ -252,7 +252,8 @@ def attest_offline(page, origin, identity):
 def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     if webkit != (origin is not None) or (webkit and fault is None):
         raise RuntimeError('WebKit requires the real HTTPS fault and origin fixtures')
-    parent = browser.new_page(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
+    parent_context = browser.new_context(base_url=url, locale='fr-BE', viewport={'width': 1280, 'height': 900})
+    parent = parent_context.new_page()
     alex_context = browser.new_context(base_url=url, locale='fr-BE', viewport={'width': 390, 'height': 844})
     alex = alex_context.new_page()
     errors = []
@@ -362,6 +363,26 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     parent.locator('#nav a[href="#routines"]').click()
     parent.locator('[data-action="edit-routine"][data-id=""]').click()
     expect(parent.locator('#editor button[type="submit"]')).to_be_disabled()
+    if origin:
+        # D05: an unsaved offline administrative edit must not survive the
+        # destruction of its renderer, even with the same cached profile.
+        form.locator('#f-name').fill('D05 unsaved offline draft')
+        expect(form.locator('#f-name')).to_have_value('D05 unsaved offline draft')
+        parent.close()
+        parent = parent_context.new_page()
+        parent.on('pageerror', lambda error: record_error('parent reopened', error))
+        parent.on('request', lambda request: external.append(request.url)
+                  if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
+        navigation = parent.goto('/')
+        assert navigation is not None and navigation.status == 200
+        expect(parent.get_by_role('heading', name=french['offline'], exact=True)).to_be_visible()
+        attest_offline(parent, origin, parent_identity)
+        parent.locator('#nav a[href="#routines"]').click()
+        parent.locator('[data-action="edit-routine"][data-id=""]').click()
+        expect(parent.locator('#editor #f-name')).to_have_value('')
+        expect(parent.locator('#editor button[type="submit"]')).to_be_disabled()
+        assert fault.write_count() == baseline_writes + 1
+        print('WebKit D05 parent draft absent after offline renderer restart PASS', flush=True)
     parent.locator('#cancel').click()
     if origin:
         origin.assert_stopped()
@@ -556,12 +577,111 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     print('Browser rewards PASS (request, grant, private progress)')
     stage = 'revocation'
     if webkit:
-        wait_for_predicate(alex, '!busy && !pendingRender && !authenticating')
-    api(parent, 'DELETE', '/api/devices/' + child_device)
-    alex.reload()
-    expect(alex.get_by_role('heading', name=english['Connexion'], exact=True)).to_be_visible()
-    assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
-    print('Browser offline PASS (agenda, equipment, queued completion, reconnection, revocation purge)')
+        # D05: prepare a new real child intention while the origin is stopped.
+        # Keep the existing browser profile; never inject or erase its cache.
+        private_title = 'D05 private child task'
+        task = api(parent, 'POST', '/api/tasks', {
+            'routine_id': routines[0]['id'], 'title': private_title,
+            'start_date': today, 'user_ids': [uid], 'recurrence': 'once',
+        })
+        peer = api(parent, 'POST', '/api/users', {
+            'username': 'release-casey', 'name': 'Casey', 'password': 'synthetic-child-fixture',
+        })['id']
+        alex.locator('#nav a[href="#today"]').click()
+        settled_dashboard(alex, english, child=True)
+        wait_for_predicate(alex, "OfflineWindow.get()?.window.tasks.some(t=>t.title==='D05 private child task')",
+                           timeout_ms=45000)
+        child_identity = offline_identity(alex)
+        origin.stop()
+        navigation = alex.reload()
+        assert navigation is not None and navigation.status == 200
+        expect(alex.get_by_role('heading', name=english['offline'], exact=True)).to_be_visible()
+        attest_offline(alex, origin, child_identity)
+        alex.get_by_role('checkbox', name=private_title, exact=True).check()
+        wait_for_predicate(alex, 'OfflineWindow.get()?.queue.length === 1')
+        pending_id = alex.evaluate('OfflineWindow.get().queue[0].id')
+        alex.close()
+        # Prevent any background request before the real server revocation.
+        alex_context.set_offline(True)
+        origin.start()
+        api(parent, 'DELETE', '/api/devices/' + child_device)
+        alex_context.set_offline(False)
+
+        def reopen_child():
+            page = alex_context.new_page()
+            page.on('pageerror', lambda error: record_error('child D05 reopened', error))
+            page.on('request', lambda request: external.append(request.url)
+                    if request.url.startswith(('http:', 'https:')) and not request.url.startswith(url + '/') else None)
+            return page
+
+        alex = reopen_child()
+        with alex.expect_response(lambda response: response.url == url+'/api/me' and response.status == 401):
+            alex.goto('/')
+        expect(alex.get_by_role('heading', name=english['Connexion'], exact=True)).to_be_visible()
+        wait_for_predicate(alex, 'OfflineWindow.isLocked() && OfflineWindow.get() === null')
+        locked_generation = alex.evaluate('OfflineWindow.captureGeneration()')
+        assert locked_generation.startswith('revoked:')
+        assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
+        origin.stop()
+        alex.close()
+        alex = reopen_child()
+        navigation = alex.goto('/')
+        assert navigation is not None and navigation.status == 200
+        expect(alex.get_by_role('heading', name=english['Connexion'], exact=True)).to_be_visible()
+        assert alex.evaluate('OfflineWindow.isLocked() && OfflineWindow.get() === null && OfflineParent.get() === null')
+        assert alex.evaluate('OfflineWindow.captureGeneration()') == locked_generation
+        assert alex.evaluate('OfflineWindow.recoveryOwner()') == {'id': uid, 'role': 'child'}
+        expect(alex.locator('#header')).to_be_hidden()
+        expect(alex.get_by_text(private_title, exact=True)).to_have_count(0)
+        expect(alex.get_by_text('Departure fixture', exact=True)).to_have_count(0)
+        # Inspect only the pending operation ID, not private snapshot contents.
+        assert alex.evaluate("""async () => {
+            const database = await new Promise((resolve,reject)=>{
+                const request=indexedDB.open('kot-offline-window-v1',1);
+                request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+            });
+            try {
+                return await new Promise((resolve,reject)=>{
+                    const request=database.transaction('state','readonly').objectStore('state').get('current');
+                    request.onsuccess=()=>resolve(request.result.queue.map(op=>op.id));
+                    request.onerror=()=>reject(request.error);
+                });
+            } finally {database.close();}
+        }""") == [pending_id]
+        origin.assert_stopped()
+        attest_shell_json(alex, 'en')
+        print('WebKit D05 revoked profile remains locked after offline renderer restart PASS', flush=True)
+        origin.start()
+
+        def submit_invitation(user_id):
+            invitation = api(parent, 'POST', '/api/pairing', {'user_id': user_id})
+            if not alex.locator('#pair-form').is_visible():
+                alex.locator('#pair-open').click()
+            alex.locator('#pair-token').fill(invitation['token'])
+            alex.locator('#pair-form button').click()
+
+        submit_invitation(peer)
+        wait_for_predicate(alex, "!!document.querySelector('#pair-error')?.textContent && !authenticating")
+        assert alex.evaluate('OfflineWindow.isLocked() && OfflineWindow.get() === null')
+        assert alex.evaluate('OfflineWindow.captureGeneration()') == locked_generation
+        submit_invitation(uid)
+        wait_for_predicate(alex, f'me?.id === {int(uid)} && paired === true && !authenticating')
+        settled_dashboard(alex, english, child=True)
+        wait_for_predicate(alex, "OfflineWindow.get()?.conflicts.some(op=>op.id==="+json.dumps(pending_id)+" && !Object.hasOwn(op,'grant'))")
+        assert alex.evaluate('!OfflineWindow.isLocked() && OfflineWindow.get().queue.length === 0')
+        with db.tx() as connection:
+            assert not connection.execute('SELECT 1 FROM sync_ops WHERE user_id=? AND op_id=?',
+                                          (uid, 'v1:' + pending_id)).fetchone()
+            assert not connection.execute('SELECT 1 FROM occurrences WHERE task_id=? AND completed_at IS NOT NULL',
+                                          (task['id'],)).fetchone()
+            assert not connection.execute('SELECT 1 FROM sessions WHERE user_id=?',(peer,)).fetchone()
+        print('WebKit D05 wrong account refused; same-account intent retained without old replay rights PASS', flush=True)
+    else:
+        api(parent, 'DELETE', '/api/devices/' + child_device)
+        alex.reload()
+        expect(alex.get_by_role('heading', name=english['Connexion'], exact=True)).to_be_visible()
+        assert alex.evaluate("localStorage.getItem('kot-offline-v2')") is None
+    print('Browser offline PASS (agenda, equipment, queued completion, reconnection, revocation lock)')
 
     if webkit:
         assert not errors, errors
