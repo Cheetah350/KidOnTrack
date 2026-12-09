@@ -52,3 +52,13 @@ condition = "AND"
 regexTarget = "secret"
 regexes = ['''^06d775951016f63f0d0d6dd8babd333fc2f831f0769fd5db2e1ec8cfbbccc70f$''']
 paths = ['''^(?:\./)?scripts/verify_mpl_runtime\.py$''']
+
+# Public upstream Git blob for the py-vapid 1.9.6 test source, not a credential.
+# Limit the reviewed false positive to the historical registry line and rule.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Reviewed public py-vapid upstream test source Git blob"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*'py_vapid/tests/test_vapid\.py': '59b78ae9bb9bf8b867a2fc66bed9d47572556311',\s*$''']
+paths = ['''^(?:\./)?scripts/stage_vapid_source\.py$''']

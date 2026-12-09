@@ -60,3 +60,39 @@ def test_public_wheel_digest_exception_is_exact():
     assert path_rule.fullmatch(path) and path_rule.fullmatch("./" + path)
     assert not path_rule.fullmatch("other/" + path)
     assert not path_rule.fullmatch("kidontrack/reminders.py")
+
+
+def test_public_upstream_test_source_blob_exception_is_exact():
+    import runpy
+    import tarfile
+
+    config = tomllib.loads((ROOT / '.gitleaks.toml').read_text(encoding='utf-8'))
+    assert config['extend']['useDefault'] is True
+    entries = [item for item in config['allowlists']
+               if item.get('description') == 'Reviewed public py-vapid upstream test source Git blob']
+    assert len(entries) == 1
+    entry = entries[0]
+    assert set(entry) == {'description', 'condition', 'targetRules', 'regexTarget', 'regexes', 'paths'}
+    assert entry['condition'] == 'AND'
+    assert entry['targetRules'] == ['generic-api-key']
+    assert entry['regexTarget'] == 'line'
+    assert len(entry['regexes']) == len(entry['paths']) == 1
+    line_rule, path_rule = re.compile(entry['regexes'][0]), re.compile(entry['paths'][0])
+    path = 'scripts/stage_vapid_source.py'
+    member = 'py_vapid/tests/test_vapid.py'
+    registry = runpy.run_path(str(ROOT / path))
+    identity = registry['FILES'][member]
+    lines = [line for line in (ROOT / path).read_text(encoding='utf-8').splitlines()
+             if line.lstrip().startswith(repr(member) + ': ')]
+    assert len(lines) == 1 and line_rule.fullmatch(lines[0])
+    archive = ROOT / 'licenses/sources' / registry['ARCHIVE']
+    registry['verify_archive'](archive)
+    with tarfile.open(archive, 'r:gz') as source:
+        with source.extractfile(registry['PREFIX'] + member) as stream:
+            assert registry['blob'](stream.read()) == identity
+    assert path_rule.fullmatch(path) and path_rule.fullmatch('./' + path)
+    assert not path_rule.fullmatch('other/' + path)
+    assert not path_rule.fullmatch('scripts/verify_mpl_runtime.py')
+    assert not line_rule.fullmatch(lines[0].replace(identity, '0' * 40))
+    assert not line_rule.fullmatch(lines[0].replace(member, 'other.py'))
+    assert not line_rule.fullmatch(lines[0] + ' # unrelated content')
