@@ -49,11 +49,11 @@ jobs:
       - name: Package backend
         run: |
           python -m py_compile windows/server_backend.py windows/lan_discovery.py windows/discovery_client.py
-          python -m PyInstaller --noconfirm --clean --onedir --name KidOnTrack.Backend --paths . --add-data "kidontrack/static;kidontrack/static" --collect-all tzdata --collect-submodules uvicorn windows/server_backend.py
+          python -m PyInstaller --noconfirm --clean --onedir --name KidOnTrack.Backend --paths . --additional-hooks-dir windows/pyinstaller-hooks --add-data "kidontrack/static;kidontrack/static" --collect-all tzdata --collect-submodules uvicorn windows/server_backend.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package independent discovery helper
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --name KidOnTrack.Discovery --paths . windows/discovery_client.py
+          python -m PyInstaller --noconfirm --clean --onedir --name KidOnTrack.Discovery --paths . --additional-hooks-dir windows/pyinstaller-hooks windows/discovery_client.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish unsigned Windows x64 applications (ephemeral shell fixture)
         run: |
@@ -77,6 +77,14 @@ jobs:
           python scripts/stage-windows-notices.py out/server
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/stage-windows-notices.py out/client
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify actual frozen archives, LGPL replacement and corresponding source
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP "zeroconf-0.154.0.tar.gz"
+          Invoke-WebRequest -Uri "https://files.pythonhosted.org/packages/source/z/zeroconf/zeroconf-0.154.0.tar.gz" -OutFile $source -TimeoutSec 60
+          python scripts/stage-windows-frozen.py out/server server $source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/stage-windows-frozen.py out/client client $source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

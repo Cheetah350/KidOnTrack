@@ -174,9 +174,13 @@ def serve(directory):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info', 'prepare-renewal', 'replace-tls', 'announce-lan', 'pdf-extract'])
+    parser.add_argument('action', choices=['init', 'serve', 'check', 'prepare-tls', 'identity-info', 'prepare-renewal', 'replace-tls', 'announce-lan', 'pdf-extract', 'check-zeroconf'])
     action = parser.parse_args().action
     try:
+        if action == 'check-zeroconf':
+            from windows.discovery_runtime import report
+            print(json.dumps(report()),flush=True)
+            return 0
         if action == 'pdf-extract':
             from kidontrack.pdf_extract import main as extract_pdf
             return extract_pdf()

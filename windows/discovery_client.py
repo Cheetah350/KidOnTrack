@@ -105,6 +105,10 @@ def browse(interfaces, *, factory=None, browser_factory=None, clock=time.monoton
 
 def main():
     try:
+        if sys.argv[1:] == ['--check-zeroconf']:
+            from windows.discovery_runtime import report
+            print(json.dumps(report()),flush=True)
+            return 0
         raw=sys.stdin.readline(2049)
         if len(raw)>2048:
             raise ValueError('Input too long')
