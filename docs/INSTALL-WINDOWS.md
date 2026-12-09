@@ -59,3 +59,15 @@ For user-controlled replacement, first stop the server tray/backend or client/di
 The installer preflight also requires the staged frozen inventory, the pinned source archive and the original replacement receipt. It reopens the actual PyInstaller archives and rehashes the companion payload before compiling either role. A changed or missing file, archive or source refuses compilation. Use the same trusted PyInstaller build environment. This verifies consistency with staging; it is not an independent signature on the build report or proof of legal clearance. Production-signing steps that alter binaries require new final artifact evidence, not a bypass of the check.
 
 Before local installer preflight, stage the two checksum-pinned MPL source archives into each publish tree using `python scripts/stage_mpl_sources.py fetch out/server/licenses/sources` and `python scripts/stage_mpl_sources.py fetch out/client/licenses/sources`. This uses HTTPS on the build host only, never on a family device; the preflight verifies the bytes again without downloading. See [license register](LICENSE-AUDIT.md) for the remaining py-vapid and other corresponding-source obligations. The version check on the CI build environment does not by itself prove wheel-to-source byte equivalence or complete frozen component attribution.
+
+For the additional package-byte correspondence gate, in the same trusted Python/PyInstaller build environment, after the two sdist archives are staged, for **each** role (server/client):
+
+```powershell
+$role = 'server'  # Repeat with client.
+python scripts/verify_mpl_runtime.py fetch-wheel "out/$role/licenses/sources"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+python scripts/verify_mpl_runtime.py compare "out/$role/licenses/sources" | Set-Content -Encoding utf8 "out/$role/licenses/mpl-build-inputs.json"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
+
+The first command downloads only the exact pinned pure-Python wheel on the build host; the second reads the actual installed package files against the sdists/wheel without extracting or importing upstream code. Installer validation recomputes the receipt and refuses missing or mismatched evidence. This verifies build input package bytes, not complete frozen bytecode-to-source or legal clearance. See [license audit](LICENSE-AUDIT.md). No Internet requirement on the installed client.

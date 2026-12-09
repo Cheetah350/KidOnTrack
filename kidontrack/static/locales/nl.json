@@ -687,7 +687,7 @@
   "task_text_help": "Kies een taal en vul alleen de gewenste vertalingen in. Lege velden gebruiken de oorspronkelijke tekst. Sla op voordat je van taal verandert.",
   "task_text_stale": "De oorspronkelijke tekst is gewijzigd. Controleer deze varianten voordat je opnieuw opslaat.",
   "task_text_limit": "De varianten overschrijden de opslaglimiet.",
-  "task_text_offline_limit": "Sommige vertalingen konden niet worden opgeslagen. De oorspronkelijke tekst wordt getoond.",
+  "task_text_offline_limit": "Sommige vertalingen konden niet worden weergegeven. De oorspronkelijke tekst wordt getoond.",
   "duration_days_one": "{count} dag",
   "duration_days_other": "{count} dagen",
   "push_snooze_minutes": "Over {count} min",

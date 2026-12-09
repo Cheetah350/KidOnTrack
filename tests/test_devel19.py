@@ -152,3 +152,26 @@ def test_event_projection_budget_keeps_original_and_reports_fallback(clients):
         assert not planner.agenda(c,uid,d,d).get('manual_text_limited')
     row={'title':'Original'};budget.add(row,{'text_variants':{'fr':'Activité'}})
     assert row=={'title':'Original'} and budget.limited
+
+
+def test_note_projection_has_shared_budget_and_preserves_originals(clients,monkeypatch):
+    from kidontrack import free_text
+    p=clients;uid=create_child(p,'Alex')
+    for body in ('Original one','Original two','Original three'):
+        note=p.post('/api/family/notes',json={'child_id':uid,'body':body,'kind':'note'})
+        assert note.status_code==200,note.text
+        path=f"/api/family/free-text/note/{note.json()['id']}"
+        assert p.put(path+'/nl',json={'revision':p.get(path).json()['revision'],'text':'Variant'}).status_code==200
+    normal=free_text.Projection
+    size=len(json.dumps({'text_variants':{'nl':'Variant'}},ensure_ascii=False).encode())
+    monkeypatch.setattr(free_text,'Projection',lambda:normal(size))
+    with child('Alex') as kid:
+        result=kid.get('/api/family/notes',params={'child_id':uid})
+        assert result.status_code==200,result.text
+        rows=result.json()
+        assert [r['body'] for r in rows]==['Original three','Original two','Original one']
+        assert rows[0]['text_variants']=={'nl':'Variant'}
+        assert 'manual_text_limited' not in rows[0]
+        assert all(r['manual_text_limited'] and 'text_variants' not in r for r in rows[1:])
+    monkeypatch.setattr(free_text,'Projection',normal)
+    assert all(r['text_variants']=={'nl':'Variant'} for r in p.get('/api/family/notes',params={'child_id':uid}).json())

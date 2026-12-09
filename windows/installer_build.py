@@ -3,6 +3,7 @@
 No downloads, signing, installation, profile reads or CI invocation.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 from runpy import run_path
@@ -111,8 +112,17 @@ def main(argv=None):
         for role in roles:
             verify_frozen(ROOT / 'out' / role, role)
         verify_sources = run_path(str(ROOT / 'scripts' / 'stage_mpl_sources.py'))['verify']
+        mpl = run_path(str(ROOT / 'scripts' / 'verify_mpl_runtime.py'))
         for role in roles:
-            verify_sources(ROOT / 'out' / role / 'licenses' / 'sources')
+            sources = ROOT / 'out' / role / 'licenses' / 'sources'
+            verify_sources(sources)
+            mpl['verify_wheel'](sources)
+            # This proves correspondence of build inputs, not frozen bytecode.
+            report = ROOT / 'out' / role / 'licenses' / 'mpl-build-inputs.json'
+            if not report.is_file() or report.stat().st_size > 1024 * 1024:
+                raise ValueError('Missing or oversized MPL correspondence report')
+            if json.loads(report.read_text(encoding='utf-8-sig')) != mpl['compare'](sources):
+                raise ValueError('MPL build inputs changed since staging')
         if args.compiler:
             for role in roles:
                 subprocess.run([str(args.compiler), '/DValidatedPublish=1',

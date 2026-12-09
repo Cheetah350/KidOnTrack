@@ -687,7 +687,7 @@
   "task_text_help": "Choisis une langue, puis saisis uniquement les traductions souhaitées. Les champs vides utilisent le texte original. Enregistre avant de changer de langue.",
   "task_text_stale": "Le texte original a changé. Vérifie ces variantes avant de les enregistrer de nouveau.",
   "task_text_limit": "Les variantes dépassent la limite de stockage.",
-  "task_text_offline_limit": "Certaines traductions n’ont pas pu être mises en cache. Le texte original est affiché.",
+  "task_text_offline_limit": "Certaines traductions n’ont pas pu être affichées. Le texte original est affiché.",
   "duration_days_one": "{count} jour",
   "duration_days_other": "{count} jours",
   "push_snooze_minutes": "Dans {count} min",

@@ -900,12 +900,15 @@ def router(actor,parent):
     @r.get('/notes')
     def notes(child_id:int,u=Depends(actor)):
         planner.scope(u,child_id)
-        from .free_text import latest,project
+        from .free_text import latest,project,Projection
+        budget=Projection()
         with db.tx(snapshot=True) as c:
             rows=[dict(x) for x in c.execute('SELECT n.*,u.name author_name FROM family_notes n JOIN users u ON u.id=n.author WHERE child_id=? ORDER BY id DESC LIMIT 100',(child_id,))]
             for row in rows:
                 _,variants=latest(c,'note_text',row['id'],child_id)
-                if variants:row.update(project(row['body'],variants))
+                fields=project(row['body'],variants)
+                budget.add(row,fields)
+                if fields and 'text_variants' not in row:row['manual_text_limited']=True
             return rows
     @r.post('/notes')
     def note(b:Note,u=Depends(actor)):

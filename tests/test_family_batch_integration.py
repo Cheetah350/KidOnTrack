@@ -131,7 +131,7 @@ def test_structured_catalogue_real_permissions_and_legacy_independence(clients):
         assert not c.execute('PRAGMA foreign_key_check').fetchall()
 
 
-def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(clients):
+def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(clients,monkeypatch):
     p=clients
     uid=create_child(p,'Alex');other=create_child(p,'Casey')
     s=child('Alex');t=child('Casey')
@@ -166,6 +166,13 @@ def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(cli
     assert tomorrow.json()['items'][0]['name']=='Bottle'
     assert tomorrow.json()['items'][0]['events'][0]['event']==school_id
     assert t.get('/api/family/tomorrow',params={'child_id':uid,'day':str(second)}).status_code==403
+    from test_app import make_task
+    from test_offline_window import pair,window
+    # The task itself, not just the agenda anchor, must exist in the prior home.
+    for hid,title in zip(homes,('Pack schoolbag correct home','Pack schoolbag wrong home')):
+        tid,_=make_task(p,[uid],title=title)
+        assert p.put(f'/api/family/task-options/{tid}',json={'event_id':school_id,'anchor':'preparation','offset':-10}).status_code==200
+        assert p.put(f'/api/planner/task-context/{tid}',json={'child_id':uid,'home_id':hid}).status_code==200
     material=p.post('/api/family/structured-packing/materials',json={'name':'Bottle'}).json()
     model=p.post('/api/family/structured-packing/models',json={'name':'Transfer','lines':[
         {'material_id':material['id'],'material_revision':material['revision'],'quantity':2}]}).json()
@@ -194,6 +201,15 @@ def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(cli
     assert t.get(base+'/'+str(id)+'/history').status_code==404
     history=s.get(base+'/'+str(id)+'/history');assert history.status_code==200,history.text
     assert history.json()['entries'][0]['action']=='check' and history.json()['entries'][0]['quantity']==2
+    with pair(p,uid,monkeypatch) as associated:
+        tasks=window(associated)['tasks']
+        preparation=[r for r in tasks if r['title'].startswith('Pack schoolbag')]
+        assert len(preparation)==1
+        assert preparation[0]['title']=='Pack schoolbag correct home'
+        assert preparation[0]['day']==str(first) and preparation[0]['due_time']=='17:20'
+        assert preparation[0]['grant']
+    with pair(p,other,monkeypatch) as sibling:
+        assert not any(r['title'].startswith('Pack schoolbag') for r in window(sibling)['tasks'])
 
 
 def test_structured_event_checklist_integrated_visibility_and_permissions(clients):

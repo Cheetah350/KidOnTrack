@@ -84,6 +84,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/stage_mpl_sources.py fetch out/client/licenses/sources
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($role in @('server','client')) {
+            python scripts/verify_mpl_runtime.py fetch-wheel "out/$role/licenses/sources"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python scripts/verify_mpl_runtime.py compare "out/$role/licenses/sources" | Set-Content -Encoding utf8 "out/$role/licenses/mpl-build-inputs.json"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Verify actual frozen archives, LGPL replacement and corresponding source
         run: |
           $source = Join-Path $env:RUNNER_TEMP "zeroconf-0.154.0.tar.gz"

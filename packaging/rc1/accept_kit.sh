@@ -21,6 +21,7 @@ echo 'Exact kit detached Ed25519 fixture verification: PASS (not production trus
 rm -rf -- "$auth"
 unzip -q "$archive" -d "$work"
 python3 scripts/stage_mpl_sources.py verify "$work/licenses/sources"
+python3 scripts/verify_mpl_runtime.py verify-wheel "$work/licenses/sources"
 docker image rm kidontrack:0.9.0-rc1
 python3 packaging/rc1/test_setup.py "$work"
 for i in $(seq 1 60); do
@@ -31,6 +32,11 @@ python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=
 test "$(docker inspect -f '{{.HostConfig.Memory}}' kidontrack)" = 268435456
 test "$(docker inspect -f '{{.State.OOMKilled}}' kidontrack)" = false
 test "$(docker inspect -f '{{.Image}}' kidontrack)" = "$(cat "$work/IMAGE-ID.txt")"
+# Independently recheck installed image contents against the staged source bytes.
+chmod a+rX "$work/licenses/sources" "$work/licenses/sources/"*
+docker run --rm --network none -i -v "$work/licenses/sources:/sources:ro" kidontrack:0.9.0-rc1 python - compare /sources < scripts/verify_mpl_runtime.py > "$work/mpl-runtime-recheck.json"
+cmp "$work/licenses/mpl-runtime.json" "$work/mpl-runtime-recheck.json"
+echo 'MPL package byte correspondence and source archive hashes: PASS'
 docker exec kidontrack python -c 'from kidontrack import db; c=db.connect(); assert c.execute("SELECT COUNT(*) FROM users WHERE username=? AND role=?",("admin","parent")).fetchone()[0]==1'
 docker restart kidontrack
 for i in $(seq 1 60); do
