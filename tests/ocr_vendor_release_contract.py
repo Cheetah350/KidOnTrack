@@ -54,7 +54,13 @@ def main():
             with gzip.open(base / 'kot-ocr' / name, 'rb') as stream:
                 # Read to EOF to validate the compressed model CRC, bounded.
                 assert 0 < len(stream.read(64 * 1024 * 1024 + 1)) <= 64 * 1024 * 1024
-        print(f'Actual vendor release: signed index, {len(names)} files, four readable gzip models')
+        # The signed pack must actually carry the exact upstream notice bytes.
+        native = sorted((ROOT.parents[1] / 'scripts/ocr/licenses/native').glob('*.txt'))
+        assert len(native) == 11
+        for notice in native:
+            target = 'tesseract.js.txt' if notice.stem == 'tr46' else 'tesseract.js-core.txt'
+            assert notice.read_bytes() in (base / 'kot-ocr' / 'licenses' / target).read_bytes(), notice.name
+        print(f'Actual vendor release: signed index, {len(names)} files, four readable gzip models, 11 native notices')
 
 if __name__ == '__main__':
     main()

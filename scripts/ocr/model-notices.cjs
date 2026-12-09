@@ -21,7 +21,7 @@ const NATIVE_NOTICES = Object.freeze([
   ['libwebp-patents', 'caedf607e95ae4c3dc84d057fddcc301cd0e4863', 'https://github.com/webmproject/libwebp/blob/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/PATENTS'],
   ['openlibm', 'd76019ef1d1e038a7d43b3389cdb23789896651d', 'https://github.com/JuliaMath/openlibm/blob/ae2d91698508701c83cab83714d42a1146dccf85/LICENSE.md'],
   ['tesseract', 'd645695673349e3947e8e5ae42332d0ac3164cd7', 'https://github.com/Balearica/tesseract/blob/5a21eebeacd77dd181eec17317de7e3a20b7b9fb/LICENSE'],
-  ['zlib', '024b79d3d8c8b84ceaab461e04a9a7d3c6c46bb9', 'https://github.com/madler/zlib/blob/21767c654d31d2dccdde4330529775c6c5fd5389/README'],
+  ['zlib', '024b79d3d8c8b84ceaab461e04a9a7d3c6d46bb9', 'https://github.com/madler/zlib/blob/21767c654d31d2dccdde4330529775c6c5fd5389/README'],
   ['tr46', 'e90f20a5cc7763e1ad07e5c15c193c51cdf3182b', 'https://github.com/jsdom/tr46/blob/3a6f29721e7063b9ffd421e461a54beae6170001/LICENSE.md'],
 ]);
 const LIMIT = 8 * 1024 * 1024;
@@ -44,7 +44,7 @@ function verify(raw, expected) {
 }
 function license(file, expected) {
   const raw = regular(file);
-  if (blob(raw) !== expected) throw Error('OCR license provenance mismatch');
+  if (blob(raw) !== expected) throw Error('OCR license provenance mismatch: ' + path.basename(file));
   return raw;
 }
 function vendor(modules, out) {
@@ -95,5 +95,5 @@ function vendor(modules, out) {
   }
   require('./asset-evidence.cjs').append(modules, out, lock);
 }
-module.exports = {blob, verify, regular, license, MODELS};
+module.exports = {blob, verify, regular, license, MODELS, NATIVE_NOTICES};
 if (require.main === module) vendor(process.argv[2], process.argv[3]);

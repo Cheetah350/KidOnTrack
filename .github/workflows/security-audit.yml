@@ -94,6 +94,7 @@ jobs:
             echo "Gitleaks history and working tree checks passed."
           else
             grep -E '^History exit: [0-9]+; working tree exit: [0-9]+$' "$audit_dir/output.log" || true
+            grep -E '^Gitleaks aggregate (history|tree) (unavailable|total=[0-9]+|(source-registry|source-collectors|source-archive|notices|workflow|packaging|docs|tests|other)/(generic-api-key|private-key|other)=[0-9]+)$' "$audit_dir/output.log" || true
             echo "::error::Gitleaks audit failed; reproduce in an isolated private clone. Findings are not uploaded or printed."
             exit 1
           fi
