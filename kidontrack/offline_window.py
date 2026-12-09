@@ -568,7 +568,8 @@ def router(actor, cookie):
                 if _undo_eligible(c,row,u['id'],first,custody_memo):
                     item['undo_grant']=_grant(key,session,row,_undo_revision(c,row,u['id'],custody_memo),expires,version=10)
                 tasks.append(item)
-            events = planner.agenda(c, u['id'], first, last)['events']
+            agenda=planner.agenda(c, u['id'], first, last,include_text=True)
+            events=agenda['events']
             if len(events) > MAX_EVENTS:
                 raise HTTPException(413, 'Offline window exceeds agenda limit')
             from .rewards import view as reward_view
@@ -613,10 +614,12 @@ def router(actor, cookie):
                 'timezone': str(db.TZ), 'issued_at': now.isoformat(),
                 'expires_at': datetime.fromtimestamp(expires, timezone.utc).isoformat(),
                 'tasks': tasks,
-                'events': [{k: e[k] for k in (
-                    'id', 'day', 'title', 'kind', 'start', 'end', 'departure', 'preparation', 'material', 'readiness')}
+                'events': [{**{k: e[k] for k in (
+                    'id', 'day', 'title', 'kind', 'start', 'end', 'departure', 'preparation', 'material', 'readiness')},
+                    **({'text_variants':e['text_variants']} if 'text_variants' in e else {})}
                     for e in events],
             }
+            if agenda.get('manual_text_limited'):result['manual_text_limited']=True
             if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_BYTES:
                 task_text.trim_window(result)
             if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_BYTES:
@@ -690,11 +693,13 @@ def router(actor, cookie):
                 tasks.append(item)
             if len(tasks)>3000:
                 raise HTTPException(413,'Too many occurrences for offline window')
+            from .free_text import Projection
+            text_budget=Projection()
             events=[]
             rewards=[]
             for child in children:
                 uid=child['id']
-                for event in planner.agenda(c,uid,first,last)['events']:
+                for event in planner.agenda(c,uid,first,last,include_text=True,text_budget=text_budget)['events']:
                     events.append({**event,'child_id':uid})
                     if len(events)>MAX_EVENTS:
                         raise HTTPException(413,'Too many agenda events')
@@ -705,6 +710,7 @@ def router(actor, cookie):
                     'users':accounts,'routines':routines,'definitions':definitions,
                     'tasks':tasks,'events':events,'rewards':rewards,
                     **deliver(c,s['token_hash'])}
+            if text_budget.limited:result['manual_text_limited']=True
             if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
                 from .task_text import trim_window
                 trim_window(result)

@@ -687,9 +687,11 @@
   "task_text_help": "Choose a language, then enter only the translations you want. Blank fields use the original text. Save before changing language.",
   "task_text_stale": "The original text changed. Review these variants before saving again.",
   "task_text_limit": "The combined variants exceed the storage limit.",
-  "task_text_offline_limit": "Some translations could not be cached. Original task text is shown.",
+  "task_text_offline_limit": "Some translations could not be cached. Original text is shown.",
   "duration_days_one": "{count} day",
   "duration_days_other": "{count} days",
   "push_snooze_minutes": "Через {count} хв",
-  "task_text_description": "Description"
+  "task_text_description": "Description",
+  "event_count_one": "{count} event",
+  "event_count_other": "{count} events"
 }

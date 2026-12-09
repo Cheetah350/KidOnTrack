@@ -475,6 +475,36 @@ def run(browser,url,uid,token):
     p.locator('#f-body').fill(literal);save(p)
     expect(p.get_by_text(literal,exact=True)).to_be_visible()
     assert not p.locator('main img[src="x"]').count()
+    # Manual free-text variants: actual parent editor and child rendering,
+    # including a literal HTML-looking note (never interpreted as markup).
+    note=next(n for n in api(p,'GET',f'/api/family/notes?child_id={uid}') if n['body']==literal)
+    form(p,f'[data-note-text="{note["id"]}"]')
+    p.locator('#f-variant_language').select_option('nl')
+    translated_note='<b>Nederlandse testnotitie</b>'
+    p.locator('#f-variant_text').fill(translated_note);save(p)
+    eid=api(p,'POST','/api/planner/series',{'child_id':uid,'title':'Synthetic source event',
+        'kind':'activity','repeat':{'start':today},'start_time':'18:00','end_time':'19:00'})['id']
+    section(p,'event_settings','parent')
+    for commit in (False,True):
+        form(p,f'[data-event-text="{eid}"]')
+        p.locator('#f-variant_language').select_option('nl')
+        p.locator('#f-variant_text').fill('Nederlandse testactiviteit')
+        if commit:save(p)
+        else:
+            cancel(p)
+            assert not api(p,'GET',f'/api/family/free-text/event/{eid}')['variants']
+    for lang,event_title,note_body in [('nl','Nederlandse testactiviteit',translated_note),('en','Synthetic source event',literal)]:
+        language(c,lang,'child')
+        nav(c,'planner','child')
+        c.locator('#plan-first').fill(today);idle(c)
+        expect(c.locator('.plan-event h2').filter(has_text=event_title)).to_be_visible()
+        nav(c,'extended','child');section(c,'notes','child')
+        expect(c.get_by_text(note_body,exact=True)).to_be_visible()
+        assert not c.locator('main img[src="x"]').count()
+        assert not c.locator('main .note p b').count()
+    api(p,'DELETE',f'/api/planner/series/{eid}')
+    section(p,'notes','parent')
+    REPORT['scenarios'].append('Manual event and note variants, selected language, original fallback and escaped text')
     click(p,'[data-resolve]',True)
     expect(p.locator('[data-resolve]')).to_have_count(0)
     section(p,'appearance','parent')

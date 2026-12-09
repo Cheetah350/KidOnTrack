@@ -910,7 +910,7 @@ function offlineWindowView(){
     const readinessMarkup=readiness.length?'<section class="card"><h2>'+esc(F('next_departure'))+'</h2>'+
         readiness.map(({event,state,queued,conflict},i)=>'<label class="task row"><input type="checkbox" data-off-ready="'+i+'" '+
             (state.ready||queued?'checked ':'')+(!state.grant||state.ready||conflict||queued&&queued.sent!==false||
-            !queued&&state.day!==live?'disabled ':'')+'><span class="grow">'+esc(event.title)+' · '+
+            !queued&&state.day!==live?'disabled ':'')+'><span class="grow">'+esc(freeTextLabel(event))+' · '+
             esc(F(state.anchor==='preparation'?'ready':'departed'))+' · '+esc(planClock(state.at))+'</span></label>').join('')+'</section>':'';
     const pendingPersonal=saved.queue.filter(x=>x.personal);
     const personalRoutines=w.personal_routines||[];
@@ -970,7 +970,7 @@ function offlineWindowView(){
             '<p class="muted">'+esc(label.confirmed)+'</p></section>'+readinessMarkup+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+
-            (agenda.length?agenda.map(e=>'<p><strong>'+esc(e.title)+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
+            (agenda.length?agenda.map(e=>'<p><strong>'+esc(freeTextLabel(e))+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
             '<section class="card"><h2>'+esc(F('material'))+' · '+esc(fmt(agendaDay))+'</h2>'+
             packingProgressMarkup(packing.map(({material,queued})=>({checked:queued?.checked??material.checked})))+'<ul>'+
             packing.map(({event,material,queued,conflict},i)=>'<li><label class="plan-pack"><input type="checkbox" data-off-pack="'+i+'" '+((queued?.checked??material.checked)?'checked ':'')+(!material.grant||(queued&&queued.sent!==false)||conflict||event.day>dayPlus(live,1)?'disabled ':'')+'> '+esc(material.name)+'</label></li>').join('')+'</ul></section>'+

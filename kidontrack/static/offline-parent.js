@@ -68,7 +68,7 @@ const OfflineParent=(()=>{
             (w.manual_text_limited?'<p class="error">'+esc(F('task_text_offline_limit'))+'</p>':'')+
             '<section class="card"><h2>'+esc(tr('Tâches'))+'</h2>'+progress(items.filter(x=>x.completed_at).length,items.length)+
             items.map(x=>itemRow(x,true)).join('')+'</section>'+
-            '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2>'+agenda.map(e=>'<article class="task"><strong>'+esc(e.title)+'</strong><p>'+esc(name(e.child_id))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</p>'+
+            '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2>'+agenda.map(e=>'<article class="task"><strong>'+esc(freeTextLabel(e))+'</strong><p>'+esc(name(e.child_id))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</p>'+
                 (e.material||[]).map(m=>'<p>'+esc(m.name)+'</p>').join('')+'</article>').join('')+'</section>'+
             (structured.length||w.structured_checklists_limited?'<section class="card"><h2>'+esc(F('structured_packing_models'))+'</h2>'+
                 (w.structured_checklists_limited?'<p class="error">'+esc(F('structured_offline_limit'))+'</p>':'')+

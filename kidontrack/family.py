@@ -689,18 +689,21 @@ def router(actor,parent):
             err('Vérifie les champs du formulaire.',422)
         ids=[int(x) for x in child_ids.split(',')]
         if len(ids)!=len(set(ids)):err('Vérifie les champs du formulaire.',422)
+        from .free_text import Projection
+        text_budget=Projection()
         result=[];total=0
         with db.tx(snapshot=True) as c:
             for uid in ids:
                 planner.require_child(c,uid)
                 name=c.execute('SELECT name FROM users WHERE id=?',(uid,)).fetchone()[0]
-                agenda=planner.agenda(c,uid,first,last,compact=True,max_events=2000-total)
+                agenda=planner.agenda(c,uid,first,last,compact=True,max_events=2000-total,include_text=True,text_budget=text_budget)
                 total+=len(agenda['events'])
                 if total>2000:err('family_overlay_limit',413)
                 fields=('id','day','title','kind','start','end','driver','start_home','preparation','departure','pickup','pickup_minutes','driver_id','pickup_id','driver_trip','pickup_trip')
                 result.append({'child_id':uid,'name':name,'family_timezone':db.TZ.key,'conflicts':agenda['conflicts'],
                                'conflicts_limited':agenda.get('conflicts_limited',False),
-                               'events':[{key:event[key] for key in fields} for event in agenda['events']]})
+                               'events':[{**{key:event[key] for key in fields},**({'text_variants':event['text_variants']} if 'text_variants' in event else {})} for event in agenda['events']]})
+                if agenda.get('manual_text_limited'):result[-1]['manual_text_limited']=True
             # Account IDs only appear in the full-parent overlay, never in the
             # shared child/co-parent agenda or offline grants. Revocation or
             # deactivation invalidates the effective responsibility.
@@ -874,15 +877,28 @@ def router(actor,parent):
     @r.get('/tomorrow')
     def tomorrow(child_id:int,day:date|None=None,u=Depends(actor)):
         planner.scope(u,child_id);d=day or date.fromisoformat(db.today())+timedelta(days=1)
-        with db.tx() as c:
-            events=planner.agenda(c,child_id,d,d)['events'];out={}
-            for e in events:
-                for m in e['material']:out.setdefault(m['name'],[]).append({'event':e['id'],'title':e['title'],'day':e['day'],'checked':m['checked']})
-            return {'day':str(d),'items':[{'name':k,'events':v,'checked':all(x['checked'] for x in v)} for k,v in out.items()]}
+        from .free_text import Projection
+        budget=Projection()
+        with db.tx(snapshot=True) as c:
+            agenda=planner.agenda(c,child_id,d,d,include_text=True);out={}
+            for e in agenda['events']:
+                for m in e['material']:
+                    row={'event':e['id'],'title':e['title'],'day':e['day'],'checked':m['checked']}
+                    if 'text_variants' in e:budget.add(row,{'text_variants':e['text_variants']})
+                    out.setdefault(m['name'],[]).append(row)
+            result={'day':str(d),'items':[{'name':k,'events':v,'checked':all(x['checked'] for x in v)} for k,v in out.items()]}
+            if budget.limited or agenda.get('manual_text_limited'):result['manual_text_limited']=True
+            return result
     @r.get('/notes')
     def notes(child_id:int,u=Depends(actor)):
         planner.scope(u,child_id)
-        with db.tx() as c:return [dict(x) for x in c.execute('SELECT n.*,u.name author_name FROM family_notes n JOIN users u ON u.id=n.author WHERE child_id=? ORDER BY id DESC LIMIT 100',(child_id,))]
+        from .free_text import latest,project
+        with db.tx(snapshot=True) as c:
+            rows=[dict(x) for x in c.execute('SELECT n.*,u.name author_name FROM family_notes n JOIN users u ON u.id=n.author WHERE child_id=? ORDER BY id DESC LIMIT 100',(child_id,))]
+            for row in rows:
+                _,variants=latest(c,'note_text',row['id'],child_id)
+                if variants:row.update(project(row['body'],variants))
+            return rows
     @r.post('/notes')
     def note(b:Note,u=Depends(actor)):
         planner.scope(u,b.child_id)
@@ -954,7 +970,8 @@ def router(actor,parent):
             if KEY in raw:current[KEY]=raw[KEY]
             store(c,'task_options','task_id',id,current);db.sync_pending(c)
         return {'ok':True}
-    from . import task_text
+    from . import free_text,task_text
+    free_text.register(r,parent)
     @r.get('/task-text/{id}')
     def task_text_state(id:int,u=Depends(parent)):
         with db.tx(snapshot=True) as c:

@@ -20,6 +20,7 @@ const taskModel=o=>{if(o.catalog_snapshot){try{return JSON.parse(o.catalog_snaps
 // or English snapshot label, without rewriting the stored family history.
 const unsafeCatalogLabel=v=>typeof v==='string'&&/brazzers|pornhub|xvideos|inexperienced|fuck|pornograph|გამოგზავნილია:|Հիմնական հոդված՝/i.test(v);
 const taskText=o=>taskModel(o)?.manual_text?.[language]||{};
+const freeTextLabel=(row,field='title')=>row?.text_variants&&Object.hasOwn(row.text_variants,language)?row.text_variants[language]:row?.[field]||'';
 const taskDescription=o=>taskText(o).description||o.description||'';
 const taskStep=(o,step)=>Object.hasOwn(taskText(o).steps||{},step)?taskText(o).steps[step]:step;
 const taskTitle=o=>{

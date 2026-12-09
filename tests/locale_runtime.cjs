@@ -75,6 +75,20 @@ async function run(){
     status=403;await assert.rejects(gateway.api('/me'),e=>e.status===403&&!e.network);
     assert.equal(gateway.env.locks,1);
     await assert.rejects(gateway.api('/tasks'),e=>e.message==='Session expirée');
+    // Render user-authored text only from the selected language's own field.
+    const free=source.split('\n').find(line=>line.startsWith('const freeTextLabel='));
+    const counts=source.slice(source.indexOf('function localizedCount('),source.indexOf('// Explicit system identity'));
+    for(const code of ['en','fr','nl','de','es']){
+        const dict=JSON.parse(fs.readFileSync(path.join(__dirname,'../kidontrack/static/locales/'+code+'.json'),'utf8'));
+        const {freeTextLabel,localizedCount}=new Function('language','dict',free+'\n'+counts+'\nreturn {freeTextLabel,localizedCount};')(code,dict);
+        assert.equal(freeTextLabel({title:'Original',text_variants:{nl:'Vertaling'}}),code==='nl'?'Vertaling':'Original');
+        assert.equal(freeTextLabel({body:'Source',text_variants:Object.create({[code]:'Inherited'})},'body'),'Source');
+        for(const count of [0,1,2,1000]){
+            const locale=code==='es'?'en':code;
+            const form=new Intl.PluralRules(locale).select(count)==='one'?'one':'other';
+            assert.equal(localizedCount('event_count',count),dict['event_count_'+form].replace('{count}',new Intl.NumberFormat(locale).format(count)));
+        }
+    }
     console.log('Locale fallback, missing resources, retired locale, concurrent loading and read-only gateway recovery: PASS');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

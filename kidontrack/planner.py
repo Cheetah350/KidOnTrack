@@ -163,7 +163,8 @@ class Event(Span):
     def fields(self):
         if any(not x.strip() or len(x)>100 for x in self.material):raise ValueError('Invalid material')
         if any(x<0 or x>10080 for x in self.reminder_minutes):raise ValueError('Invalid reminder')
-        if self.parent_stay_id is not None and (self.kind not in ('activity','appointment','homework','exam','personal') or self.repeat.frequency!='once'):
+        if self.parent_stay_id is not None and (self.kind not in ('activity','appointment','homework','exam','personal') or
+                self.repeat.frequency!='once' and self.repeat.until is None):
             raise ValueError('stay_link_invalid')
         return self
 class EventBatch(BaseModel):
@@ -376,19 +377,32 @@ def stay_contains(c,event,start,end,*,home_at=None):
 
 def validate_stay_link(c,event,event_id=None):
     if event.parent_stay_id is None:return
-    bounds=event.bounds(event.repeat.start)
-    # Do not require current custody at authoring time; agenda visibility will
-    # resolve custody for each occurrence. Configuration must fit the stay.
+    # Do not require current custody at authoring time; each occurrence is
+    # filtered at read time. Recurrence must have an explicit, bounded end;
+    # validate every scheduled civil date, including DST and timezone edges.
     parent=stay_parent(c,event)
-    if (event.parent_stay_id==event_id or not bounds or not parent or
-            not parent[1][0]<=bounds[0]<bounds[1]<=parent[1][1]):
+    first=event.repeat.start
+    last=first if event.repeat.frequency=='once' else event.repeat.until
+    if event.parent_stay_id==event_id or not parent or last is None or (last-first).days>366:
         err('stay_link_invalid',409)
+    left,right=parent[1]
+    seen=False
+    for offset in range((last-first).days+1):
+        day=first+timedelta(days=offset)
+        if not event.repeat.matches(day):continue
+        bounds=event.bounds(day)
+        if not bounds or not left<=bounds[0]<bounds[1]<=right:err('stay_link_invalid',409)
+        seen=True
+    if not seen:err('stay_link_invalid',409)
 
 
-def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_events=5000):
+def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_events=5000,include_text=False,text_budget=None):
     if type(max_events) is not int or not 0<=max_events<=5000:raise ValueError('Invalid event limit')
     if not date(1900,1,1)<=first<=last<=date(2200,12,31) or (last-first).days>366:err('Range must be at most 367 days')
     a=day_boundary(first,db.TZ); b=day_boundary(last+timedelta(days=1),db.TZ); out=[]
+    if include_text and text_budget is None:
+        from .free_text import Projection
+        text_budget=Projection()
     contexts = {}
     rules = context_rules(c,uid)
 
@@ -408,6 +422,10 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
         if home_id is not None and series.home_id not in (None,home_id):continue
         from .family import opts
         extra=opts(c,'event_options','event_id',row['id'])
+        variants={}
+        if include_text:
+            from .free_text import latest,project
+            _,variants=latest(c,'event_text',row['id'],uid)
         subject=extra.get('subject')
         subject_row=c.execute('SELECT items FROM subject_material WHERE child_id=? AND subject=?',(uid,subject)).fetchone() if subject and not compact else None
         subject_items=json.loads(subject_row[0]) if subject_row else []
@@ -459,10 +477,12 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
                             'driver_id':extra.get('driver_id'),'pickup_id':extra.get('pickup_id'),
                             'driver_trip':extra.get('driver_trip',''),'pickup_trip':extra.get('pickup_trip',''),
                             'start_home':start_home,'_parent_stay':e.parent_stay_id})
+                if variants:text_budget.add(out[-1],project(e.title,variants))
                 continue
             material=e.material+subject_items
             checked=checked_items(d) if material else set()
             out.append({'id':row['id'],'day':d.isoformat(),'home_id':e.home_id,'timezone':e.timezone,'title':e.title,'kind':e.kind,'color':e.color,'start':start.isoformat(),'end':end.isoformat(),'departure':departure.isoformat(),'preparation':prep.isoformat(),'context':prep_context,'departure_context':departure_context,'presence':extra.get('presence',''),'driver':extra.get('driver',''),'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),'material':[{'name':m,'checked':m in checked} for m in dict.fromkeys(material)],'reminders':[ (prep-timedelta(minutes=n)).isoformat() for n in sorted(set(e.reminder_minutes))], '_parent_stay':e.parent_stay_id})
+            if variants:text_budget.add(out[-1],project(e.title,variants))
     out.sort(key=lambda x:x['start']); busy=[x for x in out if x['kind'] not in ('holiday','public_holiday')]; conflicts=[]
     # All agenda timestamps are normalized UTC. Occupancy includes preparation,
     # outbound travel and the configured return/pickup duration. Touching
@@ -485,6 +505,7 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
         if linked is not None:event['parent_stay_id']=linked
     result={'events':out,'conflicts':conflicts[:1000]}
     if len(conflicts)>1000:result['conflicts_limited']=True
+    if include_text and text_budget.limited:result['manual_text_limited']=True
     return result
 
 class CSVImport(BaseModel):
@@ -787,9 +808,9 @@ def router(actor,parent):
     @r.get('/agenda')
     def get_agenda(child_id:int,first:date,last:date,home_id:int|None=None,u=Depends(actor)):
         scope(u,child_id)
-        with db.tx() as c:
+        with db.tx(snapshot=True) as c:
             require_home(c,child_id,home_id)
-            return agenda(c,child_id,first,last,home_id=home_id)
+            return agenda(c,child_id,first,last,home_id=home_id,include_text=True)
     from .event_occurrences import register
     register(r,parent)
     @r.put('/packing/{id}')

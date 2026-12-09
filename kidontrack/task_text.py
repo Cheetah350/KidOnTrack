@@ -78,4 +78,6 @@ def trim_window(result):
         item['catalog_snapshot']=json.dumps(model,ensure_ascii=False) if model else None
         if result['role']=='child':item.pop('description',None)
         removed=True
+    for event in result.get('events',[]):
+        if event.pop('text_variants',None):removed=True
     if removed:result['manual_text_limited']=True

@@ -43,12 +43,12 @@ async function testTomorrowLifetime(make,assert){
             querySelectorAll:()=>[box],querySelector:s=>({'#tomorrow-progress':progress,'#event-checklists-view':event,'#transfer-checklists-view':transfer})[s]};
         const lists=[],writes=[],toasts=[];
         let resolve;
-        const ctx={me:owner,extChild:2,extViewEpoch:1,extSection:'tomorrow',today:'old',
+        const ctx={me:owner,extChild:2,extViewEpoch:1,extSection:'tomorrow',today:'old',language:'nl',
             fam:()=>new Promise(r=>resolve=r),dayPlus:()=> '2026-12-03',F:x=>x,esc:String,packingProgressMarkup:()=> 'progress',
             renderTransferLists:async(node,child,parent,mode,live)=>lists.push([node,child,parent,mode,live()]),
             planApi:async(...args)=>writes.push(args),toast:x=>toasts.push(x),render:async()=>{}};
         const api=make(ctx);
-        const data={day:'2026-12-04',items:[{name:'Bottle',checked:false,events:[{event:12,day:'2026-12-04'},{event:13,day:'2026-12-04'}]}]};
+        const data={day:'2026-12-04',items:[{name:'Bottle',checked:false,events:[{event:12,day:'2026-12-04',title:'Source title',text_variants:{nl:'Vertaling'}},{event:13,day:'2026-12-04',title:'Other source'}]}]};
         return {ctx,api,el,box,lists,writes,toasts,data,finish:()=>resolve(data)};
     }
     for(const invalidate of [
@@ -62,6 +62,7 @@ async function testTomorrowLifetime(make,assert){
     const f=fixture(),pending=f.api.renderTomorrow(f.el,2,true,owner,1);
     f.finish();await pending;
     assert.equal(f.ctx.today,'2026-12-03');assert.equal(f.lists.length,2);
+    assert.equal(f.el.innerHTML.includes('Vertaling · Other source'),true);
     assert.deepEqual(f.lists.map(x=>x.slice(1)),[[2,true,true,true],[2,true,false,true]]);
     f.ctx.extViewEpoch=2;await f.box.onchange();assert.equal(f.writes.length,0);
     f.ctx.extViewEpoch=1;
@@ -77,4 +78,6 @@ async function testTomorrowLifetime(make,assert){
 }
 const tomorrowStart=text.indexOf('function tomorrowViewCurrent('),tomorrowEnd=text.indexOf('async function extendedView(){',tomorrowStart);
 assert.ok(tomorrowStart>=0&&tomorrowEnd>tomorrowStart);
-testTomorrowLifetime(ctx=>vm.runInNewContext(text.slice(tomorrowStart,tomorrowEnd)+'\n({renderTomorrow,tomorrowViewCurrent})',ctx),{equal:assert.equal,deepEqual:(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b))}).then(()=>console.log('Tomorrow view lifetime contracts: PASS')).catch(error=>{console.error(error);process.exitCode=1;});
+const freeText=fs.readFileSync(require('path').join(__dirname,'../kidontrack/static/app.js'),'utf8').split('\n').find(line=>line.startsWith('const freeTextLabel='));
+assert.ok(freeText);
+testTomorrowLifetime(ctx=>vm.runInNewContext(freeText+'\n'+text.slice(tomorrowStart,tomorrowEnd)+'\n({renderTomorrow,tomorrowViewCurrent})',ctx),{equal:assert.equal,deepEqual:(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b))}).then(()=>console.log('Tomorrow view lifetime contracts: PASS')).catch(error=>{console.error(error);process.exitCode=1;});

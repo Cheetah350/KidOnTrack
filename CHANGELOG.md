@@ -1,5 +1,11 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — 2026-12-09: Devel 19 functional and distribution qualification increment
+
+- Permit explicitly bounded recurring subevents within a continuous same-child/household stay; validate civil dates, exclusions, DST and UTC containment, preserving cancellations and revision-bound offline identity.
+- Add revision-checked manual event title and note body variants, append-only history, language-specific online and cached agenda display, original-text fallback, bounded optional projections and generic push privacy.
+- Localize event counts; retain beta language status. Add seven Python regressions and browser scenario; 161 targeted pytest and 25 JS suites passed, exact integrated CI pending. Reconcile baseline runtime license evidence, L19-01 remains open. See [Devel 19](docs/RC1-FUNCTIONAL-FINALIZATION-DEVEL19.md). No release authorization.
+
 ## RC1 — 2026-12-09: Devel 18 CI harness correction
 
 - Initial `fceba33` CI: four workflows, seven jobs and 956 pytest tests passed; three compact-agenda tests and Chromium weather scenario failed. WebKit did not run. Update the synthetic event fixture and explicitly navigate back to Today before the weather response assertion; retain all existing checks. Eleven targeted tests passed locally. Full CI on the correction commit remains required.
