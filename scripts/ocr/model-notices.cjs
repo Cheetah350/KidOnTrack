@@ -24,6 +24,17 @@ const NATIVE_NOTICES = Object.freeze([
   ['zlib', '024b79d3d8c8b84ceaab461e04a9a7d3c6d46bb9', 'https://github.com/madler/zlib/blob/21767c654d31d2dccdde4330529775c6c5fd5389/README'],
   ['tr46', 'e90f20a5cc7763e1ad07e5c15c193c51cdf3182b', 'https://github.com/jsdom/tr46/blob/3a6f29721e7063b9ffd421e461a54beae6170001/LICENSE.md'],
 ]);
+const SUPPLEMENTAL_NOTICES = Object.freeze([
+  ['emscripten', '70cabe388d27da221bd769c50b427a35354f4f1d', 'https://github.com/emscripten-core/emscripten/blob/9eff02bc816c50ab0e3b70a3bd5b72a8dc2893a2/LICENSE'],
+  ['emscripten-authors', '7e42decb1d5f328778cff0109ad38feb6531545c', 'https://github.com/emscripten-core/emscripten/blob/9eff02bc816c50ab0e3b70a3bd5b72a8dc2893a2/AUTHORS'],
+  ['compiler-rt', '5a79a1b9d5cb0af9a779751f07033e44ca3b14d8', 'https://github.com/emscripten-core/emscripten/blob/9eff02bc816c50ab0e3b70a3bd5b72a8dc2893a2/system/lib/compiler-rt/LICENSE.TXT'],
+  ['musl', 'c1628e9ac84f927fe791124ec172fb61c760bb9b', 'https://github.com/emscripten-core/emscripten/blob/9eff02bc816c50ab0e3b70a3bd5b72a8dc2893a2/system/lib/libc/musl/COPYRIGHT'],
+  ['libcxx', 'e159d283443f92ac78b964d2bccebe8f95d5d445', 'https://github.com/emscripten-core/emscripten/blob/9eff02bc816c50ab0e3b70a3bd5b72a8dc2893a2/system/lib/libcxx/LICENSE.TXT'],
+  ['libcxxabi', 'b75c0441bcd5be32b5a07e2a1ffc7e67b6d99f16', 'https://github.com/emscripten-core/emscripten/blob/9eff02bc816c50ab0e3b70a3bd5b72a8dc2893a2/system/lib/libcxxabi/LICENSE.TXT'],
+  ['libunwind', '1e3120621caeb62648745a42f7a9a25d1e2731ab', 'https://github.com/emscripten-core/emscripten/blob/9eff02bc816c50ab0e3b70a3bd5b72a8dc2893a2/system/lib/libunwind/LICENSE.TXT'],
+  ['emsdk', '1b8cf86be7fc7cd6871a35ca520426921b7a4a78', 'https://github.com/emscripten-core/emsdk/blob/0329dbaa2593dcb6604caf38893f276b06cc04ef/LICENSE'],
+  ['unicode-dfs-2015', '278eee1e5e23d9acdf69b62a60868aab0ab7ada1', 'https://github.com/spdx/license-list-data/blob/8a04f0303d95c4f932210b118588c662665bd383/text/Unicode-DFS-2015.txt'],
+]);
 const LIMIT = 8 * 1024 * 1024;
 const sha256 = raw => crypto.createHash('sha256').update(raw).digest('hex');
 // Git object identity is an additional provenance check, not a signature.
@@ -46,6 +57,17 @@ function license(file, expected) {
   const raw = regular(file);
   if (blob(raw) !== expected) throw Error('OCR license provenance mismatch: ' + path.basename(file));
   return raw;
+}
+function appendSupplemental(out, directory = path.join(__dirname, 'licenses/supplemental'), entries = SUPPLEMENTAL_NOTICES) {
+  for (const [name, expected, origin] of entries) {
+    const raw = license(path.join(directory, name + '.txt'), expected);
+    const unicode = name === 'unicode-dfs-2015';
+    const target = path.join(out, 'licenses', unicode ? 'tesseract.js.txt' : 'tesseract.js-core.txt');
+    const label = unicode
+      ? 'tr46 0.0.3 transforms Unicode IDNA data into generated JSON; comments removed and codepoints converted to integers. Historical Unicode-DFS-2015 notice; exact source/table correspondence checked separately.'
+      : name + ': Emscripten 3.1.38 source attribution; not proof of actual linked objects';
+    fs.appendFileSync(target, Buffer.concat([Buffer.from('\n\n--- ' + label + ' ---\n' + origin + '\n'), raw, Buffer.from('\n')]));
+  }
 }
 function vendor(modules, out) {
   const lock = JSON.parse(regular(path.join(modules, '..', 'package-lock.json')));
@@ -93,7 +115,8 @@ function vendor(modules, out) {
     const label = name === 'tr46' ? 'tr46 0.0.3: MIT declared at release; later upstream MIT notice (2016-08-02), not a file from the 0.0.3 tag.' : name + ': pinned native core source notice';
     fs.appendFileSync(target, '\n\n--- ' + label + ' ---\n' + origin + '\n' + raw.toString('utf8') + '\n');
   }
+  appendSupplemental(out);
   require('./asset-evidence.cjs').append(modules, out, lock);
 }
-module.exports = {blob, verify, regular, license, MODELS, NATIVE_NOTICES};
+module.exports = {blob, verify, regular, license, MODELS, NATIVE_NOTICES, SUPPLEMENTAL_NOTICES, appendSupplemental};
 if (require.main === module) vendor(process.argv[2], process.argv[3]);

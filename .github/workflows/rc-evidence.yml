@@ -107,3 +107,40 @@ jobs:
           path: ${{ runner.temp }}/distribution/receipts/
           retention-days: 7
           if-no-files-found: error
+
+  unicode-distribution:
+    # One-shot exact source/table proof; never fetch a moving /latest/ table.
+    if: github.ref == 'refs/heads/release/v0.9RC1' && (inputs.collect_distribution || contains(github.event.head_commit.message, '[collect-sources]') || contains(github.event.head_commit.message, '[collect-unicode]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Compare exact locked npm mapping with versioned Unicode source
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          out="$RUNNER_TEMP/unicode-evidence"
+          mkdir -p "$out"
+          printf '%s\n' "$GITHUB_SHA" > "$out/COMMIT.txt"
+          cp scripts/ocr/package{,-lock}.json "$tmp/"
+          (cd "$tmp" && npm ci --omit=optional --ignore-scripts --no-audit --no-fund)
+          cp "$tmp/node_modules/tr46/lib/mappingTable.json" "$out/mappingTable.json"
+          cp scripts/ocr/licenses/supplemental/unicode-dfs-2015.txt "$out/LICENSE-Unicode-DFS-2015.txt"
+          printf '%s\n' 'tr46 0.0.3 generated data: comments removed; ranges and mappings converted to integers. Source candidate: Unicode IDNA 8.0.0. See verification.json for an exact match; absence of a successful receipt is not a match.' > "$out/NOTICE.txt"
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-filesize 2097152 --max-time 60 'https://www.unicode.org/Public/idna/8.0.0/IdnaMappingTable.txt' > "$out/IdnaMappingTable.txt"
+          python3 scripts/verify_unicode_mapping.py "$out/IdnaMappingTable.txt" "$out/mappingTable.json" --version 8.0.0 > "$out/verification.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: rc1-unicode-source-evidence
+          path: ${{ runner.temp }}/unicode-evidence/
+          retention-days: 7
+          if-no-files-found: error

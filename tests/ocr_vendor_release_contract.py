@@ -60,7 +60,13 @@ def main():
         for notice in native:
             target = 'tesseract.js.txt' if notice.stem == 'tr46' else 'tesseract.js-core.txt'
             assert notice.read_bytes() in (base / 'kot-ocr' / 'licenses' / target).read_bytes(), notice.name
-        print(f'Actual vendor release: signed index, {len(names)} files, four readable gzip models, 11 native notices')
+        supplemental = sorted((ROOT.parents[1] / 'scripts/ocr/licenses/supplemental').glob('*.txt'))
+        assert len(supplemental) == 9
+        for notice in supplemental:
+            target = 'tesseract.js.txt' if notice.stem == 'unicode-dfs-2015' else 'tesseract.js-core.txt'
+            assert notice.read_bytes() in (base / 'kot-ocr' / 'licenses' / target).read_bytes(), notice.name
+        assert 'comments removed' in evidence
+        print(f'Actual vendor release: signed index, {len(names)} files, four readable gzip models, 20 pinned notices')
 
 if __name__ == '__main__':
     main()
