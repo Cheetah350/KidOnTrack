@@ -32,3 +32,13 @@ condition = "AND"
 regexTarget = "line"
 regexes = ['''^\s*assert replay\(device,token,'custody-stale-001'\)=='conflict'\s*$''']
 paths = ['''^(?:\./)?tests/test_offline_window\.py$''']
+
+# G01: reviewed synthetic offline replay operation ID, not an auth grant.
+# Exact historical assertion only; retain both history and tree scans.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "G01 synthetic sibling packing operation identifier"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''^\s*assert packing\(sibling,peer_token,'g01-sibling-applied'\)=='applied'\s*$''']
+paths = ['''^(?:\./)?tests/test_astra_final\.py$''']
