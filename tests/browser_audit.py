@@ -440,6 +440,32 @@ def run(browser,url,uid,token):
     api(p,'DELETE',f'/api/tasks/{profile}')
     section(p,'advanced_tasks','parent')
     REPORT['scenarios'].append('Reusable stay task profile saved, cancelled and reopened')
+    # Explicit manual variants must not change the original checklist identity.
+    variant_task=api(p,'POST','/api/tasks',{'routine_id':routines[0]['id'],'title':'Synthetic source title',
+        'description':'Synthetic source description','start_date':today,'user_ids':[uid]})['id']
+    api(p,'PUT',f'/api/family/task-options/{variant_task}',{'steps':['Synthetic source step']})
+    section(p,'advanced_tasks','parent')
+    for commit in (False,True):
+        form(p,f'[data-task-text="{variant_task}"]')
+        p.locator('#f-variant_language').select_option('nl')
+        p.locator('#f-variant_title').fill('Nederlandse testtaak')
+        p.locator('#f-variant_description').fill('Nederlandse testuitleg')
+        p.locator('#f-variant_step_0').fill('Nederlandse teststap')
+        if commit:save(p)
+        else:
+            cancel(p)
+            assert not api(p,'GET',f'/api/family/task-text/{variant_task}')['variants']
+    state=api(p,'GET',f'/api/family/task-text/{variant_task}')
+    assert state['variants']['nl']['steps']=={'Synthetic source step':'Nederlandse teststap'}
+    language(c,'nl','child')
+    for label in ('Nederlandse testtaak','Nederlandse testuitleg','Nederlandse teststap'):
+        expect(c.get_by_text(label,exact=True)).to_be_visible()
+    language(c,'en','child')
+    for label in ('Synthetic source title','Synthetic source description','Synthetic source step'):
+        expect(c.get_by_text(label,exact=True)).to_be_visible()
+    api(p,'DELETE',f'/api/tasks/{variant_task}')
+    section(p,'advanced_tasks','parent')
+    REPORT['scenarios'].append('Manual task text variants cancelled, saved and displayed by child language')
     click(p,'[data-down]',True)
     click(p,'[data-up]',True)
     click(p,'#save-order')

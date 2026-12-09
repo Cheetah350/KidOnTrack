@@ -680,5 +680,16 @@
   "batch_duplicate": "Voor een geselecteerd kind bestaat al een identieke gebeurtenis. Er is niets aangemaakt.",
   "batch_archive_title": "Volledige reeks archiveren",
   "batch_archive_help": "Selecteer 2 tot 20 verblijven. Alle datums van elke geselecteerde reeks worden gearchiveerd. De geschiedenis blijft bewaard.",
-  "stay_kinds": "Taak voor deze verblijfstypen (als routines worden vervangen)"
+  "stay_kinds": "Taak voor deze verblijfstypen (als routines worden vervangen)",
+  "parent_stay": "Bijbehorend kamp of reis (zelfde kind en thuis, eenmalig)",
+  "stay_link_invalid": "Kies een eenmalige activiteit binnen een kamp of reis voor hetzelfde kind en thuis.",
+  "task_text_variants": "Handmatige tekstvarianten",
+  "task_text_help": "Kies een taal en vul alleen de gewenste vertalingen in. Lege velden gebruiken de oorspronkelijke tekst. Sla op voordat je van taal verandert.",
+  "task_text_stale": "De oorspronkelijke tekst is gewijzigd. Controleer deze varianten voordat je opnieuw opslaat.",
+  "task_text_limit": "De varianten overschrijden de opslaglimiet.",
+  "task_text_offline_limit": "Sommige vertalingen konden niet worden opgeslagen. De oorspronkelijke taaktekst wordt getoond.",
+  "duration_days_one": "{count} dag",
+  "duration_days_other": "{count} dagen",
+  "push_snooze_minutes": "Over {count} min",
+  "task_text_description": "Beschrijving"
 }

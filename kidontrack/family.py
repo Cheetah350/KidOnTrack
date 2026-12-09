@@ -643,20 +643,20 @@ def router(actor,parent):
         with db.tx() as c:
             require_edit_grant(c,u,child_id,home_id)
             return [{'id':row['id'], **json.loads(row['data'])} for row in c.execute("""SELECT id,data FROM events
-                        WHERE child_id=? AND archived=0 AND json_extract(data,'$.home_id')=? AND json_extract(data,'$.kind') NOT IN ('school','holiday','public_holiday')""",(child_id,home_id))]
+                        WHERE child_id=? AND archived=0 AND json_extract(data,'$.home_id')=? AND json_extract(data,'$.parent_stay_id') IS NULL AND json_extract(data,'$.kind') NOT IN ('school','holiday','public_holiday')""",(child_id,home_id))]
     @r.post('/shared-events')
     def shared_create(b:planner.Event,u=Depends(actor)):
         with db.tx(True) as c:
             require_edit_grant(c,u,b.child_id,b.home_id)
-            if b.kind in ('school','holiday','public_holiday'):err('Official calendars are administrator-owned',403)
+            if b.parent_stay_id is not None or b.kind in ('school','holiday','public_holiday'):err('Official calendars are administrator-owned',403)
             return planner.save_event(c,b)
     @r.put('/shared-events/{id}')
     def shared_update(id:int,b:planner.Event,u=Depends(actor)):
         with db.tx(True) as c:
             require_edit_grant(c,u,b.child_id,b.home_id)
-            if b.kind in ('school','holiday','public_holiday'):err('Official calendars are administrator-owned',403)
+            if b.parent_stay_id is not None or b.kind in ('school','holiday','public_holiday'):err('Official calendars are administrator-owned',403)
             if not c.execute("""SELECT 1 FROM events WHERE id=? AND child_id=? AND archived=0
-                    AND json_extract(data,'$.home_id')=? AND json_extract(data,'$.kind') NOT IN ('school','holiday','public_holiday')""",(id,b.child_id,b.home_id)).fetchone():
+                    AND json_extract(data,'$.home_id')=? AND json_extract(data,'$.parent_stay_id') IS NULL AND json_extract(data,'$.kind') NOT IN ('school','holiday','public_holiday')""",(id,b.child_id,b.home_id)).fetchone():
                 err('Unknown event',404)
             return planner.save_event(c,b,id)
     @r.delete('/shared-events/{id}')
@@ -664,7 +664,7 @@ def router(actor,parent):
         with db.tx(True) as c:
             require_edit_grant(c,u,child_id,home_id)
             if not c.execute("""UPDATE events SET archived=1 WHERE id=? AND child_id=? AND archived=0
-                    AND json_extract(data,'$.home_id')=? AND json_extract(data,'$.kind') NOT IN ('school','holiday','public_holiday')""",(id,child_id,home_id)).rowcount:
+                    AND json_extract(data,'$.home_id')=? AND json_extract(data,'$.parent_stay_id') IS NULL AND json_extract(data,'$.kind') NOT IN ('school','holiday','public_holiday')""",(id,child_id,home_id)).rowcount:
                 err('Unknown event',404)
             db.sync_pending(c)
         return {'ok':True}
@@ -943,12 +943,32 @@ def router(actor,parent):
             if b.stay_kinds and not (task['due_time'] or task['start_time'] or b.event_id):
                 err('Vérifie les champs du formulaire.',422)
             if b.stay_event_id is not None:
+                if not (task['due_time'] or task['start_time'] or b.event_id):err('Choose a stay for an assigned child',409)
                 stay = c.execute("""SELECT e.data FROM events e JOIN assignments a ON a.user_id=e.child_id
                     WHERE a.task_id=? AND e.id=? AND e.archived=0""",(id,b.stay_event_id)).fetchone()
-                if not stay or planner.Event.model_validate_json(stay['data']).kind not in ('camp','trip','stage'):
+                if not stay or planner.Event.model_validate_json(stay['data']).kind not in ('camp','trip','stage') or c.execute('SELECT count(*) FROM assignments WHERE task_id=?',(id,)).fetchone()[0]!=1:
                     err('Choose a stay for an assigned child')
-            store(c,'task_options','task_id',id,b.model_dump(mode='json'));db.sync_pending(c)
+            from .task_text import KEY
+            raw=opts(c,'task_options','task_id',id)
+            current=b.model_dump(mode='json')
+            if KEY in raw:current[KEY]=raw[KEY]
+            store(c,'task_options','task_id',id,current);db.sync_pending(c)
         return {'ok':True}
+    from . import task_text
+    @r.get('/task-text/{id}')
+    def task_text_state(id:int,u=Depends(parent)):
+        with db.tx(snapshot=True) as c:
+            task=c.execute('SELECT title,description FROM tasks WHERE id=? AND active=1',(id,)).fetchone()
+            if not task:err('Unknown task',404)
+            return task_text.state(task,opts(c,'task_options','task_id',id))
+    @r.put('/task-text/{id}/{lang}')
+    def task_text_edit(id:int,lang:Language,b:task_text.Edit,u=Depends(parent)):
+        with db.tx(True) as c:
+            task=c.execute('SELECT title,description FROM tasks WHERE id=? AND active=1',(id,)).fetchone()
+            if not task:err('Unknown task',404)
+            options=task_text.change(task,opts(c,'task_options','task_id',id),lang,b)
+            store(c,'task_options','task_id',id,options);db.sync_pending(c)
+            return task_text.state(task,options)
     @r.get('/task-options/{id}')
     def get_task_opts(id:int,u=Depends(parent)):
         with db.tx() as c:return TaskOptions(**opts(c,'task_options','task_id',id)).model_dump(mode='json')

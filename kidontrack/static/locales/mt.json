@@ -680,5 +680,16 @@
   "batch_duplicate": "Diġà jeżisti avveniment identiku għal wieħed mit-tfal magħżula. Ma nħoloq l-ebda avveniment.",
   "batch_archive_title": "Arkivja s-serje kollha",
   "batch_archive_help": "Agħżel minn 2 sa 20 soġġorn. Id-dati kollha ta’ kull serje magħżula jiġu arkivjati. L-istorja tinżamm.",
-  "stay_kinds": "Kompitu għal dawn it-tipi ta’ soġġorn (meta r-rutini jiġu sostitwiti)"
+  "stay_kinds": "Kompitu għal dawn it-tipi ta’ soġġorn (meta r-rutini jiġu sostitwiti)",
+  "parent_stay": "Parent camp or trip (same child and home, single event)",
+  "stay_link_invalid": "Choose a single activity inside a camp or trip for the same child and home.",
+  "task_text_variants": "Manual text variants",
+  "task_text_help": "Choose a language, then enter only the translations you want. Blank fields use the original text. Save before changing language.",
+  "task_text_stale": "The original text changed. Review these variants before saving again.",
+  "task_text_limit": "The combined variants exceed the storage limit.",
+  "task_text_offline_limit": "Some translations could not be cached. Original task text is shown.",
+  "duration_days_one": "{count} day",
+  "duration_days_other": "{count} days",
+  "push_snooze_minutes": "Fi {count} min",
+  "task_text_description": "Description"
 }

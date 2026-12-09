@@ -1,5 +1,7 @@
 # KidOnTrack — Cahier des charges évolutif
 
+**Devel 18 — base `684934f` vérifiée (5/5 workflows, 9/9 jobs, 951 pytest).** D01–D05 validés en CI, y compris les trois preuves WebKit de révocation/reconnexion et le brouillon administratif. Candidat : liens explicites séjour/sous-événement, durcissement des tâches de séjour, variantes manuelles titre/description/sous-tâche et messages paramétrés. 104 pytest distincts, trois suites Node, 34 langues/33 456 entrées sans erreur structurelle; navigateur local bloqué avant scénario, CI exacte requise. [Registre Devel 18](RC1-FUNCTIONAL-FINALIZATION-DEVEL18.md). A14/A15/A17/A18/Q5 restent ouverts; pas de report supplémentaire ni publication.
+
 ## 2026-12-09 — RC1 consolidated qualification increment
 
 - Verified baseline `5e5057dbfd097b17a1b54d666753137f63d8ab9e`: [main](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000504), [Windows](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000378), [security](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000346), [ARM64](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000431), [source evidence](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000441); five workflows, nine jobs, 936 pytest tests passed.

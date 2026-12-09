@@ -43,9 +43,12 @@ async function attachPackingTemplates(form){
     }
 }
 
-function eventForm(event,{childId,homeId,homes,save,batchChildren=[]}){
+function eventForm(event,{childId,homeId,homes,save,batchChildren=[],parentStays=null}){
     const fixedHome=homeId!=null;
     const homeField=fixedHome?'':planSelect('home_id',[['',P('all_homes')],...homes.map(home=>[home.id,home.name])],event.home_id??'');
+    const stayChoices=parentStays&&[...parentStays];
+    if(stayChoices&&event.parent_stay_id&&!stayChoices.some(x=>x[0]===event.parent_stay_id))stayChoices.push([event.parent_stay_id,P('parent_stay')+' #'+event.parent_stay_id]);
+    const stayField=stayChoices&&stayChoices.length?planSelect('parent_stay',[['',P('none')],...stayChoices],event.parent_stay_id??''):'';
     const others=batchChildren.filter(u=>u.id!==childId);
     const childField=others.length?`<fieldset class="full"><legend>${esc(P('Enfants concernés'))}</legend>
         <div class="checks"><label><input type="checkbox" checked disabled> ${esc(batchChildren.find(u=>u.id===childId)?.name||P('Enfant'))}</label>
@@ -55,7 +58,7 @@ function eventForm(event,{childId,homeId,homes,save,batchChildren=[]}){
         childField+
         planInput('title',event.title||'','text','required maxlength="120"')+
         planSelect('kind',planKinds,event.kind||'activity')+
-        planRepeat(event)+homeField+
+        planRepeat(event)+homeField+stayField+
         planInput('color',event.color||'#4385dc','color')+
         planInput('preparation',event.preparation||0,'number','min="0" max="1440" required')+
         planInput('travel',event.travel||0,'number','min="0" max="1440" required')+
@@ -66,6 +69,7 @@ function eventForm(event,{childId,homeId,homes,save,batchChildren=[]}){
             ...readSpan(form,childId),title:s(form,'title'),kind:s(form,'kind'),
             home_id:fixedHome?homeId:nullable(form,'home_id')===null?null:Number(form.get('home_id')),
             color:s(form,'color'),preparation:Number(form.get('preparation')),travel:Number(form.get('travel')),
+            ...(stayChoices?{parent_stay_id:form.get('parent_stay')?Number(form.get('parent_stay')):null}:{}),
             material:s(form,'material').split(',').map(value=>value.trim()).filter(Boolean),
             reminder_minutes:s(form,'reminder_minutes').split(',').map(value=>value.trim()).filter(Boolean).map(Number)
         },form)
@@ -77,12 +81,14 @@ function editPlanEvent(id){
     const event=planSeries.find(item=>item.id===id)||{};
     const childId=planChild;
     const batchChildren=!id&&me?.role==='parent'&&!me.scoped?users.filter(u=>u.role==='child'&&u.active):[];
-    eventForm(event,{childId,homes:planHomes,batchChildren,
+    const parentStays=planSeries.filter(x=>x.id!==id&&['camp','trip'].includes(x.kind)&&x.repeat.frequency==='once').map(x=>[x.id,x.title+' · '+x.repeat.start]);
+    eventForm(event,{childId,homes:planHomes,batchChildren,parentStays,
         save:(body,form)=>{
             const otherIds=form.getAll('batch_child_ids').map(Number);
             if(!otherIds.length)return planApi('/series'+(id?'/'+id:''),id?'PUT':'POST',body);
             const allowed=new Set(batchChildren.map(u=>u.id));
             const ids=[childId,...otherIds];
+            if(body.parent_stay_id!==null)throw new Error(P('stay_link_invalid'));
             if(body.home_id!==null||ids.length>20||new Set(ids).size!==ids.length||ids.some(uid=>!allowed.has(uid)))
                 throw new Error(P('batch_help'));
             return planApi('/series/batch','POST',{events:ids.map(uid=>({...body,child_id:uid}))});
@@ -246,7 +252,7 @@ async function plannerView(){
  if(a.conflicts.length)top+=`<section class="card error">${P('conflicts')}: ${a.conflicts.length}${a.conflicts_limited?'+ · '+esc(P('family_overlay_limit')):''}</section>`;
  top+=`<section class="planner-events">${a.events.length?a.events.map(e=>`<article class="card plan-event" style="--event:${esc(e.color)}"><div class="row"><div class="grow"><span class="eyebrow">${esc(P(e.kind))}</span><h2>${esc(e.title)}</h2><p>${esc(planClock(e.start))} → ${esc(planClock(e.end))}</p></div><span class="pill">${esc(e.context.name||P(e.context.status))}</span></div>${['holiday','public_holiday'].includes(e.kind)?'':`<div class="plan-times"><span>${P('prep_label')} <b>${esc(planClock(e.preparation))}</b></span><span>${P('departure')} <b>${esc(planClock(e.departure))}</b></span></div>`}${e.material.length?`<h3>${P('material')}</h3>${e.material.map((m,i)=>`<label class="plan-pack"><input type="checkbox" data-pack="${e.id}" data-day="${esc(e.day)}" data-item="${esc(m.name)}" ${m.checked?'checked':''}> ${esc(m.name)}</label>`).join('')}`:''}${e.reminders.length?`<p class="muted small">${P('scheduled_only')}: ${e.reminders.map(x=>esc(planClock(x))).join(' · ')}</p>`:''}${occurrenceActions(e)}</article>`).join(''):`<p class="card">${P('no_events')}</p>`}</section>`;
  const completed=stats.reduce((n,x)=>n+x.completed,0),total=stats.reduce((n,x)=>n+x.total,0);top+=`<section class="card"><h2>${P('personal_progress')}</h2>${progress(completed,total)}</section>`;
- if(me.role==='parent'){[planSeries,planRules]=await Promise.all([planApi('/series'+hq),planApi('/custody'+hq)]);top+=`<section class="card"><h2>${P('series')}</h2><div class="actions"><button id="plan-add-event">${P('new_event')}</button><button class="secondary" id="plan-import">${P('import_csv')}</button><button class="secondary" id="plan-holidays">${P('import_holidays')}</button><button class="secondary" id="plan-task-context">${P('task_context')}</button><button class="secondary" id="plan-catalog">${P('custom_catalog')}</button></div>${planSeries.map(x=>`<div class="task row"><span class="grow">${esc(x.title)} · ${P(x.repeat.frequency)}</span><button class="secondary" data-edit-event="${x.id}">${P('Modifier')}</button><button class="secondary" data-occ-exceptions="${x.id}">${P('occ_exceptions')}</button><button class="secondary" data-series-history="${x.id}">${P('series_history')}</button><button class="danger" data-delete-event="${x.id}">${P('Archiver')}</button></div>`).join('')}</section><section class="card"><h2>${P('homes')}</h2><button id="plan-add-home">${P('new_home')}</button>${homes.map(h=>`<div class="task row"><span class="avatar" style="background:${esc(h.color)}" aria-hidden="true">⌂</span><span class="grow">${esc(h.name)}</span><button class="secondary" data-edit-home="${h.id}">${P('Modifier')}</button></div>`).join('')}<h2>${P('custody')}</h2><button id="plan-add-rule">${P('new_custody')}</button>${planRules.map(x=>`<div class="task row"><span class="grow">${esc(homes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} · ${P(x.repeat.frequency)} × ${x.repeat.interval} · ${esc(x.start_time)} → +${x.end_day_offset} ${P('days')} ${esc(x.end_time)}</span><button class="danger" data-delete-rule="${x.id}">${P('Supprimer')}</button></div>`).join('')}</section>`;}
+ if(me.role==='parent'){[planSeries,planRules]=await Promise.all([planApi('/series'+hq),planApi('/custody'+hq)]);top+=`<section class="card"><h2>${P('series')}</h2><div class="actions"><button id="plan-add-event">${P('new_event')}</button><button class="secondary" id="plan-import">${P('import_csv')}</button><button class="secondary" id="plan-holidays">${P('import_holidays')}</button><button class="secondary" id="plan-task-context">${P('task_context')}</button><button class="secondary" id="plan-catalog">${P('custom_catalog')}</button></div>${planSeries.map(x=>`<div class="task row"><span class="grow">${esc(x.title)} · ${P(x.repeat.frequency)}</span><button class="secondary" data-edit-event="${x.id}">${P('Modifier')}</button><button class="secondary" data-occ-exceptions="${x.id}">${P('occ_exceptions')}</button><button class="secondary" data-series-history="${x.id}">${P('series_history')}</button><button class="danger" data-delete-event="${x.id}">${P('Archiver')}</button></div>`).join('')}</section><section class="card"><h2>${P('homes')}</h2><button id="plan-add-home">${P('new_home')}</button>${homes.map(h=>`<div class="task row"><span class="avatar" style="background:${esc(h.color)}" aria-hidden="true">⌂</span><span class="grow">${esc(h.name)}</span><button class="secondary" data-edit-home="${h.id}">${P('Modifier')}</button></div>`).join('')}<h2>${P('custody')}</h2><button id="plan-add-rule">${P('new_custody')}</button>${planRules.map(x=>`<div class="task row"><span class="grow">${esc(homes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} · ${P(x.repeat.frequency)} × ${x.repeat.interval} · ${esc(x.start_time)} → +${esc(localizedCount('duration_days',x.end_day_offset))} ${esc(x.end_time)}</span><button class="danger" data-delete-rule="${x.id}">${P('Supprimer')}</button></div>`).join('')}</section>`;}
  main.innerHTML=top;
  const reload=()=>render();if($('#plan-child'))$('#plan-child').onchange=e=>{planChild=Number(e.target.value);planHomeFilter=null;reload()};if($('#plan-home-filter'))$('#plan-home-filter').onchange=e=>{planHomeFilter=e.target.value?Number(e.target.value):null;reload()};$('#plan-first').onchange=e=>{planView=0;planFirst=e.target.value;if(planLast<planFirst)planLast=planFirst;reload()};$('#plan-last').onchange=e=>{planView=0;planLast=e.target.value;reload()};main.querySelectorAll('[data-span]').forEach(x=>x.onclick=()=>{planView=Number(x.dataset.span);calendarRange(planView);reload()});
  main.querySelectorAll('[data-calendar-day],[data-calendar-month]').forEach(x=>x.onclick=()=>{

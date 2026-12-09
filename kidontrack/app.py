@@ -335,10 +335,13 @@ def save_task(b,id,owner=None):
                 routine=c.execute('SELECT start_time FROM routines WHERE id=?',(b.routine_id,)).fetchone()
                 if b.mode!='individual' or not (b.due_time or linked or (routine and routine['start_time'])):
                     fail('Custody-period tasks require individual mode and a time anchor',409)
-            if options.get('stay_kinds'):
+            if options.get('stay_kinds') or options.get('stay_event_id') is not None:
                 routine=c.execute('SELECT start_time FROM routines WHERE id=?',(b.routine_id,)).fetchone()
                 if not (b.due_time or linked or (routine and routine['start_time'])):
                     fail('Vérifie les champs du formulaire.',409)
+            if options.get('stay_event_id') is not None:
+                stay=c.execute('SELECT child_id FROM events WHERE id=?',(options['stay_event_id'],)).fetchone()
+                if not stay or b.user_ids!=[stay[0]]:fail('Choose a stay for an assigned child',409)
             if linked is not None:
                 event=c.execute('SELECT child_id FROM events WHERE id=?',(linked,)).fetchone()
                 if not event or b.user_ids!=[event[0]]:

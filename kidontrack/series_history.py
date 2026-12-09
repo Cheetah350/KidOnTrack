@@ -45,6 +45,21 @@ def occurrence_revision(c,event_id,day):
         (event_id,event_id,str(day),event_id)).fetchone()
     return max((v for v in (series, selected) if v is not None), default=None), options
 
+def stay_revision(c,event):
+    """Dependency token for a linked sub-event, including cancelled/archived stays."""
+    parent_id=event.get('parent_stay_id')
+    if parent_id is None:return None
+    row=c.execute('SELECT data FROM events WHERE id=? AND child_id=?',(parent_id,event['child_id'])).fetchone()
+    if row is None:return (parent_id,None)
+    parent=json.loads(row[0])
+    return (parent_id,occurrence_revision(c,parent_id,parent['repeat']['start']))
+
+
+def linked_revision(c,event_id):
+    row=c.execute('SELECT data FROM events WHERE id=?',(event_id,)).fetchone()
+    return stay_revision(c,json.loads(row[0])) if row else None
+
+
 def versions(c,event_id,before=None,limit=100):
     if not c.execute('SELECT 1 FROM events WHERE id=?',(event_id,)).fetchone():planner.err('Not found',404)
     return [dict(r) for r in c.execute('SELECT * FROM series_versions WHERE event_id=? AND (? IS NULL OR id<?) ORDER BY id DESC LIMIT ?',(event_id,before,before,limit))]

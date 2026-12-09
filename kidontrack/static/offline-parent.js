@@ -65,6 +65,7 @@ const OfflineParent=(()=>{
             '<section class="card"><label for="parent-off-child">'+esc(tr('Filtrer par enfant'))+'</label><select id="parent-off-child"><option value="">'+esc(tr('Tous les enfants'))+'</option>'+
             kids.map(x=>'<option value="'+x.id+'" '+(childId===String(x.id)?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select>'+
             '<label for="parent-off-day">'+esc(F('offline_choose_day'))+'</label><input id="parent-off-day" type="date" min="'+esc(w.first)+'" max="'+esc(w.last)+'" value="'+esc(day)+'"></section>'+
+            (w.manual_text_limited?'<p class="error">'+esc(F('task_text_offline_limit'))+'</p>':'')+
             '<section class="card"><h2>'+esc(tr('Tâches'))+'</h2>'+progress(items.filter(x=>x.completed_at).length,items.length)+
             items.map(x=>itemRow(x,true)).join('')+'</section>'+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2>'+agenda.map(e=>'<article class="task"><strong>'+esc(e.title)+'</strong><p>'+esc(name(e.child_id))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</p>'+

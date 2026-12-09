@@ -73,6 +73,12 @@ def describe(row, event, start):
             'title': event.title, 'start': start.isoformat()}
 
 
+def linked_visible(c,row,event):
+    if getattr(event,'parent_stay_id',None) is None:return True
+    from .event_occurrences import visible
+    return visible(c,row['child_id'],row['id'],event.repeat.start) is not None
+
+
 def targets(c, model, now, days):
     if not 1 <= days <= 31:
         fail('Vérifie les champs du formulaire.', 422)
@@ -86,7 +92,7 @@ def targets(c, model, now, days):
     result = []
     for row in rows:
         current = eligible(row, model, now, days)
-        if current:
+        if current and linked_visible(c,row,current[0]):
             result.append(describe(row, *current))
     return sorted(result, key=lambda x: (x['start'], x['child_id'], x['event_id']))
 
@@ -101,7 +107,7 @@ def apply_batch(c, template_id, body, model, now, sync):
     for event_id in sorted(body.event_ids):
         row = c.execute(SELECT + ' AND e.id=?', (event_id,)).fetchone()
         current = eligible(row, model, now)
-        if not current:
+        if not current or not linked_visible(c,row,current[0]):
             fail('calendar_conflict')
         event, start = current
         merged = merge_material(event.material, draft)
@@ -111,7 +117,11 @@ def apply_batch(c, template_id, body, model, now, sync):
             "SELECT COALESCE(MAX(id),0) FROM history_log WHERE entity='event' AND entity_id=?",
             (event_id,),
         ).fetchone()[0]
-        snapshots.append([event_id, row['child_id'], row['child_name'], row['data'], last])
+        snapshot=[event_id, row['child_id'], row['child_name'], row['data'], last]
+        from .series_history import stay_revision
+        linked=stay_revision(c,json.loads(row['data']))
+        if linked is not None:snapshot.append(linked)
+        snapshots.append(snapshot)
         added = merged[len(event.material):]
         result.append({**describe(row, event, start), 'added': added})
         if added:

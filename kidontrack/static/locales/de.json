@@ -680,5 +680,16 @@
   "batch_duplicate": "Für ein ausgewähltes Kind existiert bereits ein identischer Termin. Es wurde kein Termin erstellt.",
   "batch_archive_title": "Ganze Serie archivieren",
   "batch_archive_help": "Wähle 2 bis 20 Aufenthalte. Alle Termine jeder ausgewählten Serie werden archiviert. Der Verlauf bleibt erhalten.",
-  "stay_kinds": "Aufgabe für diese Aufenthaltsarten (wenn Routinen ersetzt werden)"
+  "stay_kinds": "Aufgabe für diese Aufenthaltsarten (wenn Routinen ersetzt werden)",
+  "parent_stay": "Zugehöriges Camp oder Reise (gleiches Kind und Zuhause, einmalig)",
+  "stay_link_invalid": "Wähle eine einmalige Aktivität innerhalb eines Camps oder einer Reise für dasselbe Kind und Zuhause.",
+  "task_text_variants": "Manuelle Textvarianten",
+  "task_text_help": "Wähle eine Sprache und gib nur die gewünschten Übersetzungen ein. Leere Felder verwenden den Originaltext. Speichere vor dem Sprachwechsel.",
+  "task_text_stale": "Der Originaltext wurde geändert. Prüfe diese Varianten vor dem erneuten Speichern.",
+  "task_text_limit": "Die Varianten überschreiten das Speicherlimit.",
+  "task_text_offline_limit": "Einige Übersetzungen konnten nicht zwischengespeichert werden. Der ursprüngliche Aufgabentext wird angezeigt.",
+  "duration_days_one": "{count} Tag",
+  "duration_days_other": "{count} Tage",
+  "push_snooze_minutes": "In {count} Min.",
+  "task_text_description": "Beschreibung"
 }

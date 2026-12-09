@@ -262,6 +262,9 @@ def sync_day(c,ds,*,task_id=None):
             if 'catalog_key' in t.keys():
                 from .catalog import task_model
                 model,_=task_model(c,t['catalog_key'])
+                if has_context:
+                    from .task_text import snapshot
+                    model=snapshot(t,opts(c,'task_options','task_id',t['id']),model)
                 c.execute('UPDATE occurrences SET catalog_key=?,catalog_snapshot=? WHERE id=?',(t['catalog_key'],json.dumps(model,ensure_ascii=False) if model else None,oid))
             c.execute('DELETE FROM occurrence_users WHERE occurrence_id=?',(oid,))
             c.executemany('INSERT INTO occurrence_users VALUES(?,?)',[(oid,u) for u in members])

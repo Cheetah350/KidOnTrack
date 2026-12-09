@@ -956,14 +956,16 @@ function offlineWindowView(){
         (saved.queue.some(x=>x.waiting==='server_upgrade_required')?'<p>'+esc(label.serverUpgrade)+'</p>':'')+
         (saved.queue.some(x=>x.waiting==='not_due')?'<p>'+esc(label.later)+'</p>':'')+
         '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
+        (w.manual_text_limited?'<p class="error">'+esc(F('task_text_offline_limit'))+'</p>':'')+
         (fresh?'<section class="card"><h2>'+esc(tr('Aujourd’hui'))+'</h2><p>'+esc(fmt(live))+'</p>'+
             '<div class="row between"><p>'+items.filter(taskDone).length+' / '+items.length+'</p><button class="secondary" id="off-focus">'+esc(tr(presentation.focus?'Toutes les tâches':'Mode focus'))+'</button></div>'+
             (presentation.focus&&!shown.length?'<p>'+esc(tr('Tout est terminé pour aujourd’hui.'))+'</p>':'')+
             shown.map(item=>'<article><label class="task row"><input type="checkbox" data-off-window="'+item.id+'" '+(taskDone(item)?'checked ':'')+
                 (!(item.grant||item.checklist_grant||item.undo_grant)||taskLocked(item)||(!item.completed_at&&!stepStates(item).every(Boolean))?'disabled ':'')+'><span class="grow">'+esc(taskTitle(item))+
                 '</span><span>'+esc(item.due_time||'')+'</span></label>'+
+                (taskDescription(item)?'<p class="muted">'+esc(taskDescription(item))+'</p>':'')+
                 (item.steps||[]).map((step,i)=>'<label class="plan-pack"><input type="checkbox" data-off-step="'+item.id+'" data-step-index="'+i+'" '+
-                (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||item.completed_at||taskLocked(item)?'disabled ':'')+'> '+esc(step.step)+'</label>').join('')+'</article>').join('')+
+                (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||item.completed_at||taskLocked(item)?'disabled ':'')+'> '+esc(taskStep(item,step.step))+'</label>').join('')+'</article>').join('')+
             (covered.length?'<p class="muted">'+esc(label.covered)+' '+covered.map(x=>esc(taskTitle(x))).join(' · ')+'</p>':'')+
             '<p class="muted">'+esc(label.confirmed)+'</p></section>'+readinessMarkup+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+

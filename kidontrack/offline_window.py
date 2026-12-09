@@ -420,17 +420,20 @@ def _personal_apply(c,user,grant,draft,current,*,finish=False):
     return 'applied'
 
 
-def _event_revision(event):
+def _event_revision(c,event):
     # Checked flags are mutable independently; the effective occurrence and
     # equipment names must still match the server-issued snapshot.
     fields = [event[k] for k in ('id','day','title','start','end','departure','preparation','home_id')]
     fields.append([m['name'] for m in event['material']])
+    from .series_history import occurrence_revision,linked_revision
+    fields.append(occurrence_revision(c,event['id'],event['day']))
+    if event.get('parent_stay_id') is not None:fields.append(linked_revision(c,event['id']))
     return db.digest(json.dumps(fields,ensure_ascii=False,separators=(',',':')))
 
 
-def _packing_grant(key,session,event,material,expires):
+def _packing_grant(key,session,event,material,expires,revision):
     raw=json.dumps([2,event['id'],event['day'],material['name'],bool(material['checked']),
-                    _event_revision(event),expires],ensure_ascii=False,separators=(',',':')).encode()
+                    revision,expires],ensure_ascii=False,separators=(',',':')).encode()
     return _b64(raw)+'.'+_b64(_sign(key,session,raw))
 
 
@@ -450,7 +453,7 @@ def _packing_apply(c,key,session,op,user,now,current):
         if day>current+timedelta(days=1):
             return 'not_due'
         event=visible(c,user['id'],event_id,day)
-        if not event or _event_revision(event)!=revision:
+        if not event or _event_revision(c,event)!=revision:
             return 'conflict'
         material=next((m for m in event['material'] if m['name']==item),None)
         if material is None or bool(material['checked'])!=expected:
@@ -538,11 +541,13 @@ def router(actor, cookie):
             tasks = []
             custody_memo={}
             projection_groups=_projection_groups(c,rows,u['id'],first,last)
+            from . import task_text
             for row in rows:
                 revision = db.occurrence_revision(c, row)
                 item = {k: row[k] for k in (
                     'id', 'day', 'title', 'catalog_key', 'catalog_snapshot',
                     'due_time', 'completed_at', 'completed_by')}
+                if task_text.has_variants(row['catalog_snapshot']):item['description']=row['description']
                 item['revision'] = revision
                 # Server reward baseline includes this child's accepted work;
                 # parent-attributed completions remain in the immutable baseline.
@@ -587,8 +592,10 @@ def router(actor, cookie):
             if len(routines)>100:
                 raise HTTPException(413,'Too many routines for offline window')
             for event in events:
-                for material in event['material']:
-                    material['grant']=_packing_grant(key,session,event,material,expires)
+                if event['material']:
+                    revision=_event_revision(c,event)
+                    for material in event['material']:
+                        material['grant']=_packing_grant(key,session,event,material,expires,revision)
                 event['readiness']=[]
                 for anchor,version in offline_readiness.ANCHORS.items():
                     state=offline_readiness.describe(c,event,anchor,db.TZ)
@@ -610,6 +617,8 @@ def router(actor, cookie):
                     'id', 'day', 'title', 'kind', 'start', 'end', 'departure', 'preparation', 'material', 'readiness')}
                     for e in events],
             }
+            if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_BYTES:
+                task_text.trim_window(result)
             if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_BYTES:
                 raise HTTPException(413, 'Offline window exceeds device storage limit')
             from .event_occurrences import visible
@@ -696,6 +705,9 @@ def router(actor, cookie):
                     'users':accounts,'routines':routines,'definitions':definitions,
                     'tasks':tasks,'events':events,'rewards':rewards,
                     **deliver(c,s['token_hash'])}
+            if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
+                from .task_text import trim_window
+                trim_window(result)
             if len(json.dumps(result,ensure_ascii=False).encode())>MAX_BYTES:
                 raise HTTPException(413,'Offline window exceeds device storage limit')
             from .event_occurrences import visible

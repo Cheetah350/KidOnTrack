@@ -1,5 +1,7 @@
 # KidOnTrack v0.9RC1 — release notes
 
+**Devel 18 — base `684934f` vérifiée (5/5 workflows, 9/9 jobs, 951 pytest).** D01–D05 validés en CI, y compris les trois preuves WebKit de révocation/reconnexion et le brouillon administratif. Candidat : liens explicites séjour/sous-événement, durcissement des tâches de séjour, variantes manuelles titre/description/sous-tâche et messages paramétrés. 104 pytest distincts, trois suites Node, 34 langues/33 456 entrées sans erreur structurelle; navigateur local bloqué avant scénario, CI exacte requise. [Registre Devel 18](RC1-FUNCTIONAL-FINALIZATION-DEVEL18.md). A14/A15/A17/A18/Q5 restent ouverts; pas de report supplémentaire ni publication.
+
 ## Current release gate — RC1, not authorization to distribute
 
 The 2026-12-08 owner decision remains binding: native Android and Windows, local AMD64/ARM64 and Windows servers, browser/PWA including Safari-installed iPhone/iPad. Native Apple packages are RC2; the PWA is still mandatory. SQLite schema is V21. The old RC1 tag, V15 numbers, 42-language archive, private artifact and historical runs below are not current distribution evidence. The latest verified baseline is `53064e898e82a283e98a380302a044e0659688db` with five successful workflows, nine successful jobs and 946 Python tests. The independent Astra audit found three P1 and two P2 findings (NO-GO for distribution). See [candidate corrections and remaining gates](ASTRA-AUDIT-RC1-DIFFERENTIAL-RESOLUTION.md). New candidate commits require their own exact-SHA evidence.

@@ -209,10 +209,10 @@ def tick(send=deliver,at=None):
             if not sub or not still_valid(c,j,at) or quiet(sub,at):c.execute("UPDATE push_jobs SET status='cancelled' WHERE id=?",(j['id'],));continue
             key,_=vapid(c);c.execute("UPDATE push_jobs SET status='sending',attempts=attempts+1 WHERE id=?",(j['id'],))
         language = sub['language']
-        from .localization import message
+        from .localization import message,number_message
         try:status=send(dict(sub),key,{
             'title':'KidOnTrack', 'body':message(language,'push_reminder_text'),
-            'job':j['id'], 'snooze':message(language,'push_snooze_10'),
+            'job':j['id'], 'snooze':number_message(language,'push_snooze_minutes',10),
         })
         except Exception:status=0;log.warning('Push delivery failed (details omitted)')
         with db.tx(True) as c:

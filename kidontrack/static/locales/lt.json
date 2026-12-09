@@ -680,5 +680,16 @@
   "batch_duplicate": "Pasirinktam vaikui jau yra toks pats įvykis. Joks įvykis nesukurtas.",
   "batch_archive_title": "Archyvuoti visą seriją",
   "batch_archive_help": "Pasirinkite nuo 2 iki 20 viešnagių. Visos kiekvienos pasirinktos serijos datos bus archyvuotos. Istorija išsaugoma.",
-  "stay_kinds": "Užduotis šiems viešnagių tipams (kai pakeičiamos įprastos rutinos)"
+  "stay_kinds": "Užduotis šiems viešnagių tipams (kai pakeičiamos įprastos rutinos)",
+  "parent_stay": "Parent camp or trip (same child and home, single event)",
+  "stay_link_invalid": "Choose a single activity inside a camp or trip for the same child and home.",
+  "task_text_variants": "Manual text variants",
+  "task_text_help": "Choose a language, then enter only the translations you want. Blank fields use the original text. Save before changing language.",
+  "task_text_stale": "The original text changed. Review these variants before saving again.",
+  "task_text_limit": "The combined variants exceed the storage limit.",
+  "task_text_offline_limit": "Some translations could not be cached. Original task text is shown.",
+  "duration_days_one": "{count} day",
+  "duration_days_other": "{count} days",
+  "push_snooze_minutes": "Po {count} min.",
+  "task_text_description": "Description"
 }

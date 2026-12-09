@@ -1,5 +1,11 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — 2026-12-09: Devel 18 functional qualification increment
+
+- Add explicit same-child/household one-off stay subevents, effective visibility and revision-bound offline capabilities; strengthen stay task assignment constraints.
+- Add source-bound manual task title, description and step variants with historical/offline preservation; parameterize generic snooze and day-count labels. Add 11 keys across all 34 locales without promoting beta locales.
+- Base `684934f` CI green, 951 pytest; candidate 104 distinct targeted pytest passed. [Evidence, limitations and remaining gates](docs/RC1-FUNCTIONAL-FINALIZATION-DEVEL18.md). No release authorization.
+
 ## RC1 — 2026-12-09: Astra differential corrective candidate
 
 - Bind offline readiness grants to monotonic child custody history; prevent converted stays from replacing routines; index exact series/date history lookups; compare batch duplicate events semantically.

@@ -117,6 +117,9 @@ def event_revision(c,row,day=None,override=None):
     # also bind the reviewed date and effective time/title independently.
     if override is not None:
         payload.extend(['override',day.isoformat(),override['data']])
+    from .series_history import stay_revision
+    linked=stay_revision(c,json.loads(row['data']))
+    if linked is not None:payload.append(linked)
     return digest(payload)
 
 

@@ -25,3 +25,12 @@ def strings(language):
 
 def message(language,key):
     return strings(language).get(key) or strings('en').get(key) or key
+
+
+def number_message(language,key,count):
+    """Format one whole, reviewed numeric template; never interpolate family data."""
+    if type(count) is not int or not 0<=count<=10080:raise ValueError('Invalid count')
+    template=message(language,key)
+    if template.count('{count}')!=1:template=message('en',key)
+    if template.count('{count}')!=1:raise ValueError('Missing numeric template')
+    return template.replace('{count}',str(count))

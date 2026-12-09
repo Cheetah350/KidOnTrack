@@ -158,10 +158,13 @@ class Event(Span):
     travel:int=Field(0,ge=0,le=1440)
     material:list[str]=Field(default_factory=list,max_length=80)
     reminder_minutes:list[int]=Field(default_factory=list,max_length=10)
+    parent_stay_id:int|None=Field(None,strict=True,ge=1,le=2**53-1)
     @model_validator(mode='after')
     def fields(self):
         if any(not x.strip() or len(x)>100 for x in self.material):raise ValueError('Invalid material')
         if any(x<0 or x>10080 for x in self.reminder_minutes):raise ValueError('Invalid reminder')
+        if self.parent_stay_id is not None and (self.kind not in ('activity','appointment','homework','exam','personal') or self.repeat.frequency!='once'):
+            raise ValueError('stay_link_invalid')
         return self
 class EventBatch(BaseModel):
     events:list[Event]=Field(min_length=2,max_length=20)
@@ -337,6 +340,51 @@ def task_allowed(c,task,uid,d):
     at=local(d,time.fromisoformat(raw),db.TZ)
     return bool(at and context_at(c,uid,at)['home_id']==r[0])
 
+def stay_parent(c,event):
+    """Resolve an explicitly linked, continuous one-off stay, not an inferred overlap."""
+    if event.parent_stay_id is None:return None
+    row=c.execute('SELECT data FROM events WHERE id=? AND child_id=? AND archived=0',
+                  (event.parent_stay_id,event.child_id)).fetchone()
+    if not row:return None
+    parent=Event.model_validate_json(row['data'])
+    if (parent.child_id!=event.child_id or parent.kind not in ('camp','trip') or parent.parent_stay_id is not None or
+            parent.home_id!=event.home_id or parent.repeat.frequency!='once' or
+            not parent.repeat.matches(parent.repeat.start)):
+        return None
+    day=parent.repeat.start
+    override=c.execute('SELECT data FROM event_overrides WHERE event_id=? AND day=?',
+                       (event.parent_stay_id,str(day))).fetchone()
+    if override is not None:
+        if override['data'] is None:return None
+        parent=Event.model_validate_json(override['data'])
+    bounds=parent.bounds(day)
+    if not bounds or parent.child_id!=event.child_id or parent.parent_stay_id is not None or parent.kind not in ('camp','trip') or parent.home_id!=event.home_id:return None
+    return day,bounds
+
+
+def stay_contains(c,event,start,end,*,home_at=None):
+    if event.parent_stay_id is None:return True
+    parent=stay_parent(c,event)
+    if not parent:return False
+    _,(left,right)=parent
+    if not left<=start<end<=right:return False
+    if event.home_id is not None:
+        context=home_at(left) if home_at else context_at(c,event.child_id,left)
+        if context['home_id']!=event.home_id:return False
+    return True
+
+
+def validate_stay_link(c,event,event_id=None):
+    if event.parent_stay_id is None:return
+    bounds=event.bounds(event.repeat.start)
+    # Do not require current custody at authoring time; agenda visibility will
+    # resolve custody for each occurrence. Configuration must fit the stay.
+    parent=stay_parent(c,event)
+    if (event.parent_stay_id==event_id or not bounds or not parent or
+            not parent[1][0]<=bounds[0]<bounds[1]<=parent[1][1]):
+        err('stay_link_invalid',409)
+
+
 def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_events=5000):
     if type(max_events) is not int or not 0<=max_events<=5000:raise ValueError('Invalid event limit')
     if not date(1900,1,1)<=first<=last<=date(2200,12,31) or (last-first).days>366:err('Range must be at most 367 days')
@@ -382,6 +430,7 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
         for e,d,start,end in overlapping(c,row['id'],series,a,b,bool(row['has_overrides'])):
             if e.kind=='school' and not extra.get('school_during_holidays',False) and any(start<right and end>left for left,right in closures):continue
             if e.home_id is not None and at(start)['home_id']!=e.home_id:continue
+            if not stay_contains(c,e,start,end,home_at=at):continue
             if len(out)>=max_events:err('family_overlay_limit' if compact else 'Too many occurrences; reduce range',413)
             departure=start-timedelta(minutes=e.travel)
             prep=departure-timedelta(minutes=e.preparation)
@@ -409,11 +458,11 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
                             'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),
                             'driver_id':extra.get('driver_id'),'pickup_id':extra.get('pickup_id'),
                             'driver_trip':extra.get('driver_trip',''),'pickup_trip':extra.get('pickup_trip',''),
-                            'start_home':start_home})
+                            'start_home':start_home,'_parent_stay':e.parent_stay_id})
                 continue
             material=e.material+subject_items
             checked=checked_items(d) if material else set()
-            out.append({'id':row['id'],'day':d.isoformat(),'home_id':e.home_id,'timezone':e.timezone,'title':e.title,'kind':e.kind,'color':e.color,'start':start.isoformat(),'end':end.isoformat(),'departure':departure.isoformat(),'preparation':prep.isoformat(),'context':prep_context,'departure_context':departure_context,'presence':extra.get('presence',''),'driver':extra.get('driver',''),'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),'material':[{'name':m,'checked':m in checked} for m in dict.fromkeys(material)],'reminders':[ (prep-timedelta(minutes=n)).isoformat() for n in sorted(set(e.reminder_minutes))]})
+            out.append({'id':row['id'],'day':d.isoformat(),'home_id':e.home_id,'timezone':e.timezone,'title':e.title,'kind':e.kind,'color':e.color,'start':start.isoformat(),'end':end.isoformat(),'departure':departure.isoformat(),'preparation':prep.isoformat(),'context':prep_context,'departure_context':departure_context,'presence':extra.get('presence',''),'driver':extra.get('driver',''),'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),'material':[{'name':m,'checked':m in checked} for m in dict.fromkeys(material)],'reminders':[ (prep-timedelta(minutes=n)).isoformat() for n in sorted(set(e.reminder_minutes))], '_parent_stay':e.parent_stay_id})
     out.sort(key=lambda x:x['start']); busy=[x for x in out if x['kind'] not in ('holiday','public_holiday')]; conflicts=[]
     # All agenda timestamps are normalized UTC. Occupancy includes preparation,
     # outbound travel and the configured return/pickup duration. Touching
@@ -425,9 +474,15 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
         for j in range(i+1,len(busy)):
             if lookahead[j]>=occupied_end:break
             y=busy[j]
+            # Explicit sub-events inside their own stay are expected occupancy.
+            # Keep conflicts between siblings and with all unrelated events.
+            if x['_parent_stay']==y['id'] or y['_parent_stay']==x['id']:continue
             if y['preparation']<occupied_end:conflicts.append([f"{x['id']}:{x['day']}",f"{y['id']}:{y['day']}"])
             if len(conflicts)>1000:break
     # Never present a truncated conflict report as complete.
+    for event in out:
+        linked=event.pop('_parent_stay',None)
+        if linked is not None:event['parent_stay_id']=linked
     result={'events':out,'conflicts':conflicts[:1000]}
     if len(conflicts)>1000:result['conflicts_limited']=True
     return result
@@ -463,14 +518,19 @@ def save_event(c,event,event_id=None,*,refresh=True):
     require_child(c,event.child_id)
     require_home(c,event.child_id,event.home_id)
     if event_id is None:
+        validate_stay_link(c,event)
         event_id=c.execute('INSERT INTO events(child_id,data) VALUES(?,?)',
                            (event.child_id,event.model_dump_json())).lastrowid
     else:
         existing=c.execute('SELECT data FROM events WHERE id=? AND child_id=? AND archived=0',(event_id,event.child_id)).fetchone()
         if not existing:err('Not found',404)
         original=Event.model_validate_json(existing['data'])
+        if 'parent_stay_id' not in event.model_fields_set and original.parent_stay_id is not None:
+            try:event=Event.model_validate({**event.model_dump(), 'parent_stay_id':original.parent_stay_id})
+            except ValidationError:err('stay_link_invalid',409)
+        validate_stay_link(c,event,event_id)
         if c.execute('SELECT 1 FROM event_overrides WHERE event_id=?',(event_id,)).fetchone():
-            if (original.home_id,original.kind,original.timezone,original.repeat)!=(event.home_id,event.kind,event.timezone,event.repeat):
+            if (original.home_id,original.kind,original.timezone,original.repeat,original.parent_stay_id)!=(event.home_id,event.kind,event.timezone,event.repeat,event.parent_stay_id):
                 err('Restore occurrence exceptions before changing series identity or recurrence',409)
         c.execute('UPDATE events SET data=? WHERE id=?',(event.model_dump_json(),event_id))
     if refresh:db.sync_pending(c)

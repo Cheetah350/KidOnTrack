@@ -40,8 +40,10 @@ def state(c,event_id,day):
     raw=override['data'] if override is not None else row['data']
     effective=planner.Event.model_validate_json(raw) if raw is not None else None
     single=(effective or series).model_copy(update={'repeat':planner.Repeat(start=day)})
-    from .series_history import occurrence_revision
-    revision=db.digest(json.dumps([row['data'],override is not None,raw,occurrence_revision(c,event_id,day)],ensure_ascii=False))
+    from .series_history import occurrence_revision,stay_revision
+    fields=[row['data'],override is not None,raw,occurrence_revision(c,event_id,day)]
+    if series.parent_stay_id is not None:fields.append(stay_revision(c,series.model_dump(mode='json')))
+    revision=db.digest(json.dumps(fields,ensure_ascii=False))
     editable=(day>=datetime.now(planner.zone(series.timezone)).date() and series.kind not in ('holiday','public_holiday'))
     return series,{'event':single.model_dump(mode='json'),
                    'status':'cancelled' if effective is None else 'modified' if override is not None else 'original',
@@ -52,10 +54,11 @@ def change(c,event_id,day,revision,action,replacement=None):
     if not old['editable']:planner.err('Occurrence not editable',409)
     if old['revision']!=revision:planner.err('Occurrence changed; reload',409)
     if action=='edit':
-        if (replacement.child_id,replacement.home_id,replacement.kind,replacement.timezone)!=(series.child_id,series.home_id,series.kind,series.timezone):
+        if (replacement.child_id,replacement.home_id,replacement.kind,replacement.timezone,replacement.parent_stay_id)!=(series.child_id,series.home_id,series.kind,series.timezone,series.parent_stay_id):
             planner.err('Occurrence identity is immutable',409)
         if replacement.repeat!=planner.Repeat(start=day) or not replacement.bounds(day):planner.err('Invalid occurrence date or time')
         planner.require_home(c,series.child_id,series.home_id)
+        planner.validate_stay_link(c,replacement,event_id)
         if old['status']=='modified' and old['event']==replacement.model_dump(mode='json'):return old
         c.execute('INSERT INTO event_overrides VALUES(?,?,?) ON CONFLICT(event_id,day) DO UPDATE SET data=excluded.data',
                   (event_id,str(day),replacement.model_dump_json()))
