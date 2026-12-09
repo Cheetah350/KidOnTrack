@@ -829,8 +829,10 @@ def router(actor,parent):
         with db.tx(True) as c:
             if not c.execute('SELECT 1 FROM assignments WHERE task_id=? AND user_id=?',(id,b.child_id)).fetchone():err('Unknown assignment',404)
             require_home(c,b.child_id,b.home_id)
-            c.execute('DELETE FROM task_context WHERE task_id=? AND child_id=?',(id,b.child_id))
-            if b.home_id is not None:c.execute('INSERT INTO task_context VALUES(?,?,?)',(id,b.child_id,b.home_id))
+            if b.home_id is None:
+                c.execute('DELETE FROM task_context WHERE task_id=? AND child_id=?',(id,b.child_id))
+            else:
+                c.execute('INSERT INTO task_context VALUES(?,?,?) ON CONFLICT(task_id,child_id) DO UPDATE SET home_id=excluded.home_id WHERE task_context.home_id IS NOT excluded.home_id',(id,b.child_id,b.home_id))
             db.sync_pending(c)
         return {'ok':True}
     @r.get('/catalog')

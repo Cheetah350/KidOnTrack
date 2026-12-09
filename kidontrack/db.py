@@ -151,6 +151,8 @@ def init(path=None):
         c.execute("UPDATE users SET language='en' WHERE language IN ('ga','is','hy','ka','cy','gd','az','be')")
         from .custody_history import migrate as migrate_custody_history
         migrate_custody_history(c)
+        from .task_freshness import migrate as migrate_task_freshness
+        migrate_task_freshness(c)
         c.execute('PRAGMA user_version=21')
     os.chmod(path,0o600)
 
@@ -306,7 +308,7 @@ def clear_completion(c, occurrence_id):
 def occurrence_revision(c,row,*,members=None,legacy_text=False):
     fields=('id','task_id','day','slot','title','description','routine_name','start_time',
             'due_time','routine_position','position','mode','completed_at','completed_by','archived','catalog_key','catalog_snapshot','custody_snapshot')
-    # Preserve the old revision hash for untagged rows and outstanding old grants.
+    # Preserve snapshot field ordering; authorization freshness is bound below.
     if 'routine_system_key' in row.keys() and row['routine_system_key'] is not None:
         fields += ('routine_system_key',)
     if 'undo_revision' in row.keys() and row['undo_revision'] is not None:
@@ -315,11 +317,13 @@ def occurrence_revision(c,row,*,members=None,legacy_text=False):
     steps=[list(r) for r in c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(row['id'],))]
     from .task_text import operational_snapshot
     values = [operational_snapshot(row[f]) if f=='catalog_snapshot' and not legacy_text else row[f] for f in fields]
-    return digest(json.dumps([values,members,steps],ensure_ascii=False,separators=(',',':')))
+    from .task_freshness import revision as task_revision
+    freshness=task_revision(c,row['task_id'],members)
+    return digest(json.dumps([values,members,steps,freshness],ensure_ascii=False,separators=(',',':')))
 
 def matches_occurrence_revision(c,row,revision):
-    # Old signed capabilities can match the exact unchanged pre-upgrade snapshot.
-    # Never infer a previous translation from mutable presentation history.
+    # Raw presentation compatibility never bypasses the new freshness generation.
+    # Pre-generation capabilities cannot establish freshness and conflict safely.
     return revision == occurrence_revision(c,row) or revision == occurrence_revision(c,row,legacy_text=True)
 
 def public_user(row): return {k:row[k] for k in ('id','username','name','role','active','color','language','password_login')}

@@ -121,18 +121,27 @@ def test_g03_custody_completion_and_undo_ignore_manual_text(clients,monkeypatch)
     edit('');assert replay(device,done['undo_grant'],'g03-undo-001')=='applied'
 
 
-def test_g03_preupgrade_grant_with_unchanged_variant(clients,monkeypatch):
+def test_g03_raw_snapshot_compatibility_requires_freshness(clients,monkeypatch):
     p=clients; uid=create_child(p,'Alex'); tid,_=make_task(p,[uid]); path=f'/api/family/task-text/{tid}'
     assert p.put(path+'/nl',json={'revision':p.get(path).json()['revision'],'title':'Tas'}).status_code==200
     device=pair(p,uid,monkeypatch); row=window(device)['tasks'][0]
-    # Model the exact previous issuer: signed raw snapshot revision, same row/session.
+    # Raw presentation compatibility is retained only with proven policy freshness.
     raw=offline_window._decode(row['grant'].split('.')[0]); version,oid,day,_,expires=json.loads(raw)
     with db.tx() as c:
         session=c.execute('SELECT token_hash FROM sessions WHERE user_id=? AND paired=1',(uid,)).fetchone()[0]
         occurrence=c.execute('SELECT * FROM occurrences WHERE id=?',(oid,)).fetchone()
-        old=offline_window._grant(offline_window._key(c),session,occurrence,db.occurrence_revision(c,occurrence,legacy_text=True),expires,version=version)
-    assert old!=row['grant']
-    assert replay(device,old,'g03-preupgrade-001')=='applied'
+        raw_bound=offline_window._grant(offline_window._key(c),session,occurrence,db.occurrence_revision(c,occurrence,legacy_text=True),expires,version=version)
+        # Reconstruct the genuine pre-generation raw-snapshot hash (base 1b1bc5d).
+        fields=('id','task_id','day','slot','title','description','routine_name','start_time',
+                'due_time','routine_position','position','mode','completed_at','completed_by','archived','catalog_key','catalog_snapshot','custody_snapshot')
+        fields+=tuple(k for k in ('routine_system_key','undo_revision') if occurrence[k] is not None)
+        members=[r[0] for r in c.execute('SELECT user_id FROM occurrence_users WHERE occurrence_id=? ORDER BY user_id',(oid,))]
+        steps=[list(r) for r in c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(oid,))]
+        previous=db.digest(json.dumps([[occurrence[k] for k in fields],members,steps],ensure_ascii=False,separators=(',',':')))
+        old=offline_window._grant(offline_window._key(c),session,occurrence,previous,expires,version=version)
+    assert raw_bound!=row['grant'] and old!=raw_bound
+    assert replay(device,old,'pre-generation')=='conflict'
+    assert replay(device,raw_bound,'g03-preupgrade-001')=='applied'
 
 
 def test_g05_description_original_and_projection_budget(clients,monkeypatch):

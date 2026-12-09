@@ -359,10 +359,11 @@ def save_task(b,id,owner=None):
             if not c.execute('UPDATE tasks SET routine_id=?,title=?,description=?,due_time=?,recurrence=?,days=?,start_date=?,end_date=?,mode=?,position=?,active=? WHERE id=?',(*vals,id)).rowcount: fail('Tâche introuvable',404)
             if previous_text and (previous_text['title'],previous_text['description'])!=(b.title,b.description):
                 store(c,'task_options','task_id',id,bump(options))
-            c.execute('DELETE FROM assignments WHERE task_id=?',(id,))
+            # Retain unchanged assignments: a no-op save is not a revocation.
+            c.execute('DELETE FROM assignments WHERE task_id=? AND user_id NOT IN (SELECT value FROM json_each(?))',(id,json.dumps(b.user_ids)))
         c.execute('UPDATE tasks SET catalog_key=? WHERE id=?',(b.catalog_key,id))
         c.execute('DELETE FROM task_context WHERE task_id=? AND child_id NOT IN (SELECT value FROM json_each(?))',(id,json.dumps(b.user_ids)))
-        c.executemany('INSERT INTO assignments VALUES(?,?)',[(id,uid) for uid in b.user_ids]); db.sync_pending(c); return {'id':id}
+        c.executemany('INSERT INTO assignments VALUES(?,?) ON CONFLICT(task_id,user_id) DO NOTHING',[(id,uid) for uid in b.user_ids]); db.sync_pending(c); return {'id':id}
 @app.post('/api/tasks')
 def create_task(b:TaskIn,u=Depends(parent)): return save_task(b,None)
 @app.put('/api/tasks/{id}')

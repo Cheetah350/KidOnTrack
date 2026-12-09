@@ -117,6 +117,12 @@ def readiness_revision(c, event_id):
                          (uid, entity)).fetchone()[0] for entity in entities)
 
 
+def child_revision(c,uid):
+    """Monotonic identity for all journaled planner inputs of this child."""
+    return max(c.execute('SELECT COALESCE(MAX(id),0) FROM custody_versions WHERE child_id=? AND entity=?',
+                         (uid,entity)).fetchone()[0] for entity in TABLES)
+
+
 def finalize(c,at=None):
     if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='custody_versions'").fetchone():
         return

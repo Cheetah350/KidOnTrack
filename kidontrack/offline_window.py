@@ -157,13 +157,14 @@ def _policy_digest(c, queries, *, legacy_text=False):
 def _custody_policy(c, task_id, uid, memo, *, legacy_text=False):
     family=('offline-policy-family',uid)
     if family not in memo:
-        memo[family]=_policy_digest(c,[
+        from .custody_history import child_revision
+        memo[family]=[child_revision(c,uid),_policy_digest(c,[
             ('SELECT * FROM custody WHERE child_id=? ORDER BY id',(uid,)),
             ('SELECT * FROM homes WHERE child_id=? ORDER BY id',(uid,)),
             ('SELECT * FROM events WHERE child_id=? ORDER BY id',(uid,)),
             ('SELECT o.* FROM event_overrides o JOIN events e ON e.id=o.event_id WHERE e.child_id=? ORDER BY o.event_id,o.day',(uid,)),
             ('SELECT o.* FROM event_options o JOIN events e ON e.id=o.event_id WHERE e.child_id=? ORDER BY o.event_id',(uid,)),
-        ])
+        ])]
     task=('offline-policy-task',task_id,uid,legacy_text)
     if task not in memo:
         memo[task]=_policy_digest(c,[
