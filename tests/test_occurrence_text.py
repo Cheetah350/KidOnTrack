@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 
 from kidontrack import db
-from test_app import clients, create_child, child
+from test_app import clients, create_child
 from test_occurrence_edits import series, state, agenda, edit, cancel, restore
 from test_offline_window import pair, window, replay
 
@@ -16,7 +16,7 @@ def change(p,path,lang,text):
 
 
 def test_occurrence_text_is_scoped_and_does_not_change_grants(clients,monkeypatch):
-    p=clients;uid=create_child(p,'Alex');create_child(p,'Casey');d=date.fromisoformat(db.today())
+    p=clients;uid=create_child(p,'Alex');peer=create_child(p,'Casey');d=date.fromisoformat(db.today())
     eid,_=series(p,uid,d,title='Training',travel=10,preparation=5)
     day2=d+timedelta(days=7)
     edit(p,eid,d,title='Special training')
@@ -37,7 +37,10 @@ def test_occurrence_text_is_scoped_and_does_not_change_grants(clients,monkeypatc
     fresh=next(e for e in window(device)['events'] if e['id']==eid and e['day']==str(d))
     assert fresh['text_variants']==rows[0]['text_variants']
     assert replay(device,old['readiness'][0]['grant'],'occ-text-ready-001')=='applied'
-    with child('Casey') as sibling:
+    # pair() enables Secure cookies; authenticate the other child over HTTPS too.
+    with pair(p,peer,monkeypatch) as sibling:
+        identity=sibling.get('/api/me')
+        assert identity.status_code==200 and identity.json()['user']['id']==peer
         assert sibling.get(path).status_code==403
         assert sibling.get('/api/planner/agenda',params={'child_id':uid,'first':str(d),'last':str(d)}).status_code==403
     assert device.put(path+'/nl',json={'revision':updated['revision'],'text':'Denied'}).status_code==403

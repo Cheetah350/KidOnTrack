@@ -19,6 +19,11 @@ cp docker-compose.yml .env.example packaging/rc1/setup.sh packaging/rc1/START-HE
 cp -r docs "$kit/docs"
 cp README.md README.fr.md CHANGELOG.md AGENTS.md LICENSE THIRD-PARTY-NOTICES.md "$kit/"
 cp -r licenses "$kit/"
+# Build-time only: verify resolved versions and source bytes for two reviewed MPL components.
+docker run --rm --network none "$image" python -c 'from importlib.metadata import version; assert version("certifi")=="2026.11.20" and version("pywebpush")=="2.5.0"'
+python3 scripts/stage_mpl_sources.py fetch "$kit/licenses/sources"
+# Exact Debian binary-to-source identity from the image, not guessed source names.
+docker run --rm --network none "$image" dpkg-query -W '-f=${binary:Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n' > "$kit/licenses/debian-source.tsv"
 mkdir -p "$kit/kidontrack/static/icons"
 cp kidontrack/static/icons/LICENSE.txt "$kit/kidontrack/static/icons/"
 # Source archive and exact image ID are evidence, not a signature.
@@ -26,7 +31,7 @@ git archive --format=zip --prefix=KidOnTrack/ "$sha" > "$kit/KidOnTrack-source.z
 docker image inspect -f '{{.Id}}' "$image" > "$kit/IMAGE-ID.txt"
 printf '%s\n' "$sha" > "$kit/COMMIT.txt"
 (cd "$kit"
- sha256sum "kidontrack-v0.9RC1-$arch.tar" docker-compose.yml .env.example setup.sh LICENSE THIRD-PARTY-NOTICES.md licenses/http_ece-1.2.1.txt KidOnTrack-source.zip COMMIT.txt IMAGE-ID.txt > SHA256SUMS
+ sha256sum "kidontrack-v0.9RC1-$arch.tar" docker-compose.yml .env.example setup.sh LICENSE THIRD-PARTY-NOTICES.md licenses/http_ece-1.2.1.txt licenses/sources/certifi-2026.11.20.tar.gz licenses/sources/pywebpush-2.5.0.tar.gz licenses/debian-source.tsv KidOnTrack-source.zip COMMIT.txt IMAGE-ID.txt > SHA256SUMS
  sha256sum -c SHA256SUMS
  bash -n setup.sh
  zip -qr -1 "$out" .)

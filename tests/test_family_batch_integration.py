@@ -145,6 +145,27 @@ def test_transfer_checklist_uses_real_custody_boundary_and_child_permissions(cli
     for day,home in ((first,homes[0]),(second,homes[1])):
         response=p.post('/api/planner/custody',json={'child_id':uid,'home_id':home,'repeat':{'start':day.isoformat()}})
         assert response.status_code==200,response.text
+    # The next school day is at the other home; preparation occurs the prior
+    # evening. The activity checklist and actual custody transfer coexist.
+    school=p.post('/api/planner/series',json={'child_id':uid,'home_id':homes[1],
+        'title':'School tomorrow','kind':'school','repeat':{'start':str(second)},
+        'start_time':'08:00','end_time':'15:30','end_day_offset':0,
+        'travel':30,'preparation':840,'material':['Bottle']})
+    assert school.status_code==200,school.text
+    school_id=school.json()['id']
+    agenda=s.get('/api/planner/agenda',params={'child_id':uid,'first':str(second),'last':str(second)})
+    assert agenda.status_code==200,agenda.text
+    event,=agenda.json()['events']
+    assert event['id']==school_id
+    assert event['context']['home_id']==homes[0] and event['departure_context']['home_id']==homes[1]
+    from datetime import datetime
+    assert datetime.fromisoformat(event['preparation']).astimezone(db.TZ).date()==first
+    assert datetime.fromisoformat(event['departure']).astimezone(db.TZ).date()==second
+    tomorrow=s.get('/api/family/tomorrow',params={'child_id':uid,'day':str(second)})
+    assert tomorrow.status_code==200,tomorrow.text
+    assert tomorrow.json()['items'][0]['name']=='Bottle'
+    assert tomorrow.json()['items'][0]['events'][0]['event']==school_id
+    assert t.get('/api/family/tomorrow',params={'child_id':uid,'day':str(second)}).status_code==403
     material=p.post('/api/family/structured-packing/materials',json={'name':'Bottle'}).json()
     model=p.post('/api/family/structured-packing/models',json={'name':'Transfer','lines':[
         {'material_id':material['id'],'material_revision':material['revision'],'quantity':2}]}).json()

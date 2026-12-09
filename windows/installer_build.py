@@ -110,6 +110,9 @@ def main(argv=None):
         verify_frozen = run_path(str(ROOT / 'scripts' / 'stage-windows-frozen.py'))['verify_staged']
         for role in roles:
             verify_frozen(ROOT / 'out' / role, role)
+        verify_sources = run_path(str(ROOT / 'scripts' / 'stage_mpl_sources.py'))['verify']
+        for role in roles:
+            verify_sources(ROOT / 'out' / role / 'licenses' / 'sources')
         if args.compiler:
             for role in roles:
                 subprocess.run([str(args.compiler), '/DValidatedPublish=1',

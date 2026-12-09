@@ -78,6 +78,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/stage-windows-notices.py out/client
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c 'from importlib.metadata import version; assert version("certifi")=="2026.11.20" and version("pywebpush")=="2.5.0"'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/stage_mpl_sources.py fetch out/server/licenses/sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/stage_mpl_sources.py fetch out/client/licenses/sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify actual frozen archives, LGPL replacement and corresponding source
         run: |
           $source = Join-Path $env:RUNNER_TEMP "zeroconf-0.154.0.tar.gz"

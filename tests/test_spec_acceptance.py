@@ -187,6 +187,8 @@ def test_a13_christmas_annual_policy_crosses_year_and_preserves_normal_custody(c
 
 
 def test_a15_two_children_timezones_checklists_and_cancelled_travel(clients):
+    from kidontrack import reminders
+    from kidontrack.localization import message
     p=clients;ids=[create_child(p,name) for name in ('Alex','Casey')]
     day=date.fromisoformat(db.today())+timedelta(days=3)
     instant=datetime.combine(day,time(17),tzinfo=timezone.utc)
@@ -225,7 +227,41 @@ def test_a15_two_children_timezones_checklists_and_cancelled_travel(clients):
         assert clients_by_child[1].put(f'{base}/{rows[0]["id"]}/check',json=check).status_code==404
         assert clients_by_child[0].put(f'{base}/{rows[0]["id"]}/check',json=check).json()['lines'][0]['checked']
         assert not clients_by_child[1].get(base,params={**query,'child_id':ids[1]}).json()[0]['lines'][0]['checked']
+        # Queue actual J-1 jobs for both children before cancelling one stay.
+        due=instant-timedelta(days=1,minutes=40)
+        subscriptions=[]
+        for i,(kid,lang,zone) in enumerate(zip(clients_by_child,('fr','nl'),('Europe/Lisbon','America/New_York'))):
+            assert kid.put('/api/preferences',json={'language':lang}).status_code==200
+            subscription={'endpoint':f'https://fcm.googleapis.com/fcm/send/combined-stay-fixture-{i}',
+                          'keys':{'p256dh':reminders.b64(b'\x04'+b'a'*64),'auth':reminders.b64(b'b'*16)},
+                          'timezone':zone}
+            assert kid.put('/api/reminders/subscription',json=subscription).status_code==200
+            subscriptions.append(subscription)
+        with db.tx(True) as c:
+            reminders.schedule(c,due)
+        with db.tx() as c:
+            jobs=c.execute("SELECT j.*,p.user_id FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id WHERE j.status='pending'").fetchall()
+            assert len(jobs)==2 and {j['user_id'] for j in jobs}==set(ids)
+            assert all(reminders.still_valid(c,j,due) for j in jobs)
         assert p.delete(f'/api/planner/series/{events[0]}').status_code==200
+        sent=[]
+        reminders.tick(lambda sub,key,payload:sent.append((sub['user_id'],payload)) or 201,due)
+        reminders.tick(lambda sub,key,payload:sent.append((sub['user_id'],payload)) or 201,due+timedelta(seconds=1))
+        assert len(sent)==1 and sent[0][0]==ids[1]
+        assert sent[0][1]['body']==message('nl','push_reminder_text')
+        assert set(sent[0][1])=={'title','body','job','snooze'}
+        assert 'Travel fixture' not in str(sent[0][1])
+        with db.tx() as c:
+            statuses=dict(c.execute("SELECT p.user_id,j.status FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id"))
+            assert statuses=={ids[0]:'cancelled',ids[1]:'sent'}
+        # The remaining child's same-day preparation falls inside its quiet hours.
+        assert clients_by_child[1].put('/api/reminders/subscription',json={**subscriptions[1],
+            'quiet_start':'00:00','quiet_end':'23:59'}).status_code==200
+        reminders.tick(lambda sub,key,payload:sent.append((sub['user_id'],payload)) or 201,
+                       instant-timedelta(minutes=40))
+        assert len(sent)==1
+        with db.tx() as c:
+            assert c.execute("SELECT count(*) FROM push_jobs WHERE status='cancelled'").fetchone()[0]==2
         assert clients_by_child[0].get('/api/planner/agenda',params={**query,'child_id':ids[0]}).json()['events']==[]
         stale=clients_by_child[0].get(base,params={**query,'child_id':ids[0]}).json()[0]
         assert stale['status']=='conflict' and not stale['editable']

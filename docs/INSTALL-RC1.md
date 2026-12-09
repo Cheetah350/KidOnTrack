@@ -8,6 +8,28 @@ For independent Windows Server and Client development installer recipes, see [IN
 
 RC1 is not certified for production or public exposure. These steps are for an authorized human operator using an independent test instance. No automatic deployment or network configuration is performed. Keep the existing installation untouched until the physical acceptance gates are met.
 
+## Authenticate a distribution kit before extraction or execution
+
+The checksums inside a kit detect corruption but are not independent authenticity. Do not run `setup.sh` (especially as root) or load the image from an unverified archive. The verifier must come from a separately trusted exact source checkout, never from the archive being verified. Use an isolated trusted workstation with Python 3.9+ and OpenSSL 3 supporting Ed25519; no Internet or verifier installation is needed on the NAS itself. Keep the archive and trust inputs in a directory controlled by the operator, with no concurrent writers. CI artifacts remain unsigned for production; the CI acceptance signs with a temporary fixture key, verifies before extraction, and destroys that key. Fixture signatures are not release evidence of publisher identity.
+
+Only after explicit owner authorization, on a trusted signing host, after checking the exact candidate CI, artifact, source and license gates, use a dedicated owner-controlled Ed25519 key outside both the source checkout and staging tree. Do not reuse the native shell key. This procedure does not create, obtain or authorize a production key.
+
+    python3 packaging/rc1/kit_auth.py sign --archive /trusted/kit.zip \
+      --signature /trusted/kit.sig.json --private-key /secure/kit-signing.pem \
+      --commit "$APPROVED_COMMIT" --arch amd64
+
+Record the public-key SHA256 (canonical Ed25519 DER SubjectPublicKeyInfo, not a hash of PEM text):
+
+    python3 packaging/rc1/kit_auth.py fingerprint --public-key /trusted/kit-public.pem
+
+The approved key fingerprint, full commit SHA and expected architecture must be obtained independently from the publisher via an authenticated channel. Do not derive the expected values from the downloaded kit, signature or an untrusted key. The public PEM may be distributed with the signature only if independently pinned. On the verification workstation:
+
+    python3 packaging/rc1/kit_auth.py verify --archive /download/kit.zip \
+      --signature /download/kit.sig.json --public-key /trusted/kit-public.pem \
+      --commit "$APPROVED_COMMIT" --arch amd64 --expected-key-sha256 "$APPROVED_KEY_PIN"
+
+Choose `arm64` only for an ARM64 target. Verification authenticates a domain-separated manifest containing the full archive size and SHA256, exact commit and architecture. The verifier checks the signature and streams the complete archive before parsing its internal COMMIT.txt. A mismatch, invalid/missing signature or wrong key refuses verification. Only after success extract the same verified bytes, transfer them by an operator-approved method and follow the fresh install procedure. Check the trusted archive digest again after transfer. Never turn off TLS or replace independent trust with the internal SHA256SUMS. For each architecture, preserve the signed manifest, independent fingerprint, exact SHA, final artifact hash and verification receipt. No publication or deployment authorized here.
+
 ## Fresh installation
 
 Prerequisites: AMD64 Linux host, Docker/Compose or an AMD64 image built elsewhere, trusted private HTTPS endpoint, enough disk for the image and backups. The supplied compose file uses a single worker/container, 256 MiB memory limit and local SQLite data. The server runs as UID/GID 10001. The target legacy NAS hardware has not been validated with RC1.
@@ -41,7 +63,7 @@ podman build --platform linux/amd64 --format docker -t localhost/kidontrack:0.9.
 podman save --format docker-archive -o kidontrack-0.9RC1-amd64.tar localhost/kidontrack:0.9.0-rc1
 sha256sum kidontrack-0.9RC1-amd64.tar > kidontrack-0.9RC1-amd64.tar.sha256
 ```
-Transfer the image, checksum and RC1 compose file by an operator-approved method. Verify checksum before loading. On the isolated target:
+For an authorized manually built test image, transfer the image, independently recorded checksum and RC1 compose file by an operator-approved method. For a distributed kit, complete the independent detached signature verification above before extraction and image load. Verify the checksum after transfer. On the isolated target:
 ```bash
 sha256sum -c kidontrack-0.9RC1-amd64.tar.sha256
 sudo docker load -i kidontrack-0.9RC1-amd64.tar

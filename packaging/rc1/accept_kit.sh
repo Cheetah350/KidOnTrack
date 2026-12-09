@@ -5,8 +5,22 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 archive=$1
 work=$(mktemp -d)
-trap 'docker rm -f kidontrack >/dev/null 2>&1 || true; sudo rm -rf -- "$work"' EXIT
+auth=$(mktemp -d)
+trap 'docker rm -f kidontrack >/dev/null 2>&1 || true; sudo rm -rf -- "$work"; rm -rf -- "$auth"' EXIT
+umask 077
+case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) exit 2 ;; esac
+commit=$(git rev-parse HEAD)
+test "$commit" = "$GITHUB_SHA"
+# Ephemeral CI fixture only. Never upload the key or treat this as release trust.
+openssl genpkey -algorithm ED25519 -out "$auth/fixture.pem"
+openssl pkey -in "$auth/fixture.pem" -pubout -out "$auth/public.pem"
+pin=$(python3 packaging/rc1/kit_auth.py fingerprint --public-key "$auth/public.pem")
+python3 packaging/rc1/kit_auth.py sign --archive "$archive" --signature "$auth/kit.sig.json" --commit "$commit" --arch "$arch" --private-key "$auth/fixture.pem"
+python3 packaging/rc1/kit_auth.py verify --archive "$archive" --signature "$auth/kit.sig.json" --commit "$commit" --arch "$arch" --public-key "$auth/public.pem" --expected-key-sha256 "$pin"
+echo 'Exact kit detached Ed25519 fixture verification: PASS (not production trust)'
+rm -rf -- "$auth"
 unzip -q "$archive" -d "$work"
+python3 scripts/stage_mpl_sources.py verify "$work/licenses/sources"
 docker image rm kidontrack:0.9.0-rc1
 python3 packaging/rc1/test_setup.py "$work"
 for i in $(seq 1 60); do
