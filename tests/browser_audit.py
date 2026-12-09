@@ -154,8 +154,8 @@ def family_overlay_review(page, uid, other, today):
         language(page, lang, 'parent')
         nav(page, 'extended', 'parent')
         section(page, 'family_calendar', 'parent')
-        page.locator('#f-start').fill(day)
-        page.locator('#f-calendar_overview').select_option('1')
+        page.locator('main #f-family-calendar-start').fill(day)
+        page.locator('main #f-family-calendar-overview').select_option('1')
         click(page, '#family-calendar-load')
         detail = page.locator('#family-calendar-day-detail')
         piano = detail.locator('article').filter(has_text='Piano')
@@ -276,8 +276,17 @@ def run(browser,url,uid,token):
     assert receipt.value.json()['ids']==[first_row['id'],second_row['id']]
     assert first_row['id']!=second_row['id'] and first_row['timezone']==second_row['timezone']
     nav(p,'extended','parent');section(p,'family_calendar','parent')
-    p.locator('#f-start').fill(first_row['repeat']['start'])
-    p.locator('#f-calendar_overview').select_option('1')
+    # The previously closed event editor may remain in the DOM. Calendar
+    # controls must be unique and their labels must target the visible fields.
+    expect(p.locator('#modal')).not_to_be_visible()
+    for control_id in ('f-family-calendar-start','f-family-calendar-overview'):
+        expect(p.locator('#'+control_id)).to_have_count(1)
+        expect(p.locator('main #'+control_id)).to_be_visible()
+        label=p.locator(f'main label[for="{control_id}"]')
+        expect(label).to_have_count(1)
+        assert label.evaluate('(label) => label.control?.id')==control_id
+    p.locator('main #f-family-calendar-start').fill(first_row['repeat']['start'])
+    p.locator('main #f-family-calendar-overview').select_option('1')
     click(p,'#family-calendar-load')
     for row in (first_row,second_row):
         p.locator(f'[data-stay-series="{row["id"]}"]').check()

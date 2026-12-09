@@ -971,13 +971,14 @@ async function renderFamilyCalendar(element){
         '<fieldset class="checks"><legend>'+esc(F('Filtrer par enfant'))+'</legend>'+
         '<label><input type="checkbox" id="family-calendar-all" checked> '+esc(F('Tous les enfants'))+'</label>'+
         kids.map(x=>'<label><input type="checkbox" data-family-child="'+x.id+'" checked> '+esc(x.name)+'</label>').join('')+'</fieldset>'+
-        '<div class="fields">'+extText('start',today,'date','required')+
-        extSelect('calendar_overview',[[1,F('calendar_day')],[7,F('calendar_week')],[31,F('calendar_month')]],7)+'</div>'+
+        // Persistent page fields must not reuse IDs from the modal editor.
+        '<div class="fields">'+field('family-calendar-start',F('start'),input('family-calendar-start',today,'date','required'),true)+
+        field('family-calendar-overview',F('calendar_overview'),select('family-calendar-overview',[[1,F('calendar_day')],[7,F('calendar_week')],[31,F('calendar_month')]],7))+'</div>'+
         extButton('family-calendar-load','preview')+'<p class="error" role="alert" id="family-calendar-error"></p>'+
         '<div id="family-calendar-overlay" aria-live="polite"></div>';
     const boxes=Array.from(element.querySelectorAll('[data-family-child]')),all=element.querySelector('#family-calendar-all');
     const target=element.querySelector('#family-calendar-overlay'),error=element.querySelector('#family-calendar-error');
-    const first=element.querySelector('#f-start'),length=element.querySelector('#f-calendar_overview');
+    const first=element.querySelector('#f-family-calendar-start'),length=element.querySelector('#f-family-calendar-overview');
     const load=element.querySelector('#family-calendar-load');
     all.onchange=()=>{all.indeterminate=false;boxes.forEach(b=>b.checked=all.checked)};
     boxes.forEach(b=>b.onchange=()=>{all.checked=boxes.every(x=>x.checked);all.indeterminate=!all.checked&&boxes.some(x=>x.checked)});
