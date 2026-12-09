@@ -693,5 +693,6 @@
   "push_snooze_minutes": "In {count} Min.",
   "task_text_description": "Beschreibung",
   "event_count_one": "{count} Ereignis",
-  "event_count_other": "{count} Ereignisse"
+  "event_count_other": "{count} Ereignisse",
+  "history_text_unknown": "Historische Übersetzungen wurden für diese Version nicht aufgezeichnet. Der Originaltext wird angezeigt."
 }

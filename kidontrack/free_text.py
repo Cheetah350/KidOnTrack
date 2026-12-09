@@ -5,6 +5,7 @@ an occurrence, including exceptions. Only authorized presentation paths request
 this optional projection; scheduling, exports and grants keep the original.
 """
 import json
+from datetime import date
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from . import db
@@ -18,15 +19,25 @@ class Edit(BaseModel):
     text: str = Field('', max_length=1000)
 
 
-def latest(c, entity, identity, child_id):
+def latest(c, entity, identity, child_id, *, day=None, before=None):
     row = c.execute('''SELECT id,data FROM history_log WHERE entity=? AND entity_id=?
-        AND child_id=? ORDER BY id DESC LIMIT 1''', (entity, identity, child_id)).fetchone()
+        AND child_id=? AND action=? AND id<=? ORDER BY id DESC LIMIT 1''',
+        (entity, identity, child_id, str(day) if day is not None else 'manual_text',
+         before if before is not None else 9223372036854775807)).fetchone()
     return (row['id'], json.loads(row['data'])) if row else (None, {})
 
 
 def project(original, variants):
     source = digest(original)
     current = {lang: item['text'] for lang, item in variants.items() if item['source'] == source}
+    return {'text_variants': current} if current else {}
+
+
+def event_projection(c, identity, child_id, original, variants, *, day=None, before=None):
+    current = project(original, variants).get('text_variants', {})
+    if day is not None:
+        _, scoped = latest(c, 'occurrence_text', identity, child_id, day=day, before=before)
+        current.update(project(original, scoped).get('text_variants', {}))
     return {'text_variants': current} if current else {}
 
 
@@ -47,15 +58,15 @@ class Projection:
         self.remaining -= size
 
 
-def state(c, entity, identity, child_id, original, source_version=None):
-    version, variants = latest(c, entity, identity, child_id)
+def state(c, entity, identity, child_id, original, source_version=None, *, day=None):
+    version, variants = latest(c, entity, identity, child_id, day=day)
     source = digest(original)
     return {'original': original, 'source': source, 'variants': variants,
             'revision': digest([source, source_version, version])}
 
 
-def change(c, entity, identity, child_id, original, source_version, lang, edit, max_length):
-    current = state(c, entity, identity, child_id, original, source_version)
+def change(c, entity, identity, child_id, original, source_version, lang, edit, max_length, *, day=None):
+    current = state(c, entity, identity, child_id, original, source_version, day=day)
     if edit.revision != current['revision']:
         raise HTTPException(409, 'calendar_conflict')
     if len(edit.text) > max_length or edit.text and not edit.text.strip():
@@ -70,8 +81,9 @@ def change(c, entity, identity, child_id, original, source_version, lang, edit, 
         if len(encoded.encode()) > MAX_VARIANT_BYTES:
             raise HTTPException(413, 'task_text_limit')
         c.execute('''INSERT INTO history_log(entity,entity_id,child_id,changed,data,action)
-            VALUES(?,?,?,?,?,'manual_text')''', (entity, identity, child_id, db.now(), encoded))
-    return state(c, entity, identity, child_id, original, source_version)
+            VALUES(?,?,?,?,?,?)''', (entity, identity, child_id, db.now(), encoded,
+                                     str(day) if day is not None else 'manual_text'))
+    return state(c, entity, identity, child_id, original, source_version, day=day)
 
 
 def register(router, parent):
@@ -90,6 +102,24 @@ def register(router, parent):
             if row:
                 return 'note_text', identity, row['child_id'], row['body'], None
         raise HTTPException(404, 'Not found')
+
+    def occurrence_source(c, identity, day):
+        from .event_occurrences import state as occurrence_state
+        series, occurrence = occurrence_state(c, identity, day)
+        if not occurrence['editable'] or occurrence['status'] != 'modified':
+            raise HTTPException(409, 'Occurrence not editable')
+        return ('occurrence_text', identity, series.child_id, occurrence['event']['title'],
+                [str(day), occurrence['revision']])
+
+    @router.get('/free-text/occurrence/{identity}/{day}')
+    def get_occurrence_text(identity: int, day: date, u=Depends(parent)):
+        with db.tx(snapshot=True) as c:
+            return state(c, *occurrence_source(c, identity, day), day=day)
+
+    @router.put('/free-text/occurrence/{identity}/{day}/{lang}')
+    def edit_occurrence_text(identity: int, day: date, lang: Language, b: Edit, u=Depends(parent)):
+        with db.tx(True) as c:
+            return change(c, *occurrence_source(c, identity, day), lang, b, 120, day=day)
 
     @router.get('/free-text/{kind}/{identity}')
     def get_text(kind: str, identity: int, u=Depends(parent)):

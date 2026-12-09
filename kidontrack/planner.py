@@ -424,7 +424,7 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
         extra=opts(c,'event_options','event_id',row['id'])
         variants={}
         if include_text:
-            from .free_text import latest,project
+            from .free_text import latest,event_projection
             _,variants=latest(c,'event_text',row['id'],uid)
         subject=extra.get('subject')
         subject_row=c.execute('SELECT items FROM subject_material WHERE child_id=? AND subject=?',(uid,subject)).fetchone() if subject and not compact else None
@@ -477,12 +477,17 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
                             'driver_id':extra.get('driver_id'),'pickup_id':extra.get('pickup_id'),
                             'driver_trip':extra.get('driver_trip',''),'pickup_trip':extra.get('pickup_trip',''),
                             'start_home':start_home,'_parent_stay':e.parent_stay_id})
-                if variants:text_budget.add(out[-1],project(e.title,variants))
+                if include_text:
+                    text_budget.add(out[-1],event_projection(c,row['id'],uid,e.title,variants,
+                                    day=d if e is not series else None))
                 continue
             material=e.material+subject_items
             checked=checked_items(d) if material else set()
             out.append({'id':row['id'],'day':d.isoformat(),'home_id':e.home_id,'timezone':e.timezone,'title':e.title,'kind':e.kind,'color':e.color,'start':start.isoformat(),'end':end.isoformat(),'departure':departure.isoformat(),'preparation':prep.isoformat(),'context':prep_context,'departure_context':departure_context,'presence':extra.get('presence',''),'driver':extra.get('driver',''),'pickup':extra.get('pickup',''),'pickup_minutes':extra.get('pickup_minutes',0),'material':[{'name':m,'checked':m in checked} for m in dict.fromkeys(material)],'reminders':[ (prep-timedelta(minutes=n)).isoformat() for n in sorted(set(e.reminder_minutes))], '_parent_stay':e.parent_stay_id})
-            if variants:text_budget.add(out[-1],project(e.title,variants))
+            if include_text:
+                if e is not series:out[-1]['occurrence_modified']=True
+                text_budget.add(out[-1],event_projection(c,row['id'],uid,e.title,variants,
+                                day=d if e is not series else None))
     out.sort(key=lambda x:x['start']); busy=[x for x in out if x['kind'] not in ('holiday','public_holiday')]; conflicts=[]
     # All agenda timestamps are normalized UTC. Occupancy includes preparation,
     # outbound travel and the configured return/pickup duration. Touching

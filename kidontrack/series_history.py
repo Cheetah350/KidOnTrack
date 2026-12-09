@@ -73,3 +73,21 @@ def reconstruct(c,event_id,revision):
         if v['action']=='restore':overrides.pop(v['day'],None)
         else:overrides[v['day']]=json.loads(v['data']) if v['data'] else None
     return {'revision':revision,'series':json.loads(row['data']),'archived':bool(row['archived']),'exceptions':overrides,'historical_baseline':row['action']=='baseline'}
+
+def presentation_snapshot(c,event_id,revision,presentation_revision):
+    from .event_text_history import cutoff
+    from .free_text import Projection, latest, event_projection
+    boundary=cutoff(c,event_id,revision,presentation_revision)
+    if boundary is None:planner.err('Unknown history revision',404)
+    result=reconstruct(c,event_id,revision)
+    series=result['series']
+    uid=series['child_id']
+    _,variants=latest(c,'event_text',event_id,uid,before=boundary)
+    budget=Projection()
+    budget.add(series,event_projection(c,event_id,uid,series['title'],variants,before=boundary))
+    for day,event in result['exceptions'].items():
+        if event is not None:
+            budget.add(event,event_projection(c,event_id,uid,event['title'],variants,day=day,before=boundary))
+    result['presentation_known']=True
+    if budget.limited:result['manual_text_limited']=True
+    return result

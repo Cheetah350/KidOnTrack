@@ -5,6 +5,7 @@ No downloads, signing, installation, profile reads or CI invocation.
 import argparse
 import os
 from pathlib import Path
+from runpy import run_path
 import stat
 import struct
 import subprocess
@@ -103,16 +104,20 @@ def main(argv=None):
         # Validate all inputs before invoking any external compiler.
         for role in roles:
             validate_publish(ROOT / 'out' / role, role)
+        if args.compiler and (os.name != 'nt' or not args.compiler.is_absolute()
+                              or args.compiler.name.lower() != 'iscc.exe' or not args.compiler.is_file()):
+            raise ValueError('Use an absolute trusted ISCC.exe path on Windows')
+        verify_frozen = run_path(str(ROOT / 'scripts' / 'stage-windows-frozen.py'))['verify_staged']
+        for role in roles:
+            verify_frozen(ROOT / 'out' / role, role)
         if args.compiler:
-            if os.name != 'nt' or not args.compiler.is_absolute() or args.compiler.name.lower() != 'iscc.exe' or not args.compiler.is_file():
-                raise ValueError('Use an absolute trusted ISCC.exe path on Windows')
             for role in roles:
                 subprocess.run([str(args.compiler), '/DValidatedPublish=1',
                                 str(ROOT / 'windows' / 'installers' / (role + '.iss'))],
                                cwd=ROOT, check=True)
         print('Independent publish trees validated' + ('; unsigned installers built' if args.compiler else ''))
         return 0
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, ImportError, subprocess.CalledProcessError) as error:
         print('Installer preparation refused: ' + str(error), file=sys.stderr)
         return 1
 

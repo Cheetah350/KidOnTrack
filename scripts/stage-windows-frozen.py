@@ -103,6 +103,32 @@ def inventory(companion, reader=None):
             'unmapped_roots': sorted(roots - candidates.keys())}
 
 
+def verify_staged(publish, role, reader=None):
+    """Recheck bytes and actual frozen archives before installer compilation."""
+    name, _ = ROLES[role]
+    source = publish / 'licenses' / 'sources' / SOURCE_NAME
+    if not source.is_file() or digest(source) != SOURCE_SHA256:
+        raise ValueError('Missing or mismatched corresponding zeroconf source')
+    report_path = publish / 'licenses' / 'runtime' / 'frozen-python.json'
+    if not report_path.is_file() or report_path.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError('Missing or oversized frozen Python inventory')
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    if (not isinstance(report, dict) or report.get('role') != role
+            or report.get('replacement_verified') is not True
+            or report.get('source') != {'path': 'licenses/sources/' + SOURCE_NAME, 'sha256': SOURCE_SHA256}):
+        raise ValueError('Invalid frozen distribution evidence')
+    proof = report.get('zeroconf')
+    if (not isinstance(proof, dict) or proof.get('distribution') != VERSION
+            or not isinstance(proof.get('library'), str) or not proof['library']
+            or proof.get('service_info') is not True):
+        raise ValueError('Missing zeroconf replacement evidence')
+    actual = inventory(publish / name, reader)
+    for key in ('carchive_entries', 'pyz_modules', 'base_library_entries', 'files'):
+        if report.get(key) != actual[key]:
+            raise ValueError('Frozen payload no longer matches inventory: ' + key)
+    return True
+
+
 def stage(publish, role, source):
     if source.name != SOURCE_NAME or digest(source) != SOURCE_SHA256:
         raise ValueError('Corresponding zeroconf source checksum mismatch')

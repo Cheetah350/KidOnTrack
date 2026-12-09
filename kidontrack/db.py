@@ -137,6 +137,8 @@ def init(path=None):
         from .vacation_plans import migrate as migrate_vacations
         from .series_history import migrate as migrate_history
         migrate_vacations(c);migrate_history(c)
+        from .event_text_history import migrate as migrate_event_text_history
+        migrate_event_text_history(c,now())
         from .rewards import migrate as migrate_rewards
         migrate_rewards(c)
         from .calendar_sync import migrate as migrate_calendars

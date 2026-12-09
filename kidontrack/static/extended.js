@@ -1653,10 +1653,14 @@ async function editFreeText(kind,id,view,section){
     try{
         const path='/free-text/'+kind+'/'+id,state=await fam(path);
         if(!live()||modal.open)return;
+        showFreeTextEditor(path,state,live,kind==='event'?120:1000,kind==='event'?'title':'body');
+    }catch(error){if(live())toast(error.message)}
+}
+function showFreeTextEditor(path,state,live,maxLength,label){
         showForm(F('task_text_variants'),
             '<p class="full muted">'+esc(F('task_text_help'))+'</p>'+field('variant_language',tr('Langue'),select('variant_language',languageChoices(),language))+
             '<p class="full muted">'+esc(state.original)+'</p>'+
-            field('variant_text',F(kind==='event'?'title':'body'),'<textarea id="f-variant_text" name="variant_text" maxlength="'+(kind==='event'?120:1000)+'" rows="3"></textarea>',true)+
+            field('variant_text',F(label),'<textarea id="f-variant_text" name="variant_text" maxlength="'+maxLength+'" rows="3"></textarea>',true)+
             '<p class="full muted" id="variant-source-warning" role="status" hidden>'+esc(F('task_text_stale'))+'</p>',
             f=>live()?fam(path+'/'+encodeURIComponent(s(f,'variant_language')),'PUT',{revision:state.revision,text:s(f,'variant_text')}):false);
         const form=$('#editor'),choice=form.querySelector('#f-variant_language');
@@ -1666,7 +1670,6 @@ async function editFreeText(kind,id,view,section){
             form.querySelector('#variant-source-warning').hidden=!variant.source||variant.source===state.source;
         };
         choice.onchange=load;load();
-    }catch(error){if(live())toast(error.message)}
 }
 async function editTaskText(id,view){
     const owner=me,epoch=extViewEpoch,childId=extChild;

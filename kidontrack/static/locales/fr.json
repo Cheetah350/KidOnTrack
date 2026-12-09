@@ -693,5 +693,6 @@
   "push_snooze_minutes": "Dans {count} min",
   "task_text_description": "Description",
   "event_count_one": "{count} événement",
-  "event_count_other": "{count} événements"
+  "event_count_other": "{count} événements",
+  "history_text_unknown": "Les traductions historiques de cette révision n’ont pas été enregistrées. Le texte original est affiché."
 }

@@ -693,5 +693,6 @@
   "push_snooze_minutes": "Pēc {count} min",
   "task_text_description": "Description",
   "event_count_one": "{count} event",
-  "event_count_other": "{count} events"
+  "event_count_other": "{count} events",
+  "history_text_unknown": "Historical translations were not recorded for this revision. Original text is shown."
 }

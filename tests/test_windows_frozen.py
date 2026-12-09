@@ -68,3 +68,42 @@ def test_corresponding_source_rejects_wrong_bytes(tmp_path):
     source.write_bytes(b'wrong source')
     with pytest.raises(ValueError, match='source checksum mismatch'):
         M['stage'](tmp_path, 'server', source)
+
+
+def test_installer_frozen_evidence_is_bound_to_actual_bytes(tmp_path, monkeypatch):
+    publish = tmp_path / 'server'
+    companion = publish / 'KidOnTrack.Backend'
+    internal = companion / '_internal'
+    package = internal / 'zeroconf'
+    package.mkdir(parents=True)
+    init = package / '__init__.py'
+    init.write_bytes(b'fixture')
+    (companion / 'KidOnTrack.Backend.exe').write_bytes(b'executable')
+    with zipfile.ZipFile(internal / 'base_library.zip', 'w') as archive:
+        archive.writestr('abc.pyc', b'fixture')
+    reader = lambda _: SimpleNamespace(toc={'PYZ.pyz': (0, 0, 0, 0, 'z')},
+                                        open_embedded_archive=lambda _: SimpleNamespace(toc={'json': ()}))
+    source = publish / 'licenses' / 'sources' / M['SOURCE_NAME']
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b'synthetic source')
+    checksum = M['digest'](source)
+    monkeypatch.setitem(M['verify_staged'].__globals__, 'SOURCE_SHA256', checksum)
+    report = {**M['inventory'](companion, reader), 'role': 'server',
+              'zeroconf': {'distribution': M['VERSION'], 'library': 'fixture', 'service_info': True},
+              'replacement_verified': True,
+              'source': {'path': 'licenses/sources/' + M['SOURCE_NAME'], 'sha256': checksum}}
+    evidence = publish / 'licenses' / 'runtime' / 'frozen-python.json'
+    evidence.parent.mkdir(parents=True)
+    evidence.write_text(json.dumps(report), encoding='utf-8')
+    assert M['verify_staged'](publish, 'server', reader)
+    init.write_bytes(b'altered')
+    with pytest.raises(ValueError, match='no longer matches inventory'):
+        M['verify_staged'](publish, 'server', reader)
+    init.write_bytes(b'fixture')
+    source.write_bytes(b'altered')
+    with pytest.raises(ValueError, match='corresponding zeroconf source'):
+        M['verify_staged'](publish, 'server', reader)
+    source.write_bytes(b'synthetic source')
+    evidence.unlink()
+    with pytest.raises(ValueError, match='frozen Python inventory'):
+        M['verify_staged'](publish, 'server', reader)

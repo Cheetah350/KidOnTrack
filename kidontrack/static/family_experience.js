@@ -38,15 +38,23 @@ async function showRewards(element,childId,isParent){
         });
     }
 }
+function historicalEventTitle(event){
+    const title=freeTextLabel(event);
+    return title===event.title?title:title+' ('+event.title+')';
+}
 async function showSeriesHistory(id){
+    const owner=me,epoch=apiSessionEpoch,childId=planChild;
+    const live=()=>me===owner&&apiSessionEpoch===epoch&&tab==='planner'&&planChild===childId;
     try{
         const path='/series-history/'+Number(id);
-        const versions=await fam(path);
+        const versions=await fam(path+'?presentation=true');
+        if(!live()||modal.open)return;
         if(!versions.length){toast(F('series_history_empty'));return}
         const labels={baseline:'history_baseline',exception_baseline:'history_baseline',create:'history_create',
-            series:'history_series',exception:'history_exception',restore:'history_restore'};
-        const choices=versions.map(row=>[row.id,new Date(row.changed).toLocaleString(language)+' · '+F(labels[row.action]||'history_series')+(row.day?' · '+fmt(row.day):'')]);
-        showForm(F('series_history'),extSelect('history_revision',choices,versions[0].id)+
+            series:'history_series',exception:'history_exception',restore:'history_restore',
+            presentation_baseline:'history_baseline',manual_text:'task_text_variants'};
+        const choices=versions.map((row,index)=>[index,new Date(row.changed).toLocaleString(language)+' · '+F(labels[row.action]||'history_series')+(row.day?' · '+fmt(row.day):'')]);
+        showForm(F('series_history'),extSelect('history_revision',choices,0)+
             '<div id="series-snapshot" class="full history-snapshot" aria-live="polite"></div>',
             ()=>true);
         $('#editor button[type="submit"]').textContent=F('occ_close');
@@ -54,21 +62,25 @@ async function showSeriesHistory(id){
         async function display(){
             const target=$('#series-snapshot'),seq=++serial;
             try{
-                const data=await fam(path+'/'+Number($('#f-history_revision').value));
-                if(seq!==serial||!target.isConnected)return;
+                const selected=versions[Number($('#f-history_revision').value)];
+                if(!selected)return;
+                const data=await fam(path+'/'+selected.id+(selected.presentation_revision?'?presentation_revision='+selected.presentation_revision:''));
+                if(seq!==serial||!live()||!modal.open||!target.isConnected)return;
                 const e=data.series;
                 const period=fmt(e.repeat.start)+(e.repeat.until?' → '+fmt(e.repeat.until):'');
                 target.innerHTML='<p class="muted">'+esc(F('history_scope_warning'))+'</p>'+
-                    '<h3>'+esc(e.title)+'</h3><p>'+esc(period)+' · '+esc(F(e.repeat.frequency))+'</p>'+
+                    (!data.presentation_known?'<p class="muted">'+esc(F('history_text_unknown'))+'</p>':'')+
+                    (data.manual_text_limited?'<p class="muted">'+esc(F('task_text_offline_limit'))+'</p>':'')+
+                    '<h3>'+esc(historicalEventTitle(e))+'</h3><p>'+esc(period)+' · '+esc(F(e.repeat.frequency))+'</p>'+
                     '<p>'+esc(e.start_time)+' → '+esc(e.end_time)+' · '+esc(e.timezone)+'</p>'+
                     (data.archived?'<p>'+esc(F('Archiver'))+'</p>':'')+
                     '<h3>'+esc(F('occ_exceptions'))+'</h3>'+
-                    (Object.entries(data.exceptions).map(([day,v])=>'<p>'+esc(fmt(day))+' · '+esc(v?v.title+' · '+v.start_time+'–'+v.end_time:F('occ_cancelled'))+'</p>').join('')||'<p>'+esc(F('occ_none'))+'</p>');
-            }catch(e){if(target.isConnected)target.textContent=e.message}
+                    (Object.entries(data.exceptions).map(([day,v])=>'<p>'+esc(fmt(day))+' · '+esc(v?historicalEventTitle(v)+' · '+v.start_time+'–'+v.end_time:F('occ_cancelled'))+'</p>').join('')||'<p>'+esc(F('occ_none'))+'</p>');
+            }catch(e){if(live()&&modal.open&&target.isConnected)target.textContent=e.message}
         }
         $('#f-history_revision').onchange=display;
         await display();
-    }catch(error){toast(error.message)}
+    }catch(error){if(live())toast(error.message)}
 }
 function toolGroups(sections){
     const groups=[

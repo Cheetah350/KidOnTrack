@@ -104,7 +104,17 @@ function canEditOccurrence(e){
 function occurrenceActions(e){
     return me.role==='parent'&&canEditOccurrence(e)?
         `<div class="actions"><button class="secondary" data-occ-edit="${e.id}" data-occ-day="${esc(e.day)}">${P('occ_edit')}</button>
-        <button class="danger" data-occ-cancel="${e.id}" data-occ-day="${esc(e.day)}">${P('occ_cancel')}</button></div>`:'';
+        <button class="danger" data-occ-cancel="${e.id}" data-occ-day="${esc(e.day)}">${P('occ_cancel')}</button>${e.occurrence_modified?`<button class="secondary" data-occ-text="${e.id}" data-occ-day="${esc(e.day)}">${esc(F('task_text_variants'))}</button>`:''}</div>`:'';
+}
+async function editOccurrenceText(button){
+    const owner=me,epoch=apiSessionEpoch,childId=planChild;
+    const live=()=>me===owner&&apiSessionEpoch===epoch&&tab==='planner'&&planChild===childId;
+    const path='/free-text/occurrence/'+Number(button.dataset.occText)+'/'+encodeURIComponent(button.dataset.occDay);
+    try{
+        const state=await fam(path);
+        if(!live()||!button.isConnected||modal.open)return;
+        showFreeTextEditor(path,state,live,120,'title');
+    }catch(error){if(live())toast(error.message)}
 }
 async function editPlanOccurrence(id,day){
     try{
@@ -265,6 +275,7 @@ async function plannerView(){
  main.querySelectorAll('[data-pack]').forEach(x=>x.onchange=async()=>{try{await planApi('/packing/'+x.dataset.pack,'PUT',{day:x.dataset.day,item:x.dataset.item,checked:x.checked})}catch(e){x.checked=!x.checked;toast(e.message)}});
  if(me.role==='parent'){
     main.querySelectorAll('[data-occ-edit]').forEach(x=>x.onclick=()=>editPlanOccurrence(x.dataset.occEdit,x.dataset.occDay));
+    main.querySelectorAll('[data-occ-text]').forEach(x=>x.onclick=()=>editOccurrenceText(x));
     main.querySelectorAll('[data-occ-cancel]').forEach(x=>x.onclick=()=>cancelPlanOccurrence(x.dataset.occCancel,x.dataset.occDay));
     main.querySelectorAll('[data-occ-exceptions]').forEach(x=>x.onclick=()=>manageExceptions(x.dataset.occExceptions));
     main.querySelectorAll('[data-series-history]').forEach(x=>x.onclick=()=>showSeriesHistory(x.dataset.seriesHistory));

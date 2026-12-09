@@ -693,5 +693,6 @@
   "push_snooze_minutes": "Over {count} min",
   "task_text_description": "Beschrijving",
   "event_count_one": "{count} gebeurtenis",
-  "event_count_other": "{count} gebeurtenissen"
+  "event_count_other": "{count} gebeurtenissen",
+  "history_text_unknown": "Historische vertalingen zijn voor deze versie niet vastgelegd. De oorspronkelijke tekst wordt weergegeven."
 }

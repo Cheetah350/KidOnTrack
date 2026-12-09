@@ -790,13 +790,21 @@ def router(actor,parent):
         return result
 
     @r.get('/series-history/{event_id}')
-    def series_history(event_id:int,before:int|None=None,u=Depends(parent)):
+    def series_history(event_id:int,before:int|None=None,presentation:bool=False,u=Depends(parent)):
         from .series_history import versions
-        with db.tx() as c:return versions(c,event_id,before)
+        with db.tx(snapshot=True) as c:
+            if presentation and before is None:
+                from .event_text_history import versions as presentation_versions
+                if not c.execute('SELECT 1 FROM events WHERE id=?',(event_id,)).fetchone():err('Not found',404)
+                return presentation_versions(c,event_id)
+            return versions(c,event_id,before)
     @r.get('/series-history/{event_id}/{revision}')
-    def series_snapshot(event_id:int,revision:int,u=Depends(parent)):
-        from .series_history import reconstruct
-        with db.tx() as c:return reconstruct(c,event_id,revision)
+    def series_snapshot(event_id:int,revision:int,presentation_revision:int|None=None,u=Depends(parent)):
+        from .series_history import reconstruct,presentation_snapshot
+        with db.tx(snapshot=True) as c:
+            if presentation_revision is not None:
+                return presentation_snapshot(c,event_id,revision,presentation_revision)
+            return reconstruct(c,event_id,revision)
     @r.get('/custody-history-context')
     def historical_context(child_id:int,at:datetime,as_of:datetime|None=None,u=Depends(parent)):
         from .custody_history import reconstruct,timestamp

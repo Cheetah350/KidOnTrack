@@ -177,3 +177,17 @@ def test_required_http_ece_notice_cannot_be_omitted(publish):
     (root / 'licenses/http_ece-1.2.1.txt').unlink()
     with pytest.raises(ValueError, match='license notice'):
         build.validate_publish(root, 'server')
+
+
+def test_installer_validation_cannot_omit_frozen_evidence(publish, monkeypatch):
+    root = publish('server')
+    calls = []
+
+    def refuse(path, role):
+        calls.append((path, role))
+        raise ValueError('Missing frozen evidence')
+
+    monkeypatch.setattr(build, 'run_path', lambda _: {'verify_staged': refuse})
+    monkeypatch.setattr(build.subprocess, 'run', lambda *a, **k: pytest.fail('unexpected execution'))
+    assert build.main(['--role', 'server']) == 1
+    assert calls == [(root, 'server')]
