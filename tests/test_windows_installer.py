@@ -18,12 +18,14 @@ def fake_pe(path, machine=0x8664):
 def publish(tmp_path, monkeypatch):
     monkeypatch.setattr(build, 'ROOT', tmp_path)
     for name in build.NOTICES:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(name, encoding='utf-8')
     def make(role):
         root = tmp_path / 'out' / role
         for name in build.ROLES[role]:
             fake_pe(root / name)
         for name in build.NOTICES:
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_bytes((tmp_path / name).read_bytes())
         return root
     return make
@@ -168,3 +170,10 @@ def test_grandparent_link_refused(publish, tmp_path):
         pytest.skip('Creating a symlink is not permitted on this host')
     with pytest.raises(ValueError, match='redirected'):
         build.validate_publish(redirect / 'out' / root.name, 'client')
+
+
+def test_required_http_ece_notice_cannot_be_omitted(publish):
+    root = publish('server')
+    (root / 'licenses/http_ece-1.2.1.txt').unlink()
+    with pytest.raises(ValueError, match='license notice'):
+        build.validate_publish(root, 'server')

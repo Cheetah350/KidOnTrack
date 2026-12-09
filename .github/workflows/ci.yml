@@ -131,12 +131,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Build amd64 image
-        run: docker build --platform linux/amd64 -t kidontrack:ci .
+        run: docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t kidontrack:0.9.0-rc1 .
       - name: Smoke with 256 MiB limit (modern runner, not Synology validation)
         run: |
-          bash scripts/check-container-load.sh kidontrack:ci test-artifacts/container-load.json
+          bash scripts/check-container-load.sh kidontrack:0.9.0-rc1 test-artifacts/container-load.json
       - name: Inventory the built runtime and OCR notices
-        run: bash scripts/container-license-evidence.sh kidontrack:ci "$RUNNER_TEMP/runtime-licenses"
+        run: bash scripts/container-license-evidence.sh kidontrack:0.9.0-rc1 "$RUNNER_TEMP/runtime-licenses"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: rc1-amd64-runtime-licenses
@@ -145,7 +145,7 @@ jobs:
           if-no-files-found: error
       - name: Save development image archive
         if: ${{ inputs.upload_artifacts }}
-        run: docker save -o kidontrack-ci-amd64.tar kidontrack:ci
+        run: docker save -o kidontrack-ci-amd64.tar kidontrack:0.9.0-rc1
       - name: Store container load report
         if: ${{ always() && inputs.upload_artifacts }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -161,6 +161,16 @@ jobs:
           name: kidontrack-ci-amd64
           path: kidontrack-ci-amd64.tar
           retention-days: 7
+      - name: Build and verify ready-to-import AMD64 kit
+        run: bash packaging/rc1/build_kit.sh amd64 "$RUNNER_TEMP/KidOnTrack-RC1-refresh-amd64.zip"
+      - name: First-time installer acceptance on native AMD64
+        run: bash packaging/rc1/accept_kit.sh "$RUNNER_TEMP/KidOnTrack-RC1-refresh-amd64.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kidontrack-rc1-amd64-install-kit
+          path: ${{ runner.temp }}/KidOnTrack-RC1-refresh-amd64.zip
+          retention-days: 7
+          if-no-files-found: error
   android:
     if: github.ref == 'refs/heads/release/v0.9RC1'
     runs-on: ubuntu-latest
@@ -231,6 +241,18 @@ jobs:
           gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest \
             -PkotShellAssets="$RUNNER_TEMP/kot-signed-assets" -PkotShellKeyHex="${pin[0]}" \
             -PkotShellKeySha256="${pin[1]}" -PkotShellBundleId="${pin[2]}"
+      - name: Verify native notices in actual signed-shell debug APK
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find mobile/android/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk')
+          test "${#apks[@]}" = 1
+          python scripts/check-android-notices.py "${apks[0]}" --output "$RUNNER_TEMP/android-notices.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rc1-android-runtime-notices
+          path: ${{ runner.temp }}/android-notices.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Real Android API 35 setup, signed recovery and associated offline lifecycle
         run: bash tests/android_emulator_acceptance.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

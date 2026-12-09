@@ -86,3 +86,64 @@ dependencies {
  // Test APK only; no dependency added to the distributed app.
  androidTestImplementation 'androidx.test:runner:1.6.2'
 }
+
+// Ship the project notice and the original notices from the exact resolved
+// Android runtime archives (not test/build dependencies). Debug and Release
+// currently share runtime dependencies; fail if that assumption changes.
+def kotNoticeAssets = layout.buildDirectory.dir('generated/kot-notice-assets')
+def stageKotNotices = tasks.register('stageKotNotices') {
+ def root = rootProject.projectDir.toPath().resolve('../..').normalize().toFile()
+ inputs.files(new File(root, 'LICENSE'), new File(root, 'THIRD-PARTY-NOTICES.md'))
+ inputs.files(configurations.named('debugRuntimeClasspath'), configurations.named('releaseRuntimeClasspath'))
+ outputs.dir(kotNoticeAssets)
+ doLast {
+   def output = kotNoticeAssets.get().asFile
+   project.delete(output)
+   def notices = new File(output, 'kot-notices')
+   notices.mkdirs()
+   project.copy { from new File(root, 'LICENSE'), new File(root, 'THIRD-PARTY-NOTICES.md'); into notices }
+   def artifacts = { configuration ->
+     configuration.resolvedConfiguration.resolvedArtifacts.collectEntries { a ->
+       def id = a.moduleVersion.id.toString() + ':' + a.name + ':' + (a.classifier ?: '') + ':' + a.extension
+       [(id): a.file]
+     }.sort()
+   }
+   def digest = { File f ->
+     def md = java.security.MessageDigest.getInstance('SHA-256')
+     f.withInputStream { stream ->
+       byte[] buffer = new byte[65536]; int n
+       while ((n = stream.read(buffer)) != -1) md.update(buffer, 0, n)
+     }
+     md.digest().encodeHex().toString()
+   }
+   def debug = artifacts(configurations.debugRuntimeClasspath)
+   def release = artifacts(configurations.releaseRuntimeClasspath)
+   if (debug.keySet() != release.keySet() || debug.any { id, file -> digest(file) != digest(release[id]) }) {
+     throw new GradleException('Runtime dependencies differ; stage notices separately by variant')
+   }
+   def inventory = []
+   release.each { id, file ->
+     def files = []
+     if (file.name.endsWith('.jar') || file.name.endsWith('.aar')) {
+       def zip = new java.util.zip.ZipFile(file)
+       try {
+         def entries = zip.entries().toList().findAll { e ->
+           !e.directory && e.name.tokenize('/').last() ==~ /(?i)(license|licence|notice|copyright|copying)([._-].*)?/
+         }.sort { it.name }
+         entries.eachWithIndex { e, index ->
+           if (e.size < 1 || e.size > 1048576 || index >= 100) throw new GradleException('Unexpected dependency notice size or count')
+           def name = id.replaceAll(/[^A-Za-z0-9._-]/, '_') + '-' + index + '.txt'
+           def dest = new File(notices, name)
+           zip.getInputStream(e).withCloseable { stream -> dest.bytes = stream.readNBytes(1048577) }
+           if (dest.length() != e.size) throw new GradleException('Dependency notice size mismatch')
+           files << [entry: e.name, file: name, sha256: digest(dest)]
+         }
+       } finally { zip.close() }
+     }
+     inventory << [component: id, artifact: file.name, sha256: digest(file), notices: files]
+   }
+   new File(notices, 'runtime-inventory.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inventory)) + '\n'
+ }
+}
+android.sourceSets.main.assets.srcDir(kotNoticeAssets)
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(stageKotNotices) }

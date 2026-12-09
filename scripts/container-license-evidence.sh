@@ -7,4 +7,9 @@ mkdir -p "$out"
 printf '%s\n' "$image_id" > "$out/image-id.txt"
 docker run --rm --network none -i "$image_id" python - < scripts/audit-python-licenses.py > "$out/python.json"
 docker run --rm --network none "$image_id" dpkg-query -W '-f=${binary:Package}\t${Version}\t${Architecture}\n' > "$out/debian.tsv"
-docker run --rm --network none "$image_id" tar -C /app -cf - LICENSE THIRD-PARTY-NOTICES.md kidontrack/static/icons/LICENSE.txt kidontrack/static/vendor/tesseract/licenses > "$out/application-notices.tar"
+# Compare actual image bytes, not just source or metadata.
+expected=$(sha256sum licenses/http_ece-1.2.1.txt | cut -d' ' -f1)
+actual=$(docker run --rm --network none "$image_id" sha256sum /app/licenses/http_ece-1.2.1.txt | cut -d' ' -f1)
+test "$actual" = "$expected"
+docker run --rm --network none -i "$image_id" python - /app/licenses/http_ece-1.2.1.txt < scripts/check-http-ece-notice.py > "$out/http-ece-provenance.json"
+docker run --rm --network none "$image_id" tar -C /app -cf - LICENSE THIRD-PARTY-NOTICES.md licenses kidontrack/static/icons/LICENSE.txt kidontrack/static/vendor/tesseract/licenses > "$out/application-notices.tar"

@@ -1077,7 +1077,12 @@ def router(actor,parent):
             for id in b.task_ids:
                 t=c.execute('SELECT * FROM tasks WHERE id=? AND active=1 AND personal_owner IS NULL',(id,)).fetchone()
                 if not t:err('Unknown template task')
-                rows.append({k:t[k] for k in ('routine_id','title','description','due_time','recurrence','days','mode','position','catalog_key')})
+                row={k:t[k] for k in ('routine_id','title','description','due_time','recurrence','days','mode','position','catalog_key')}
+                # Copy the authored checklist and its text variants, never the
+                # original child's event/home bindings or completion state.
+                options=opts(c,'task_options','task_id',id)
+                row['text_options']={k:options[k] for k in ('steps',task_text.KEY) if k in options}
+                rows.append(row)
             return {'id':c.execute('INSERT INTO templates(name,data) VALUES(?,?)',(b.name,json.dumps(rows))).lastrowid}
     @r.get('/templates')
     def templates(u=Depends(parent)):
@@ -1089,7 +1094,13 @@ def router(actor,parent):
             if not t:err('Unknown template',404)
             for uid in b.child_ids:planner.require_child(c,uid)
             for row in json.loads(t[0]):
-                i=c.execute('INSERT INTO tasks(routine_id,title,description,due_time,recurrence,days,mode,position,catalog_key,start_date) VALUES(?,?,?,?,?,?,?,?,?,?)',(*[row[k] for k in ('routine_id','title','description','due_time','recurrence','days','mode','position','catalog_key')],str(b.start))).lastrowid;c.executemany('INSERT INTO assignments VALUES(?,?)',[(i,uid) for uid in set(b.child_ids)])
+                i=c.execute('INSERT INTO tasks(routine_id,title,description,due_time,recurrence,days,mode,position,catalog_key,start_date) VALUES(?,?,?,?,?,?,?,?,?,?)',(*[row[k] for k in ('routine_id','title','description','due_time','recurrence','days','mode','position','catalog_key')],str(b.start))).lastrowid
+                c.executemany('INSERT INTO assignments VALUES(?,?)',[(i,uid) for uid in set(b.child_ids)])
+                # Legacy templates have no text_options. Keep the same safe
+                # default and do not recreate any private source bindings.
+                raw=row.get('text_options',{})
+                text_options={k:raw[k] for k in ('steps',task_text.KEY) if k in raw}
+                if text_options:store(c,'task_options','task_id',i,text_options)
             db.sync_pending(c)
         return {'ok':True}
     return r

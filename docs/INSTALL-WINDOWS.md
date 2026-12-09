@@ -13,7 +13,7 @@ In the independently signed Windows client, an authenticated full parent may ini
 
 ## Build on an isolated Windows machine
 
-Prepare fresh separate publish trees using the packaging steps in the existing manual Windows development build recipe (see .github/workflows/windows-rc1.yml). Do not trigger that workflow while CI is paused; the authorized operator may perform the steps locally. Each publish tree must contain its expected executable/companion and the current LICENSE and THIRD-PARTY-NOTICES.md. Do not include real profiles, certificates, logs, database backups or generated private Android resources.
+Prepare fresh separate publish trees using the packaging steps in the existing manual Windows development build recipe (see .github/workflows/windows-rc1.yml). The public standard-runner development CI is authorized; the authorized operator may also perform the steps locally. Run `python scripts/stage-windows-notices.py out/server` and the corresponding command for `out/client` after publish, using the exact installed dependency environment. Each publish tree must contain its expected executable/companion and the current LICENSE, THIRD-PARTY-NOTICES.md and `licenses/` directory, copied from the exact checkout. Do not include real profiles, certificates, logs, database backups or generated private Android resources.
 
 From the exact RC1 checkout, validate without compiling:
 

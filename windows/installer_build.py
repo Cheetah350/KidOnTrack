@@ -15,7 +15,7 @@ ROLES = {
     'server': ('KidOnTrack.Server.exe', 'KidOnTrack.Backend/KidOnTrack.Backend.exe'),
     'client': ('KidOnTrack.Client.exe', 'KidOnTrack.Discovery/KidOnTrack.Discovery.exe'),
 }
-NOTICES = ('LICENSE', 'THIRD-PARTY-NOTICES.md')
+NOTICES = ('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/http_ece-1.2.1.txt')
 RESERVED_NAMES = {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'} | {
     prefix + digit for prefix in ('COM', 'LPT') for digit in '123456789¹²³'
 }

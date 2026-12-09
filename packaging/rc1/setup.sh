@@ -28,6 +28,8 @@ read -r -p 'Type YES to initialize a new local data directory and parent account
 [[ "$approval" == YES ]] || die 'Cancelled; nothing changed.'
 docker load -i "$archive"
 [[ "$(docker image inspect -f '{{.Architecture}}/{{.Os}}' "$image")" == "$arch/linux" ]] || die 'Image architecture mismatch.'
+[[ "$(docker image inspect -f '{{.Id}}' "$image")" == "$(cat IMAGE-ID.txt)" ]] || die 'Loaded image identity mismatch.'
+[[ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" == "$(cat COMMIT.txt)" ]] || die 'Loaded image revision mismatch.'
 # Environment variables must not override this fresh installation's safe defaults.
 unset MYROUTINE_BIND MYROUTINE_PORT MYROUTINE_SECURE_COOKIE MYROUTINE_ORIGIN KOT_CALENDAR_ENCRYPTION_KEY KOT_GOOGLE_CLIENT_ID KOT_GOOGLE_CLIENT_SECRET KOT_MICROSOFT_CLIENT_ID KOT_MICROSOFT_CLIENT_SECRET KOT_VAPID_SUBJECT COMPOSE_FILE COMPOSE_ENV_FILES COMPOSE_PROJECT_NAME
 (set -o noclobber; printf 'MYROUTINE_BIND=127.0.0.1\nMYROUTINE_PORT=8088\nMYROUTINE_SECURE_COOKIE=true\nMYROUTINE_ORIGIN=%s\n' "$origin" > .env)

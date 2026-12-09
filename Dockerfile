@@ -12,10 +12,11 @@ COPY requirements.txt requirements-validated.txt ./
 RUN pip install --no-cache-dir --only-binary=:all: --no-binary=http-ece -r requirements.txt -c requirements-validated.txt && pip check \
  && mkdir -p /app/data && chown -R 10001:10001 /app/data
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
+COPY licenses ./licenses
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY kidontrack ./kidontrack
 COPY --from=ocr /vendor/tesseract ./kidontrack/static/vendor/tesseract
-RUN chmod a+r /app/LICENSE /app/THIRD-PARTY-NOTICES.md && chmod -R a+rX /app/kidontrack
+RUN chmod a+r /app/LICENSE /app/THIRD-PARTY-NOTICES.md && chmod -R a+rX /app/kidontrack /app/licenses
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=8s --start-period=30s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health',timeout=5).close()"

@@ -1,5 +1,11 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — 2026-12-09: Devel 20 release closure candidate
+
+- Preserve authored task steps and manual text variants when applying routine templates; never copy completion or private source bindings. Correct recurring stay validation label.
+- Retain exact http_ece MIT notice and verify installed code against its upstream version. Stage native runtime notice evidence. Package and test exact-revision AMD64/ARM64 Linux kits including project source.
+- 121 targeted pytest and 25 Node contracts passed; exact CI and remaining release gates tracked in [closure dossier](docs/RC1-CLOSURE-DEVEL20.md). No scope change, production signing or publication.
+
 ## RC1 — 2026-12-09: Devel 19 functional and distribution qualification increment
 
 - Permit explicitly bounded recurring subevents within a continuous same-child/household stay; validate civil dates, exclusions, DST and UTC containment, preserving cancellations and revision-bound offline identity.

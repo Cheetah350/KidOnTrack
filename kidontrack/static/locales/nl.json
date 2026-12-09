@@ -682,7 +682,7 @@
   "batch_archive_help": "Selecteer 2 tot 20 verblijven. Alle datums van elke geselecteerde reeks worden gearchiveerd. De geschiedenis blijft bewaard.",
   "stay_kinds": "Taak voor deze verblijfstypen (als routines worden vervangen)",
   "parent_stay": "Bijbehorend kamp of reis (zelfde kind en thuis, eenmalig)",
-  "stay_link_invalid": "Kies een eenmalige activiteit binnen een kamp of reis voor hetzelfde kind en thuis.",
+  "stay_link_invalid": "Kies een activiteit binnen een kamp of reis voor hetzelfde kind en huishouden. Een terugkerende activiteit moet tijdens het verblijf eindigen.",
   "task_text_variants": "Handmatige tekstvarianten",
   "task_text_help": "Kies een taal en vul alleen de gewenste vertalingen in. Lege velden gebruiken de oorspronkelijke tekst. Sla op voordat je van taal verandert.",
   "task_text_stale": "De oorspronkelijke tekst is gewijzigd. Controleer deze varianten voordat je opnieuw opslaat.",

@@ -682,7 +682,7 @@
   "batch_archive_help": "Sélectionne 2 à 20 séjours. Toutes les dates de chaque série sélectionnée seront archivées. L’historique est conservé.",
   "stay_kinds": "Tâche pour ces types de séjour (si les routines sont remplacées)",
   "parent_stay": "Camp ou voyage de rattachement (même enfant et foyer, événement unique)",
-  "stay_link_invalid": "Choisis une activité unique comprise dans un camp ou voyage du même enfant et du même foyer.",
+  "stay_link_invalid": "Choisis une activité comprise dans un camp ou voyage du même enfant et du même foyer. Une activité récurrente doit se terminer pendant le séjour.",
   "task_text_variants": "Variantes de texte manuelles",
   "task_text_help": "Choisis une langue, puis saisis uniquement les traductions souhaitées. Les champs vides utilisent le texte original. Enregistre avant de changer de langue.",
   "task_text_stale": "Le texte original a changé. Vérifie ces variantes avant de les enregistrer de nouveau.",

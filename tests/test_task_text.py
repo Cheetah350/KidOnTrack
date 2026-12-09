@@ -70,3 +70,47 @@ def test_parameterized_snooze_matches_all_existing_locales():
         assert number_message(lang,'push_snooze_minutes',10)==message(lang,'push_snooze_10')
         assert '5' in number_message(lang,'push_snooze_minutes',5)
     assert number_message('zz','push_snooze_minutes',10)=='In 10 min'
+
+
+def test_template_copies_manual_variants_and_steps_without_source_bindings(clients):
+    from kidontrack import db, family
+    p=clients;first=create_child(p,'Alex');second=create_child(p,'Casey')
+    tid,body=make_task(p,[first],title='Pack bag',description='Original instructions')
+    options=f'/api/family/task-options/{tid}';path=f'/api/family/task-text/{tid}'
+    assert p.put(options,json={'steps':['Bottle'],'during_stay':True}).status_code==200
+    before=p.get(path).json()
+    assert p.put(path+'/nl',json={'revision':before['revision'],'title':'Tas inpakken','description':'Uitleg','steps':{'Bottle':'Fles'}}).status_code==200
+    source=p.get(path).json()
+    template=p.post('/api/family/templates',json={'name':'Packing routine','task_ids':[tid]})
+    assert template.status_code==200,template.text
+    template_id=template.json()['id']
+    # The template is a snapshot, not an alias of the live source task.
+    assert p.put(path+'/nl',json={'revision':source['revision'],'title':'New label'}).status_code==200
+    with child('Alex') as device:
+        oid=items(device)[0]['id']
+        assert device.put(f'/api/family/steps/{oid}',json={'step':'Bottle','done':True}).status_code==200
+        assert device.put(f'/api/occurrences/{oid}',json={'completed':True}).status_code==200
+        assert device.post(f'/api/family/templates/{template_id}/apply',json={'child_ids':[second],'start':db.today()}).status_code==403
+    response=p.post(f'/api/family/templates/{template_id}/apply',json={'child_ids':[second],'start':db.today()})
+    assert response.status_code==200,response.text
+    with child('Casey') as device:
+        row=items(device)[0]
+        assert row['task_id']!=tid and row['id']!=oid and not row['completed_at']
+        assert json.loads(row['catalog_snapshot'])['manual_text']['nl']=={'title':'Tas inpakken','description':'Uitleg','steps':{'Bottle':'Fles'}}
+        assert device.get(f'/api/family/steps/{row["id"]}').json()==[{'step':'Bottle','done':False}]
+        assert device.get(f'/api/family/steps/{oid}').status_code==403
+    with db.tx() as c:
+        copied=family.opts(c,'task_options','task_id',row['task_id'])
+        assert set(copied)=={'steps',task_text.KEY}
+        assert not c.execute('SELECT 1 FROM task_context WHERE task_id=?',(row['task_id'],)).fetchone()
+    # All historical templates remain applicable with their original defaults.
+    with db.tx(True) as c:
+        legacy=json.loads(c.execute('SELECT data FROM templates WHERE id=?',(template_id,)).fetchone()[0]);legacy[0].pop('text_options')
+        legacy_id=c.execute('INSERT INTO templates(name,data) VALUES(?,?)',('Legacy',json.dumps(legacy))).lastrowid
+    assert p.post(f'/api/family/templates/{legacy_id}/apply',json={'child_ids':[second],'start':db.today()}).status_code==200
+    with child('Casey') as device:
+        rows=items(device)
+        assert len(rows)==2
+        old=next(x for x in rows if x['task_id']!=row['task_id'])
+        assert old['catalog_snapshot'] is None
+        assert device.get(f'/api/family/steps/{old["id"]}').json()==[]
