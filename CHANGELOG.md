@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — group stay schedule editing
+
+- Edit selected stays in one guarded transaction while preserving per-child time zones, recurrence anchors, history, equipment and permissions. Invalid or stale selections roll back; no administrative replay. 87 targeted tests and two JS suites passed; integrated browser CI pending. [Evidence](docs/RC1-PREPHYSICAL-QUALIFICATION.md).
+
 **Qualification A15 — correction du banc et du DOM.** Sur `c113961be0e221501627f6e3e7ed6ab847fbd4ec`, 4/5 workflows, 8/9 jobs, 938 pytest et JS verts, 34 langues / 33 048 entrées / 0 erreur structurelle; [job navigateur en échec](https://github.com/Cheetah350/KidOnTrack/actions/runs/48189899650/job/147914667671) : `browser_audit.py:279`, deux `#f-start` (agenda familial et ancien formulaire fermé). WebKit non exécuté sur ce SHA. P1 de qualification, défaut de coexistence des identifiants HTML et sélecteur ambigu; champs persistants de l'agenda renommés avec espace de noms propre, libellés associés via les helpers existants, tests EN/FR adaptés et assertions d'unicité/visibilité/association label-control ajoutées au parcours d'archivage. Toutes les assertions métier conservées. Local : 39 pytest ciblés (family_calendar_localization, family_batch_integration, spec_acceptance, finalization_family) réussis en 25,44 s; `node --check`, `py_compile` et `node tests/family_calendar.cjs` (6 000 comparaisons, transport, oracle et trajets communs) réussis. Pas d'exécution navigateur locale sur ce correctif; CI intégrée restante. Aucun changement de modèle, permissions ou schéma; autres écarts de qualification inchangés.
 
 ## 2026-12-09 — RC1 consolidated qualification increment

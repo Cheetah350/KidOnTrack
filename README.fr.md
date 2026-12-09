@@ -47,7 +47,7 @@ Créez un espace distinct pour chaque enfant. Définissez des routines récurren
 
 ### Un agenda pour toute la famille
 
-Regroupez cours, sport, rendez-vous, vacances et stages. Passez de la vue jour à la semaine, au mois ou à l'année, ou consultez l'agenda commun aux enfants. Filtrez par enfant ou par foyer, repérez les chevauchements et déclarez les trajets communs. Modifiez, annulez ou rétablissez une occurrence sans recréer toute la série récurrente.
+Regroupez cours, sport, rendez-vous, vacances et stages. Passez de la vue jour à la semaine, au mois ou à l'année, ou consultez l'agenda commun aux enfants. Filtrez par enfant ou par foyer, repérez les chevauchements et déclarez les trajets communs. Modifiez, annulez ou rétablissez une occurrence sans recréer toute la série récurrente. Créez des événements pour plusieurs enfants à la fois, puis sélectionnez des séjours dans l’agenda familial pour modifier leurs horaires individuels ou archiver ensemble des séries entières.
 
 <p align="center"><a href="docs/screenshots/family-calendar-fr.png"><img src="docs/screenshots/family-calendar-fr.png" width="600" alt="Agenda familial : simultanéité et conflits, filtres par enfant"></a></p>
 <p align="center"><em>Agenda de plusieurs enfants, avec détection des chevauchements. Cliquez pour agrandir.</em></p>

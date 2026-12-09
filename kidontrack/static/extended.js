@@ -1015,19 +1015,20 @@ async function renderFamilyCalendar(element){
                 '<div class="family-calendar-grid" data-columns="'+(view===1?1:7)+'" id="family-calendar-days"></div>'+
                 '<section id="family-calendar-day-detail"></section>'+
                 '<section id="family-stay-selection" hidden><p id="family-stay-selected" aria-live="polite"></p>'+
-                '<ul id="family-stay-summary"></ul><button type="button" class="danger" id="family-stay-archive" disabled>'+esc(F('batch_archive_title'))+'</button></section>';
+                '<ul id="family-stay-summary"></ul><div class="actions"><button type="button" class="secondary" id="family-stay-edit" disabled>'+esc(F('edit_event'))+'</button>'+
+                '<button type="button" class="danger" id="family-stay-archive" disabled>'+esc(F('batch_archive_title'))+'</button></div></section>';
             const grid=target.querySelector('#family-calendar-days'),detail=target.querySelector('#family-calendar-day-detail');
             const dateOf=day=>new Date(day+'T00:00:00Z');
             let days=[];
             const selectedStays=new Map(),stayPanel=target.querySelector('#family-stay-selection');
-            const archiveButton=target.querySelector('#family-stay-archive');
+            const archiveButton=target.querySelector('#family-stay-archive'),editButton=target.querySelector('#family-stay-edit');
             let selectionVersion=0,reviewing=false;
             const stayLabel=row=>row.childName+' · '+row.event.title;
             const updateStays=()=>{
                 stayPanel.hidden=!selectedStays.size;
-                target.querySelector('#family-stay-selected').textContent=F('batch_archive_help');
+                target.querySelector('#family-stay-selected').textContent=F('series')+' ('+selectedStays.size+' / 20)';
                 target.querySelector('#family-stay-summary').innerHTML=[...selectedStays.values()].map(row=>'<li>'+esc(stayLabel(row))+'</li>').join('');
-                archiveButton.disabled=reviewing||selectedStays.size<2||selectedStays.size>20;
+                archiveButton.disabled=editButton.disabled=reviewing||selectedStays.size<2||selectedStays.size>20;
             };
             const clearStays=()=>{selectedStays.clear();selectionVersion++;updateStays()};
             archiveButton.onclick=async()=>{
@@ -1047,6 +1048,37 @@ async function renderFamilyCalendar(element){
                 }catch(e){if(live()&&target.contains(archiveButton))error.textContent=e.message;}
                 finally{reviewing=false;if(live()&&target.contains(archiveButton))updateStays();}
             };
+            editButton.onclick=async()=>{
+                if(!live()||reviewing||selectedStays.size<2||selectedStays.size>20)return;
+                const selectedVersion=selectionVersion,event_ids=[...selectedStays.keys()];
+                reviewing=true;updateStays();error.textContent='';
+                try{
+                    const body={event_ids};
+                    const result=await planApi('/series/batch-edit','POST',body);
+                    if(!live()||selectionVersion!==selectedVersion||!target.contains(editButton)||modal.open)return;
+                    const key=(id,name)=>'stay-'+id+'-'+name;
+                    showForm(F('edit_event')+' · '+F('series'),result.reports.map(report=>{
+                        const e=report.event,r=e.repeat,id=report.id;
+                        const item=(name,value,type,extra='')=>field(key(id,name),F(name),input(key(id,name),value,type,extra));
+                        return '<fieldset class="full"><legend>'+esc(report.child_name+' · '+e.title)+'</legend><p>'+esc(F('frequency')+': '+F(r.frequency))+'</p><div class="fields">'+
+                            item('title',e.title,'text','required maxlength="120"')+
+                            item('start',r.start,'date',r.frequency==='once'?'required':'required readonly')+
+                            item('start_time',e.start_time.slice(0,5),'time','required')+
+                            item('end_time',e.end_time.slice(0,5),'time','required')+
+                            item('end_day_offset',e.end_day_offset,'number','required min="0" max="366"')+
+                            item('timezone',e.timezone,'text','required maxlength="64"')+'</div></fieldset>';
+                    }).join(''),form=>{
+                        const changes=result.reports.map(report=>{
+                            const e=report.event,id=report.id,get=name=>s(form,key(id,name));
+                            const clock=name=>get(name)===e[name].slice(0,5)?e[name]:get(name);
+                            return {event_id:id,title:get('title'),start:get('start'),start_time:clock('start_time'),end_time:clock('end_time'),
+                                end_day_offset:Number(get('end_day_offset')),timezone:get('timezone')};
+                        });
+                        return planApi('/series/batch-edit','POST',{...body,confirm:true,revision:result.revision,changes});
+                    });
+                }catch(e){if(live()&&target.contains(editButton))error.textContent=e.message;}
+                finally{reviewing=false;if(live()&&target.contains(editButton))updateStays();}
+            };
             const showDay=()=>{
                 if(!live())return;
                 const current=days.find(day=>day.day===chosen)||days[0];
@@ -1064,7 +1096,7 @@ async function renderFamilyCalendar(element){
                             (row.simultaneous?'<p class="muted">'+esc(F('family_simultaneous'))+'</p>':'')+
                             (row.sharedTransport?'<p class="muted">'+esc(F('transport_shared'))+'</p>':'')+
                             (row.transportOverlap?'<p class="error">'+esc(F('transport_overlap'))+'</p>':'')+
-                            (['trip','camp','stage'].includes(e.kind)?'<label><input type="checkbox" data-stay-series="'+Number(e.id)+'" '+(selectedStays.has(e.id)?'checked':'')+'> '+esc(F('batch_archive_title'))+'</label>':'')+'</article>';
+                            (['trip','camp','stage'].includes(e.kind)?'<label><input type="checkbox" data-stay-series="'+Number(e.id)+'" '+(selectedStays.has(e.id)?'checked':'')+'> '+esc(F('series'))+'</label>':'')+'</article>';
                     }).join(''):'<p>'+esc(F('no_events'))+'</p>');
                 detail.querySelectorAll('[data-stay-series]').forEach(input=>input.onchange=()=>{
                     const id=Number(input.dataset.staySeries),row=current.rows.find(row=>row.event.id===id);

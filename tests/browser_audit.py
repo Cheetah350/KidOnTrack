@@ -290,6 +290,28 @@ def run(browser,url,uid,token):
     click(p,'#family-calendar-load')
     for row in (first_row,second_row):
         p.locator(f'[data-stay-series="{row["id"]}"]').check()
+    form(p,'#family-stay-edit')
+    p.locator(f'#editor #f-stay-{first_row["id"]}-title').fill('Unsaved edit')
+    cancel(p)
+    assert batch_rows(uid)==[first_row] and batch_rows(second)==[second_row]
+    form(p,'#family-stay-edit')
+    revised_title='Synthetic revised stay'
+    for row in (first_row,second_row):
+        p.locator(f'#editor #f-stay-{row["id"]}-title').fill(revised_title)
+    p.locator(f'#editor #f-stay-{second_row["id"]}-timezone').fill('Europe/Lisbon')
+    with p.expect_response(lambda response: response.url.endswith('/api/planner/series/batch-edit') and response.request.method=='POST') as receipt:
+        save(p)
+    assert receipt.value.status==200 and receipt.value.json()['confirmed'] and receipt.value.json()['changed']
+    assert not batch_rows(uid) and not batch_rows(second)
+    batch_title=revised_title
+    edited_first,=batch_rows(uid);edited_second,=batch_rows(second)
+    assert edited_first=={**first_row,'title':revised_title}
+    assert edited_second=={**second_row,'title':revised_title,'timezone':'Europe/Lisbon'}
+    p.locator('main #f-family-calendar-start').fill(first_row['repeat']['start'])
+    p.locator('main #f-family-calendar-overview').select_option('1')
+    click(p,'#family-calendar-load')
+    for row in (first_row,second_row):
+        p.locator(f'[data-stay-series="{row["id"]}"]').check()
     form(p,'#family-stay-archive')
     expect(p.locator('#editor article')).to_have_count(2)
     cancel(p)
@@ -301,7 +323,7 @@ def run(browser,url,uid,token):
     assert receipt.value.status==200 and receipt.value.json()['confirmed']
     assert not batch_rows(uid) and not batch_rows(second)
     nav(p,'planner','parent')
-    REPORT['scenarios'].append('Atomic multi-child stay creation, review cancellation and confirmed group archive')
+    REPORT['scenarios'].append('Atomic multi-child stay creation, group edit, review cancellation and confirmed group archive')
     form(p,'#plan-add-home');p.locator('#f-name').fill('Home A');save(p)
     form(p,'#plan-add-home');p.locator('#f-name').fill('Home B');save(p)
     form(p,'[data-edit-home]',True);p.locator('#f-name').fill('Home A renamed');save(p)

@@ -365,3 +365,127 @@ def test_group_stay_archive_review_rollback_and_stale(clients,monkeypatch):
         reminders.tick(lambda *args:sent.append(args) or 201,due)
         assert not sent
         with db.tx() as c:assert c.execute("SELECT COUNT(*) FROM push_jobs WHERE status='cancelled'").fetchone()[0]==2
+
+
+def test_group_stay_edit_preserves_scope_and_rolls_back(clients,monkeypatch):
+    from kidontrack import device_sync,reminders
+    from test_finalization_family import guest
+    p=clients;first,second=[create_child(p,name) for name in ('Alex','Casey')]
+    h1=home(p,first,'Home A');h2=home(p,second,'Home B')
+    day=date.fromisoformat(db.today())+timedelta(days=3)
+    instant=datetime.combine(day,time(17),tzinfo=timezone.utc)
+    for uid,hid in ((first,h1),(second,h2)):
+        rule(p,uid,hid,{'start':str(day-timedelta(days=1))},'00:00','00:00',5)
+    events=[]
+    for uid,hid,zone in ((first,h1,'Europe/Lisbon'),(second,h2,'America/New_York')):
+        start=instant.astimezone(planner.zone(zone));end=start+timedelta(hours=1)
+        events.append({'child_id':uid,'home_id':hid,'title':'Shared stay','kind':'trip',
+                       'repeat':{'start':start.date().isoformat()},'material':['Bottle'],
+                       'start_time':start.strftime('%H:%M'),'end_time':end.strftime('%H:%M'),
+                       'end_day_offset':0,'timezone':zone,'reminder_minutes':[1440]})
+    created=p.post('/api/planner/series/batch',json={'events':events});assert created.status_code==200,created.text
+    ids=created.json()['ids'];path='/api/planner/series/batch-edit';body={'event_ids':ids}
+    _,scoped=guest(p,[{'child_id':first,'home_id':h1,'can_edit':True}])
+    with scoped,child('Alex') as a,child('Casey') as b:
+        for actor in (a,scoped):assert actor.post(path,json=body).status_code==403
+        for i,kid in enumerate((a,b)):
+            data={'endpoint':f'https://fcm.googleapis.com/fcm/send/edit-fixture-{i}',
+                  'keys':{'p256dh':reminders.b64(b'\x04'+b'a'*64),'auth':reminders.b64(b'b'*16)}}
+            assert kid.put('/api/reminders/subscription',json=data).status_code==200
+        due=instant-timedelta(days=1)
+        with db.tx(True) as c:reminders.schedule(c,due)
+        with db.tx() as c:
+            jobs=c.execute("SELECT * FROM push_jobs WHERE status='pending'").fetchall()
+            assert len(jobs)==2 and all(reminders.still_valid(c,j,due) for j in jobs)
+        sync=[];invalidations=[];original=db.sync_pending
+        def refresh(c):sync.append(True);return original(c)
+        monkeypatch.setattr(db,'sync_pending',refresh)
+        monkeypatch.setattr(device_sync,'invalidate_family',lambda:invalidations.append(True))
+        def snapshot():
+            with db.tx(snapshot=True) as c:
+                return tuple(tuple(tuple(r) for r in c.execute(q)) for q in (
+                    'SELECT * FROM events ORDER BY id','SELECT * FROM series_versions ORDER BY id',
+                    'SELECT * FROM push_jobs ORDER BY id'))
+        before=snapshot()
+        preview=p.post(path,json=body);assert preview.status_code==200,preview.text
+        review=preview.json();assert not review['changed'] and not review['confirmed']
+        assert snapshot()==before and not sync and not invalidations
+        originals=[]
+        for r in review['reports']:
+            event=r['event']
+            originals.append({'event_id':r['id'],'title':event['title'],'start':event['repeat']['start'],
+                              **{k:event[k] for k in ('start_time','end_time','end_day_offset','timezone')}})
+        confirmation={**body,'confirm':True,'revision':review['revision']}
+        unchanged=p.post(path,json={**confirmation,'changes':originals})
+        assert unchanged.status_code==200 and unchanged.json()['confirmed'] and not unchanged.json()['changed']
+        assert snapshot()==before and not sync and not invalidations
+        assert p.post('/api/planner/series/batch-archive',json=confirmation).status_code==409
+        archive=p.post('/api/planner/series/batch-archive',json=body).json()
+        assert archive['revision']!=review['revision']
+        assert p.post(path,json={**confirmation,'revision':archive['revision'],'changes':originals}).status_code==409
+        changes=[]
+        for row in originals:
+            zone=planner.zone(row['timezone']);start=(instant+timedelta(hours=2)).astimezone(zone)
+            end=start+timedelta(hours=1)
+            changes.append({**row,'title':'Revised stay','start':str(start.date()),
+                            'start_time':start.strftime('%H:%M'),'end_time':end.strftime('%H:%M')})
+        for invalid in ([changes[0],changes[0]],[changes[0],{**changes[1],'event_id':999999}],
+                        [changes[0],{**changes[1],'home_id':h1}]):
+            assert p.post(path,json={**confirmation,'changes':invalid}).status_code==422
+        assert p.post(path,json={**confirmation,'changes':[changes[0],{**changes[1],'timezone':'invalid'}]}).status_code==422
+        assert p.post(path,json={**confirmation,'changes':[changes[0],{**changes[1],'end_time':'00:00'}]}).status_code==422
+        assert snapshot()==before and not sync and not invalidations
+        for title in ('Other title','Shared stay'):
+            assert p.put(f'/api/planner/series/{ids[1]}',json={**events[1],'title':title}).status_code==200
+        sync.clear();invalidations.clear();before=snapshot()
+        assert p.post(path,json={**confirmation,'changes':changes}).status_code==409
+        assert snapshot()==before and not sync and not invalidations
+        confirmation['revision']=p.post(path,json=body).json()['revision']
+        with monkeypatch.context() as m:
+            def fail(c):raise RuntimeError('synthetic refresh failure')
+            m.setattr(db,'sync_pending',fail)
+            with pytest.raises(RuntimeError,match='synthetic refresh failure'):
+                p.post(path,json={**confirmation,'changes':changes})
+        assert snapshot()==before and not sync and not invalidations
+        result=p.post(path,json={**confirmation,'changes':changes});assert result.status_code==200,result.text
+        assert result.json()['confirmed'] and result.json()['changed']
+        assert sync==[True] and invalidations==[True]
+        assert p.post(path,json={**confirmation,'changes':changes}).status_code==409
+        for uid,hid,kid,event_id,original_event in zip((first,second),(h1,h2),(a,b),ids,events):
+            result=kid.get('/api/planner/agenda',params={'child_id':uid,'first':str(day),'last':str(day)}).json()
+            revised,=[event for event in result['events'] if event['id']==event_id]
+            assert datetime.fromisoformat(revised['start'])==instant+timedelta(hours=2)
+            assert revised['title']=='Revised stay' and revised['home_id']==hid
+            assert revised['timezone']==original_event['timezone']
+            assert revised['material']==[{'name':'Bottle','checked':False}]
+        with db.tx() as c:
+            assert all(not reminders.still_valid(c,j,due) for j in jobs)
+        sent=[];reminders.tick(lambda *args:sent.append(args) or 201,due)
+        assert not sent
+        with db.tx() as c:assert c.execute("SELECT COUNT(*) FROM push_jobs WHERE status='cancelled'").fetchone()[0]==2
+
+
+def test_group_stay_edit_rejects_invalid_civil_time_and_recurrence_reanchor(clients):
+    p=clients;first,second=[create_child(p,name) for name in ('Alex','Casey')]
+    # The civil spring-forward gap is independent of the test runner clock.
+    day='2027-03-28'
+    base={'title':'Synthetic stay','kind':'stage','repeat':{'start':day},
+          'timezone':'Europe/Brussels','start_time':'09:00','end_time':'10:00','end_day_offset':0}
+    events=[{**base,'child_id':first},{**base,'child_id':second,'repeat':{'start':day,'frequency':'daily','count':3}}]
+    created=p.post('/api/planner/series/batch',json={'events':events});assert created.status_code==200,created.text
+    ids=created.json()['ids'];path='/api/planner/series/batch-edit';body={'event_ids':ids}
+    review=p.post(path,json=body).json()
+    changes=[]
+    for r in review['reports']:
+        event=r['event']
+        changes.append({'event_id':r['id'],'title':event['title'],'start':event['repeat']['start'],
+                        **{k:event[k] for k in ('start_time','end_time','end_day_offset','timezone')}})
+    confirmation={**body,'confirm':True,'revision':review['revision']}
+    for edits,code in (([{**changes[0],'start_time':'02:30'},changes[1]],422),
+                       ([{**changes[0],'title':'Not applied'},{**changes[1],'start':'2027-03-29'}],409)):
+        assert p.post(path,json={**confirmation,'changes':edits}).status_code==code
+        assert p.post(path,json=body).json()==review
+    result=p.post(path,json={**confirmation,'changes':[changes[0],{**changes[1],'title':'Revised stage'}]})
+    assert result.status_code==200 and result.json()['changed']
+    after=p.post(path,json=body).json()['reports']
+    assert after[1]['event']=={**review['reports'][1]['event'],'title':'Revised stage'}

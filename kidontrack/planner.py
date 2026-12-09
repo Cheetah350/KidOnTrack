@@ -6,7 +6,7 @@ import calendar, json, csv, io, hashlib
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.parse import urlencode
 from urllib.error import HTTPError
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from fastapi import APIRouter, Depends, HTTPException, Response, Request as ASGIRequest
 from . import db
 from .localization import Language
@@ -181,6 +181,29 @@ class StayArchive(BaseModel):
         if len(set(self.event_ids))!=len(self.event_ids) or self.confirm!=(self.revision is not None):
             raise ValueError('Distinct series and explicit review required')
         return self
+
+class StaySchedule(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    event_id:Annotated[int,Field(strict=True,ge=1,le=2**53-1)]
+    title:str=Field(min_length=1,max_length=120)
+    start:date
+    start_time:time
+    end_time:time
+    end_day_offset:int=Field(strict=True,ge=0,le=366)
+    timezone:str=Field(max_length=64)
+
+
+class StayEdit(StayArchive):
+    changes:list[StaySchedule]|None=Field(None,min_length=2,max_length=20)
+    @model_validator(mode='after')
+    def exact_selection(self):
+        if self.confirm!=(self.changes is not None):
+            raise ValueError('Explicit edits required for confirmation')
+        if self.changes is not None and (len(self.changes)!=len(self.event_ids) or
+                {change.event_id for change in self.changes}!=set(self.event_ids)):
+            raise ValueError('Edit exactly the selected series')
+        return self
+
 
 class Catalog(BaseModel):
     kind:Literal['task','subject','activity','material']
@@ -454,10 +477,10 @@ def save_event(c,event,event_id=None,*,refresh=True):
     return {'id':event_id}
 
 
-def review_stay_archive(c,body):
+def stay_selection(c,event_ids,action):
     """Explicit selection; never infer shared identity from names or dates."""
     reports=[]; revisions=[]
-    for id in sorted(body.event_ids):
+    for id in sorted(event_ids):
         row=c.execute("""SELECT e.child_id,e.data,e.archived,u.name,u.active,u.role,
             (SELECT MAX(v.id) FROM series_versions v WHERE v.event_id=e.id) version,
             (SELECT MAX(h.id) FROM history_log h WHERE h.entity='event_options' AND h.entity_id=e.id) options_version,
@@ -476,7 +499,11 @@ def review_stay_archive(c,body):
         reports.append({'id':id,'child_id':row['child_id'],'child_name':row['name'],
                         'event':event.model_dump(mode='json')})
         revisions.append([id,dict(row)])
-    revision=db.digest(json.dumps(revisions,sort_keys=True,ensure_ascii=False))
+    return reports,db.digest(json.dumps([action,revisions],sort_keys=True,ensure_ascii=False))
+
+
+def review_stay_archive(c,body):
+    reports,revision=stay_selection(c,body.event_ids,'archive')
     if body.confirm:
         if body.revision!=revision:err('calendar_conflict',409)
         for id in sorted(body.event_ids):
@@ -484,6 +511,38 @@ def review_stay_archive(c,body):
                 err('calendar_conflict',409)
         db.sync_pending(c)
     return {'reports':reports,'revision':revision,'confirmed':body.confirm,'changed':body.confirm}
+
+
+def review_stay_edit(c,body):
+    """Edit explicit series together, preserving their independent ownership and settings."""
+    reports,revision=stay_selection(c,body.event_ids,'edit')
+    changed=False
+    if body.confirm:
+        if body.revision!=revision:err('calendar_conflict',409)
+        edits={change.event_id:change for change in body.changes}
+        candidates=[]
+        for report in reports:
+            id=report['id'];original=Event.model_validate(report['event']);edit=edits[id]
+            # Keep recurring anchors and existing exceptions; moving a whole
+            # recurrence is a separate operation in the ordinary series editor.
+            if original.repeat.frequency!='once' and edit.start!=original.repeat.start:
+                err('calendar_conflict',409)
+            payload=original.model_dump(mode='json')
+            payload['repeat']['start']=edit.start
+            payload.update(edit.model_dump(exclude={'event_id','start'}))
+            try:
+                event=Event.model_validate(payload)
+            except ValidationError:
+                err('Vérifie les champs du formulaire.',422)
+            if event.repeat.frequency=='once' and (not event.repeat.matches(event.repeat.start) or
+                                                   not event.bounds(event.repeat.start)):
+                err('Vérifie les champs du formulaire.',422)
+            if event!=original:candidates.append((id,event))
+        # All checks and writes share the immediate transaction. save_event
+        # enforces the existing occurrence-exception and home contracts.
+        for id,event in candidates:save_event(c,event,id,refresh=False)
+        if candidates:db.sync_pending(c);changed=True
+    return {'reports':reports,'revision':revision,'confirmed':body.confirm,'changed':changed}
 
 
 def csv_events(b):
@@ -643,6 +702,12 @@ def router(actor,parent):
     def archive_stays(b:StayArchive,request:ASGIRequest,u=Depends(parent)):
         with db.tx(b.confirm,snapshot=not b.confirm) as c:
             result=review_stay_archive(c,b)
+        request.state.family_read_only=not result['changed']
+        return result
+    @r.post('/series/batch-edit')
+    def edit_stays(b:StayEdit,request:ASGIRequest,u=Depends(parent)):
+        with db.tx(b.confirm,snapshot=not b.confirm) as c:
+            result=review_stay_edit(c,b)
         request.state.family_read_only=not result['changed']
         return result
     @r.put('/series/{id}')

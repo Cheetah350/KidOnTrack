@@ -47,7 +47,7 @@ Create a separate space for each child. Set up repeating routines, individual or
 
 ### A calendar for the whole family
 
-Bring school, sports, appointments, holidays and camps together. Switch between day, week, month and year, or view the family calendar across children. Filter by child or household, distinguish simultaneous activities across siblings from actual scheduling conflicts, including return travel, and explicitly plan shared journeys. Edit, cancel or restore an individual occurrence without rebuilding its recurring series.
+Bring school, sports, appointments, holidays and camps together. Switch between day, week, month and year, or view the family calendar across children. Filter by child or household, distinguish simultaneous activities across siblings from actual scheduling conflicts, including return travel, and explicitly plan shared journeys. Edit, cancel or restore an individual occurrence without rebuilding its recurring series. Create events for several children together, and select stays in the family calendar to edit their individual schedules or archive entire series together.
 
 <p align="center"><a href="docs/screenshots/family-calendar-en.png"><img src="docs/screenshots/family-calendar-en.png" width="600" alt="Family calendar: sibling simultaneity, conflicts and child filters"></a></p>
 <p align="center"><em>Multiple children's schedules with overlap and conflict indicators. Click to enlarge.</em></p>
