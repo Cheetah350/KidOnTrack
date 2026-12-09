@@ -1,5 +1,7 @@
 # OCR/PDF — upstream source identity and outstanding distribution evidence
 
+**Devel 28 — source retention gate (2026-12-09).** Exact base `39115c32`: 5/5 workflows, 9/9 required jobs, 1038 pytest, 34 languages/33,558 entries, 0 structural errors or review flags. Actual AMD64/ARM64 inventories independently downloaded and hash-checked; both byte-identical to the prior collection inventories (97 rows each, 181 distinct combined, 69 source/version pairs). Candidate retains actual Debian Sources indexes and rejects stale collection destinations, checks original download receipts, DSC/file hashes, index hashes, all pinned OCR archive bytes and nine core gitlinks; five other gitlinks remain unverified. Five targeted local pytest passed on restored exact base with candidate files. Real collection/recheck and exact candidate CI required; CI receipts alone remain insufficient for durable distribution, no production signature, semantic certification, independent closure or physical acceptance claimed. No new deferral or publication.
+
 Reviewed upstream Git tags and trees on 2026-12-09. These are source identity references, not an assertion that the full binaries have been reproducibly built from them. The exact npm versions and SHA512 integrity remain in scripts/ocr/package-lock.json.
 
 | Distributed component | Version | Upstream source commit |

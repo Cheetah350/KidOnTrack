@@ -1,5 +1,7 @@
 # RC1 — final Astra gate: G01–G05 resolution candidate (2026-12-09)
 
+**Devel 28 — source retention gate (2026-12-09).** Exact base `39115c32`: 5/5 workflows, 9/9 required jobs, 1038 pytest, 34 languages/33,558 entries, 0 structural errors or review flags. Actual AMD64/ARM64 inventories independently downloaded and hash-checked; both byte-identical to the prior collection inventories (97 rows each, 181 distinct combined, 69 source/version pairs). Candidate retains actual Debian Sources indexes and rejects stale collection destinations, checks original download receipts, DSC/file hashes, index hashes, all pinned OCR archive bytes and nine core gitlinks; five other gitlinks remain unverified. Five targeted local pytest passed on restored exact base with candidate files. Real collection/recheck and exact candidate CI required; CI receipts alone remain insufficient for durable distribution, no production signature, semantic certification, independent closure or physical acceptance claimed. No new deferral or publication.
+
 ## Independently audited base, not evidence for the correction
 
 Owner-supplied [final audit](ASTRA-AUDIT-RC1-FINAL-GATE.md) (pasted report preserved, excluding its leading UI list) identifies commit `1b1bc5df8d2868c78ad7288e3b76465b5f65da10`, tree `d55a13244bc3712b28936d7b4a760dcf97774b52`, 0 P0 identified, three P1 and two P2. NO-GO for technical freeze. D01–D05 closed in their automated scope. No additional Astra quota used for this correction.

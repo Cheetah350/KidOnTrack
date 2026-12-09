@@ -60,10 +60,10 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/distribution"
           mkdir -p "$out/receipts"
-          baseline=4267bf779329b13fa3cd5c1b693576f3b5845f6f
+          baseline=39115c32ae3e56a37f16fc7b6055d0295ff218f6
           printf '%s\n' "$baseline" > "$out/receipts/BASELINE.txt"
           printf '%s\n' "$GITHUB_SHA" > "$out/receipts/COLLECTOR-COMMIT.txt"
-          for entry in "amd64:16333766858:1d298202eafceab1e95280717b677ac6e44612190fa18ae47ede43744ea70bee" "arm64:16331824875:e0067dacc01e983d8198c616459552115163d67e24d65a353432d2deba40c501"; do
+          for entry in "amd64:16342536212:afdf7946dfa7928277d07adad27aece560792bcbb0fffeaa7e97606c390a2f6d" "arm64:16341288653:43e25bbaf7ecc3043f75de4c9a1177bb8f79ff627cf5e2eac4ba5d6cafb24162"; do
             IFS=: read -r arch artifact digest <<< "$entry"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$out/receipts/$arch-artifact.json"
             jq -e --arg sha "$baseline" '.workflow_run.head_sha == $sha and .expired == false' "$out/receipts/$arch-artifact.json" >/dev/null

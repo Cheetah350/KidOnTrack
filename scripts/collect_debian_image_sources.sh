@@ -5,7 +5,11 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 inventory=$(realpath "$1")
 out=$(realpath -m "$2")
-mkdir -p "$out/receipts" "$out/debian-sources"
+mkdir -p "$out/receipts"
+mkdir "$out/debian-sources" # Do not accept preexisting unauthenticated source sets.
+for phase in current snapshot; do
+    [[ ! -e "$out/receipts/debian-$phase.json" && ! -L "$out/receipts/debian-$phase.json" ]]
+done
 base=$(awk '/^FROM python:.*@sha256:.* AS runtime$/ {print $2}' "$root/Dockerfile")
 [[ "$base" =~ ^python:[a-zA-Z0-9.-]+@sha256:[a-f0-9]{64}$ ]]
 docker run --rm -i --platform linux/amd64 --user 0:0 \
@@ -42,6 +46,8 @@ collect() {
     apt-get update -o APT::Update::Error-Mode=any || return 1
     mkdir -p "/work/receipts/debian-$phase-metadata" || return 1
     cp /var/lib/apt/lists/*_InRelease "/work/receipts/debian-$phase-metadata/" || return 1
+    mkdir -p "/work/source-indexes/$phase" || return 1
+    cp /var/lib/apt/lists/*_Sources* "/work/source-indexes/$phase/" || return 1
     (cd /var/lib/apt/lists && sha256sum *_Sources*) > "/work/receipts/debian-$phase-source-indexes.sha256" || return 1
     python /scripts/debian_sources.py /inventory.tsv --collect /work/debian-sources --keep-going > "/work/receipts/debian-$phase.json"
 }
@@ -73,3 +79,4 @@ PY
 collect snapshot
 echo 'All exact Debian source sets retrieved or retained from the current authenticated pass.'
 INSIDE
+python3 "$root/scripts/verify_distribution_sources.py" debian "$out" --inventory "$inventory" > "$out/receipts/debian-retention.json"
