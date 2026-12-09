@@ -144,3 +144,83 @@ jobs:
           path: ${{ runner.temp }}/unicode-evidence/
           retention-days: 7
           if-no-files-found: error
+
+  composed-distribution:
+    # One-shot end-to-end qualification on the verified Devel 30 kits.
+    # No release, no production key, no multi-GB upload. Retain receipts only.
+    if: github.ref == 'refs/heads/release/v0.9RC1' && contains(github.event.head_commit.message, '[qualify-release-sources]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Recover pinned CI kits and Unicode evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/rc1-source-qualification"
+          mkdir -p "$out/sources/receipts" "$out/sources/unicode"
+          baseline=028cd700028d20f8975034ff6f0aee9d831fd07b
+          printf '%s\n' "$baseline" > "$out/sources/receipts/BASELINE.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$out/sources/receipts/COLLECTOR-COMMIT.txt"
+          fetch() {
+            local label=$1 artifact=$2 digest=$3 sha=$4 run=$5 name=$6
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$out/sources/receipts/$label-artifact.json"
+            jq -e --arg sha "$sha" --arg digest "sha256:$digest" --argjson run "$run" --arg name "$name" '
+              .workflow_run.head_sha == $sha and .workflow_run.head_branch == "release/v0.9RC1" and
+              .workflow_run.id == $run and .name == $name and .digest == $digest and .expired == false
+            ' "$out/sources/receipts/$label-artifact.json" >/dev/null
+            curl --fail --location --silent --show-error --retry 2 --max-time 180 --proto '=https' --proto-redir '=https' \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$out/$label-outer.zip"
+            printf '%s  %s\n' "$digest" "$out/$label-outer.zip" | sha256sum -c -
+          }
+          fetch amd64 16346895907 7fcd91abcbaae9c6973cb09b36ec55b9a049f053666ecbc303d1f06856ff10b5 "$baseline" 48429196834 kidontrack-rc1-amd64-install-kit
+          fetch arm64 16346821022 05af9de662c565211e76aec16c64484667cbcf46f17bc3d46cc1d35f6d438537 "$baseline" 48429196776 kidontrack-rc1-arm64-install-kit
+          fetch unicode 16344853647 50b2329e9d326815b414da220d92d33450ac696f3d348a1c87d9a3f9fed3e249 6f3a2a1fed9962b37fa60e993522b18de3237949 48427013027 rc1-unicode-source-evidence
+          for arch in amd64 arm64; do
+            unzip -p "$out/$arch-outer.zip" "KidOnTrack-RC1-refresh-$arch.zip" > "$out/$arch.zip"
+            rm "$out/$arch-outer.zip"
+          done
+          for name in IdnaMappingTable.txt mappingTable.json LICENSE-Unicode-DFS-2015.txt NOTICE.txt verification.json COMMIT.txt; do
+            unzip -p "$out/unicode-outer.zip" "$name" > "$out/sources/unicode/$name"
+          done
+          rm "$out/unicode-outer.zip"
+      - name: Authenticate fixture kits, collect actual sources and verify the composed gate
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/rc1-source-qualification"
+          baseline=$(cat "$out/sources/receipts/BASELINE.txt")
+          auth=$(mktemp -d)
+          trap 'rm -rf -- "$auth"' EXIT
+          umask 077
+          openssl genpkey -algorithm ED25519 -out "$auth/fixture.pem"
+          openssl pkey -in "$auth/fixture.pem" -pubout -out "$auth/public.pem"
+          pin=$(python3 packaging/rc1/kit_auth.py fingerprint --public-key "$auth/public.pem")
+          for arch in amd64 arm64; do
+            python3 packaging/rc1/kit_auth.py sign --archive "$out/$arch.zip" --signature "$auth/$arch.sig.json" \
+              --commit "$baseline" --arch "$arch" --private-key "$auth/fixture.pem"
+          done
+          rm "$auth/fixture.pem"
+          umask 022
+          args=(--amd64-kit "$out/amd64.zip" --amd64-signature "$auth/amd64.sig.json"
+                --arm64-kit "$out/arm64.zip" --arm64-signature "$auth/arm64.sig.json"
+                --public-key "$auth/public.pem" --commit "$baseline" --expected-key-sha256 "$pin")
+          python3 scripts/verify_release_sources.py inventory "${args[@]}" > "$out/sources/receipts/debian-source-union.tsv"
+          bash scripts/collect_debian_image_sources.sh "$out/sources/receipts/debian-source-union.tsv" "$out/sources"
+          bash scripts/collect_ocr_sources.sh "$out/sources"
+          python3 scripts/verify_release_sources.py verify "${args[@]}" --sources "$out/sources" > "$out/sources/receipts/composed-retention.json"
+          printf '%s\n' 'Fixture signatures; actual source bytes rechecked; not production authentication or durable delivery.' > "$out/sources/receipts/SCOPE.txt"
+      - name: Retain compact composed qualification receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rc1-composed-source-qualification
+          path: ${{ runner.temp }}/rc1-source-qualification/sources/receipts/
+          retention-days: 7
+          if-no-files-found: error
