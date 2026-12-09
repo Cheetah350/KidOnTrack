@@ -1,5 +1,7 @@
 # Devel 20 — clôture RC1, 2026-12-09
 
+**Devel 20 — CI initiale `44c27b7` : 4/5 workflows, 8/9 jobs, 972 pytest verts.** [Windows](https://github.com/Cheetah350/KidOnTrack/actions/runs/48333417158/job/148407798572) échoue avant compilation sur le SHA256 de la notice MIT. Reproduction locale avec `core.autocrlf=true` : checkout CRLF exactement égal à la conversion du blob LF amont, empreinte différente. Correctif `.gitattributes` : `/licenses/** -text`, sans modifier les octets du blob ni les vérifications. Nouveau test de checkout Git; 35 pytest ciblés verts. Les kits AMD64/ARM64 et le contrôle de notices de l'APK debug ont réussi sur `44c27b7`; Windows et CI du correctif restent requis. Aucun changement de code applicatif, de dépendance, de signature ou de périmètre.
+
 Périmètre gelé : aucun ajout facultatif, aucune migration, aucun report supplémentaire vers RC2. Ce dossier est le point d'entrée de la qualification finale. Il ne constitue pas un GO publication. Conserver les rapports antérieurs et leurs preuves exactes.
 
 ## Base vérifiée (pas une preuve du candidat)

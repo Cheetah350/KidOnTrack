@@ -14,6 +14,24 @@ def test_http_ece_notice_matches_upstream():
     assert hashlib.sha256((ROOT / 'licenses/http_ece-1.2.1.txt').read_bytes()).hexdigest() == m['NOTICE']
 
 
+def test_http_ece_notice_survives_windows_autocrlf_checkout(tmp_path):
+    import subprocess
+    import shutil
+    def git(*args):
+        subprocess.run(['git', '-C', str(tmp_path), *args], check=True, capture_output=True)
+    git('init', '-q')
+    git('config', 'core.autocrlf', 'true')
+    shutil.copyfile(ROOT / '.gitattributes', tmp_path / '.gitattributes')
+    notice = tmp_path / 'licenses/http_ece-1.2.1.txt'
+    notice.parent.mkdir()
+    shutil.copyfile(ROOT / 'licenses/http_ece-1.2.1.txt', notice)
+    git('add', '.gitattributes', 'licenses/http_ece-1.2.1.txt')
+    notice.unlink()
+    git('checkout-index', '--force', 'licenses/http_ece-1.2.1.txt')
+    m = runpy.run_path(str(ROOT / 'scripts/check-http-ece-notice.py'))
+    assert hashlib.sha256(notice.read_bytes()).hexdigest() == m['NOTICE']
+
+
 def test_http_ece_provenance_requires_matching_version_notice_and_code(tmp_path, monkeypatch):
     m = runpy.run_path(str(ROOT / 'scripts/check-http-ece-notice.py'))
     verify = m['verify']

@@ -4,3 +4,6 @@
 /scripts/ocr/package-lock.json -text
 /scripts/ocr/licenses/naptha-tessdata.txt -text
 /scripts/ocr/licenses/tessdata-best.txt -text
+
+# Third-party notices pinned by exact upstream SHA-256.
+/licenses/** -text

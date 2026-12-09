@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**Devel 20 — CI initiale `44c27b7` : 4/5 workflows, 8/9 jobs, 972 pytest verts.** [Windows](https://github.com/Cheetah350/KidOnTrack/actions/runs/48333417158/job/148407798572) échoue avant compilation sur le SHA256 de la notice MIT. Reproduction locale avec `core.autocrlf=true` : checkout CRLF exactement égal à la conversion du blob LF amont, empreinte différente. Correctif `.gitattributes` : `/licenses/** -text`, sans modifier les octets du blob ni les vérifications. Nouveau test de checkout Git; 35 pytest ciblés verts. Les kits AMD64/ARM64 et le contrôle de notices de l'APK debug ont réussi sur `44c27b7`; Windows et CI du correctif restent requis. Aucun changement de code applicatif, de dépendance, de signature ou de périmètre.
+
 ## RC1 — 2026-12-09: Devel 20 release closure candidate
 
 - Preserve authored task steps and manual text variants when applying routine templates; never copy completion or private source bindings. Correct recurring stay validation label.
