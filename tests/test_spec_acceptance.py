@@ -656,3 +656,41 @@ def test_a18_two_languages_same_instant_no_cross_child_or_scoped_delivery(client
         with db.tx() as c:
             jobs=c.execute("SELECT j.due,j.status,p.user_id FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id ORDER BY p.user_id").fetchall()
             assert [(j['due'],j['status'],j['user_id']) for j in jobs]==[(reminders.stamp(at),'sent',first),(reminders.stamp(at),'sent',second)]
+
+
+def test_a18_two_languages_delivered_at_same_instant_without_private_content(clients):
+    from kidontrack import reminders
+    p=clients;ids=[create_child(p,name) for name in ('Alex','Casey')]
+    instant=datetime.combine(date.fromisoformat(db.today())+timedelta(days=2),time(17),tzinfo=timezone.utc)
+    sent=[]
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        for i,(uid,name,lang,zone) in enumerate(zip(ids,('Alex','Casey'),('fr','nl'),('Europe/Lisbon','America/New_York'))):
+            local=instant.astimezone(planner.zone(zone))
+            response=p.post('/api/planner/series',json={'child_id':uid,'title':f'Synthetic private event {i}',
+                'repeat':{'start':str(local.date())},'start_time':local.strftime('%H:%M'),
+                'end_time':(local+timedelta(hours=1)).strftime('%H:%M'),'end_day_offset':0,
+                'timezone':zone,'travel':0,'preparation':0,'reminder_minutes':[0]})
+            assert response.status_code==200,response.text
+            kid=stack.enter_context(child(name))
+            assert kid.put('/api/preferences',json={'language':lang}).status_code==200
+            assert kid.put('/api/reminders/subscription',json={
+                'endpoint':f'https://fcm.googleapis.com/fcm/send/a18-fixture-{i}',
+                'keys':{'p256dh':reminders.b64(b'\x04'+b'a'*64),'auth':reminders.b64(b'b'*16)},
+                'timezone':zone}).status_code==200
+            assert kid.get('/api/planner/agenda',params={'child_id':ids[1-i],
+                'first':str(local.date()),'last':str(local.date())}).status_code==403
+        reminders.tick(lambda sub,key,payload:sent.append((sub['user_id'],payload)) or 201,instant)
+        reminders.tick(lambda sub,key,payload:sent.append((sub['user_id'],payload)) or 201,instant+timedelta(seconds=1))
+        assert len(sent)==2
+        by_child=dict(sent)
+        assert set(by_child)==set(ids)
+        assert by_child[ids[0]]['body']=='Un rappel KidOnTrack t’attend.'
+        assert by_child[ids[1]]['body']=='Er wacht een KidOnTrack-herinnering.'
+        assert by_child[ids[0]]['snooze']=='Dans 10 min'
+        assert by_child[ids[1]]['snooze']=='Over 10 min'
+        assert all(set(payload)=={'title','body','job','snooze'} and 'Synthetic private' not in str(payload)
+                   for payload in by_child.values())
+        with db.tx() as c:
+            jobs=c.execute("SELECT due,status FROM push_jobs ORDER BY id").fetchall()
+            assert len(jobs)==2 and all(r['due']==reminders.stamp(instant) and r['status']=='sent' for r in jobs)

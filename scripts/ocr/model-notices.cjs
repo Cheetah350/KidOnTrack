@@ -69,6 +69,7 @@ function vendor(modules, out) {
     const notice = files.map(x => '--- ' + name + '/' + x + ' ---\n' + regular(path.join(root, x)).toString('utf8')).join('\n');
     fs.writeFileSync(path.join(out, 'licenses', name + '.txt'), notice);
   }
+  require('./asset-evidence.cjs').append(modules, out, lock);
 }
 module.exports = {blob, verify, regular, license, MODELS};
 if (require.main === module) vendor(process.argv[2], process.argv[3]);

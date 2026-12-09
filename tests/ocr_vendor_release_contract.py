@@ -1,6 +1,7 @@
 """Exercise the actual locked npm vendor tree, never download at pytest import."""
 import gzip
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -36,6 +37,15 @@ def main():
             raw = (base / 'kot-ocr' / name).read_bytes()
             assert len(raw) == int(size) and hashlib.sha256(raw).hexdigest() == digest
             names.add(name)
+        evidence = (base / 'kot-ocr' / 'licenses/tesseract.js.txt').read_text(encoding='utf-8')
+        report = json.loads(evidence.split('--- KOT OCR build input evidence ---\n', 1)[1].split('\n--- KOT OCR build input notices ---', 1)[0])
+        lock = json.loads((base / 'kot-ocr' / 'licenses/dependency-lock.json').read_text())
+        required = {name for name, row in lock['packages'].items() if name and not row.get('optional')}
+        assert required <= {row['location'] for row in report['packages']}
+        assert set(report['assets']) == {name for name in names if not name.startswith('licenses/')}
+        for name, row in report['assets'].items():
+            raw = (base / 'kot-ocr' / name).read_bytes()
+            assert row['bytes'] == len(raw) and row['sha256'] == hashlib.sha256(raw).hexdigest()
         for lang in ('eng', 'fra', 'nld', 'deu'):
             name = f'lang/{lang}.traineddata.gz'
             notice = (base / 'kot-ocr' / f'licenses/@tesseract.js-data_{lang}.txt').read_text()

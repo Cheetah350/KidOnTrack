@@ -8,6 +8,9 @@ printf '%s\n' "$image_id" > "$out/image-id.txt"
 docker run --rm --network none -i "$image_id" python - < scripts/audit-python-licenses.py > "$out/python.json"
 docker run --rm --network none "$image_id" dpkg-query -W '-f=${binary:Package}\t${Version}\t${Architecture}\n' > "$out/debian.tsv"
 docker run --rm --network none "$image_id" dpkg-query -W '-f=${binary:Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n' > "$out/debian-source.tsv"
+python3 scripts/debian_sources.py "$out/debian-source.tsv" > "$out/debian-source-plan.json"
+# Preserve the actual Debian documentation/copyright tree, including package aliases.
+docker run --rm --network none "$image_id" tar -C /usr/share/doc -cf - . > "$out/debian-docs.tar"
 # Compare actual image bytes, not just source or metadata.
 expected=$(sha256sum licenses/http_ece-1.2.1.txt | cut -d' ' -f1)
 actual=$(docker run --rm --network none "$image_id" sha256sum /app/licenses/http_ece-1.2.1.txt | cut -d' ' -f1)

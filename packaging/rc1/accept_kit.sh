@@ -37,6 +37,11 @@ chmod a+rX "$work/licenses/sources" "$work/licenses/sources/"*
 docker run --rm --network none -i -v "$work/licenses/sources:/sources:ro" kidontrack:0.9.0-rc1 python - compare /sources < scripts/verify_mpl_runtime.py > "$work/mpl-runtime-recheck.json"
 cmp "$work/licenses/mpl-runtime.json" "$work/mpl-runtime-recheck.json"
 echo 'MPL package byte correspondence and source archive hashes: PASS'
+docker run --rm --network none kidontrack:0.9.0-rc1 dpkg-query -W '-f=${binary:Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n' > "$work/debian-source-recheck.tsv"
+cmp "$work/licenses/debian-source.tsv" "$work/debian-source-recheck.tsv"
+python3 scripts/debian_sources.py "$work/debian-source-recheck.tsv" > "$work/debian-source-plan-recheck.json"
+cmp "$work/licenses/debian-source-plan.json" "$work/debian-source-plan-recheck.json"
+echo 'Exact Debian binary/source identity after kit import: PASS'
 docker exec kidontrack python -c 'from kidontrack import db; c=db.connect(); assert c.execute("SELECT COUNT(*) FROM users WHERE username=? AND role=?",("admin","parent")).fetchone()[0]==1'
 docker restart kidontrack
 for i in $(seq 1 60); do

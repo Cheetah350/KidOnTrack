@@ -89,6 +89,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             python scripts/verify_mpl_runtime.py compare "out/$role/licenses/sources" | Set-Content -Encoding utf8 "out/$role/licenses/mpl-build-inputs.json"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python scripts/verify_windows_mpl.py "out/$role" $role | Set-Content -Encoding utf8 "out/$role/licenses/mpl-frozen.json"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Verify actual frozen archives, LGPL replacement and corresponding source
         run: |

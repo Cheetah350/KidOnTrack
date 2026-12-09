@@ -35,3 +35,28 @@ def test_g01_gitleaks_exception_is_exact():
     assert not line_rule.fullmatch(line.replace("g01-sibling-applied", "different-operation-001"))
     assert not line_rule.fullmatch(line + " # unrelated content")
     assert not line_rule.fullmatch("other_call()")
+
+
+def test_public_wheel_digest_exception_is_exact():
+    config = tomllib.loads((ROOT / ".gitleaks.toml").read_text(encoding="utf-8"))
+    assert config["extend"]["useDefault"] is True
+    entries = [item for item in config["allowlists"]
+               if item.get("description") == "Reviewed public py-vapid wheel SHA256"]
+    assert len(entries) == 1
+    entry = entries[0]
+    assert set(entry) == {"description", "condition", "targetRules", "regexTarget", "regexes", "paths"}
+    assert entry["condition"] == "AND"
+    assert entry["targetRules"] == ["generic-api-key"]
+    assert entry["regexTarget"] == "secret"
+    assert len(entry["regexes"]) == len(entry["paths"]) == 1
+    path = "scripts/verify_mpl_runtime.py"
+    source = (ROOT / path).read_text(encoding="utf-8")
+    public_digest = re.search(r"^VAPID_SHA = '([0-9a-f]{64})'$", source, re.M).group(1)
+    assert public_digest == "06d775951016f63f0d0d6dd8babd333fc2f831f0769fd5db2e1ec8cfbbccc70f"
+    value_rule, path_rule = re.compile(entry["regexes"][0]), re.compile(entry["paths"][0])
+    assert value_rule.fullmatch(public_digest)
+    assert not value_rule.fullmatch(public_digest[:-1] + "0")
+    assert not value_rule.fullmatch(public_digest + "x")
+    assert path_rule.fullmatch(path) and path_rule.fullmatch("./" + path)
+    assert not path_rule.fullmatch("other/" + path)
+    assert not path_rule.fullmatch("kidontrack/reminders.py")

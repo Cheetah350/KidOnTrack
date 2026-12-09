@@ -113,6 +113,7 @@ def main(argv=None):
             verify_frozen(ROOT / 'out' / role, role)
         verify_sources = run_path(str(ROOT / 'scripts' / 'stage_mpl_sources.py'))['verify']
         mpl = run_path(str(ROOT / 'scripts' / 'verify_mpl_runtime.py'))
+        frozen_mpl = run_path(str(ROOT / 'scripts' / 'verify_windows_mpl.py'))['report']
         for role in roles:
             sources = ROOT / 'out' / role / 'licenses' / 'sources'
             verify_sources(sources)
@@ -123,6 +124,11 @@ def main(argv=None):
                 raise ValueError('Missing or oversized MPL correspondence report')
             if json.loads(report.read_text(encoding='utf-8-sig')) != mpl['compare'](sources):
                 raise ValueError('MPL build inputs changed since staging')
+            frozen_report = ROOT / 'out' / role / 'licenses' / 'mpl-frozen.json'
+            if not frozen_report.is_file() or frozen_report.stat().st_size > 1024 * 1024:
+                raise ValueError('Missing or oversized frozen MPL correspondence report')
+            if json.loads(frozen_report.read_text(encoding='utf-8-sig')) != frozen_mpl(ROOT / 'out' / role, role):
+                raise ValueError('Frozen MPL modules changed since staging')
         if args.compiler:
             for role in roles:
                 subprocess.run([str(args.compiler), '/DValidatedPublish=1',

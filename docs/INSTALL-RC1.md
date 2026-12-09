@@ -86,3 +86,14 @@ For rollback, stop the candidate, preserve a separate backup of new data if requ
 - Keep the data directory and backup credentials protected. Do not expose remote administrative ports.
 
 Complete the [grouped physical acceptance](PHYSICAL-ACCEPTANCE.md) for H01–H05 and H07–H12; H06 native Apple is deferred, not the Apple PWA. Follow the [single release record and signature gates](RELEASE-RC1.md#current-release-gate--rc1-not-authorization-to-distribute) before distribution.
+
+## Corresponding Debian source preparation (distribution build host only)
+
+The kit includes `licenses/debian-source.tsv`, `debian-source-plan.json` and `debian-docs.tar` under licenses. The latter preserves the exact image documentation/copyright tree; it is not the source packages. Both plan and binary/source identities are rechecked in CI after import.
+
+Before distributing the final exact Linux image(s), on a separate trusted Debian-compatible build host with Python 3.11+ and adequate storage, configure authenticated deb-src indexes for the exact source versions in the plan (Debian archive/snapshot and security indexes as appropriate). Retain the signed Release/InRelease and Sources metadata; never set trusted=yes, allow unauthenticated packages or substitute a newer source when an exact version is unavailable. Use a fresh operator-controlled destination and an unprivileged user. From an independently trusted checkout:
+
+    python3 scripts/debian_sources.py /trusted/kit/licenses/debian-source.tsv
+    python3 scripts/debian_sources.py /trusted/kit/licenses/debian-source.tsv --collect /trusted/debian-sources > /trusted/debian-source-receipt.json
+
+The first command only groups exact source identities; the second downloads only exact source sets without extraction, compilation or installation, and verifies DSC identity, listed file sizes/SHA256 and set completeness. APT uses the authenticated indexes configured on that build host; a DSC checksum check alone is not independent publisher authentication. Reused existing sets are marked checksum-only and need their original authenticated retrieval evidence. A failed/missing version is a distribution blocker, not permission to change the version. Preserve the receipt, source sets, upstream notices and matching build scripts alongside the approved final artifacts; repeat/merge only identical exact source sets for the second architecture. This procedure does not run on the family NAS and is not yet a completed source delivery or legal clearance. No production publication authorized.

@@ -42,3 +42,13 @@ condition = "AND"
 regexTarget = "line"
 regexes = ['''^\s*assert packing\(sibling,peer_token,'g01-sibling-applied'\)=='applied'\s*$''']
 paths = ['''^(?:\./)?tests/test_astra_final\.py$''']
+
+# Public PyPI wheel SHA256, verified against the 1.9.6 release-file record.
+# VAPID_SHA contains uppercase API; this is a checksum, not a VAPID key.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Reviewed public py-vapid wheel SHA256"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^06d775951016f63f0d0d6dd8babd333fc2f831f0769fd5db2e1ec8cfbbccc70f$''']
+paths = ['''^(?:\./)?scripts/verify_mpl_runtime\.py$''']

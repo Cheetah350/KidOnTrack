@@ -71,3 +71,13 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
 The first command downloads only the exact pinned pure-Python wheel on the build host; the second reads the actual installed package files against the sdists/wheel without extracting or importing upstream code. Installer validation recomputes the receipt and refuses missing or mismatched evidence. This verifies build input package bytes, not complete frozen bytecode-to-source or legal clearance. See [license audit](LICENSE-AUDIT.md). No Internet requirement on the installed client.
+
+After source staging and build-input correspondence, retain the actual frozen MPL module/data report for each role in the same trusted Python environment:
+
+```powershell
+$role = 'server'  # Repeat with client.
+python scripts/verify_windows_mpl.py "out/$role" $role | Set-Content -Encoding utf8 "out/$role/licenses/mpl-frozen.json"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
+
+The installer preflight recomputes this evidence, in addition to the prior frozen inventory, LGPL replacement and source checks. The new report covers actual PYZ code and external package data for the three staged pure-Python MPL packages. It is not complete DLL/native/.NET source correspondence or a release signature.
