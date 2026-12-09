@@ -3,27 +3,46 @@
 
 def migrate(c):
     c.execute('CREATE TABLE IF NOT EXISTS task_policy_versions(task_id INTEGER PRIMARY KEY, version INTEGER NOT NULL)')
-    # Fixed SQL fragments only; no external identifiers or values are interpolated.
-    bump = ('INSERT INTO task_policy_versions(task_id,version) VALUES({task},1) '  # nosec B608
-            'ON CONFLICT(task_id) DO UPDATE SET version=version+1;')
-    for table, condition in (
-        ('assignments', 'OLD.user_id IS NOT NEW.user_id'),
-        ('task_context', 'OLD.child_id IS NOT NEW.child_id OR OLD.home_id IS NOT NEW.home_id'),
-        ('task_options', "json_remove(OLD.data,'$.manual_text_variants','$.manual_text_revision') IS NOT "
-                         "json_remove(NEW.data,'$.manual_text_variants','$.manual_text_revision')"),
-    ):
-        for action, row in (('INSERT','NEW'),('DELETE','OLD')):
-            # A row containing only manual presentation data is not an operational edit.
-            when = (f" WHEN json_remove({row}.data,'$.manual_text_variants','$.manual_text_revision')<>'{{}}'"
-                    if table=='task_options' else '')
-            c.execute(f'CREATE TRIGGER IF NOT EXISTS kot_task_policy_{table}_{action.lower()} '
-                      f'AFTER {action} ON {table}{when} BEGIN '
-                      + bump.format(task=row+'.task_id') + ' END')
-        c.execute(f'CREATE TRIGGER IF NOT EXISTS kot_task_policy_{table}_update AFTER UPDATE ON {table} '
-                  f'WHEN OLD.task_id IS NOT NEW.task_id OR {condition} BEGIN '
-                  + bump.format(task='OLD.task_id')
-                  + ' INSERT INTO task_policy_versions(task_id,version) SELECT NEW.task_id,1 '
-                    'WHERE OLD.task_id IS NOT NEW.task_id ON CONFLICT(task_id) DO UPDATE SET version=version+1; END')
+    # Literal trigger DDL: no runtime SQL construction or scanner exception.
+    # Manual presentation-only option rows do not change operational freshness.
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_assignments_insert AFTER INSERT ON assignments
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(NEW.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_assignments_delete AFTER DELETE ON assignments
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(OLD.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_assignments_update AFTER UPDATE ON assignments
+        WHEN OLD.task_id IS NOT NEW.task_id OR OLD.user_id IS NOT NEW.user_id
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(OLD.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1;
+        INSERT INTO task_policy_versions(task_id,version) SELECT NEW.task_id,1
+        WHERE OLD.task_id IS NOT NEW.task_id ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_task_context_insert AFTER INSERT ON task_context
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(NEW.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_task_context_delete AFTER DELETE ON task_context
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(OLD.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_task_context_update AFTER UPDATE ON task_context
+        WHEN OLD.task_id IS NOT NEW.task_id OR OLD.child_id IS NOT NEW.child_id OR OLD.home_id IS NOT NEW.home_id
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(OLD.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1;
+        INSERT INTO task_policy_versions(task_id,version) SELECT NEW.task_id,1
+        WHERE OLD.task_id IS NOT NEW.task_id ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_task_options_insert AFTER INSERT ON task_options
+        WHEN json_remove(NEW.data,'$.manual_text_variants','$.manual_text_revision')<>'{}'
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(NEW.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_task_options_delete AFTER DELETE ON task_options
+        WHEN json_remove(OLD.data,'$.manual_text_variants','$.manual_text_revision')<>'{}'
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(OLD.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
+    c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_task_options_update AFTER UPDATE ON task_options
+        WHEN OLD.task_id IS NOT NEW.task_id OR json_remove(OLD.data,'$.manual_text_variants','$.manual_text_revision') IS NOT json_remove(NEW.data,'$.manual_text_variants','$.manual_text_revision')
+        BEGIN INSERT INTO task_policy_versions(task_id,version) VALUES(OLD.task_id,1)
+        ON CONFLICT(task_id) DO UPDATE SET version=version+1;
+        INSERT INTO task_policy_versions(task_id,version) SELECT NEW.task_id,1
+        WHERE OLD.task_id IS NOT NEW.task_id ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
     c.execute('''CREATE TRIGGER IF NOT EXISTS kot_task_policy_tasks_update AFTER UPDATE ON tasks
         WHEN OLD.routine_id IS NOT NEW.routine_id OR OLD.title IS NOT NEW.title
           OR OLD.description IS NOT NEW.description OR OLD.due_time IS NOT NEW.due_time
