@@ -679,5 +679,6 @@
   "batch_help": "Vairākiem bērniem izvēlieties visas mājas (ne vairāk kā 20 bērnu).",
   "batch_duplicate": "Izvēlētajam bērnam jau ir identisks notikums. Neviens notikums netika izveidots.",
   "batch_archive_title": "Arhivēt visu sēriju",
-  "batch_archive_help": "Izvēlieties 2 līdz 20 uzturēšanās reizes. Visi katras izvēlētās sērijas datumi tiks arhivēti. Vēsture tiek saglabāta."
+  "batch_archive_help": "Izvēlieties 2 līdz 20 uzturēšanās reizes. Visi katras izvēlētās sērijas datumi tiks arhivēti. Vēsture tiek saglabāta.",
+  "stay_kinds": "Uzdevums šiem uzturēšanās veidiem (ja ierastās rutīnas tiek aizstātas)"
 }

@@ -679,5 +679,6 @@
   "batch_help": "Para várias crianças, escolhe todas as casas (máximo de 20 crianças).",
   "batch_duplicate": "Já existe um evento idêntico para uma das crianças selecionadas. Não foi criado nenhum evento.",
   "batch_archive_title": "Arquivar toda a série",
-  "batch_archive_help": "Seleciona 2 a 20 estadias. Todas as datas de cada série selecionada serão arquivadas. O histórico é conservado."
+  "batch_archive_help": "Seleciona 2 a 20 estadias. Todas as datas de cada série selecionada serão arquivadas. O histórico é conservado.",
+  "stay_kinds": "Tarefa para estes tipos de estadia (quando as rotinas são substituídas)"
 }

@@ -679,5 +679,6 @@
   "batch_help": "Per a diversos infants, trieu totes les llars (màxim 20 infants).",
   "batch_duplicate": "Ja existeix un esdeveniment idèntic per a un infant seleccionat. No s’ha creat cap esdeveniment.",
   "batch_archive_title": "Arxiva tota la sèrie",
-  "batch_archive_help": "Trieu de 2 a 20 estades. S’arxivaran totes les dates de cada sèrie seleccionada. Es conserva l’historial."
+  "batch_archive_help": "Trieu de 2 a 20 estades. S’arxivaran totes les dates de cada sèrie seleccionada. Es conserva l’historial.",
+  "stay_kinds": "Tasca per a aquests tipus d’estada (quan se substitueixen les rutines)"
 }

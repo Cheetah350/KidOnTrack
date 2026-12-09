@@ -679,5 +679,6 @@
   "batch_help": "Kies voor meerdere kinderen Alle huishoudens (maximaal 20 kinderen).",
   "batch_duplicate": "Voor een geselecteerd kind bestaat al een identieke gebeurtenis. Er is niets aangemaakt.",
   "batch_archive_title": "Volledige reeks archiveren",
-  "batch_archive_help": "Selecteer 2 tot 20 verblijven. Alle datums van elke geselecteerde reeks worden gearchiveerd. De geschiedenis blijft bewaard."
+  "batch_archive_help": "Selecteer 2 tot 20 verblijven. Alle datums van elke geselecteerde reeks worden gearchiveerd. De geschiedenis blijft bewaard.",
+  "stay_kinds": "Taak voor deze verblijfstypen (als routines worden vervangen)"
 }

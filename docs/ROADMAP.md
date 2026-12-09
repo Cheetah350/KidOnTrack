@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+**Qualification — base `8b3a14a` verte (5/5 workflows, 9/9 jobs, 940 pytest).** Candidat : tâches de séjour réutilisables par type avec garde et exceptions, rejet des confirmations groupées obsolètes après édition d'occurrence, preuve API/SQLite FR/NL de rappels simultanés et privés; 186 pytest distincts verts, deux suites JS et audit structurel des 34 langues (33 082 entrées) réussis. `test_release.py` non collecté localement (http_ece absent), navigateur intégré et CI exacte restants. A13 exige la confirmation explicite de la proposition annuelle, non l'application automatique. Autres écarts et preuves dans le [registre consolidé](RC1-PREPHYSICAL-QUALIFICATION.md).
+
 ## 2026-12-09 — RC1 consolidated qualification increment
 
 - Verified baseline `5e5057dbfd097b17a1b54d666753137f63d8ab9e`: [main](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000504), [Windows](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000378), [security](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000346), [ARM64](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000431), [source evidence](https://github.com/Cheetah350/KidOnTrack/actions/runs/48185000441); five workflows, nine jobs, 936 pytest tests passed.

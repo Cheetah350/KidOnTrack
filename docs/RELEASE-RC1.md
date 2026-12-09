@@ -2,7 +2,7 @@
 
 ## Current release gate — RC1, not authorization to distribute
 
-The 2026-12-08 owner decision remains binding: native Android and Windows, local AMD64/ARM64 and Windows servers, browser/PWA including Safari-installed iPhone/iPad. Native Apple packages are RC2; the PWA is still mandatory. SQLite schema is V21. The old RC1 tag, V15 numbers, 42-language archive, private artifact and historical runs below are not current distribution evidence. The latest verified baseline is `dcd006987f1745baea89738a3a95dd53f75a7545` with five successful workflows, nine successful jobs and 938 Python tests. New candidate commits require their own exact-SHA evidence.
+The 2026-12-08 owner decision remains binding: native Android and Windows, local AMD64/ARM64 and Windows servers, browser/PWA including Safari-installed iPhone/iPad. Native Apple packages are RC2; the PWA is still mandatory. SQLite schema is V21. The old RC1 tag, V15 numbers, 42-language archive, private artifact and historical runs below are not current distribution evidence. The latest verified baseline is `8b3a14a0673a143c78aaf5ffda552eaf85171307` with five successful workflows, nine successful jobs and 940 Python tests. New candidate commits require their own exact-SHA evidence.
 
 Use one controlled release record and one grouped acceptance campaign; do not generate or publish a release as a side effect of testing.
 

@@ -4,6 +4,7 @@ from threading import Lock
 from datetime import datetime,date,time,timedelta,timezone
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
 from pydantic import BaseModel,Field,model_validator
@@ -116,10 +117,13 @@ class EventOptions(BaseModel):
 class TaskOptions(BaseModel):
     repeat:planner.Repeat|None=None;steps:list[str]=Field(default_factory=list,max_length=30);event_id:int|None=None;anchor:str=Field('preparation',pattern='^(preparation|departure|start|end)$');offset:int=Field(0,ge=-10080,le=10080);during_stay:bool=False
     stay_event_id: int | None = None
+    stay_kinds:list[Literal['camp','trip','stage']]=Field(default_factory=list,max_length=3)
     once_per_custody:bool=False
     @model_validator(mode='after')
     def valid(self):
         if any(not x.strip() or len(x)>100 for x in self.steps) or len(set(self.steps))!=len(self.steps):raise ValueError('Invalid steps')
+        if len(set(self.stay_kinds))!=len(self.stay_kinds) or (self.stay_kinds and self.stay_event_id is not None):
+            raise ValueError('Choose stay types or a single stay')
         return self
 class Step(BaseModel):
     step:str=Field(min_length=1,max_length=100);done:bool
@@ -492,7 +496,7 @@ def relative_due(c,t,uid,d):
 def task_permitted(c,t,uid,d):
     from .event_occurrences import overlapping
     o=opts(c,'task_options','task_id',t['id']);raw=relative_due(c,t,uid,d) if o.get('event_id') else (t['due_time'] or t['start_time'])
-    if not raw:return not (o.get('event_id') or o.get('stay_event_id'))
+    if not raw:return not (o.get('event_id') or o.get('stay_event_id') or o.get('stay_kinds'))
     at=planner.local(d,time.fromisoformat(raw),db.TZ)
     if not at:return False
     if stay_id := o.get('stay_event_id'):
@@ -503,6 +507,17 @@ def task_permitted(c,t,uid,d):
         return (event.home_id is None or planner.context_at(c,uid,at)['home_id'] == event.home_id) and any(
             left <= at < right for _,_,left,right in overlapping(c,stay_id,event,at,at+timedelta(seconds=1))
         )
+    if kinds := o.get('stay_kinds'):
+        # Reusable profile: tasks are enabled only by a matching, effective
+        # stay explicitly configured to replace the ordinary routine.
+        for row in c.execute("""SELECT e.id,e.data FROM events e JOIN event_options o ON o.event_id=e.id
+                WHERE e.child_id=? AND e.archived=0 AND json_extract(o.data,'$.routine')='replace'
+                AND json_extract(e.data,'$.kind') IN ('camp','trip','stage')""",(uid,)):
+            event=planner.Event.model_validate_json(row['data'])
+            if event.kind in kinds and (event.home_id is None or planner.context_at(c,uid,at)['home_id']==event.home_id) and any(
+                left<=at<right for _,_,left,right in overlapping(c,row['id'],event,at,at+timedelta(seconds=1))):
+                return True
+        return False
     if not o.get('during_stay'):
         # Ordinary lessons and activities cannot suspend a routine. Avoid parsing
         # their JSON and fetching an options row for every task on every day.
@@ -913,6 +928,10 @@ def router(actor,parent):
             if b.event_id is not None:
                 e=c.execute('SELECT child_id FROM events WHERE id=? AND archived=0',(b.event_id,)).fetchone()
                 if not e or not c.execute('SELECT 1 FROM assignments WHERE task_id=? AND user_id=?',(id,e[0])).fetchone() or c.execute('SELECT count(*) FROM assignments WHERE task_id=?',(id,)).fetchone()[0]!=1:err('Linked task requires one assigned child')
+            if 'stay_kinds' not in b.model_fields_set and b.stay_event_id is None:
+                b=b.model_copy(update={'stay_kinds':opts(c,'task_options','task_id',id).get('stay_kinds',[])})
+            if b.stay_kinds and not (task['due_time'] or task['start_time'] or b.event_id):
+                err('Vérifie les champs du formulaire.',422)
             if b.stay_event_id is not None:
                 stay = c.execute("""SELECT e.data FROM events e JOIN assignments a ON a.user_id=e.child_id
                     WHERE a.task_id=? AND e.id=? AND e.archived=0""",(id,b.stay_event_id)).fetchone()

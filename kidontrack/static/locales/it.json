@@ -679,5 +679,6 @@
   "batch_help": "Per più bambini, scegli tutte le case (massimo 20 bambini).",
   "batch_duplicate": "Esiste già un evento identico per uno dei bambini selezionati. Non è stato creato alcun evento.",
   "batch_archive_title": "Archivia l’intera serie",
-  "batch_archive_help": "Seleziona da 2 a 20 soggiorni. Tutte le date di ogni serie selezionata saranno archiviate. Lo storico viene conservato."
+  "batch_archive_help": "Seleziona da 2 a 20 soggiorni. Tutte le date di ogni serie selezionata saranno archiviate. Lo storico viene conservato.",
+  "stay_kinds": "Compito per questi tipi di soggiorno (quando si sostituiscono le routine)"
 }

@@ -1,5 +1,9 @@
 # RC1 continuation — approved branding and hosting
 
+## RC1 — reusable stay tasks and differential qualification
+
+- Configure tasks by stay type for routine replacement, preserve home/child/time scope and existing history. Invalidate group confirmations after an occurrence edit or restore. Add bilingual simultaneous private reminder integration coverage. 186 targeted pytest tests passed; pinned full CI and browser acceptance remain required. [Evidence](docs/RC1-PREPHYSICAL-QUALIFICATION.md).
+
 ## RC1 — group stay schedule editing
 
 - Edit selected stays in one guarded transaction while preserving per-child time zones, recurrence anchors, history, equipment and permissions. Invalid or stale selections roll back; no administrative replay. 87 targeted tests and two JS suites passed; integrated browser CI pending. [Evidence](docs/RC1-PREPHYSICAL-QUALIFICATION.md).

@@ -679,5 +679,6 @@
   "batch_help": "Dla kilku dzieci wybierz wszystkie domy (maksymalnie 20 dzieci).",
   "batch_duplicate": "Dla wybranego dziecka istnieje już identyczne wydarzenie. Nie utworzono żadnego wydarzenia.",
   "batch_archive_title": "Archiwizuj całą serię",
-  "batch_archive_help": "Wybierz od 2 do 20 pobytów. Wszystkie daty każdej wybranej serii zostaną zarchiwizowane. Historia zostanie zachowana."
+  "batch_archive_help": "Wybierz od 2 do 20 pobytów. Wszystkie daty każdej wybranej serii zostaną zarchiwizowane. Historia zostanie zachowana.",
+  "stay_kinds": "Zadanie dla tych rodzajów pobytu (gdy zwykłe rutyny są zastępowane)"
 }

@@ -679,5 +679,6 @@
   "batch_help": "Pour plusieurs enfants, choisis Tous les foyers (20 enfants maximum).",
   "batch_duplicate": "Un événement identique existe déjà pour un enfant sélectionné. Aucun événement n’a été créé.",
   "batch_archive_title": "Archiver toute la série",
-  "batch_archive_help": "Sélectionne 2 à 20 séjours. Toutes les dates de chaque série sélectionnée seront archivées. L’historique est conservé."
+  "batch_archive_help": "Sélectionne 2 à 20 séjours. Toutes les dates de chaque série sélectionnée seront archivées. L’historique est conservé.",
+  "stay_kinds": "Tâche pour ces types de séjour (si les routines sont remplacées)"
 }

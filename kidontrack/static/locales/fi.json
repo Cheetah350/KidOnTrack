@@ -679,5 +679,6 @@
   "batch_help": "Valitse usealle lapselle kaikki kodit (enintään 20 lasta).",
   "batch_duplicate": "Yhdellä valituista lapsista on jo samanlainen tapahtuma. Tapahtumia ei luotu.",
   "batch_archive_title": "Arkistoi koko sarja",
-  "batch_archive_help": "Valitse 2–20 oleskelua. Jokaisen valitun sarjan kaikki päivämäärät arkistoidaan. Historia säilyy."
+  "batch_archive_help": "Valitse 2–20 oleskelua. Jokaisen valitun sarjan kaikki päivämäärät arkistoidaan. Historia säilyy.",
+  "stay_kinds": "Tehtävä näille oleskelutyypeille (kun rutiinit korvataan)"
 }

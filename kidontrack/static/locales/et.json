@@ -679,5 +679,6 @@
   "batch_help": "Mitme lapse puhul valige kõik kodud (kuni 20 last).",
   "batch_duplicate": "Ühel valitud lapsel on juba identne sündmus. Ühtegi sündmust ei loodud.",
   "batch_archive_title": "Arhiveeri kogu sari",
-  "batch_archive_help": "Vali 2 kuni 20 viibimist. Iga valitud sarja kõik kuupäevad arhiveeritakse. Ajalugu säilib."
+  "batch_archive_help": "Vali 2 kuni 20 viibimist. Iga valitud sarja kõik kuupäevad arhiveeritakse. Ajalugu säilib.",
+  "stay_kinds": "Ülesanne nende viibimistüüpide jaoks (kui rutiinid asendatakse)"
 }

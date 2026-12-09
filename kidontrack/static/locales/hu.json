@@ -679,5 +679,6 @@
   "batch_help": "Több gyermek esetén válassza az összes otthont (legfeljebb 20 gyermek).",
   "batch_duplicate": "Egy kiválasztott gyermeknek már van azonos eseménye. Nem jött létre esemény.",
   "batch_archive_title": "Teljes sorozat archiválása",
-  "batch_archive_help": "Válasszon 2–20 tartózkodást. Minden kiválasztott sorozat összes dátuma archiválásra kerül. Az előzmények megmaradnak."
+  "batch_archive_help": "Válasszon 2–20 tartózkodást. Minden kiválasztott sorozat összes dátuma archiválásra kerül. Az előzmények megmaradnak.",
+  "stay_kinds": "Feladat ezekhez a tartózkodástípusokhoz (a rutinok lecserélésekor)"
 }

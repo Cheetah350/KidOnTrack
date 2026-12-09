@@ -679,5 +679,6 @@
   "batch_help": "Për disa fëmijë, zgjidhni të gjitha shtëpitë (maksimumi 20 fëmijë).",
   "batch_duplicate": "Për një fëmijë të përzgjedhur ekziston tashmë një ngjarje identike. Nuk u krijua asnjë ngjarje.",
   "batch_archive_title": "Arkivo të gjithë serinë",
-  "batch_archive_help": "Zgjidhni 2 deri në 20 qëndrime. Të gjitha datat e çdo serie të zgjedhur do të arkivohen. Historiku ruhet."
+  "batch_archive_help": "Zgjidhni 2 deri në 20 qëndrime. Të gjitha datat e çdo serie të zgjedhur do të arkivohen. Historiku ruhet.",
+  "stay_kinds": "Detyrë për këto lloje qëndrimi (kur rutinat zëvendësohen)"
 }

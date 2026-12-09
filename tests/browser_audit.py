@@ -422,7 +422,24 @@ def run(browser,url,uid,token):
     click(p,'#preview-custody');expect(p.locator('#custody-report')).not_to_be_empty()
     click(p,'#audit-custody');expect(p.locator('#custody-report')).not_to_be_empty()
     form(p,'#split-vacation');cancel(p)
+    # Reusable stay profile: edit, cancel, save, reopen and read the actual API.
+    profile=api(p,'POST','/api/tasks',{'routine_id':routines[0]['id'],'title':'Synthetic stay profile',
+        'start_date':today,'due_time':'13:00','user_ids':[uid]})['id']
     section(p,'advanced_tasks','parent')
+    form(p,f'[data-task-options="{profile}"]')
+    p.locator('#editor input[name="stay_kind_stage"]').check()
+    cancel(p)
+    assert api(p,'GET',f'/api/family/task-options/{profile}')['stay_kinds']==[]
+    form(p,f'[data-task-options="{profile}"]')
+    p.locator('#editor input[name="stay_kind_stage"]').check()
+    save(p)
+    assert api(p,'GET',f'/api/family/task-options/{profile}')['stay_kinds']==['stage']
+    form(p,f'[data-task-options="{profile}"]')
+    expect(p.locator('#editor input[name="stay_kind_stage"]')).to_be_checked()
+    cancel(p)
+    api(p,'DELETE',f'/api/tasks/{profile}')
+    section(p,'advanced_tasks','parent')
+    REPORT['scenarios'].append('Reusable stay task profile saved, cancelled and reopened')
     click(p,'[data-down]',True)
     click(p,'[data-up]',True)
     click(p,'#save-order')

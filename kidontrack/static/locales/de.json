@@ -679,5 +679,6 @@
   "batch_help": "Wähle für mehrere Kinder Alle Haushalte (höchstens 20 Kinder).",
   "batch_duplicate": "Für ein ausgewähltes Kind existiert bereits ein identischer Termin. Es wurde kein Termin erstellt.",
   "batch_archive_title": "Ganze Serie archivieren",
-  "batch_archive_help": "Wähle 2 bis 20 Aufenthalte. Alle Termine jeder ausgewählten Serie werden archiviert. Der Verlauf bleibt erhalten."
+  "batch_archive_help": "Wähle 2 bis 20 Aufenthalte. Alle Termine jeder ausgewählten Serie werden archiviert. Der Verlauf bleibt erhalten.",
+  "stay_kinds": "Aufgabe für diese Aufenthaltsarten (wenn Routinen ersetzt werden)"
 }

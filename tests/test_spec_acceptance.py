@@ -489,3 +489,134 @@ def test_group_stay_edit_rejects_invalid_civil_time_and_recurrence_reanchor(clie
     assert result.status_code==200 and result.json()['changed']
     after=p.post(path,json=body).json()['reports']
     assert after[1]['event']=={**review['reports'][1]['event'],'title':'Revised stage'}
+
+
+def test_reusable_stay_routine_profiles_respect_kind_home_and_occurrences(clients):
+    p=clients;first,second=[create_child(p,name) for name in ('Alex','Casey')]
+    day=date.fromisoformat(db.today());tomorrow=day+timedelta(days=1)
+    a=home(p,first,'Home A');b=home(p,first,'Home B')
+    rule(p,first,a,{'start':str(day),'frequency':'daily'},'00:00','00:00',1)
+    normal,_=make_task(p,[first,second],title='Ordinary noon',due_time='12:00')
+    retained,_=make_task(p,[first,second],title='Keep',due_time='12:30')
+    profile,task=make_task(p,[first,second],title='Stage profile',due_time='13:00')
+    morning,_=make_task(p,[first,second],title='Morning',due_time='08:00')
+    options=f'/api/family/task-options/{profile}'
+    assert p.put(options,json={'stay_kinds':['stage']}).status_code==200
+    assert p.put(f'/api/family/task-options/{retained}',json={'during_stay':True}).status_code==200
+    assert p.put(options,json={'stay_kinds':['stage','stage']}).status_code==422
+    assert p.put(options,json={'stay_kinds':['school']}).status_code==422
+    # An older editor must not erase the new profile on an unrelated edit.
+    assert p.put(options,json={'steps':['Bottle']}).status_code==200
+    assert p.get(options).json()['stay_kinds']==['stage']
+    def create(uid,kind,home_id=None,**kw):
+        data={'child_id':uid,'home_id':home_id,'title':'Synthetic stay','kind':kind,
+              'repeat':{'start':str(day)},'start_time':'09:00','end_time':'16:00','end_day_offset':0,**kw}
+        r=p.post('/api/planner/series',json=data);assert r.status_code==200,r.text
+        return r.json()['id']
+    stage=create(first,'stage',a,repeat={'start':str(day),'frequency':'daily','count':2})
+    assert p.put(options,json={'stay_event_id':stage,'stay_kinds':['stage']}).status_code==422
+    wrong=create(second,'camp')
+    remote=create(first,'stage',b)
+    for eid in (wrong,remote):assert p.put(f'/api/family/event-options/{eid}',json={'routine':'replace'}).status_code==200
+    with child('Alex') as alex,child('Casey') as casey:
+        def tasks(account,**kw):return {x['task_id'] for x in items(account,**kw)}
+        assert tasks(alex)=={normal,retained,morning}
+        assert tasks(casey)=={retained,morning}
+        assert alex.put(options,json={'stay_kinds':['camp']}).status_code==403
+        assert p.put(f'/api/family/event-options/{stage}',json={'routine':'suspend'}).status_code==200
+        assert tasks(alex)=={retained,morning}
+        assert p.put(f'/api/family/event-options/{stage}',json={'routine':'replace'}).status_code==200
+        assert tasks(alex)=={retained,profile,morning}
+        assert tasks(casey)=={retained,morning}
+        def future():
+            with db.tx() as c:
+                return {r[0] for r in c.execute('SELECT o.task_id FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id WHERE o.day=? AND o.archived=0 AND m.user_id=?',(str(tomorrow),first))}
+        with db.tx(True) as c:db.sync_day(c,str(tomorrow))
+        assert future()=={retained,profile,morning}
+        from test_occurrence_edits import cancel,restore
+        cancel(p,stage,day)
+        assert tasks(alex)=={normal,retained,morning}
+        assert future()=={retained,profile,morning}
+        restore(p,stage,day)
+        assert tasks(alex)=={retained,profile,morning}
+        assert p.delete(f'/api/planner/series/{stage}').status_code==200
+        assert tasks(alex)=={normal,retained,morning}
+        assert future()=={normal,retained,morning}
+        another=create(first,'stage',a)
+        assert p.put(f'/api/family/event-options/{another}',json={'routine':'replace'}).status_code==200
+        assert tasks(alex)=={retained,profile,morning}
+        assert p.get(options).json()['steps']==['Bottle']
+        # Task profile survives a reboot/migration pass without new schema.
+        db.init()
+        assert tasks(alex)=={retained,profile,morning}
+        assert p.get(options).json()['stay_kinds']==['stage']
+        empty_routine=p.post('/api/routines',json={'name':'No clock'}).json()['id']
+        assert p.put(f'/api/tasks/{profile}',json={**task,'routine_id':empty_routine,'due_time':None}).status_code==409
+        # Removing the last time anchor via a routine change is also rejected.
+        assert p.put(f'/api/tasks/{profile}',json={**task,'routine_id':empty_routine}).status_code==200
+        assert p.put(f'/api/routines/{empty_routine}',json={'name':'No clock','start_time':'13:00'}).status_code==200
+        assert p.put(f'/api/tasks/{profile}',json={**task,'routine_id':empty_routine,'due_time':None}).status_code==200
+        assert p.put(f'/api/routines/{empty_routine}',json={'name':'No clock','start_time':None}).status_code==409
+
+
+def test_group_stay_review_rejects_occurrence_edit_and_restore(clients):
+    from test_occurrence_edits import edit,restore
+    p=clients;first,second=[create_child(p,name) for name in ('Alex','Casey')]
+    day=date.fromisoformat(db.today())+timedelta(days=3)
+    base={'title':'Synthetic stay','kind':'trip','repeat':{'start':str(day)},
+          'timezone':'Europe/Brussels','start_time':'09:00','end_time':'10:00','end_day_offset':0}
+    result=p.post('/api/planner/series/batch',json={'events':[{**base,'child_id':u} for u in (first,second)]})
+    assert result.status_code==200,result.text
+    ids=result.json()['ids'];body={'event_ids':ids}
+    archive='/api/planner/series/batch-archive';modify='/api/planner/series/batch-edit'
+    old_archive=p.post(archive,json=body).json();old_edit=p.post(modify,json=body).json()
+    changes=[]
+    for r in old_edit['reports']:
+        e=r['event'];changes.append({'event_id':r['id'],'title':'Updated stay','start':e['repeat']['start'],
+              **{k:e[k] for k in ('start_time','end_time','end_day_offset','timezone')}})
+    edit(p,ids[0],day,title='Occurrence revised')
+    restore(p,ids[0],day)
+    assert p.post(archive,json={**body,'confirm':True,'revision':old_archive['revision']}).status_code==409
+    assert p.post(modify,json={**body,'confirm':True,'revision':old_edit['revision'],'changes':changes}).status_code==409
+    for uid in (first,second):assert p.get('/api/planner/series',params={'child_id':uid}).json()[0]['title']==base['title']
+    fresh=p.post(modify,json=body).json()
+    assert p.post(modify,json={**body,'confirm':True,'revision':fresh['revision'],'changes':changes}).json()['changed']
+
+
+def test_a18_two_languages_same_instant_no_cross_child_or_scoped_delivery(clients):
+    from kidontrack import reminders
+    from kidontrack.localization import message
+    from test_finalization_family import guest
+    p=clients;first,second,outsider=[create_child(p,name) for name in ('Alex','Casey','Taylor')]
+    h=home(p,first,'Home A');_,scoped=guest(p,[{'child_id':first,'home_id':h,'can_edit':False}])
+    # The same instant, in different local clocks and with different preferences.
+    day=date.fromisoformat(db.today())+timedelta(days=2)
+    at=datetime.combine(day,time(17),tzinfo=timezone.utc)
+    for uid,zone in ((first,'Europe/Brussels'),(second,'America/New_York')):
+        start=at.astimezone(planner.zone(zone));end=start+timedelta(hours=1)
+        body={'child_id':uid,'title':f'Confidential fixture {uid}','repeat':{'start':str(start.date())},
+              'start_time':start.strftime('%H:%M'),'end_time':end.strftime('%H:%M'),'end_day_offset':0,
+              'timezone':zone,'reminder_minutes':[0]}
+        assert p.post('/api/planner/series',json=body).status_code==200
+    with child('Alex') as a,child('Casey') as b,child('Taylor') as x,scoped:
+        for i,(client,language,zone) in enumerate(((a,'fr','Europe/Brussels'),(b,'nl','America/New_York'),(x,'de','Europe/Berlin'))):
+            assert client.put('/api/preferences',json={'language':language}).status_code==200
+            body={'endpoint':f'https://fcm.googleapis.com/fcm/send/locale-fixture-{i}',
+                  'keys':{'p256dh':reminders.b64(b'\x04'+b'a'*64),'auth':reminders.b64(b'b'*16)},'timezone':zone}
+            assert client.put('/api/reminders/subscription',json=body).status_code==200
+        denied={'endpoint':'https://fcm.googleapis.com/fcm/send/scoped-fixture',
+                'keys':{'p256dh':reminders.b64(b'\x04'+b'a'*64),'auth':reminders.b64(b'b'*16)}}
+        assert scoped.put('/api/reminders/subscription',json=denied).status_code==403
+        sent=[]
+        reminders.tick(lambda sub,key,payload:sent.append((sub['user_id'],payload)) or 201,at)
+        reminders.tick(lambda sub,key,payload:sent.append((sub['user_id'],payload)) or 201,at+timedelta(seconds=1))
+        assert len(sent)==2
+        for uid,lang in ((first,'fr'),(second,'nl')):
+            payload,=[p for user,p in sent if user==uid]
+            assert payload['body']==message(lang,'push_reminder_text')
+            assert payload['snooze']==message(lang,'push_snooze_10')
+            assert set(payload)=={'title','body','job','snooze'} and payload['title']=='KidOnTrack'
+            assert 'Confidential fixture' not in str(payload)
+        with db.tx() as c:
+            jobs=c.execute("SELECT j.due,j.status,p.user_id FROM push_jobs j JOIN push_subscriptions p ON p.id=j.subscription_id ORDER BY p.user_id").fetchall()
+            assert [(j['due'],j['status'],j['user_id']) for j in jobs]==[(reminders.stamp(at),'sent',first),(reminders.stamp(at),'sent',second)]

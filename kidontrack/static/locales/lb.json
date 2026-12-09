@@ -679,5 +679,6 @@
   "batch_help": "Fir méi Kanner, wielt all Stéit (maximal 20 Kanner).",
   "batch_duplicate": "Fir e gewielt Kand gëtt et schonn en identeschen Evenement. Et gouf keen Evenement erstallt.",
   "batch_archive_title": "Déi ganz Serie archivéieren",
-  "batch_archive_help": "Wielt 2 bis 20 Openthalter. All Datumer vun all gewielter Serie ginn archivéiert. Den Historique bleift erhalen."
+  "batch_archive_help": "Wielt 2 bis 20 Openthalter. All Datumer vun all gewielter Serie ginn archivéiert. Den Historique bleift erhalen.",
+  "stay_kinds": "Aufgab fir dës Openthaltsaarten (wann d’Routine ersat ginn)"
 }

@@ -679,5 +679,6 @@
   "batch_help": "Para varios niños, elige todos los hogares (máximo 20 niños).",
   "batch_duplicate": "Ya existe un evento idéntico para uno de los niños seleccionados. No se ha creado ningún evento.",
   "batch_archive_title": "Archivar toda la serie",
-  "batch_archive_help": "Selecciona de 2 a 20 estancias. Se archivarán todas las fechas de cada serie seleccionada. Se conserva el historial."
+  "batch_archive_help": "Selecciona de 2 a 20 estancias. Se archivarán todas las fechas de cada serie seleccionada. Se conserva el historial.",
+  "stay_kinds": "Tarea para estos tipos de estancia (cuando se sustituyen las rutinas)"
 }

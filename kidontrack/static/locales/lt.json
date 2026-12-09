@@ -679,5 +679,6 @@
   "batch_help": "Keliems vaikams pasirinkite visus namus (ne daugiau kaip 20 vaikų).",
   "batch_duplicate": "Pasirinktam vaikui jau yra toks pats įvykis. Joks įvykis nesukurtas.",
   "batch_archive_title": "Archyvuoti visą seriją",
-  "batch_archive_help": "Pasirinkite nuo 2 iki 20 viešnagių. Visos kiekvienos pasirinktos serijos datos bus archyvuotos. Istorija išsaugoma."
+  "batch_archive_help": "Pasirinkite nuo 2 iki 20 viešnagių. Visos kiekvienos pasirinktos serijos datos bus archyvuotos. Istorija išsaugoma.",
+  "stay_kinds": "Užduotis šiems viešnagių tipams (kai pakeičiamos įprastos rutinos)"
 }

@@ -679,5 +679,6 @@
   "batch_help": "Għal aktar minn tifel wieħed, agħżel id-djar kollha (massimu ta’ 20 tifel u tifla).",
   "batch_duplicate": "Diġà jeżisti avveniment identiku għal wieħed mit-tfal magħżula. Ma nħoloq l-ebda avveniment.",
   "batch_archive_title": "Arkivja s-serje kollha",
-  "batch_archive_help": "Agħżel minn 2 sa 20 soġġorn. Id-dati kollha ta’ kull serje magħżula jiġu arkivjati. L-istorja tinżamm."
+  "batch_archive_help": "Agħżel minn 2 sa 20 soġġorn. Id-dati kollha ta’ kull serje magħżula jiġu arkivjati. L-istorja tinżamm.",
+  "stay_kinds": "Kompitu għal dawn it-tipi ta’ soġġorn (meta r-rutini jiġu sostitwiti)"
 }

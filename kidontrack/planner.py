@@ -484,6 +484,7 @@ def stay_selection(c,event_ids,action):
         row=c.execute("""SELECT e.child_id,e.data,e.archived,u.name,u.active,u.role,
             (SELECT MAX(v.id) FROM series_versions v WHERE v.event_id=e.id) version,
             (SELECT MAX(h.id) FROM history_log h WHERE h.entity='event_options' AND h.entity_id=e.id) options_version,
+            (SELECT MAX(h.id) FROM history_log h WHERE h.entity='event' AND h.entity_id=e.id AND h.action LIKE 'occurrence:%') occurrence_version,
             (SELECT data FROM event_options o WHERE o.event_id=e.id) options
             FROM events e JOIN users u ON u.id=e.child_id WHERE e.id=?""",(id,)).fetchone()
         if not row or row['archived'] or not row['active'] or row['role']!='child':err('calendar_conflict',409)

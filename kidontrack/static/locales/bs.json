@@ -679,5 +679,6 @@
   "batch_help": "Za više djece odaberite sva domaćinstva (najviše 20 djece).",
   "batch_duplicate": "Za odabrano dijete već postoji identičan događaj. Nijedan događaj nije kreiran.",
   "batch_archive_title": "Arhiviraj cijelu seriju",
-  "batch_archive_help": "Odaberite 2 do 20 boravaka. Svi datumi svake odabrane serije bit će arhivirani. Historija se čuva."
+  "batch_archive_help": "Odaberite 2 do 20 boravaka. Svi datumi svake odabrane serije bit će arhivirani. Historija se čuva.",
+  "stay_kinds": "Zadatak za ove vrste boravka (kada se rutine zamjenjuju)"
 }

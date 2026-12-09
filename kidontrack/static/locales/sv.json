@@ -679,5 +679,6 @@
   "batch_help": "Välj alla hem för flera barn (högst 20 barn).",
   "batch_duplicate": "Det finns redan en identisk händelse för ett valt barn. Ingen händelse skapades.",
   "batch_archive_title": "Arkivera hela serien",
-  "batch_archive_help": "Välj 2 till 20 vistelser. Alla datum i varje vald serie arkiveras. Historiken sparas."
+  "batch_archive_help": "Välj 2 till 20 vistelser. Alla datum i varje vald serie arkiveras. Historiken sparas.",
+  "stay_kinds": "Uppgift för dessa vistelsetyper (när rutinerna ersätts)"
 }

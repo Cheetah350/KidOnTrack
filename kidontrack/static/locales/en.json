@@ -679,5 +679,6 @@
   "batch_help": "For several children, choose All homes (maximum 20 children).",
   "batch_duplicate": "An identical event already exists for a selected child. No event was created.",
   "batch_archive_title": "Archive entire series",
-  "batch_archive_help": "Select 2–20 stays. All dates in each selected series will be archived. History is kept."
+  "batch_archive_help": "Select 2–20 stays. All dates in each selected series will be archived. History is kept.",
+  "stay_kinds": "Task for these stay types (when routines are replaced)"
 }

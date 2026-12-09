@@ -679,5 +679,6 @@
   "batch_help": "Velg alle hjem for flere barn (maksimalt 20 barn).",
   "batch_duplicate": "En identisk hendelse finnes allerede for et valgt barn. Ingen hendelse ble opprettet.",
   "batch_archive_title": "Arkiver hele serien",
-  "batch_archive_help": "Velg 2 til 20 opphold. Alle datoene i hver valgte serie arkiveres. Historikken beholdes."
+  "batch_archive_help": "Velg 2 til 20 opphold. Alle datoene i hver valgte serie arkiveres. Historikken beholdes.",
+  "stay_kinds": "Oppgave for disse oppholdstypene (når rutinene erstattes)"
 }

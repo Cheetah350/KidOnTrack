@@ -679,5 +679,6 @@
   "batch_help": "Pre viac detí vyberte všetky domácnosti (najviac 20 detí).",
   "batch_duplicate": "Pre vybrané dieťa už existuje rovnaká udalosť. Nebola vytvorená žiadna udalosť.",
   "batch_archive_title": "Archivovať celú sériu",
-  "batch_archive_help": "Vyberte 2 až 20 pobytov. Všetky dátumy každej vybranej série budú archivované. História zostane zachovaná."
+  "batch_archive_help": "Vyberte 2 až 20 pobytov. Všetky dátumy každej vybranej série budú archivované. História zostane zachovaná.",
+  "stay_kinds": "Úloha pre tieto typy pobytu (pri nahradení bežných rutín)"
 }

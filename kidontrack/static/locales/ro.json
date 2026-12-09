@@ -679,5 +679,6 @@
   "batch_help": "Pentru mai mulți copii, alege toate locuințele (maximum 20 de copii).",
   "batch_duplicate": "Există deja un eveniment identic pentru unul dintre copiii selectați. Nu a fost creat niciun eveniment.",
   "batch_archive_title": "Arhivează întreaga serie",
-  "batch_archive_help": "Selectează între 2 și 20 de sejururi. Toate datele fiecărei serii selectate vor fi arhivate. Istoricul se păstrează."
+  "batch_archive_help": "Selectează între 2 și 20 de sejururi. Toate datele fiecărei serii selectate vor fi arhivate. Istoricul se păstrează.",
+  "stay_kinds": "Sarcină pentru aceste tipuri de sejur (când rutinele sunt înlocuite)"
 }

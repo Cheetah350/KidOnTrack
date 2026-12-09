@@ -679,5 +679,6 @@
   "batch_help": "Birden fazla çocuk için tüm evleri seçin (en fazla 20 çocuk).",
   "batch_duplicate": "Seçilen çocuklardan biri için aynı etkinlik zaten var. Hiçbir etkinlik oluşturulmadı.",
   "batch_archive_title": "Serinin tamamını arşivle",
-  "batch_archive_help": "2 ila 20 konaklama seçin. Seçilen her serinin tüm tarihleri arşivlenir. Geçmiş korunur."
+  "batch_archive_help": "2 ila 20 konaklama seçin. Seçilen her serinin tüm tarihleri arşivlenir. Geçmiş korunur.",
+  "stay_kinds": "Bu konaklama türleri için görev (rutinler değiştirildiğinde)"
 }

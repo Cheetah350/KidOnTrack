@@ -679,5 +679,6 @@
   "batch_help": "Za več otrok izberite vse domove (največ 20 otrok).",
   "batch_duplicate": "Za izbranega otroka že obstaja enak dogodek. Noben dogodek ni bil ustvarjen.",
   "batch_archive_title": "Arhiviraj celotno serijo",
-  "batch_archive_help": "Izberite 2 do 20 bivanj. Vsi datumi vsake izbrane serije bodo arhivirani. Zgodovina se ohrani."
+  "batch_archive_help": "Izberite 2 do 20 bivanj. Vsi datumi vsake izbrane serije bodo arhivirani. Zgodovina se ohrani.",
+  "stay_kinds": "Naloga za te vrste bivanja (ko se rutine nadomestijo)"
 }
