@@ -177,10 +177,10 @@ def _custody_policy(c, task_id, uid, memo, *, legacy_text=False):
     return db.digest(json.dumps([str(db.TZ),memo[family],memo[task]],separators=(',',':')))
 
 
-def _custody_revision(c,row,uid,memo,*,legacy_text=False):
+def _custody_revision(c,row,uid,memo,*,legacy_text=False,freshness_memo=None):
     normalized=dict(row)
     normalized['archived']=0
-    return db.digest(json.dumps([db.occurrence_revision(c,normalized,legacy_text=legacy_text),
+    return db.digest(json.dumps([db.occurrence_revision(c,normalized,legacy_text=legacy_text,freshness_memo=freshness_memo),
         _custody_policy(c,row['task_id'],uid,memo,legacy_text=legacy_text)],separators=(',',':')))
 
 
@@ -234,10 +234,10 @@ def _undo_eligible(c,row,uid,day,memo):
     return True
 
 
-def _undo_revision(c,row,uid,memo,*,legacy_text=False):
+def _undo_revision(c,row,uid,memo,*,legacy_text=False,freshness_memo=None):
     # Completed snapshots are immutable even if a parent changes the live task.
     # Bind the live policy too, not just the occurrence and checklist state.
-    return db.digest(json.dumps([db.occurrence_revision(c,row,legacy_text=legacy_text),
+    return db.digest(json.dumps([db.occurrence_revision(c,row,legacy_text=legacy_text,freshness_memo=freshness_memo),
         _custody_policy(c,row['task_id'],uid,memo,legacy_text=legacy_text)],separators=(',',':')))
 
 
@@ -550,10 +550,11 @@ def router(actor, cookie):
                 raise HTTPException(413, 'Offline window exceeds device task limit')
             tasks = []
             custody_memo={}
+            freshness_memo={}
             projection_groups=_projection_groups(c,rows,u['id'],first,last)
             from . import task_text
             for row in rows:
-                revision = db.occurrence_revision(c, row)
+                revision = db.occurrence_revision(c, row,freshness_memo=freshness_memo)
                 item = {k: row[k] for k in (
                     'id', 'day', 'title', 'catalog_key', 'catalog_snapshot',
                     'due_time', 'completed_at', 'completed_by', 'description')}
@@ -568,14 +569,14 @@ def router(actor, cookie):
                 item['checklist_grant'] = (_grant(key,session,row,revision,expires,version=3)
                     if item['steps'] and _checklist_eligible(c,row) else None)
                 if row['custody_snapshot'] and not row['completed_at'] and custody_enabled(c,row['task_id']):
-                    custody_revision=_custody_revision(c,row,u['id'],custody_memo)
+                    custody_revision=_custody_revision(c,row,u['id'],custody_memo,freshness_memo=freshness_memo)
                     if item['steps']:
                         item['checklist_grant']=_grant(key,session,row,custody_revision,expires,version=7)
                     else:
                         item['grant']=_grant(key,session,row,custody_revision,expires,version=6)
                     item['custody_period']=True
                 if _undo_eligible(c,row,u['id'],first,custody_memo):
-                    item['undo_grant']=_grant(key,session,row,_undo_revision(c,row,u['id'],custody_memo),expires,version=10)
+                    item['undo_grant']=_grant(key,session,row,_undo_revision(c,row,u['id'],custody_memo,freshness_memo=freshness_memo),expires,version=10)
                 tasks.append(item)
             agenda=planner.agenda(c, u['id'], first, last,include_text=True)
             events=agenda['events']

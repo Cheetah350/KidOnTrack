@@ -101,3 +101,29 @@ def test_same_title_occurrence_variant_overrides_and_falls_back(clients):
     assert agenda(p,uid,d,d)[0]['text_variants']=={'nl':'Date NL','fr':'Series FR'}
     change(p,path,'nl','')
     assert agenda(p,uid,d,d)[0]['text_variants']=={'nl':'Series NL','fr':'Series FR'}
+
+
+def test_presentation_history_pages_over_same_series_revision(clients):
+    p=clients;uid=create_child(p,'Alex');d=date.fromisoformat(db.today())
+    eid,_=series(p,uid,d,title='Training')
+    root=f'/api/family/free-text/event/{eid}'
+    history=f'/api/family/series-history/{eid}'
+    for i in range(102):
+        change(p,root,'nl',f'Training {i:03d}')
+    first=p.get(history,params={'presentation':True}).json()
+    assert len(first)==100 and all(r['presentation_revision'] is not None for r in first)
+    second=p.get(history,params={'presentation':True,'before':first[-1]['presentation_revision']}).json()
+    rows=first+second
+    manual=[r for r in rows if r['action']=='manual_text']
+    assert len(manual)==102
+    assert len({(r['id'],r['presentation_revision']) for r in rows})==len(rows)
+    assert len({r['id'] for r in manual})==1
+    assert all(r['presentation_revision'] is not None for r in manual)
+    oldest=manual[-1]
+    result=p.get(history+'/'+str(oldest['id']),params={'presentation_revision':oldest['presentation_revision']})
+    assert result.status_code==200 and result.json()['series']['text_variants']=={'nl':'Training 000'}
+    assert p.get(history,params={'presentation':True,'before':1,'before_series':1}).status_code==422
+    assert p.get(history,params={'before_series':1}).status_code==422
+    assert p.get(history,params={'presentation':True,'before':0}).status_code==422
+    # The unqualified cursor keeps its existing operational history semantics.
+    assert all('presentation_revision' not in r for r in p.get(history,params={'before':first[-1]['id']}).json())

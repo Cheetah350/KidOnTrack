@@ -46,6 +46,13 @@ collect() {
     apt-get update -o APT::Update::Error-Mode=any || return 1
     mkdir -p "/work/receipts/debian-$phase-metadata" || return 1
     cp /var/lib/apt/lists/*_InRelease "/work/receipts/debian-$phase-metadata/" || return 1
+    # Record every actual signed metadata file, including its nonzero size.
+    (cd "/work/receipts/debian-$phase-metadata" && for name in *_InRelease; do
+        test -s "$name" || exit 1
+        digest=$(sha256sum "$name") || exit 1
+        bytes=$(stat -c%s "$name") || exit 1
+        printf '%s %s %s\n' "${digest%% *}" "$bytes" "$name"
+    done) > "/work/receipts/debian-$phase-metadata.sha256" || return 1
     mkdir -p "/work/source-indexes/$phase" || return 1
     cp /var/lib/apt/lists/*_Sources* "/work/source-indexes/$phase/" || return 1
     (cd /var/lib/apt/lists && sha256sum *_Sources*) > "/work/receipts/debian-$phase-source-indexes.sha256" || return 1

@@ -61,10 +61,41 @@ def migrate(c):
         ON CONFLICT(task_id) DO UPDATE SET version=version+1; END''')
 
 
-def revision(c,task_id,members):
+def revision(c,task_id,members,*,memo=None):
+    # Memo is only shared across reads within one window transaction, never
+    # across replay operations or policy mutations.
+    if memo is None:memo={}
+    key=('task-policy',task_id,tuple(members))
+    if key in memo:return memo[key]
     row=c.execute('SELECT version FROM task_policy_versions WHERE task_id=?',(task_id,)).fetchone()
-    # A home-scoped ordinary task also depends on the child's custody journal.
     from .custody_history import child_revision
     scoped=[(uid,child_revision(c,uid)) for uid, in c.execute(
         'SELECT child_id FROM task_context WHERE task_id=? ORDER BY child_id',(task_id,)) if uid in members]
-    return ['task-policy-v1',row[0] if row else 0,scoped]
+    from .family import opts
+    options=opts(c,'task_options','task_id',task_id)
+    stay_sensitive=bool(options.get('stay_event_id') or options.get('stay_kinds') or not options.get('during_stay'))
+    anchor_id=options.get('event_id')
+    if stay_sensitive or anchor_id:
+        from .stay_freshness import revision as stay_revision
+        # Shared and rotation membership can depend on an assigned child who
+        # is not in the currently admitted member set.
+        mode=c.execute('SELECT mode FROM tasks WHERE id=?',(task_id,)).fetchone()
+        children=members if mode is None or mode[0]=='individual' else [uid for uid, in c.execute(
+            'SELECT user_id FROM assignments WHERE task_id=? ORDER BY user_id',(task_id,))]
+        stay=[]
+        if stay_sensitive:
+            for uid in children:
+                child_key=('stay-policy',uid)
+                if child_key not in memo:memo[child_key]=stay_revision(c,uid)
+                stay.append((uid,memo[child_key]))
+        # An event-relative due time can cross the stay boundary and return.
+        # Its agenda admission also depends on closures and linked stays.
+        anchor=None
+        if anchor_id:
+            anchor=[anchor_id,c.execute("SELECT COALESCE(MAX(id),0) FROM history_log WHERE entity='event_options' AND entity_id=?",(anchor_id,)).fetchone()[0],
+                    [(uid,child_revision(c,uid)) for uid in children]]
+        result=['task-policy-v2',row[0] if row else 0,scoped,stay,anchor]
+    else:
+        result=['task-policy-v1',row[0] if row else 0,scoped]
+    memo[key]=result
+    return result

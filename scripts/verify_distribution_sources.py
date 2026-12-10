@@ -34,9 +34,21 @@ def verify_debian_indexes(output, phase):
     receipts = output / 'receipts'
     indexes = directory(directory(output / 'source-indexes') / phase)
     metadata = directory(receipts / f'debian-{phase}-metadata')
-    if not any(p.name.endswith('_InRelease') and p.is_file() and not p.is_symlink()
-               for p in metadata.iterdir()):
-        raise ValueError('Missing retained Debian InRelease metadata')
+    # The receipt is trusted acquisition evidence, not a new verification of
+    # the Debian archive signature. Refuse even a partially lost receipt set.
+    metadata_names = set()
+    for line in receipt(receipts / f'debian-{phase}-metadata.sha256').splitlines():
+        digest, size, name = line.split()
+        if (not HEX64.fullmatch(digest) or not re.fullmatch(r'[1-9][0-9]{0,15}', size)
+                or not re.fullmatch(r'[A-Za-z0-9_.%+-]+_InRelease', name) or name in metadata_names):
+            raise ValueError('Invalid Debian InRelease receipt')
+        member = metadata / name
+        if (member.is_symlink() or not member.is_file() or member.stat().st_size != int(size)
+                or sha(member) != digest):
+            raise ValueError('Changed or missing Debian InRelease metadata')
+        metadata_names.add(name)
+    if not metadata_names or metadata_names != {p.name for p in metadata.iterdir()}:
+        raise ValueError('Incomplete Debian InRelease metadata set')
     names = set()
     for line in receipt(receipts / f'debian-{phase}-source-indexes.sha256').splitlines():
         digest, name = line.split()

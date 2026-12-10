@@ -36,6 +36,7 @@ def test_debian_retention_requires_original_download_and_exact_bytes(tmp_path):
         metadata = receipts / f'debian-{phase}-metadata'
         metadata.mkdir()
         (metadata / 'debian_InRelease').write_text('synthetic metadata')
+        (receipts / f'debian-{phase}-metadata.sha256').write_text(V.sha(metadata / 'debian_InRelease') + ' 18 debian_InRelease\n')
     current = receipts / 'debian-current.json'
     current.write_text(json.dumps([row]))
     assert V.verify_debian(tmp_path, inventory) == {'source_sets': 1, 'files': 2}
@@ -59,6 +60,27 @@ def test_debian_retention_requires_original_download_and_exact_bytes(tmp_path):
     with pytest.raises(ValueError, match='Changed or invalid Debian source index'):
         V.verify_debian(tmp_path, inventory)
     index.write_bytes(b'index')
+    metadata = receipts / 'debian-current-metadata/debian_InRelease'
+    for wrong in (b'', b'x' * 18):
+        metadata.write_bytes(wrong)
+        with pytest.raises(ValueError, match='InRelease metadata'):
+            V.verify_debian(tmp_path, inventory)
+    metadata.unlink()
+    with pytest.raises(ValueError, match='InRelease metadata'):
+        V.verify_debian(tmp_path, inventory)
+    metadata.write_text('synthetic metadata')
+    extra = metadata.parent / 'extra_InRelease'
+    extra.write_text('unexpected metadata')
+    with pytest.raises(ValueError, match='Incomplete Debian InRelease'):
+        V.verify_debian(tmp_path, inventory)
+    extra.unlink()
+    manifest = receipts / 'debian-current-metadata.sha256'
+    original_manifest = manifest.read_text()
+    manifest.unlink()
+    with pytest.raises(ValueError, match='receipt'):
+        V.verify_debian(tmp_path, inventory)
+    manifest.write_text(original_manifest)
+    assert V.verify_debian(tmp_path, inventory)['files'] == 2
     inventory.write_text('x\t2\tamd64\tx\t2\n')
     with pytest.raises(ValueError, match='inventory mismatch'):
         V.verify_debian(tmp_path, inventory)

@@ -155,6 +155,8 @@ def init(path=None):
         migrate_custody_history(c)
         from .task_freshness import migrate as migrate_task_freshness
         migrate_task_freshness(c)
+        from .stay_freshness import migrate as migrate_stay_freshness
+        migrate_stay_freshness(c)
         c.execute('PRAGMA user_version=21')
     os.chmod(path,0o600)
 
@@ -307,7 +309,7 @@ def clear_completion(c, occurrence_id):
               (secrets.token_hex(16),occurrence_id))
 
 
-def occurrence_revision(c,row,*,members=None,legacy_text=False):
+def occurrence_revision(c,row,*,members=None,legacy_text=False,freshness_memo=None):
     fields=('id','task_id','day','slot','title','description','routine_name','start_time',
             'due_time','routine_position','position','mode','completed_at','completed_by','archived','catalog_key','catalog_snapshot','custody_snapshot')
     # Preserve snapshot field ordering; authorization freshness is bound below.
@@ -320,7 +322,7 @@ def occurrence_revision(c,row,*,members=None,legacy_text=False):
     from .task_text import operational_snapshot
     values = [operational_snapshot(row[f]) if f=='catalog_snapshot' and not legacy_text else row[f] for f in fields]
     from .task_freshness import revision as task_revision
-    freshness=task_revision(c,row['task_id'],members)
+    freshness=task_revision(c,row['task_id'],members,memo=freshness_memo)
     return digest(json.dumps([values,members,steps,freshness],ensure_ascii=False,separators=(',',':')))
 
 def matches_occurrence_revision(c,row,revision):

@@ -47,25 +47,46 @@ async function showSeriesHistory(id){
     const live=()=>me===owner&&apiSessionEpoch===epoch&&tab==='planner'&&planChild===childId;
     try{
         const path='/series-history/'+Number(id);
-        const versions=await fam(path+'?presentation=true');
+        let versions=await fam(path+'?presentation=true');
         if(!live()||modal.open)return;
         if(!versions.length){toast(F('series_history_empty'));return}
         const labels={baseline:'history_baseline',exception_baseline:'history_baseline',create:'history_create',
             series:'history_series',exception:'history_exception',restore:'history_restore',
             presentation_baseline:'history_baseline',manual_text:'task_text_variants'};
-        const choices=versions.map((row,index)=>[index,new Date(row.changed).toLocaleString(language)+' · '+F(labels[row.action]||'history_series')+(row.day?' · '+fmt(row.day):'')]);
-        showForm(F('series_history'),extSelect('history_revision',choices,0)+
+        const choices=()=>versions.map((row,index)=>[index,new Date(row.changed).toLocaleString(language)+' · '+F(labels[row.action]||'history_series')+(row.day?' · '+fmt(row.day):'')+' · #'+(row.presentation_revision??row.id)]);
+        showForm(F('series_history'),extSelect('history_revision',choices(),0)+
+            '<div class="full actions"><button type="button" class="secondary" id="series-first" hidden>'+esc(F('checklist_first_page'))+'</button>'+
+            '<button type="button" class="secondary" id="series-next" '+(versions.length<100?'hidden':'')+'>'+esc(F('checklist_next_page'))+'</button></div>'+
             '<div id="series-snapshot" class="full history-snapshot" aria-live="polite"></div>',
             ()=>true);
         $('#editor button[type="submit"]').textContent=F('occ_close');
-        let serial=0;
+        let serial=0,loading=false;
+        const editor=$('#editor'),select=$('#f-history_revision'),first=$('#series-first'),next=$('#series-next');
+        const active=()=>live()&&modal.open&&editor.isConnected&&$('#editor')===editor;
+        async function page(initial){
+            if(loading||!active())return;
+            loading=true;first.disabled=next.disabled=select.disabled=true;
+            try{
+                const last=versions[versions.length-1];
+                const cursor=initial?'':last.presentation_revision!==null?'&before='+last.presentation_revision:'&before_series='+last.id;
+                const rows=await fam(path+'?presentation=true'+cursor);
+                if(!active())return;
+                if(!rows.length){next.hidden=true;return;}
+                versions=rows;
+                select.replaceChildren(...choices().map(([value,label])=>new Option(label,String(value))));
+                select.value='0';first.hidden=initial;next.hidden=versions.length<100;
+                await display();
+            }catch(e){if(active())toast(e.message)}
+            finally{loading=false;if(active()){first.disabled=next.disabled=select.disabled=false;}}
+        }
+        first.onclick=()=>void page(true);next.onclick=()=>void page(false);
         async function display(){
             const target=$('#series-snapshot'),seq=++serial;
             try{
                 const selected=versions[Number($('#f-history_revision').value)];
                 if(!selected)return;
                 const data=await fam(path+'/'+selected.id+(selected.presentation_revision?'?presentation_revision='+selected.presentation_revision:''));
-                if(seq!==serial||!live()||!modal.open||!target.isConnected)return;
+                if(seq!==serial||!active()||!target.isConnected)return;
                 const e=data.series;
                 const period=fmt(e.repeat.start)+(e.repeat.until?' → '+fmt(e.repeat.until):'');
                 target.innerHTML='<p class="muted">'+esc(F('history_scope_warning'))+'</p>'+
@@ -76,9 +97,9 @@ async function showSeriesHistory(id){
                     (data.archived?'<p>'+esc(F('Archiver'))+'</p>':'')+
                     '<h3>'+esc(F('occ_exceptions'))+'</h3>'+
                     (Object.entries(data.exceptions).map(([day,v])=>'<p>'+esc(fmt(day))+' · '+esc(v?historicalEventTitle(v)+' · '+v.start_time+'–'+v.end_time:F('occ_cancelled'))+'</p>').join('')||'<p>'+esc(F('occ_none'))+'</p>');
-            }catch(e){if(live()&&modal.open&&target.isConnected)target.textContent=e.message}
+            }catch(e){if(seq===serial&&active()&&target.isConnected)target.textContent=e.message}
         }
-        $('#f-history_revision').onchange=display;
+        select.onchange=display;
         await display();
     }catch(error){if(live())toast(error.message)}
 }

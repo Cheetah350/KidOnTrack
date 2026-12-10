@@ -57,6 +57,14 @@ public class MainActivity extends Activity {
     private boolean rendererLost;
     private boolean tlsFailed;
     private boolean shellOpening;
+    // Debug-only bounded categorical trace, accessible to the hosted synthetic
+    // instrumentation even if no WebView exists. Never record URLs or values.
+    private final StringBuilder enrollmentTrace=new StringBuilder();
+    private synchronized void traceEnrollment(String stage){
+        if(BuildConfig.DEBUG&&enrollmentTrace.length()<1024)
+            enrollmentTrace.append(android.os.SystemClock.elapsedRealtime()).append(':').append(stage).append(';');
+    }
+    synchronized String enrollmentDiagnostics(){return BuildConfig.DEBUG?enrollmentTrace.toString():"";}
     private NativeProfileMigration migration;
     private NativePrivateTransport privateTransport;
     private NativeBackupExport backupExport;
@@ -268,26 +276,32 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
             if(shellOpening)return;
             String fingerprint=pin.getText().toString().trim().toLowerCase(java.util.Locale.ROOT),certificate=pem.getText().toString();
+            traceEnrollment("verification_started");
             shellOpening=true;dialog.setCancelable(false);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
             new Thread(()->{
                 String record=null;
                 try{
                     NativePrivateCa verified=NativePrivateCa.enroll(candidate,NativeApiPolicy.pem(certificate),fingerprint);
-                    if(verifyServer(invitation,verified)==Verification.OK)
+                    Verification result=verifyServer(invitation,verified);
+                    traceEnrollment("server_"+result.name());
+                    if(result==Verification.OK)
                         record=java.util.Base64.getEncoder().encodeToString(verified.enrollmentRecord());
-                }catch(Exception rejected){}
+                }catch(Exception rejected){traceEnrollment("verification_exception");}
                 final String enrolled=record;
                 runOnUiThread(()->{
                     shellOpening=false;
-                    if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)){dialog.dismiss();return;}
+                    if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)){traceEnrollment("activity_inactive");dialog.dismiss();return;}
                     if(enrolled==null||NativeCookieGate.busy()||(rotate?(!candidate.equals(origin)||!privateMode()||privateTransport!=null&&!privateTransport.idle()):origin!=null)){
+                        traceEnrollment("enrollment_refused");
                         dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
                     }
                     if(!prefs.edit().putString("origin",candidate).putString("private_ca_record",enrolled)
                             .putString("private_ca_pin",fingerprint).commit()){
+                        traceEnrollment("preferences_failed");
                         dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
                     }
+                    traceEnrollment("preferences_committed");
                     closeWebView();origin=candidate;dialog.dismiss();
                     open(rotate?origin+"/":invitation.toString());
                 });
@@ -375,6 +389,7 @@ public class MainActivity extends Activity {
         if(shellOpening)return;
         if(!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)||
                 (privateMode()&&!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))){showShellFailure(false);return;}
+        traceEnrollment("shell_loading");
         shellOpening=true;
         final String expectedOrigin=origin;
         TextView loading=new TextView(this);loading.setText(R.string.app_name);setContentView(loading);
@@ -384,9 +399,10 @@ public class MainActivity extends Activity {
             final VerifiedShellStore.LoadedShell shell=verified;
             runOnUiThread(()->{
                 shellOpening=false;
-                if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)||!java.util.Objects.equals(expectedOrigin,origin))return;
-                if(shell==null){showShellFailure(false);return;}
-                try{openWeb(url,shell);}catch(RuntimeException rejected){closeWebView();showShellFailure(false);}
+                if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)||!java.util.Objects.equals(expectedOrigin,origin)){traceEnrollment("shell_inactive");return;}
+                if(shell==null){traceEnrollment("shell_verification_failed");showShellFailure(false);return;}
+                traceEnrollment("shell_verified");
+                try{openWeb(url,shell);traceEnrollment("webview_opened");}catch(RuntimeException rejected){traceEnrollment("webview_open_failed");closeWebView();showShellFailure(false);}
             });
         },"kot-verified-shell").start();
     }

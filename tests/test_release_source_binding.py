@@ -114,6 +114,7 @@ def test_composed_retention_report_requires_actual_sources(signed_kits, tmp_path
     metadata = receipts / 'debian-current-metadata'
     metadata.mkdir()
     (metadata / 'debian_InRelease').write_text('synthetic metadata')
+    (receipts / 'debian-current-metadata.sha256').write_text(V.retention.sha(metadata / 'debian_InRelease') + ' 18 debian_InRelease\n')
     ocr = output / 'ocr-sources'
     ocr.mkdir()
     registry = V.retention.ocr_registry()

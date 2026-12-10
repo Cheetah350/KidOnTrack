@@ -109,6 +109,10 @@ def readiness_revision(c, event_id):
     Exact entity lookups keep work independent of journal length.
     """
     uid = c.execute('SELECT child_id FROM events WHERE id=?', (event_id,)).fetchone()[0]
+    return context_revision(c,uid)
+
+
+def context_revision(c,uid):
     school_bound = c.execute("""SELECT 1 FROM custody WHERE child_id=? AND (
         COALESCE(json_extract(data,'$.start_anchor'),'fixed')<>'fixed' OR
         COALESCE(json_extract(data,'$.end_anchor'),'fixed')<>'fixed') LIMIT 1""", (uid,)).fetchone()

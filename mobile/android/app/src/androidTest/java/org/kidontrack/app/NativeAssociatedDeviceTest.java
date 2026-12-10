@@ -136,13 +136,13 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             }
             SystemClock.sleep(200);
         }
-        fail("Unverified authority was not explicitly rejected");
+        fail("Unverified authority was not explicitly rejected ["+nativeDiagnostics()+"]");
     }
 
     private String evaluate(String source) throws Exception {
         AtomicReference<String> result = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
-        inst.runOnMainSync(() -> {
+        activity.runOnUiThread(() -> {
             List<WebView> web = new ArrayList<>();
             views(activity.findViewById(android.R.id.content), WebView.class, web);
             if (web.size() != 1) { done.countDown(); return; }
@@ -154,7 +154,37 @@ public final class NativeAssociatedDeviceTest extends TestCase {
 
     // Read-only, bounded diagnostics for the synthetic fixture. Do not dump
     // WebView storage, URLs, credentials, grant strings or operation IDs.
+    private String nativeDiagnostics() {
+        String trace=activity instanceof MainActivity?((MainActivity)activity).enrollmentDiagnostics():"unavailable";
+        AtomicReference<String> ui=new AtomicReference<>("unavailable");
+        CountDownLatch done=new CountDownLatch(1);
+        if(activity!=null)activity.runOnUiThread(()->{
+            try{
+                List<WebView> web=new ArrayList<>();
+                views(activity.findViewById(android.R.id.content),WebView.class,web);
+                ui.set("finishing="+activity.isFinishing()+" destroyed="+activity.isDestroyed()+" webviews="+web.size());
+            }finally{done.countDown();}
+        });
+        try{done.await(5,TimeUnit.SECONDS);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+        android.content.SharedPreferences prefs=NativeState.prefs(target);
+        return "native elapsed="+SystemClock.elapsedRealtime()+" originStored="+prefs.contains("origin")+
+                " recordStored="+prefs.contains("private_ca_record")+" pinStored="+prefs.contains("private_ca_pin")+
+                " ui="+ui.get()+" trace="+trace;
+    }
+
+    private void reportInvitation() throws Exception {
+        String signed=evaluate("!!("+signedDocument()+")");
+        String present=evaluate("!!document.querySelector('#pair-token')");
+        String matches=evaluate("document.querySelector('#pair-token')?.value==="+JSONObject.quote(fixture.getString("token")));
+        Bundle status=new Bundle();
+        status.putString("kotQ2Enrollment",nativeDiagnostics()+" signed="+"true".equals(signed)+
+                " fieldPresent="+"true".equals(present)+" fieldMatches="+"true".equals(matches));
+        inst.sendStatus(2,status);
+        assertEquals("true",signed);assertEquals("true",present);assertEquals("true",matches);
+    }
+
     private String diagnostics() {
+        String nativeState=nativeDiagnostics();
         try {
             String value=evaluate("""
                 (()=>{try{
@@ -210,18 +240,19 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             long end=SystemClock.elapsedRealtime()+5000;
             while(SystemClock.elapsedRealtime()<end){
                 String disk=evaluate("window.__kotQ2DiskSummary===null?null:JSON.stringify(window.__kotQ2DiskSummary)");
-                if(disk!=null&&!disk.equals("null")&&disk.length()<=2048)return memory+" disk="+disk;
+                if(disk!=null&&!disk.equals("null")&&disk.length()<=2048)return nativeState+" renderer="+memory+" disk="+disk;
                 SystemClock.sleep(200);
             }
-            return memory+" disk=unavailable";
-        } catch(Exception|AssertionError ignored) { return "unavailable"; }
+            return nativeState+" renderer="+memory+" disk=unavailable";
+        } catch(Exception|AssertionError ignored) { return nativeState+" renderer=unavailable"; }
     }
 
     private void await(String label, String condition) throws Exception {
         long end = SystemClock.elapsedRealtime() + 90000;
         String script = "(()=>{try{return !!(" + condition + ")}catch(e){return false}})()";
         while (SystemClock.elapsedRealtime() < end) {
-            if ("true".equals(evaluate(script))) return;
+            try{if ("true".equals(evaluate(script))) return;}
+            catch(AssertionError failed){fail(label+" [Q2 diagnostics: "+diagnostics()+"]");}
             SystemClock.sleep(250);
         }
         fail(label + " [Q2 diagnostics: " + diagnostics() + "]");
@@ -265,6 +296,8 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         if (phase.equals("parentAssociate")) {
             assertFalse(NativeState.prefs(target).contains("origin"));
             enrollment(fixture.getString("pin"), fixture.getString("pem"));
+            await("Exact parent invitation field", signedDocument()+"&&document.querySelector('#pair-token')?.value==="+JSONObject.quote(fixture.getString("token")));
+            reportInvitation();
             clickWhen("Exact parent invitation", signedDocument() + "&&document.querySelector('#pair-token')?.value===" +
                     JSONObject.quote(fixture.getString("token")), "#pair-form button", null);
             await("Parent planning and no child grants", parent + "&&!offlineMode&&AdminConnection.current()");
@@ -341,6 +374,7 @@ public final class NativeAssociatedDeviceTest extends TestCase {
                 enrollment(fixture.getString("otherPin"), fixture.getString("otherPem")); rejected();
                 enrollment(fixture.getString("pin"), fixture.getString("pem"));
                 await("Real invitation form", "document.querySelector('#pair-token')?.value===" + JSONObject.quote(fixture.getString("token")));
+                reportInvitation();
                 assertEquals("true", evaluate("(()=>{document.querySelector('#pair-form button').click();return true})()"));
                 await("Associated dashboard", account() + "&&paired===true&&!offlineMode&&" + online + "?.getAttribute('aria-pressed')==='false'");
                 await("Stored 30-day child window", saved + "?.window.tasks.length===30&&" + saved + ".window.tasks.every(t=>t.title==='Q2 routine')&&" + saved + ".queue.length===0&&OfflineWindow.fresh(" + saved + ".window)");

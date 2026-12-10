@@ -733,6 +733,32 @@ def run(browser, url, uid, token, *, webkit=False, fault=None, origin=None):
     screenshot(parent,'parent-series-history')
     parent.locator('#cancel').click()
     print('Browser series history PASS (reconstructed revisions)')
+    # D31-02: many presentation checkpoints share a series ID; the UI must
+    # reach older checkpoints without replacing the cursor with that ID.
+    text_path=f'/api/family/free-text/event/{algebra["id"]}'
+    history_path=f'/api/family/series-history/{algebra["id"]}?presentation=true'
+    oldest=None
+    for n in range(102):
+        previous=api(parent,'GET',text_path)
+        api(parent,'PUT',text_path+'/en',{'revision':previous['revision'],'text':f'Algebra history {n:03d}'})
+        if oldest is None:oldest=api(parent,'GET',history_path)[0]['presentation_revision']
+    parent.locator(f'[data-series-history="{algebra["id"]}"]').click()
+    expect(parent.locator('#f-history_revision option')).to_have_count(100)
+    expect(parent.locator('#series-snapshot')).to_contain_text('Algebra history 101')
+    parent.locator('#series-next').click()
+    expect(parent.locator('#series-first')).to_be_visible()
+    from re import compile as regex
+    older=parent.locator('#f-history_revision option').filter(has_text=regex(r' · #'+str(oldest)+r'$'))
+    expect(older).to_have_count(1)
+    parent.locator('#f-history_revision').select_option(older.get_attribute('value'))
+    expect(parent.locator('#series-snapshot')).to_contain_text('Algebra history 000')
+    parent.locator('#series-first').click()
+    expect(parent.locator('#f-history_revision option')).to_have_count(100)
+    expect(parent.locator('#series-snapshot')).to_contain_text('Algebra history 101')
+    parent.locator('#cancel').click()
+    previous=api(parent,'GET',text_path)
+    api(parent,'PUT',text_path+'/en',{'revision':previous['revision'],'text':''})
+    print('Browser presentation history pagination PASS (102 edits, older checkpoint and first page)')
     parent.get_by_role('link',name=english['family_tools'],exact=True).click()
     parent.get_by_role('button',name=english['calendar_sync'],exact=True).click()
     expect(parent.get_by_text(english['calendar_not_configured'],exact=True)).to_be_visible()

@@ -1,0 +1,33 @@
+# RC1 — Devel 31 independent audit resolution candidate (Devel 32)
+
+## Independent report and exact scope
+
+Owner-supplied Astra report, 10 December 2026, audits `76800a8ff3033d546555d23c550d3f510b48931b`, tree `cd7519e5dc7833eb1f50bfbc1227bea320890f38`, independently audited predecessor `1b1bc5df8d2868c78ad7288e3b76465b5f65da10`. NO-GO technical freeze and publication. Confirmed 0 P0, 1 P1, 2 P2, 0 P3. Astra reports 86 successful control tests, two failing correction assertions for D31-01, two successful symptom observations for D31-02/03, and three Chromium offline renders. The supplied report is the independent source; this document is the developer's resolution summary, not a verbatim transcript or independent closure. The initial Android invitation failure remains indeterminate.
+
+The exact audited base has 1053 Python tests green and five successful workflows ([main, Android retry](https://github.com/Cheetah350/KidOnTrack/actions/runs/48430761008), [Windows](https://github.com/Cheetah350/KidOnTrack/actions/runs/48430760990), [ARM64](https://github.com/Cheetah350/KidOnTrack/actions/runs/48430760955), [security](https://github.com/Cheetah350/KidOnTrack/actions/runs/48430760962), [composed source qualification](https://github.com/Cheetah350/KidOnTrack/actions/runs/48430761040)). No result from that SHA certifies the correction.
+
+## D31-01 — P1, stale stay admission
+
+Cause: a task may cease to be admitted by a stay, while task/assignment generation and final content return to their previous state. Independently reproduced locally on the original code: first delivery after stage/activity/stage returned applied instead of conflict.
+
+Candidate: additive stay_policy_versions table and transactional generation triggers for stay series, overrides and effective routine options. Scope per child, covering multi-day/recurring stays conservatively, with custody/school dependency where relevant and anchor dependency for event-relative tasks. Shared/rotation dependencies consider assigned children. Presentation-only variants do not change this generation. Use per-window transaction memo, never across policy writes or replay operations. Existing signed task revision changes format for affected tasks; older unverifiable intentions conflict explicitly rather than being applied or discarded. Existing receipts remain idempotent. Tradeoff: a stay change on another day for the same child may conservatively conflict, even without actual admission change; sibling-only changes remain isolated.
+
+Tests: tests/test_devel31_stay_freshness.py covers explicit/profile stays with and without checklist, cancel/restore, routine replacement, ordinary/shared tasks, anchored task boundary, home-scoped custody ABA, rollback, restart of SQLite layer, exact prior receipt, fresh grant, translation and independent child. Memo measured one stay revision evaluation for 60 projected tasks; not a NAS throughput benchmark. Existing G/S tests and migration tests included. Status: corrected locally, exact candidate CI and independent targeted review required.
+
+## D31-02 — P2, inaccessible presentation history
+
+Locally reproduced 102 edits and only 100 reachable entries. Separate exclusive checkpoint and pre-migration series cursors; validate incompatible cursors and retain ordinary operational history endpoint semantics. UI loads bounded pages with next/first navigation and guards against stale asynchronous responses. Existing localized paging labels reused. Tests in test_occurrence_text.py and test_event_text_history.py exercise all 102 edits sharing a series revision, oldest detail, no duplicated identities, invalid cursors, and legacy transition. Added real UI scenario to browser_release.py; not executed locally. Status: API/local regression green, integrated browser CI pending.
+
+## D31-03 — P2, retained metadata truncation
+
+Astra demonstrated that InRelease files could be truncated without invalidating the old retention check. Collector now records exact original names, positive sizes and SHA256 hashes per phase; verifier rejects absent receipt, missing/extra metadata, truncation and equal-size substitutions. Source and composed gate fixture tests updated with authentic acquisition manifest shape. Old receipts without original metadata hashes must be requalified, not retroactively fabricated. Trusted original receipt custody remains mandatory; hashing does not independently verify the APT archive signature. Real composed qualification requested using existing one-shot workflow and pinned Devel 30 fixture-authenticated kits. This is not a production distribution or proof of durable retention. Status: local tests pass, actual collection CI pending.
+
+## Android — cause unknown
+
+Original first attempt 148756429834 failed at Real invitation form; retry 148769091347 succeeded without code change. Added bounded debug-only monotonic categorical native trace, independent of WebView, redacted preferences presence and activity/webview state; signed document and exact token match as booleans. No credential/URL/token values emitted. Original refusal, signed shell, invitation and association assertions retained. Hosted synthetic harness adds a fresh child and repeats enrollment using rotated CA after the original child and parent lifecycles; does not retry failures within the job. Local portable harness tests pass; Android compilation and clean enrollments require CI. No cause or frequency claimed.
+
+## Developer verification and remaining gates
+
+Local on archive-restored exact base plus candidate files: 58 targeted Python tests (stay freshness, task freshness/migration, Astra G/S/differential, occurrence text, checkpoints, vacation/stay links, source retention, release binding, distribution/Unicode), 29 distinct portable Android harness tests; Python compileall, Node syntax, Bash syntax and diff whitespace check pass. All 19 changed technical files are byte-identical to their uploaded Git blobs. No full local browser suite or native Android run claimed. No physical validation claimed.
+
+Astra's G01/G02/G04/G05 and S01/S02 original scenarios remain independently closed on the audited base; G03 operational freshness is subject to D31-01 closure. All eleven priorities retained in their original order. Technical freeze remains NO-GO until candidate CI and targeted confirmation of corrections; publication also requires durable authenticated source retention, complete native attribution/correspondence, semantic review of 34 languages, production signatures, H01–H05/H07–H12 physical/owner checks, including Safari PWA on iPhone/iPad. Native Apple alone deferred by explicit owner decision. No new scope deferral, publication, deployment, fees or RC2 change.

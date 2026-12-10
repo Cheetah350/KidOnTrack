@@ -404,6 +404,26 @@ def run():
                                      offline=lambda: assert_listener_stopped(port))
             parent_lifecycle(family, pem(wrong))
             completed(uid, oid, op)
+            # A second clean child enrollment, with the rotated valid CA and
+            # fresh account/task/invitation. Never retry a failed first phase.
+            fresh_parent_profile()
+            network(True)
+            with server(trace_offline(module.app), port, wrong):
+                second_uid = api('POST', '/api/users', {'username': 'q2-fresh-child', 'name': 'Second synthetic child', 'password_login': False})['id']
+                api('POST', '/api/tasks', {'routine_id': routine, 'title': 'Q2 routine', 'start_date': db.today(), 'recurrence': 'daily', 'user_ids': [second_uid]})
+                second_items = api('GET', f'/api/occurrences?user_id={second_uid}')['items']
+                assert len(second_items)==1 and second_items[0]['title']=='Q2 routine'
+                second_oid=second_items[0]['id']
+                second_invite=api('POST', '/api/pairing', {'user_id': second_uid})
+                second_payload=json.loads(payload)
+                second_payload.update(invitation=second_invite['url'], token=second_invite['token'], uid=second_uid,
+                                      occurrence=second_oid, pin=wrong['sha256'], pem=pem(wrong), otherPin=identity['sha256'], otherPem=pem(identity))
+                adb('shell', f"run-as {APP} sh -c 'mkdir -p files && cat > files/kot-q2-fixture.json'", input=json.dumps(second_payload))
+                phase('associate')
+                second_devices=[d for d in api('GET','/api/devices') if d['user_id']==second_uid and d['paired']]
+                assert len(second_devices)==1
+                completed(second_uid,second_oid)
+            print('Android repeated clean child enrollment passed (first failure not retried)', flush=True)
         finally:
             force_stop()
             network(True)
