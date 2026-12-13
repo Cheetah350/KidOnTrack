@@ -241,7 +241,7 @@ def _undo_revision(c,row,uid,memo,*,legacy_text=False,freshness_memo=None):
         _custody_policy(c,row['task_id'],uid,memo,legacy_text=legacy_text)],separators=(',',':')))
 
 
-def _undo_apply(c,user,grant,op,current):
+def _undo_apply(c,user,grant,op,current,refresh):
     occurrence,day,revision=grant
     if (day!=current or op.checked is not None or op.steps is not None
             or op.finish is not None or op.personal is not None):
@@ -262,10 +262,11 @@ def _undo_apply(c,user,grant,op,current):
               ('occurrence',occurrence,user['id'],received,
                json.dumps({'day':str(day),'received_at':received,'previous_completed_at':row['completed_at']}),
                'offline:undo'))
+    refresh.add(row['task_id'])
     return 'applied'
 
 
-def _custody_apply(c,user,grant,op,current,checklist):
+def _custody_apply(c,user,grant,op,current,checklist,refresh):
     from .custody_tasks import candidate,same_period
     from .family import task_rule,task_permitted,relative_due
     occurrence,day,revision=grant
@@ -348,6 +349,7 @@ def _custody_apply(c,user,grant,op,current,checklist):
               ('occurrence',occurrence,uid,received,
                json.dumps({'day':str(day),'received_at':received,'completed':finish,'steps':op.steps}),
                'offline:custody'))
+    if finish:refresh.add(row['task_id'])
     return 'applied',finish
 
 
@@ -390,7 +392,7 @@ class PersonalDraft(BaseModel):
         return value
 
 
-def _personal_apply(c,user,grant,draft,current,*,finish=False):
+def _personal_apply(c,user,grant,draft,current,refresh,*,finish=False):
     routine_id,first,revision=grant
     if (not max(first,current)<=draft.day<=first+timedelta(days=DAYS-1)
             or finish and draft.day!=current):
@@ -424,6 +426,7 @@ def _personal_apply(c,user,grant,draft,current,*,finish=False):
                   ('occurrence',occurrence['id'],user['id'],received,
                    json.dumps({'day':str(draft.day),'received_at':received}),'offline:personal_complete'))
         c.execute('RELEASE offline_personal_finish')
+    refresh.add(tid)
     return 'applied'
 
 
@@ -758,9 +761,8 @@ def router(actor, cookie):
         with db.tx(True) as c:
             session = _session(c, request, u, cookie)
             key = _key(c)
-            personal_created=False
-            custody_completed=False
-            undo_applied=False
+            personal_created=set()
+            refresh_completions=set()
             changed=False
             for op in body.ops:
                 # A namespace separates these receipts from the legacy sync endpoint.
@@ -805,10 +807,9 @@ def router(actor, cookie):
                     continue
                 undo_grant=_verify(key,session,op.grant,now,expected_version=10)
                 if undo_grant:
-                    status=_undo_apply(c,u,undo_grant,op,current)
+                    status=_undo_apply(c,u,undo_grant,op,current,refresh_completions)
                     c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                               (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
-                    undo_applied |= status=='applied'
                     changed |= status=='applied'
                     results.append({'id':op.id,'status':status})
                     continue
@@ -833,8 +834,7 @@ def router(actor, cookie):
                 custody_checklist=_verify(key,session,op.grant,now,expected_version=7)
                 custody_grant=custody_checklist or _verify(key,session,op.grant,now,expected_version=6)
                 if custody_grant:
-                    status,finished=_custody_apply(c,u,custody_grant,op,current,bool(custody_checklist))
-                    custody_completed |= finished
+                    status,_=_custody_apply(c,u,custody_grant,op,current,bool(custody_checklist),refresh_completions)
                     if status!='not_due':
                         c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                                   (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
@@ -847,10 +847,9 @@ def router(actor, cookie):
                     status='conflict'
                     if op.personal is not None and op.checked is None and op.steps is None:
                         if personal_grant and op.finish is None:
-                            status=_personal_apply(c,u,personal_grant,op.personal,current)
+                            status=_personal_apply(c,u,personal_grant,op.personal,current,personal_created)
                         elif personal_finish_grant and op.finish is True:
-                            status=_personal_apply(c,u,personal_finish_grant,op.personal,current,finish=True)
-                    personal_created |= status=='applied'
+                            status=_personal_apply(c,u,personal_finish_grant,op.personal,current,personal_created,finish=True)
                     c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',
                               (u['id'],op_id,json.dumps({'status':status,'request_hash':fingerprint}),db.now()))
                     changed |= status=='applied'
@@ -915,8 +914,11 @@ def router(actor, cookie):
                           (u['id'], op_id, json.dumps({'status': status, 'request_hash': fingerprint}), db.now()))
                 changed |= status=='applied'
                 results.append({'id': op.id, 'status': status})
-            if personal_created or custody_completed or undo_applied:
-                db.sync_pending(c)
+            # Preserve batch/receipt atomicity and refresh only changed tasks.
+            for task_id in sorted(refresh_completions-personal_created):
+                db.sync_completion(c,task_id,undo=True)
+            for task_id in sorted(personal_created):
+                db.sync_pending(c,task_id=task_id)
             if changed:
                 from .device_sync import invalidate
                 invalidate(c,exclude_session=session)

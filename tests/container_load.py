@@ -79,6 +79,7 @@ with db.tx(True) as c:
                 errors.append(str(e));return
     monitor=threading.Thread(target=sample,daemon=True);monitor.start()
     start=time.monotonic()
+    toggle_barrier=threading.Barrier(len(children))
     def child_flow(data):
         uid,name=data
         c=Session(args.url);c.login(name,'synthetic-load-child')
@@ -91,6 +92,14 @@ with db.tx(True) as c:
                 c.api('/api/occurrences/'+str(occurrence),'PUT',{'completed':True})
             if iteration>0:
                 assert any(row['id']==occurrence and row['completed_by']==uid for row in items)
+            # Preserve the original custody completion witness; independently
+            # exercise ordinary completion/undo simultaneously on ten devices.
+            ordinary=next(row for row in items if row['title']=='Task 1')
+            completed=ordinary['completed_by'] is None
+            toggle_barrier.wait(timeout=45)
+            c.api('/api/occurrences/'+str(ordinary['id']),'PUT',{'completed':completed})
+            updated=next(row for row in c.api('/api/occurrences')['items'] if row['id']==ordinary['id'])
+            assert updated['completed_by']==(uid if completed else None)
             assert c.api('/api/planner/agenda?'+q)['events']
             c.api('/api/family/tomorrow?child_id='+str(uid))
         return c.latencies
@@ -118,7 +127,7 @@ with db.tx(True) as c:
     finally:
         stop.set();monitor.join(timeout=25)
     assert samples and not errors,errors
-    result={'scenario':'10 synthetic children, 2 alternating households each, 80 tasks, 50 school series, 11 concurrent devices, overlay 1/2/4/5/10 and 90-day full agenda',
+    result={'scenario':'10 synthetic children, 2 alternating households each, 80 tasks, 50 school series, 11 concurrent devices, synchronized ordinary completion/undo, overlay 1/2/4/5/10 and 90-day full agenda',
             'requests':len(latencies),'elapsed_seconds':round(time.monotonic()-start,2),
             'p50_ms':round(latencies[len(latencies)//2],2),
             'p95_ms':round(latencies[math.ceil(len(latencies)*.95)-1],2),

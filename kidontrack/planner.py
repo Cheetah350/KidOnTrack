@@ -272,11 +272,19 @@ def custody_bounds(c,rule,d):
     if b:b+=timedelta(minutes=rule.end_offset)
     return (a,b) if a and b and a<b else None
 
-def custody_overlapping(c,rule,start,end):
+def custody_overlapping(c,rule,start,end,*,bounds_memo=None):
     z=zone(rule.timezone);d=max(rule.repeat.start,start.astimezone(z).date()-timedelta(days=rule.end_day_offset+1));stop=end.astimezone(z).date()+timedelta(days=1)
     while d<=stop:
         if rule.repeat.matches(d):
-            v=custody_bounds(c,rule,d)
+            # Fixed bounds depend only on this immutable rule and civil day.
+            # Never cache school-relative bounds or share a memo across agendas.
+            if bounds_memo is not None and rule.start_anchor==rule.end_anchor=='fixed':
+                key=(id(rule),d)
+                if key in bounds_memo:v=bounds_memo[key]
+                else:
+                    v=custody_bounds(c,rule,d)
+                    if len(bounds_memo)<4096:bounds_memo[key]=v
+            else:v=custody_bounds(c,rule,d)
             if v and v[0]<end and v[1]>start:yield d,*v
         d+=timedelta(days=1)
 
@@ -284,10 +292,10 @@ def context_rules(c,uid):
     return [(Custody.model_validate_json(row['data']),row) for row in c.execute(
         'SELECT r.data,h.id,h.name,h.color FROM custody r JOIN homes h ON r.home_id=h.id WHERE r.child_id=? AND h.archived=0',(uid,))]
 
-def context_at(c,uid,at,*,rules=None):
+def context_at(c,uid,at,*,rules=None,bounds_memo=None):
     found=[]
     for rule,row in (context_rules(c,uid) if rules is None else rules):
-        if any(a<=at<b for _,a,b in custody_overlapping(c,rule,at,at+timedelta(seconds=1))):found.append((rule.priority,row))
+        if any(a<=at<b for _,a,b in custody_overlapping(c,rule,at,at+timedelta(seconds=1),bounds_memo=bounds_memo)):found.append((rule.priority,row))
     return choose_context(found)
 
 
@@ -404,11 +412,12 @@ def agenda(c,uid,first,last,*,event_id=None,home_id=None,compact=False,max_event
         from .free_text import Projection
         text_budget=Projection()
     contexts = {}
+    bounds_memo = {}
     rules = context_rules(c,uid)
 
     def at(instant):
         if instant not in contexts:
-            contexts[instant] = context_at(c,uid,instant,rules=rules)
+            contexts[instant] = context_at(c,uid,instant,rules=rules,bounds_memo=bounds_memo)
         return contexts[instant]
     query = 'SELECT id,data,EXISTS(SELECT 1 FROM event_overrides o WHERE o.event_id=events.id) has_overrides FROM events WHERE child_id=? AND archived=0'
     params = (uid,)

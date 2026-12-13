@@ -28,11 +28,21 @@ def connect(path=None):
     c.execute('PRAGMA busy_timeout=10000')
     return c
 
+class DatabaseBusy(RuntimeError):
+    """A writer could not acquire its SQLite transaction; no mutation ran."""
+
+
 @contextmanager
 def tx(write=False, *, path=None, snapshot=False):
     c=connect(path)
     try:
-        if write: c.execute('BEGIN IMMEDIATE')
+        if write:
+            try:
+                c.execute('BEGIN IMMEDIATE')
+            except sqlite3.OperationalError as exc:
+                if (getattr(exc,'sqlite_errorcode',0)&255)==sqlite3.SQLITE_BUSY:
+                    raise DatabaseBusy('SQLite write admission timed out') from exc
+                raise
         elif snapshot: c.execute('BEGIN')
         yield c
         # Journal timestamps describe committed configuration, never a
@@ -295,13 +305,30 @@ def sync_day(c,ds,*,task_id=None):
     if task_id is None and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='materialized_days'").fetchone():
         c.execute('INSERT OR IGNORE INTO materialized_days VALUES(?)',(ds,))
 
-def sync_pending(c):
-    """Refresh today and every already materialized future task, preserving past snapshots."""
+def sync_pending(c,*,task_id=None):
+    """Refresh materialized days, optionally for only one task definition."""
     current=today()
     days={current}|{r[0] for r in c.execute('SELECT DISTINCT day FROM occurrences WHERE day>? AND completed_at IS NULL',(current,))}
     days.update(r[0] for r in c.execute('SELECT day FROM materialized_days WHERE day>?',(current,)))
-    c.execute('DELETE FROM materialized_days WHERE day<?',(current,))
-    for day in sorted(days):sync_day(c,day)
+    if task_id is None:
+        c.execute('DELETE FROM materialized_days WHERE day<?',(current,))
+    for day in sorted(days):
+        if task_id is None:sync_day(c,day)
+        else:sync_day(c,day,task_id=task_id)
+
+
+def sync_completion(c,task_id,*,undo=False):
+    """Completion changes one definition, never another child's task.
+
+    Ordinary undo restores today's live definition (including all slots).
+    A once-per-custody completion or undo also affects future admission.
+    Keep the refresh in the same transaction as the change and receipt.
+    """
+    from .custody_tasks import enabled
+    if enabled(c,task_id):
+        sync_pending(c,task_id=task_id)
+    elif undo:
+        sync_day(c,today(),task_id=task_id)
 
 def clear_completion(c, occurrence_id):
     """Clear a current completion and invalidate all earlier state capabilities."""

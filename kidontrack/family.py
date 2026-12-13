@@ -1060,9 +1060,8 @@ def router(actor,parent):
                         elif o['completed_at']:
                             db.clear_completion(c,op.occurrence)
                         res['status']='applied'
-                        from .custody_tasks import enabled
-                        if (not op.completed and o['completed_at']) or (op.completed and enabled(c,o['task_id'])):
-                            db.sync_pending(c)
+                        if op.completed or o['completed_at']:
+                            db.sync_completion(c,o['task_id'],undo=not op.completed)
                 c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',(u['id'],op.id,json.dumps({**res,'request_hash':request_hash}),db.now()));results.append(res)
             c.execute("DELETE FROM sync_ops WHERE op_id NOT LIKE 'v1:%' AND created<?",((datetime.now(timezone.utc)-timedelta(days=30)).isoformat(),))
         return results

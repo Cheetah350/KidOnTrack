@@ -79,6 +79,14 @@ async def lifespan(app):
 app=FastAPI(title='KidOnTrack',version=__version__,docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
 
 
+@app.exception_handler(db.DatabaseBusy)
+async def busy_write(_request, _exc):
+    # No mutation ran. Do not return an applied/conflict receipt or replay a
+    # write automatically; the original intention can be retried by the client.
+    log.warning('SQLite writer admission timed out; no mutation started')
+    return JSONResponse({'detail':'Réessayer'},status_code=503,headers={'Retry-After':'1','Cache-Control':'no-store'})
+
+
 @app.exception_handler(RequestValidationError)
 async def invalid_request(_request, exc):
     detail = [{key: error[key] for key in ('type', 'loc', 'msg')} for error in exc.errors()]
@@ -405,12 +413,11 @@ def complete(id:int,b:Done,u=Depends(actor)):
             incomplete=c.execute('SELECT 1 FROM task_steps WHERE occurrence_id=? AND done=0',(id,)).fetchone()
             if u['role']=='child' and incomplete:fail('Complete the checklist first',409)
             c.execute('UPDATE occurrences SET completed_at=?,completed_by=? WHERE id=?',(db.now(),u['id'],id))
-            from .custody_tasks import enabled
-            if enabled(c,o['task_id']):db.sync_pending(c)
+            db.sync_completion(c,o['task_id'])
         elif not b.completed and o['completed_at']:
             if u['role']=='child' and o['completed_by']!=u['id']: fail('Seule la personne ayant validé peut annuler',403)
             db.clear_completion(c,id)
-            db.sync_pending(c)
+            db.sync_completion(c,o['task_id'],undo=True)
     return {'ok':True}
 def build_backup():
     # Only the current server owns this private crash-recoverable namespace.
