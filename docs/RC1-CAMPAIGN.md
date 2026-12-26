@@ -9,3 +9,75 @@ Branche publique release/v0.9RC1 contrôlée par git ls-remote, HEAD 79129b2aa7f
 Python 3.13, dépendances contraintes, Node 24, npm ci, Chromium système et Playwright 1.57. Scénario smoke parent/enfant réussi. Captures Chromium de référence dans le dossier de preuves de la campagne, données synthétiques. Sur 390 px, la première case de la journée enfant commence à environ 810 px, derrière le bloc de départ sans événement. Six tâches non terminées déclenchent 30 GET de détail sur cinq ouvertures. Médiane navigation à résumé prêt 1 244 ms, mesure indicative avec compilation Docker concurrente. Ne pas extrapoler au NAS.
 
 Reprise prévue par les tests de rejeu et effacement, revue linguistique, tableau de bord, audit navigateur, suite scripts/check.sh, image et qualification du SHA exact. H02 physique, distribution et validations humaines restent ouverts.
+
+## Intégration de la campagne
+
+| Tranche | Constat et résultat | Preuves |
+|---|---|---|
+| Tâches | 3 P1 corrigés sur les intentions périmées, l’auteur d’une validation partagée et la révocation en attente de transaction. 3 P2 sur la notification du rejeu, la charge SQL et la date d’un test. | [API, SQLite et mesures avant/après](RC1-BACKEND-REVIEW.md) |
+| Appareil partagé | 2 P1 et 3 P2 corrigés. Effacement IndexedDB, double action, annulation et confirmation du retrait. | [Essais hors connexion](RC1-OFFLINE-REVIEW.md) |
+| Langues | Libellés de reprise, tâches, conflits et calendrier corrigés. 1 247 valeurs de dictionnaire modifiées, replis inclus. | [Matrice des 34 langues](RC1-LANGUAGE-REVIEW.md) |
+| Journée | P2. La prochaine tâche était repoussée sous le premier écran mobile. La validation apparaissait disponible avant la fin de la checklist. Les étapes bloquent désormais la validation jusqu’à confirmation du serveur. | [Référence enfant](screenshots/before-child-390.png), [résultat](screenshots/child-today-fr.png), [état terminé](screenshots/child-completed-fr.png) |
+| Parent | P2. Le filtre actif n’accompagnait pas la création. L’action directe présélectionne uniquement l’enfant filtré. La fermeture au clavier restitue le focus. Les confirmations d’archivage identifient l’élément. | [Référence parent](screenshots/before-parent-1280.png), [résultat](screenshots/parent-dashboard-fr.png), scénario browser_daily |
+| Agenda | P2. Une fin antérieure au début ou un intervalle supérieur à 367 jours pouvait laisser la vue en erreur sans contrôles. Les champs natifs refusent la plage et restaurent la borne précédente à la sortie du champ invalide. Création d’événement en tête de page. | browser_daily, février 2028 à 29 jours, ouverture du formulaire. browser_smoke, création et affichage de l’événement |
+| Accessibilité | P2. Le formulaire partagé manquait de nom accessible. Titre associé au dialogue. Un test du nouveau raccourci a aussi détecté une perte de focus au chargement, corrigée avant intégration. | Clavier, sélecteurs accessibles et analyse axe-core ci-dessous |
+
+Aucun P0 constaté dans le périmètre revu. L’incident P1 H02-01 conserve son statut physique ouvert. Le relevé est différentiel, sans certification de toutes les lignes du dépôt.
+
+## Matrice du cahier des charges et des essais
+
+Complément à [FINAL-RC-COVERAGE](FINAL-RC-COVERAGE.md). Les méthodes identifiées dans les vingt lignes historiques restent les références détaillées. La campagne ajoute les vérifications suivantes sans transformer les résultats partiels en acceptation complète.
+
+| Exigences | Exécution locale | À vérifier séparément |
+|---|---|---|
+| §1–3, A01–A04, A06, A09, A13 | Tests FastAPI et SQLite de répartition, garde, retour à la configuration initiale, récurrences, horaires civils et restrictions de compte. Charges synthétiques pour 1, 2, 5 et 10 enfants. | Recette des foyers et charge simultanée sur matériel cible |
+| §4–4 bis, A05, A11–A12, A14–A15 | Tests des séries, séjours, vacances, exceptions, aperçu et historiques. Chromium jour, mois, année, transferts et agenda commun. Fournisseurs externes simulés. | Flux de calendrier réel et scénarios sur appareils dans plusieurs fuseaux |
+| §5, A07, A16–A17 | Comparaison étapes API du jour, fenêtre hors ligne et état SQLite, titres et variantes. Modèles, historique, validation et annulation via Chromium. | Inspection familiale des textes et usages sur appareils |
+| §6, A08, A18 | Tests de rappels, révocation, association, rejeu, files et contrats de confidentialité. | Livraison push réelle en arrière-plan et après redémarrage |
+| §7, A19–A20 | Chromium, contrôles linguistiques, OCR local sur image et PDF scanné, grille et aperçu. | H11, lecteurs d’écran, claviers virtuels et Safari installé |
+| §8–9, A10 | Migrations de développement, sauvegarde, restauration, contrôles de session, de cache et du conteneur. | Test de restauration opérateur, signatures et preuves de distribution sur les binaires retenus |
+
+### Onze priorités
+
+| N° | Résultat dans cette campagne | Porte restante |
+|---|---|---|
+| 1 | Cache et intégrité, contrats Node et Chromium persistant | Appareils et stockage réel |
+| 2 | Récupération du shell, migration partielle, quarantaine, révocation et effacement | Panne et reprise sur matériel |
+| 3 | Android, contrats JVM et Python portables | CI APK, émulateur et démarrage à froid réel |
+| 4 | Windows, contrats portables et profils Chromium | CI Windows, WebView2 et installation réelle |
+| 5 | Natif Apple reporté en RC2 par décision propriétaire | Safari PWA reste en RC1, iPhone et iPad obligatoires |
+| 6 | Contrats Android d’identité et d’admission des réponses | Enrôlement HTTPS et rotation réelle |
+| 7 | Shell et OCR, contrôles de paquets et signatures de test | Vérification indépendante des paquets signés de production |
+| 8 | 33 592 entrées, 0 erreur structurelle ou alerte du script. Relecture assistée documentée séparément. | Contrôle indépendant H11 |
+| 9 | Checklists, conservation des coches et étapes groupées | Parcours en conditions réelles |
+| 10 | Garde et fraîcheur des droits collectifs, API et SQLite | Répétition physique H02 |
+| 11 | Agenda, sélections et chevauchements, 6 000 comparaisons Node | Réactivité sous charge matérielle |
+
+### Interface et accessibilité
+
+Les deux vues « Aujourd’hui » ont été capturées avant intervention puis comparées dans Chromium. Sur la journée à deux enfants, à 390 px, la première case enfant sans départ passe d’environ 810 à 557 px du haut. Un départ réel conserve ses commandes avant la liste. Une tâche terminée garde son titre lisible, une coche et le nom de la personne ayant validé. Le parent dispose d’une synthèse compacte et de filtres par enfant. Aucun classement. Les illustrations, palettes et logos sont locaux.
+
+- Chromium, largeurs 320, 360, 390, 430, 768, 1024, 1280, 1440 et 1920, hauteurs 844 et 360. Pas de débordement horizontal du document sur les deux tableaux de bord synthétiques. Le bandeau parent reste défilant. Thèmes clair et sombre, réduction des animations, taille racine à 200 % à 390 px. Ces tests de fenêtre et de texte ne reproduisent pas tous les effets du zoom ou d’un changement d’orientation matériel.
+- axe-core 4.10.3, règles WCAG A et AA 2.0, 2.1 et 2.2 disponibles. Zéro violation remontée sur connexion, parent et enfant dans les deux thèmes, création de tâche et calendrier. Vérification clavier Entrée, Échap, retour du focus, libellés, état désactivé et checklists. Pas de certification WCAG. Lecteurs d’écran, daltonisme, zoom natif et claviers virtuels restent à examiner.
+- Audit Chromium de travail, 81 contrôles de langue, 205 clics de navigation, 49 sélections de section et 401 clics explicites. Le JSON produit par browser_audit distingue contrôles présents et actions réalisées. Le scénario de connexion et les intentions sont synthétiques. Les fournisseurs externes sont simulés. Le profil de cache et IndexedDB sont réels. Quatre essais complémentaires à 320 × 650 sur origine simulée, parent FR/NL et enfant FR/DE, ont vérifié annulation et confirmation d’effacement.
+- Reproduction avec `SCREEN_DIR=test-artifacts python -m tests.browser_daily`, `python tests/browser_offline_storage.py`, puis les scénarios de [CI](../.github/workflows/ci.yml). Le deuxième test utilise un navigateur réel et simule l’origine. Les deux nouveaux scénarios sont autonomes et à lancer séparément de la CI.
+
+### Mesures et contrôles de construction
+
+Sur deux archives Git consécutives, même fixture, six tâches, cinq ouvertures Chromium, sans OCR généré, médiane de navigation jusqu’au résumé prêt de 512 ms sur 79129b2 et 478 ms sur 4d30af7. Les GET séparés d’étapes passent de 30 à 0. Le total des fichiers statiques suivis passe de 2 577 326 à 2 598 271 octets. Les temps ne constituent pas une garantie. Voir la matrice SQL pour la charge et les contre-exemples de temps mural.
+
+Le premier passage intégré de scripts/check.sh a réussi sur les 1 082 tests collectés pendant les travaux et les 25 scripts Node. Les tests ajoutés en cours d’exécution nécessitent une nouvelle collecte sur le SHA final. FastAPI signale la dépréciation du transport httpx de TestClient. Les cinq groupes de contrats Java 17 ont réussi en conteneur JDK (15, 17, 18, 27 et 25 cas). Aucune compilation locale APK ou Windows. WebKit et Firefox ont rencontré un refus 403 du CDN Playwright. Réserver la qualification WebKit au runner prévu par le dépôt.
+
+Docker rootless local, image AMD64 de travail, même Dockerfile avec ajout temporaire d’un montage BuildKit de la chaîne de confiance pour npm et pip. Deux charges ont terminé chacune 432 requêtes et les assertions métier. p50/p95/max en ms de 45/484/1030 et 82/573/2292. **Échec du seuil mémoire dans les deux exécutions.** Le moteur sans pilote cgroup indique 256 Mio dans HostConfig, 32 Gio dans memory.max et impute le groupe partagé à docker stats. Le second processus serveur atteint 122 024 Kio de VmHWM, 0 redémarrage et aucun OOM. Une observation de repos de 30 s après démarrage mesure 35 ticks CPU à 100 Hz, soit environ 1,17 % d’un cœur, au-dessus de l’objectif de 1 %. Cette courte mesure inclut les travaux de démarrage. Aucun seuil matériel validé. Ne pas modifier le test pour remplacer la mémoire du conteneur par celle du processus.
+
+Les inventaires de l’image, du code OCR et des notices ont été générés. Les contrôles npm et pip-audit locaux ne remontent pas d’avis connu sur les ensembles interrogés. Bandit n’indique aucun résultat moyen ou élevé. Gitleaks 8.30.0 sans modification des règles a contrôlé l’historique de branche et l’archive applicative. Le répertoire de travail incluant les caches générés produit un signal générique dans un .pyc de test non suivi. Conserver cette distinction et vérifier à nouveau depuis un checkout propre. Aucun résultat n’autorise la publication.
+
+### Reprise, construction et distribution
+
+1. Vérifier la branche et le SHA, comparer `git rev-parse HEAD^{tree}`. Exécuter `bash scripts/check.sh`, `bash scripts/vendor-ocr.sh`, `python tests/browser_smoke.py`, `python -m tests.browser_release`, `python -m tests.browser_audit` et les tests complémentaires ci-dessus avec des données synthétiques.
+2. Pour Linux, `docker build --platform linux/amd64 -t kidontrack:rc1 .` puis `bash scripts/check-container-load.sh kidontrack:rc1 test-artifacts/container-load.json` sur moteur isolé à cgroups effectifs. Garder [le transfert Podman et la procédure NAS](INSTALL-RC1.md). Vérifier ARM64 séparément.
+3. Android, JDK 17, Gradle 8.9, SDK 35 et build tools 35.0.0, lancer depuis mobile/android `gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest`. Pour Windows, suivre [la chaîne x64](../.github/workflows/windows-rc1.yml), contraintes Python plus windows/requirements-build.txt, PyInstaller, préparation des ressources de test signées, dotnet publish Server et Client, puis contrôles WebView2 et installateur. Ne distribuer aucun paquet de développement.
+4. Avant migration, sauvegarde cohérente hors volume, vérification sur copie isolée et conservation de l’original. Initialisation V21 avec index complémentaire. Vérifier intégrité, clés étrangères, identifiants, historique et réassociation après restauration. En cas d’échec arrêter le candidat, conserver la copie pour diagnostic et rétablir ensemble l’état sauvegardé et le logiciel compatible conformément au [guide](INSTALL-RC1.md). Aucun downgrade implicite ni effacement de file.
+5. Contrôler les cinq [workflows push](https://github.com/Cheetah350/KidOnTrack/actions?query=branch%3Arelease%2Fv0.9RC1) et leurs artefacts sur le même SHA. Le rapport externe de fin de campagne fournit SHA, arbre et liens sans modifier le candidat après qualification. Refaire H01 et H02 et les [contrôles physiques restants](PHYSICAL-ACCEPTANCE.md), dont PWA Safari, appareils partagés, notifications, restauration et OCR. Vérifier licences et correspondance des sources pour chaque binaire, notices, Unicode et données, signatures distinctes, confidentialité et accord du propriétaire. Voir [licences](LICENSE-AUDIT.md), [OCR](OCR-SOURCE-PROVENANCE.md) et [shell](WEB-SHELL-SIGNING.md).
+
+Gel suspendu jusqu’à résolution des portes techniques dont H02. Publication interdite sans les validations humaines, linguistiques, matérielles, juridiques et de signature. Aucun autre report vers RC2.

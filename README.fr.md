@@ -36,6 +36,8 @@ Les objectifs personnels et les récompenses facultatives encouragent l'autonomi
 
 ### Tout organiser au même endroit
 
+Depuis le tableau de bord, sélectionnez un enfant puis **Nouvelle tâche**. Son nom est déjà coché. Vérifiez les destinataires avant d’enregistrer. Dans la vue enfant, la prochaine tâche ressort et les étapes à cocher apparaissent juste en dessous.
+
 Créez un espace distinct pour chaque enfant. Définissez des routines récurrentes, des tâches individuelles ou partagées, des responsabilités en rotation, des modèles de tâches, des sous-tâches et des rappels. Suivez la progression de chacun sans multiplier les listes dispersées.
 
 <p align="center"><a href="docs/screenshots/parent-dashboard-fr.png"><img src="docs/screenshots/parent-dashboard-fr.png" width="100%" alt="Tableau de bord parent et progression quotidienne"></a></p>

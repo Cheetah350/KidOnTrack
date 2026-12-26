@@ -36,6 +36,8 @@ Encourage independence with optional personal goals and rewards, without ranking
 
 ### One place to organize everyday life
 
+Select a child on the dashboard and choose **New task**. Their name is already checked. Review the recipients before saving. Children see their next task highlighted with the checklist directly underneath.
+
 Create a separate space for each child. Set up repeating routines, individual or shared chores, alternating responsibilities, task templates, subtasks and reminders. See each child's progress without having to manage several disconnected lists.
 
 <p align="center"><a href="docs/screenshots/parent-dashboard.png"><img src="docs/screenshots/parent-dashboard.png" width="100%" alt="Parent dashboard with daily progress"></a></p>
