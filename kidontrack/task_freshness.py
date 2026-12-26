@@ -69,19 +69,19 @@ def revision(c,task_id,members,*,memo=None):
     if key in memo:return memo[key]
     row=c.execute('SELECT version FROM task_policy_versions WHERE task_id=?',(task_id,)).fetchone()
     from .custody_history import child_revision
+    # Home rules of a temporarily absent teammate can change membership
+    # or rotate the task away and back. Include their assignments as well.
+    mode=c.execute('SELECT mode FROM tasks WHERE id=?',(task_id,)).fetchone()
+    children=members if mode is None or mode[0]=='individual' else [uid for uid, in c.execute(
+        'SELECT user_id FROM assignments WHERE task_id=? ORDER BY user_id',(task_id,))]
     scoped=[(uid,child_revision(c,uid)) for uid, in c.execute(
-        'SELECT child_id FROM task_context WHERE task_id=? ORDER BY child_id',(task_id,)) if uid in members]
+        'SELECT child_id FROM task_context WHERE task_id=? ORDER BY child_id',(task_id,)) if uid in children]
     from .family import opts
     options=opts(c,'task_options','task_id',task_id)
     stay_sensitive=bool(options.get('stay_event_id') or options.get('stay_kinds') or not options.get('during_stay'))
     anchor_id=options.get('event_id')
     if stay_sensitive or anchor_id:
         from .stay_freshness import revision as stay_revision
-        # Shared and rotation membership can depend on an assigned child who
-        # is not in the currently admitted member set.
-        mode=c.execute('SELECT mode FROM tasks WHERE id=?',(task_id,)).fetchone()
-        children=members if mode is None or mode[0]=='individual' else [uid for uid, in c.execute(
-            'SELECT user_id FROM assignments WHERE task_id=? ORDER BY user_id',(task_id,))]
         stay=[]
         if stay_sensitive:
             for uid in children:

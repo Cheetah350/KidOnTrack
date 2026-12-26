@@ -1052,16 +1052,21 @@ def router(actor,parent):
                     results.append({'id':op.id,'status':previous['status'] if previous.get('request_hash')==request_hash else 'conflict'})
                     continue
                 o=c.execute('SELECT o.* FROM occurrences o JOIN occurrence_users m ON m.occurrence_id=o.id WHERE o.id=? AND m.user_id=? AND o.archived=0',(op.occurrence,u['id'])).fetchone();res={'id':op.id,'status':'conflict'}
-                if o and o['day']==db.today() and o['completed_at']==op.expected and ((op.expected_revision is None and not o['undo_revision']) or db.matches_occurrence_revision(c,o,op.expected_revision)) and (op.completed or not o['completed_at'] or o['completed_by']==u['id']):
+                # Only a receipt can acknowledge the same intention twice.
+                # A new op must transition the state and preserve authorship.
+                if (o and o['day']==db.today() and o['completed_at']==op.expected
+                        and op.completed != bool(o['completed_at'])
+                        and (op.completed or o['completed_by']==u['id'])
+                        and ((op.expected_revision is None and not o['undo_revision'])
+                             or db.matches_occurrence_revision(c,o,op.expected_revision))):
                     incomplete = c.execute('SELECT 1 FROM task_steps WHERE occurrence_id=? AND done=0',(op.occurrence,)).fetchone()
                     if not op.completed or not incomplete:
                         if op.completed:
                             c.execute('UPDATE occurrences SET completed_at=?,completed_by=? WHERE id=?',(db.now(),u['id'],op.occurrence))
-                        elif o['completed_at']:
+                        else:
                             db.clear_completion(c,op.occurrence)
                         res['status']='applied'
-                        if op.completed or o['completed_at']:
-                            db.sync_completion(c,o['task_id'],undo=not op.completed)
+                        db.sync_completion(c,o['task_id'],undo=not op.completed)
                 c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',(u['id'],op.id,json.dumps({**res,'request_hash':request_hash}),db.now()));results.append(res)
             c.execute("DELETE FROM sync_ops WHERE op_id NOT LIKE 'v1:%' AND created<?",((datetime.now(timezone.utc)-timedelta(days=30)).isoformat(),))
         return results

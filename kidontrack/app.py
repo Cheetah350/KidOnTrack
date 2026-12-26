@@ -268,6 +268,13 @@ def save_user(b,id,actor):
                 login_enabled=1 if b.role=='parent' or b.password else int(old['password_login'] if b.password_login is None else b.password_login)
                 if login_enabled and not old['password_login'] and not h: fail('Mot de passe obligatoire')
                 c.execute('UPDATE users SET username=?,name=?,active=?,color=?,password_hash=?,language=?,password_login=? WHERE id=?',(b.username,b.name,b.active,b.color,h or old['password_hash'],b.language or old['language'],login_enabled,id))
+                if old['role']=='child' and old['active']!=b.active:
+                    # Leaving or rejoining a team changes other children's
+                    # participation even when the final roster looks identical.
+                    c.execute('''INSERT INTO task_policy_versions(task_id,version)
+                        SELECT a.task_id,1 FROM assignments a JOIN tasks t ON t.id=a.task_id
+                        WHERE a.user_id=? AND t.mode IN ('shared','rotation')
+                        ON CONFLICT(task_id) DO UPDATE SET version=version+1''',(id,))
                 if not login_enabled: c.execute('DELETE FROM sessions WHERE user_id=? AND paired=0',(id,))
                 if h or not b.active:
                     c.execute('DELETE FROM sessions WHERE user_id=?',(id,)); c.execute('DELETE FROM pairing_tokens WHERE user_id=? OR created_by=?',(id,id))

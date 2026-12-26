@@ -60,11 +60,14 @@ def test_school_profiles_cache_changes_and_subjects(clients,monkeypatch):
     assert p.post(f'/api/family/school-profile/{i}/sync').json()['error'] is None
     assert len(p.get(f'/api/family/school-profile/{i}/changes').json())==1
     assert s.get(f'/api/family/school-profile/{i}/changes').status_code==403
+    # Keep tomorrow inside the published profile and outside its winter closure.
+    monkeypatch.setattr(db,'today',lambda: '2026-12-13')
     d=date.fromisoformat(db.today())+timedelta(days=1)
-    e=p.post('/api/planner/series',json={'child_id':a,'title':'Mathematics','kind':'school','repeat':{'start':str(d)},'start_time':'08:00','end_time':'09:00','end_day_offset':0}).json()['id']
+    e=p.post('/api/planner/series',json={'child_id':a,'title':'Mathematics','kind':'school','repeat':{'start':str(d),'frequency':'weekly'},'start_time':'08:00','end_time':'09:00','end_day_offset':0}).json()['id']
     assert p.put('/api/family/subject-material',json={'child_id':a,'subject':'math','items':['Calculator']}).status_code==200
     assert p.put('/api/family/event-options/'+str(e),json={'subject':'math'}).status_code==200
     r=s.get('/api/family/tomorrow',params={'child_id':a});assert r.status_code==200 and r.json()['items'][0]['name']=='Calculator'
+    assert s.get('/api/family/tomorrow',params={'child_id':a,'day':'2026-12-21'}).json()['items']==[]
     assert s.put('/api/planner/packing/'+str(e),json={'day':str(d),'item':'Calculator','checked':True}).status_code==200
     assert s.get('/api/family/tomorrow',params={'child_id':a}).json()['items'][0]['checked']
 
