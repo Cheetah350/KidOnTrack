@@ -22,12 +22,12 @@ const OfflineParent=(()=>{
     }
     function reset(){childId='';day='';}
     function controls(){
-        return '<div class="actions"><button id="parent-reconnect">'+esc(F('reconnect'))+'</button><button id="parent-clear" class="secondary">'+esc(t('clear'))+'</button></div>';
+        return '<div class="actions"><button id="parent-reconnect">'+esc(F('reconnect'))+'</button><button id="parent-clear" class="danger">'+esc(t('clear'))+'</button></div>';
     }
     function bind(){
         const reconnect=$('#parent-reconnect'),clear=$('#parent-clear');
         if(reconnect)reconnect.onclick=()=>location.reload();
-        if(clear)clear.onclick=()=>{resetSession();loginView()};
+        if(clear)clear.onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
     }
     async function view(){
         const saved=get();

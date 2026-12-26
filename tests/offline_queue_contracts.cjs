@@ -124,9 +124,16 @@ async function readiness(){
     const event=O.get().window.events[0];
     await rejects(()=>O.confirmReady(event,event.readiness[1]),'future anchor refused');
     await O.confirmReady(event,event.readiness[0]);assert(O.get().queue[0].ready_anchor==='preparation','queued preparation');
+    const readyId=O.get().queue[0].id;
+    await O.confirmReady(event,event.readiness[0],null);
+    assert(O.get().queue[0]?.id===readyId,'duplicate preparation intent must not cancel an unsent change');
     await O.confirmReady(event,event.readiness[0]);assert(O.get().queue.length===0,'cancel unsent');
+    await O.confirmReady(event,event.readiness[0],readyId);
+    assert(O.get().queue.length===0,'duplicate cancellation must not re-enqueue');
     await O.confirmReady(event,event.readiness[0]);
     const originalOp=O.get().queue[0];
+    await O.confirmReady(event,event.readiness[0],readyId);
+    assert(O.get().queue[0]?.id===originalOp.id&&originalOp.id!==readyId,'late cancellation must not touch a replacement');
     serverContract=undefined;
     assert(await O.flush(user)===false&&postCount===0,'old server without contract never receives replay');
     assert(O.get().queue[0].id===originalOp.id&&O.get().queue[0].sent===false&&O.get().queue[0].waiting==='server_upgrade_required','old server retains unsent operation');
@@ -200,10 +207,15 @@ async function readiness(){
     assert(O.project(O.get(),tomorrow).covered.has(21)&&!O.project(O.get(),tomorrow).covered.has(22),'only continuous period suppressed');
     assert(O.rewardProgress(O.get(),goal,today)===2,'pending custody counts once');
     await O.requestReward(goal);
+    const requestedId=O.get().queue.find(x=>x.reward_id===goal.id).id;
+    await O.requestReward(goal,null);
+    assert(O.get().queue.find(x=>x.reward_id===goal.id)?.id===requestedId,'duplicate reward preserves immutable ID');
     await O.complete(custody,false);
     assert(!O.project(O.get(),tomorrow).covered.has(21)&&O.rewardProgress(O.get(),goal,today)===1,'cancel restores later task and progress');
     await O.requestReward(goal);
     assert(O.get().queue.length===0,'cancel reward even below target');
+    await O.requestReward(goal,requestedId);
+    assert(O.get().queue.length===0,'duplicate reward cancellation leaves the queue empty');
     await O.complete(custody,true);
     await O.requestReward(goal);
     await O.complete(custody,false);
@@ -417,6 +429,11 @@ function reviewMarkup(){
     const rejected=[{id:'one',title:'<img onerror=alert(1)>',day:'2026-12-02',grant:'secret-capability',undo:true},
         {id:'two',title:'Bag',day:'2026-12-02',checked:false},
         {id:'three',title:'Steps',day:'2026-12-02',steps:[true,false],finish:false}];
+    // Recovery of a revoked legacy queue retains both occurrence and completed.
+    const legacy={id:'legacy',occurrence:9,title:'Bag',day:'2026-12-02',completed:false};
+    const legacyReview=helpers.conflictMarkup([legacy],label,true,true);
+    assert(legacyReview.includes(label.undo)&&!legacyReview.includes(label.finish),'legacy undo after revocation');
+    assert(helpers.conflictIntent({...legacy,completed:true},label)===label.finish,'legacy completion');
     const visible=helpers.conflictMarkup(rejected,label);
     assert(visible.includes('&lt;img')&&!visible.includes('<img')&&!visible.includes('secret-capability'),'review escapes titles and omits grants');
     assert(visible.includes('data-sync-conflict="one"')&&visible.includes('data-sync-conflict="two"'),'one control per conflict');
@@ -424,6 +441,22 @@ function reviewMarkup(){
     const hidden=helpers.conflictMarkup(rejected,label,false);
     assert(!hidden.includes('Bag')&&!hidden.includes('data-sync-conflict')&&hidden.includes('3'),'expired review counts only');
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
+    assert(visible.includes('aria-label="'+label.discard+' · Bag · 2026-12-02 · '+label.packOff+'"'),'named removal button');
+    const clearCode=source.slice(source.indexOf('function confirmLocalClear('),source.indexOf('function syncNotice('));
+    const prompt=new Function('OfflineWindow','legacyRecord','language','confirm',fragment+clearCode+'return confirmLocalClear();');
+    for(const language of ['en','fr','nl','de','sv']){
+        const labels=helpers.OFFLINE_WINDOW_NOTICE[language]||label;
+        for(const [saved,legacy,expected] of [
+            [{queue:[],conflicts:[]},null,labels.clearSaved],
+            [{queue:[{}],conflicts:[]},null,labels.clearPending],
+            [{queue:[],conflicts:[{}]},null,labels.clearPending],
+            [null,{value:{queue:[],legacy_conflicts:[{}]}},labels.clearPending]
+        ]){
+            let seen;
+            const answer=prompt({get:()=>saved},()=>legacy,language,message=>{seen=message;return false;});
+            assert(!answer&&seen&&seen===expected,'cancel local clear with the correct warning '+language);
+        }
+    }
 }
 async function run(){await legacy();await readiness();await admissionClock();await initialWindow();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, 25 clock and weather concurrency admission scenarios, initial window and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});

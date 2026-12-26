@@ -91,7 +91,7 @@ const OfflineWindow=(()=>{
         if(owner&&(!user||owner.id!==user.id||owner.role!==user.role||user.scoped||
             (owner.role==='child'&&isPaired!==true)))throw Error((OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en).recoveryRequired);
     }
-    async function recoveryEdit(info,transform,markerExpected=info.raw){
+    async function rewriteStored(markerExpected,transform){
         const db=await open();
         return new Promise((resolve,reject)=>{
             const tx=db.transaction('state','readwrite'),store=tx.objectStore('state');
@@ -100,6 +100,7 @@ const OfflineWindow=(()=>{
                 try{
                     if(marker()!==markerExpected)throw recoveryFailure();
                     next=transform(req.result??null);
+                    if(next===(req.result??null))return;
                     if(next===null)store.delete('current');else store.put(next,'current');
                 }catch{tx.abort();}
             };
@@ -120,10 +121,10 @@ const OfflineWindow=(()=>{
             // Quota/disabled localStorage: preserve the entire source with an
             // IndexedDB recovery marker. Reload will reinstate the barrier
             // before reading any cache. No best-effort erasure of intentions.
-            await recoveryEdit(info,prior=>{
+            await rewriteStored(info.previous,prior=>{
                 if(prior&&prior.generation!==info.previous)throw recoveryFailure();
                 return {...(prior||{generation:info.previous}),revocation_marker:info.raw};
-            },info.previous);
+            });
             throw recoveryFailure();
         }
     }
@@ -139,7 +140,7 @@ const OfflineWindow=(()=>{
         if(!info)throw recoveryFailure();
         const legacy=readLegacyRecovery(),oldLegacy=projectLegacy(legacy);
         current();
-        const next=await recoveryEdit(info,raw=>{
+        const next=await rewriteStored(info.raw,raw=>{
             current();
             const projection=projectRevoked(raw,info);
             authorizeRecovery(combineOwners(projection.owner,oldLegacy.owner),user,isPaired);
@@ -160,9 +161,24 @@ const OfflineWindow=(()=>{
             if(!window.indexedDB){reject(Error('IndexedDB unavailable'));return;}
             const request=indexedDB.open(DB,1);
             request.onupgradeneeded=()=>request.result.createObjectStore('state');
-            request.onsuccess=()=>resolve(request.result);
+            let abandoned=false;
+            request.onsuccess=()=>{
+                const db=request.result;
+                if(abandoned){db.close();return;}
+                // Do not pin a dead connection, or block an explicit browser
+                // storage cleanup or database upgrade in a second window.
+                db.onclose=()=>{opening=null;};
+                db.onversionchange=event=>{
+                    db.close();opening=null;
+                    if(event.newVersion===null){
+                        state=null;weatherCandidate=null;
+                        if(typeof offlineMode!=='undefined'&&offlineMode){resetSession(true);loginView();}
+                    }
+                };
+                resolve(db);
+            };
             request.onerror=()=>reject(request.error);
-            request.onblocked=()=>reject(Error('IndexedDB blocked'));
+            request.onblocked=()=>{abandoned=true;reject(Error('IndexedDB blocked'));};
         }).catch(error=>{opening=null;throw error;});
         return opening;
     }
@@ -171,7 +187,8 @@ const OfflineWindow=(()=>{
         return new Promise((resolve,reject)=>{
             const tx=db.transaction('state','readonly');
             const req=tx.objectStore('state').get('current');
-            req.onsuccess=()=>resolve(req.result===undefined?null:req.result);
+            tx.oncomplete=()=>resolve(req.result===undefined?null:req.result);
+            tx.onabort=()=>reject(tx.error||recoveryFailure());
             req.onerror=()=>reject(req.error);
         });
     }
@@ -239,13 +256,28 @@ const OfflineWindow=(()=>{
         const saved=get();
         if(saved&&(!user||saved.user.id!==user.id||saved.user.role!==user.role||user.scoped||user.role==='child'&&!isPaired))clear();
     }
-    function clear(){
+    async function clear(){
         state=null;weatherCandidate=null;
+        let expected;
         try{
-            generation=randomOperationId();
-            localStorage.setItem(GEN,generation);blocked=false;
-            edit(()=>null,generation).catch(()=>{});
-        }catch{generation=null;blocked=true;}
+            const active=localStorage.getItem(GEN);
+            if(generation&&active&&active!==generation)return;
+            expected=randomOperationId();
+            localStorage.setItem(GEN,expected);generation=expected;blocked=false;
+        }catch{
+            generation=null;blocked=true;
+            if(typeof toast==='function')toast(F('offline_storage_error'));
+            return;
+        }
+        try{
+            // The marker above synchronously invalidates the old account.
+            // Ordinary edits cannot see that record anymore. Delete it in
+            // the same transaction as the generation check. Keep any new
+            // profile already written after the barrier.
+            await rewriteStored(expected,raw=>raw?.generation===expected?raw:null);
+        }catch{
+            if(marker()===expected&&typeof toast==='function')toast(F('offline_storage_error'));
+        }
     }
     function get(){
         return !isLocked()&&valid(state)&&marker()===generation?state:null;
@@ -561,7 +593,9 @@ const OfflineWindow=(()=>{
                 day:current.day,title:current.title+' · '+item.name,sent:false}]};
         },expected);
     }
-    async function confirmReady(event,readiness){
+    // A repeated tap or a second window may see the same old button.
+    // Cancel only the exact pending ID shown when the action was offered.
+    async function confirmReady(event,readiness,cancelId=get()?.queue.find(x=>x.grant===readiness.grant)?.id??null){
         const expected=generation;
         await edit(old=>{
             if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
@@ -572,15 +606,17 @@ const OfflineWindow=(()=>{
             const queued=old.queue.find(x=>x.grant===state.grant);
             if(queued){
                 if(queued.sent!==false)throw Error('Already transmitted');
+                if(queued.id!==cancelId)return old;
                 return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
             }
+            if(cancelId!==null)return old;
             if(state.day!==civilDay(old.window.timezone))throw Error('Not today');
             return {...old,queue:[...old.queue,{id:randomOperationId(),grant:state.grant,
                 ready_anchor:state.anchor,event_id:row.id,event_day:row.day,day:state.day,
                 title:row.title,sent:false}]};
         },expected);
     }
-    async function requestReward(goal){
+    async function requestReward(goal,cancelId=get()?.queue.find(x=>x.reward_id===goal.id)?.id??null){
         await edit(old=>{
             if(!old||old.user.role!=='child'||!fresh(old.window))throw Error('Expired');
             const row=(old.window.rewards||[]).find(x=>x.id===goal.id);
@@ -590,8 +626,10 @@ const OfflineWindow=(()=>{
             const queued=old.queue.find(x=>x.reward_id===row.id);
             if(queued){
                 if(queued.sent!==false)throw Error('Already transmitted');
+                if(queued.id!==cancelId)return old;
                 return {...old,queue:old.queue.filter(x=>x.id!==queued.id)};
             }
+            if(cancelId!==null)return old;
             if(rewardProgress(old,row,civilDay(old.window.timezone))<row.target)throw Error('Milestone not yet reached');
             return {...old,queue:[...old.queue,{id:randomOperationId(),grant,
                 reward_id:row.id,title:row.title,day:civilDay(old.window.timezone),sent:false}]};
@@ -760,7 +798,9 @@ const OfflineWindow=(()=>{
         },expected);
     }
     if(typeof document==='undefined'||document.documentElement?.dataset?.kotOauthCallback!=='1')window.addEventListener('storage',e=>{
-        if(e.key===GEN&&e.newValue!==generation){generation=e.newValue;state=null;location.reload();}
+        if((e.key===GEN&&e.newValue!==generation)||(e.key===null&&e.storageArea===localStorage)){
+            generation=e.newValue;state=null;weatherCandidate=null;location.reload();return;
+        }
         if(e.key===CHANGE)void reloadState().then(()=>{
             if(offlineMode&&me?.role==='child'&&!document.hidden&&!document.activeElement?.closest('#off-personal,#off-look,#off-timer'))offlineWindowView();
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
@@ -775,25 +815,25 @@ const OFFLINE_WINDOW_NOTICE={
     en:{recoveryRequired:"Connect again as the same account to review retained changes. A child needs a new association code. To change accounts, first confirm clearing local data.",expired:'Connect to KidOnTrack to refresh the planning. Pending changes are kept on this device.',
         localLook:"Offline appearance (this device only)",localInfo:"These settings apply offline on this device. Account settings are not changed.",useAccount:"Use cached account settings",timerLocal:"Local timer",timerInfo:"Countdown on this screen only. No background alarm or server reminder change.",timerDone:"Time is up",stopTimer:"Stop timer",remOnline:"Server reminders and snooze require a connection.",
         serverUpgrade:"Connect to a compatible KidOnTrack server. Your pending changes are kept.",
-        rejected:"The server did not accept this change as sent. Check the latest planning before making it again.",discard:"Discard this change",confirmDiscard:"Discard this rejected change? It will not be sent again.",hidden:"Some changes need review. Reconnect to see the details.",clearPending:"Clear local data? Pending and rejected changes on this device will be lost.",finish:"Mark task done",undo:"Undo task completion",steps:"Checklist changes",packOn:"Check equipment",packOff:"Uncheck equipment",prepare:"Confirm preparation",depart:"Confirm departure",reward:"Request reward",personal:"Create personal task",personalDone:"Create and complete personal task",unknown:"Change",checked:"checked",
+        rejected:"These changes could not be synced. Check your current schedule with a parent before trying again.",discard:"Remove from this list",confirmDiscard:"Remove this change from the list? It won’t be sent again. Your schedule will stay as it is.",hidden:"Some changes need review. Reconnect to see the details.",clearSaved:"Remove the saved schedule from this device? You’ll need a connection to download it again.",clearPending:"Clear local data? Pending and rejected changes on this device will be lost.",finish:"Mark task done",undo:"Undo task completion",steps:"Checklist changes",packOn:"Check equipment",packOff:"Uncheck equipment",prepare:"Confirm preparation",depart:"Confirm departure",reward:"Request reward",personal:"Create personal task",personalDone:"Create and complete personal task",unknown:"Change",checked:"checked",
         until:'Planning available through',confirmed:'Pending changes can be undone before sending. You can uncheck your own completed task today if the planning allows it.',
         projected:'Provisional progress — checked by the server on synchronization.',covered:'Already done during this custody period.',conflict:'Changes needing review',dismiss:'Dismiss reviewed conflicts',upgrade:'Update KidOnTrack before retrying these changes.',later:'Some changes await the correct server date.'},
     fr:{recoveryRequired:"Reconnecte-toi au même compte pour vérifier les modifications conservées. Un enfant doit utiliser un nouveau code d’association. Pour changer de compte, confirme d’abord l’effacement local.",expired:'Connecte-toi à KidOnTrack pour actualiser le planning. Les modifications en attente sont conservées sur cet appareil.',
         localLook:"Apparence hors connexion (cet appareil uniquement)",localInfo:"Ces réglages s’appliquent hors connexion sur cet appareil. Les paramètres du compte ne changent pas.",useAccount:"Utiliser les paramètres du compte en cache",timerLocal:"Minuteur local",timerInfo:"Compte à rebours sur cet écran uniquement. Pas d’alarme en arrière-plan ni de modification des rappels serveur.",timerDone:"Temps écoulé",stopTimer:"Arrêter le minuteur",remOnline:"Les rappels serveur et leur report nécessitent une connexion.",
         serverUpgrade:"Connecte-toi à un serveur KidOnTrack compatible. Tes modifications en attente sont conservées.",
-        rejected:"Le serveur n’a pas accepté cette modification telle qu’envoyée. Vérifie le planning actualisé avant de la refaire.",discard:"Abandonner cette modification",confirmDiscard:"Abandonner cette modification rejetée ? Elle ne sera pas renvoyée.",hidden:"Des modifications sont à vérifier. Reconnecte-toi pour voir les détails.",clearPending:"Effacer les données locales ? Les modifications en attente et rejetées sur cet appareil seront perdues.",finish:"Valider la tâche",undo:"Annuler la validation",steps:"Modifier la checklist",packOn:"Cocher le matériel",packOff:"Décocher le matériel",prepare:"Confirmer la préparation",depart:"Confirmer le départ",reward:"Demander la récompense",personal:"Créer une tâche personnelle",personalDone:"Créer et terminer une tâche personnelle",unknown:"Modification",checked:"cochées",
+        rejected:"Ces modifications n’ont pas pu être synchronisées. Vérifie ton planning avec un parent avant de réessayer.",discard:"Retirer de la liste",confirmDiscard:"Retirer cette modification de la liste ? Elle ne sera pas renvoyée. Ton planning restera tel quel.",hidden:"Des modifications sont à vérifier. Reconnecte-toi pour voir les détails.",clearSaved:"Effacer le planning enregistré sur cet appareil ? Une connexion sera nécessaire pour le télécharger à nouveau.",clearPending:"Effacer les données locales ? Les modifications en attente et rejetées sur cet appareil seront perdues.",finish:"Valider la tâche",undo:"Annuler la validation",steps:"Modifier la checklist",packOn:"Cocher le matériel",packOff:"Décocher le matériel",prepare:"Confirmer la préparation",depart:"Confirmer le départ",reward:"Demander la récompense",personal:"Créer une tâche personnelle",personalDone:"Créer et terminer une tâche personnelle",unknown:"Modification",checked:"cochées",
         until:'Planning disponible jusqu’au',confirmed:'Les modifications en attente peuvent être annulées avant leur envoi. Tu peux décocher une tâche que tu as terminée aujourd’hui si le planning le permet.',
         projected:'Progression provisoire — vérifiée par le serveur à la synchronisation.',covered:'Déjà fait pendant cette période de garde.',conflict:'Modifications à vérifier',dismiss:'Effacer les conflits après vérification',upgrade:'Actualise KidOnTrack avant de réessayer ces modifications.',later:'Certaines modifications attendent la date correcte du serveur.'},
     nl:{recoveryRequired:"Verbind opnieuw met hetzelfde account om bewaarde wijzigingen te controleren. Een kind heeft een nieuwe koppelcode nodig. Bevestig eerst het wissen van lokale gegevens om van account te veranderen.",expired:'Maak verbinding met KidOnTrack om de planning te vernieuwen. Wijzigingen in afwachting blijven op dit apparaat.',
         localLook:"Offline uiterlijk (alleen dit apparaat)",localInfo:"Deze instellingen gelden offline op dit apparaat. De accountinstellingen veranderen niet.",useAccount:"Accountinstellingen uit de cache gebruiken",timerLocal:"Lokale timer",timerInfo:"Aftellen op dit scherm. Geen achtergrondalarm of wijziging van serverherinneringen.",timerDone:"Tijd verstreken",stopTimer:"Timer stoppen",remOnline:"Serverherinneringen en uitstel vereisen een verbinding.",
         serverUpgrade:"Maak verbinding met een compatibele KidOnTrack-server. Je wachtende wijzigingen blijven bewaard.",
-        rejected:"De server heeft deze wijziging niet aanvaard zoals verzonden. Controleer de vernieuwde planning voordat je ze opnieuw uitvoert.",discard:"Deze wijziging verwerpen",confirmDiscard:"Deze afgewezen wijziging verwerpen? Ze wordt niet opnieuw verzonden.",hidden:"Sommige wijzigingen moeten worden gecontroleerd. Maak verbinding om de details te zien.",clearPending:"Lokale gegevens wissen? Wachtende en afgewezen wijzigingen op dit apparaat gaan verloren.",finish:"Taak voltooien",undo:"Voltooiing ongedaan maken",steps:"Checklist wijzigen",packOn:"Materiaal aanvinken",packOff:"Materiaal uitvinken",prepare:"Voorbereiding bevestigen",depart:"Vertrek bevestigen",reward:"Beloning aanvragen",personal:"Persoonlijke taak maken",personalDone:"Persoonlijke taak maken en voltooien",unknown:"Wijziging",checked:"aangevinkt",
+        rejected:"Deze wijzigingen konden niet worden gesynchroniseerd. Bekijk je planning samen met een ouder voordat je het opnieuw probeert.",discard:"Uit de lijst verwijderen",confirmDiscard:"Deze wijziging uit de lijst verwijderen? Ze wordt niet opnieuw verstuurd. Je planning blijft hetzelfde.",hidden:"Sommige wijzigingen moeten worden gecontroleerd. Maak verbinding om de details te zien.",clearSaved:"De opgeslagen planning van dit apparaat verwijderen? Om de planning opnieuw te downloaden is een verbinding nodig.",clearPending:"Lokale gegevens wissen? Wachtende en afgewezen wijzigingen op dit apparaat gaan verloren.",finish:"Taak voltooien",undo:"Voltooiing ongedaan maken",steps:"Checklist wijzigen",packOn:"Materiaal aanvinken",packOff:"Materiaal uitvinken",prepare:"Voorbereiding bevestigen",depart:"Vertrek bevestigen",reward:"Beloning aanvragen",personal:"Persoonlijke taak maken",personalDone:"Persoonlijke taak maken en voltooien",unknown:"Wijziging",checked:"aangevinkt",
         until:'Planning beschikbaar tot en met',confirmed:'Wijzigingen in afwachting kunnen vóór verzending worden teruggedraaid. Je kunt een taak die je vandaag hebt voltooid uitvinken als de planning dat toestaat.',
         projected:'Voorlopige voortgang — de server controleert die bij synchronisatie.',covered:'Al gedaan tijdens deze verblijfsperiode.',conflict:'Wijzigingen controleren',dismiss:'Gecontroleerde conflicten sluiten',upgrade:'Werk KidOnTrack bij voordat je deze wijzigingen opnieuw probeert.',later:'Sommige wijzigingen wachten op de juiste serverdatum.'},
     de:{recoveryRequired:"Verbinde dich erneut mit demselben Konto, um gespeicherte Änderungen zu prüfen. Ein Kind benötigt einen neuen Kopplungscode. Bestätige zuerst das Löschen lokaler Daten, um das Konto zu wechseln.",expired:'Verbinde dich mit KidOnTrack, um den Plan zu aktualisieren. Ausstehende Änderungen bleiben auf diesem Gerät.',
         localLook:"Offline-Darstellung (nur dieses Gerät)",localInfo:"Diese Einstellungen gelten offline auf diesem Gerät. Die Kontoeinstellungen ändern sich nicht.",useAccount:"Gespeicherte Kontoeinstellungen verwenden",timerLocal:"Lokaler Timer",timerInfo:"Countdown nur auf diesem Bildschirm. Kein Hintergrundalarm und keine Änderung der Server-Erinnerungen.",timerDone:"Zeit abgelaufen",stopTimer:"Timer stoppen",remOnline:"Server-Erinnerungen und Verschieben benötigen eine Verbindung.",
         serverUpgrade:"Verbinde dich mit einem kompatiblen KidOnTrack-Server. Deine ausstehenden Änderungen bleiben erhalten.",
-        rejected:"Der Server hat diese Änderung nicht wie gesendet angenommen. Prüfe den aktualisierten Plan, bevor du sie erneut ausführst.",discard:"Diese Änderung verwerfen",confirmDiscard:"Diese abgelehnte Änderung verwerfen? Sie wird nicht erneut gesendet.",hidden:"Einige Änderungen müssen geprüft werden. Verbinde dich, um Details zu sehen.",clearPending:"Lokale Daten löschen? Ausstehende und abgelehnte Änderungen auf diesem Gerät gehen verloren.",finish:"Aufgabe erledigen",undo:"Erledigung rückgängig machen",steps:"Checkliste ändern",packOn:"Material abhaken",packOff:"Material abwählen",prepare:"Vorbereitung bestätigen",depart:"Abfahrt bestätigen",reward:"Belohnung anfragen",personal:"Persönliche Aufgabe erstellen",personalDone:"Persönliche Aufgabe erstellen und erledigen",unknown:"Änderung",checked:"abgehakt",
+        rejected:"Diese Änderungen konnten nicht synchronisiert werden. Prüfe deinen Plan mit einem Elternteil, bevor du es erneut versuchst.",discard:"Aus der Liste entfernen",confirmDiscard:"Diese Änderung aus der Liste entfernen? Sie wird nicht erneut gesendet. Dein Plan bleibt unverändert.",hidden:"Einige Änderungen müssen geprüft werden. Verbinde dich, um Details zu sehen.",clearSaved:"Den gespeicherten Plan auf diesem Gerät löschen? Zum erneuten Herunterladen ist eine Verbindung erforderlich.",clearPending:"Lokale Daten löschen? Ausstehende und abgelehnte Änderungen auf diesem Gerät gehen verloren.",finish:"Aufgabe erledigen",undo:"Erledigung rückgängig machen",steps:"Checkliste ändern",packOn:"Material abhaken",packOff:"Material abwählen",prepare:"Vorbereitung bestätigen",depart:"Abfahrt bestätigen",reward:"Belohnung anfragen",personal:"Persönliche Aufgabe erstellen",personalDone:"Persönliche Aufgabe erstellen und erledigen",unknown:"Änderung",checked:"abgehakt",
         until:'Plan verfügbar bis',confirmed:'Ausstehende Änderungen können vor dem Senden rückgängig gemacht werden. Du kannst eine heute selbst erledigte Aufgabe abwählen, wenn der Plan dies erlaubt.',
         projected:'Vorläufiger Fortschritt — der Server prüft ihn bei der Synchronisierung.',covered:'In diesem Betreuungszeitraum bereits erledigt.',conflict:'Änderungen prüfen',dismiss:'Geprüfte Konflikte ausblenden',upgrade:'Aktualisiere KidOnTrack, bevor du diese Änderungen erneut versuchst.',later:'Einige Änderungen warten auf das richtige Serverdatum.'}
 };
@@ -805,8 +845,8 @@ function conflictIntent(op,label){
     if(typeof op.checked==='boolean')return label[op.checked?'packOn':'packOff'];
     if(Array.isArray(op.steps))return label.steps+' · '+op.steps.filter(Boolean).length+'/'+op.steps.length+' '+label.checked+
         (op.finish?' · '+label.finish:'');
-    if(op.occurrence!==undefined||op.completed===true)return label.finish;
     if(op.completed===false)return label.undo;
+    if(op.occurrence!==undefined||op.completed===true)return label.finish;
     return label.unknown;
 }
 function conflictMarkup(conflicts,label,details=true,legacy=false){
@@ -815,7 +855,8 @@ function conflictMarkup(conflicts,label,details=true,legacy=false){
         (details?'<p class="muted">'+esc(label.rejected)+'</p>'+
             conflicts.map(x=>'<article class="task"><p><strong>'+esc(x.title)+'</strong> · '+esc(fmt(x.day))+'</p>'+
                 '<p class="muted">'+esc(conflictIntent(x,label))+'</p>'+
-                '<button class="secondary" data-'+(legacy?'legacy':'sync')+'-conflict="'+esc(x.id)+'">'+esc(label.discard)+'</button></article>').join(''):
+                '<button class="danger" data-'+(legacy?'legacy':'sync')+'-conflict="'+esc(x.id)+'" aria-label="'+
+                    esc(label.discard+' · '+x.title+' · '+fmt(x.day)+' · '+conflictIntent(x,label))+'">'+esc(label.discard)+'</button></article>').join(''):
             '<p>'+esc(label.hidden)+'</p>')+'</section>';
 }
 function bindConflictReview(root,redraw,label){
@@ -832,7 +873,8 @@ function bindConflictReview(root,redraw,label){
 function confirmLocalClear(){
     const saved=OfflineWindow.get(),legacy=legacyRecord()?.value;
     const pending=(saved?.queue.length||0)+(saved?.conflicts.length||0)+(legacy?.queue.length||0)+(legacy?.legacy_conflicts?.length||0);
-    return !pending||confirm((OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en).clearPending);
+    const label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
+    return confirm(pending?label.clearPending:label.clearSaved);
 }
 function syncNotice(saved,label){
     if(!saved)return '';
@@ -1020,7 +1062,9 @@ function offlineWindowView(){
     });
     main.querySelectorAll('[data-off-reward]').forEach(button=>button.onclick=async()=>{
         const goal=w.rewards.find(g=>g.id===Number(button.dataset.offReward));
-        try{await OfflineWindow.requestReward(goal);offlineWindowView()}
+        const pending=saved.queue.find(x=>x.reward_id===goal.id);
+        button.disabled=true;
+        try{await OfflineWindow.requestReward(goal,pending?.id??null);offlineWindowView()}
         catch{offlineWindowView();toast(F('offline_storage_error'))}
     });
     main.querySelectorAll('[data-off-window]').forEach(input=>input.onchange=async()=>{
@@ -1037,8 +1081,8 @@ function offlineWindowView(){
     });
     main.querySelectorAll('[data-off-ready]').forEach(input=>input.onchange=async()=>{
         input.disabled=true;
-        const {event,state}=readiness[Number(input.dataset.offReady)];
-        try{await OfflineWindow.confirmReady(event,state);offlineWindowView()}
+        const {event,state,queued}=readiness[Number(input.dataset.offReady)];
+        try{await OfflineWindow.confirmReady(event,state,queued?.id??null);offlineWindowView()}
         catch{offlineWindowView();toast(F('offline_storage_error'))}
     });
     main.querySelectorAll('[data-off-structured]').forEach(input=>input.onchange=async()=>{

@@ -43,6 +43,27 @@ async function run(windowSource,legacySource,appSource){
             failLocal:fn=>failLocal=fn,failCommit:v=>failCommit=v,beforeRead:fn=>beforeRead=fn};
     }
     const current=()=>{};
+    for(const revoked of [false,true]){
+        const e=environment(original,null),a=e.open();await a.w.load();
+        if(revoked)await a.w.lockSession();
+        const clearing=a.w.clear();
+        check(!a.w.get()&&!a.w.isLocked(),'synchronous account barrier');
+        await clearing;
+        equal(e.data(),null,'confirmed clear must remove the actual record, including revoked data');
+        const b=e.open();await b.w.load();check(!b.w.get(),'restart after clear');passed++;
+    }
+    {
+        const e=environment(original,null),a=e.open();await a.w.load();
+        e.beforeRead((mode,values)=>{if(mode==='readwrite')values.set(GEN,'another-account');});
+        await a.w.clear();
+        equal(e.data(),original,'superseded cleanup cannot delete another generation');passed++;
+    }
+    {
+        const e=environment(original,null),a=e.open();await a.w.load();e.failCommit(true);
+        await a.w.clear();
+        equal(e.data(),original,'atomic abort during clear');
+        const b=e.open();await b.w.load();check(!b.w.get(),'failed deletion never reopens old profile');passed++;
+    }
     {
         const e=environment(),a=e.open();await a.w.load();equal(a.w.get(),original,'initial read');
         await a.w.lockSession();check(a.w.isLocked(),'locked');check(!a.w.get()&&!a.legacyRecord(),'no offline reads');
