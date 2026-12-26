@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from argon2.exceptions import VerificationError
 from . import db, __version__, backup_chunks, backup_export, backup_staging
 from .localization import Language
+from .device_sync import session as live_session
 
 STATIC=Path(__file__).parent/'static'
 SECURE=os.getenv('MYROUTINE_SECURE_COOKIE','true').lower()=='true'
@@ -338,8 +339,10 @@ def tasks(u=Depends(parent)):
             a['user_ids']=assignments[t['id']]
             rows.append(a)
         return rows
-def save_task(b,id,owner=None):
+def save_task(b,id,request,u,owner=None):
     with db.tx(True) as c:
+        # Authentication may predate a wait for the SQLite writer.
+        live_session(c,request,u,COOKIE)
         if b.catalog_key is not None:
             from .catalog import task_model
             model,archived=task_model(c,b.catalog_key)
@@ -386,20 +389,21 @@ def save_task(b,id,owner=None):
         c.execute('DELETE FROM task_context WHERE task_id=? AND child_id NOT IN (SELECT value FROM json_each(?))',(id,json.dumps(b.user_ids)))
         c.executemany('INSERT INTO assignments VALUES(?,?) ON CONFLICT(task_id,user_id) DO NOTHING',[(id,uid) for uid in b.user_ids]); db.sync_pending(c,task_id=id); return {'id':id}
 @app.post('/api/tasks')
-def create_task(b:TaskIn,u=Depends(parent)): return save_task(b,None)
+def create_task(b:TaskIn,request:Request,u=Depends(parent)): return save_task(b,None,request,u)
 @app.put('/api/tasks/{id}')
-def update_task(id:int,b:TaskIn,u=Depends(parent)): return save_task(b,id)
+def update_task(id:int,b:TaskIn,request:Request,u=Depends(parent)): return save_task(b,id,request,u)
 @app.delete('/api/tasks/{id}')
-def delete_task(id:int,u=Depends(parent)):
+def delete_task(id:int,request:Request,u=Depends(parent)):
     with db.tx(True) as c:
+        live_session(c,request,u,COOKIE)
         if not c.execute('UPDATE tasks SET active=0 WHERE id=?',(id,)).rowcount: fail('Tâche introuvable',404)
         db.sync_pending(c,task_id=id)
     return {'ok':True}
 @app.post('/api/personal')
-def personal(b:PersonalIn,u=Depends(actor)):
+def personal(b:PersonalIn,request:Request,u=Depends(actor)):
     if u['role']!='child': fail('Réservé aux enfants',403)
     if not date.fromisoformat(db.today())<=b.day<=date.fromisoformat(db.today())+timedelta(days=365): fail('Date hors limites')
-    return save_task(TaskIn(routine_id=b.routine_id,title=b.title,due_time=b.due_time,start_date=b.day,recurrence='once',user_ids=[u['id']]),None,u['id'])
+    return save_task(TaskIn(routine_id=b.routine_id,title=b.title,due_time=b.due_time,start_date=b.day,recurrence='once',user_ids=[u['id']]),None,request,u,u['id'])
 @app.get('/api/occurrences')
 def occurrences(day:date|None=None,user_id:int|None=None,u=Depends(actor)):
     today=db.today()
@@ -421,8 +425,9 @@ def occurrences(day:date|None=None,user_id:int|None=None,u=Depends(actor)):
             result.append(item)
         return {'day':ds,'today':today,'timezone':str(db.TZ),'items':result}
 @app.put('/api/occurrences/{id}')
-def complete(id:int,b:Done,u=Depends(actor)):
+def complete(id:int,b:Done,request:Request,u=Depends(actor)):
     with db.tx(True) as c:
+        live_session(c,request,u,COOKIE)
         o=c.execute('SELECT * FROM occurrences WHERE id=? AND archived=0',(id,)).fetchone()
         if not o: fail('Tâche introuvable',404)
         if o['day']!=db.today(): fail('Historique en lecture seule',409)
@@ -676,12 +681,12 @@ def calendar_oauth_callback():
 app.mount('/static',StaticFiles(directory=STATIC),name='static')
 
 from .planner import router as planner_router
-app.include_router(planner_router(actor,parent))
+app.include_router(planner_router(actor,parent,COOKIE))
 
 from .reminders import router as reminders_router
 from .family import router as family_router
 app.include_router(reminders_router(actor,parent))
-app.include_router(family_router(actor,parent))
+app.include_router(family_router(actor,parent,COOKIE))
 
 from .integrations import router as integrations_router
 app.include_router(integrations_router(actor,parent))

@@ -704,7 +704,8 @@ def holiday_events(b,data):
     if not events:raise ValueError('No matching holiday data')
     return events
 
-def router(actor,parent):
+def router(actor,parent,cookie):
+    from .device_sync import session as live_session
     r=APIRouter(prefix='/api/planner')
     @r.post('/import/csv/preview')
     def preview_csv(b:CSVImport,u=Depends(parent)):
@@ -839,8 +840,9 @@ def router(actor,parent):
             c.execute('INSERT INTO packing_checks VALUES(?,?,?,?) ON CONFLICT(event_id,day,item) DO UPDATE SET checked=excluded.checked',(id,b.day.isoformat(),b.item,b.checked))
         return {'ok':True}
     @r.put('/task-context/{id}')
-    def set_context(id:int,b:TaskContext,u=Depends(parent)):
+    def set_context(id:int,b:TaskContext,request:ASGIRequest,u=Depends(parent)):
         with db.tx(True) as c:
+            live_session(c,request,u,cookie)
             if not c.execute('SELECT 1 FROM assignments WHERE task_id=? AND user_id=?',(id,b.child_id)).fetchone():err('Unknown assignment',404)
             require_home(c,b.child_id,b.home_id)
             if b.home_id is None:

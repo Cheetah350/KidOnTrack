@@ -539,7 +539,8 @@ def task_permitted(c,t,uid,d):
             if effective_stay(row['id'],e):return False
     return True
 
-def router(actor,parent):
+def router(actor,parent,cookie):
+    from .device_sync import session as live_session
     r=APIRouter(prefix='/api/family')
     r.include_router(packing_templates.router(parent,db.tx))
     # Snapshot reads keep model headers and line snapshots consistent.
@@ -960,8 +961,9 @@ def router(actor,parent):
     def get_event_opts(id:int,u=Depends(parent)):
         with db.tx() as c:return EventOptions(**opts(c,'event_options','event_id',id)).model_dump()
     @r.put('/task-options/{id}')
-    def task_opts(id:int,b:TaskOptions,u=Depends(parent)):
+    def task_opts(id:int,b:TaskOptions,request:Request,u=Depends(parent)):
         with db.tx(True) as c:
+            live_session(c,request,u,cookie)
             task=c.execute('SELECT t.*,r.start_time FROM tasks t JOIN routines r ON r.id=t.routine_id WHERE t.id=? AND t.active=1',(id,)).fetchone()
             if not task:err('Unknown task',404)
             if b.once_per_custody and (task['mode']!='individual' or not (task['due_time'] or task['start_time'] or b.event_id)):
@@ -995,8 +997,9 @@ def router(actor,parent):
             if not task:err('Unknown task',404)
             return task_text.state(task,opts(c,'task_options','task_id',id))
     @r.put('/task-text/{id}/{lang}')
-    def task_text_edit(id:int,lang:Language,b:task_text.Edit,u=Depends(parent)):
+    def task_text_edit(id:int,lang:Language,b:task_text.Edit,request:Request,u=Depends(parent)):
         with db.tx(True) as c:
+            live_session(c,request,u,cookie)
             task=c.execute('SELECT title,description FROM tasks WHERE id=? AND active=1',(id,)).fetchone()
             if not task:err('Unknown task',404)
             options=task_text.change(task,opts(c,'task_options','task_id',id),lang,b)
@@ -1014,8 +1017,9 @@ def router(actor,parent):
             return [{'step':row['step'],'done':bool(row['done'])} for row in
                     c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(id,))]
     @r.put('/steps/{id}')
-    def step(id:int,b:Step,u=Depends(actor)):
+    def step(id:int,b:Step,request:Request,u=Depends(actor)):
         with db.tx(True) as c:
+            live_session(c,request,u,cookie)
             o=c.execute('SELECT * FROM occurrences WHERE id=? AND archived=0',(id,)).fetchone()
             if not o or o['day']!=db.today() or o['completed_at']:err('Task not editable',409)
             if u['role']=='child' and not c.execute('SELECT 1 FROM occurrence_users WHERE occurrence_id=? AND user_id=?',(id,u['id'])).fetchone():err('Forbidden',403)
@@ -1041,10 +1045,12 @@ def router(actor,parent):
         except Exception:err('Document could not be parsed')
         finally:IMPORT_LOCK.release()
     @r.post('/offline/sync')
-    def offline(b:OfflineBatch,u=Depends(actor)):
+    def offline(b:OfflineBatch,request:Request,u=Depends(actor)):
         if u['role']!='child':err('Child device only',403)
         results=[]
         with db.tx(True) as c:
+            session=live_session(c,request,u,cookie)
+            changed=False
             for op in b.ops:
                 request_hash=db.digest(op.model_dump_json())
                 old=c.execute('SELECT result FROM sync_ops WHERE user_id=? AND op_id=?',(u['id'],op.id)).fetchone()
@@ -1067,14 +1073,19 @@ def router(actor,parent):
                         else:
                             db.clear_completion(c,op.occurrence)
                         res['status']='applied'
+                        changed=True
                         db.sync_completion(c,o['task_id'],undo=not op.completed)
                 c.execute('INSERT INTO sync_ops(user_id,op_id,result,created) VALUES(?,?,?,?)',(u['id'],op.id,json.dumps({**res,'request_hash':request_hash}),db.now()));results.append(res)
+            if changed:
+                from .device_sync import invalidate
+                invalidate(c,exclude_session=session['token_hash'])
             c.execute("DELETE FROM sync_ops WHERE op_id NOT LIKE 'v1:%' AND created<?",((datetime.now(timezone.utc)-timedelta(days=30)).isoformat(),))
         return results
     @r.put('/reorder')
-    def reorder(b:Reorder,u=Depends(parent)):
+    def reorder(b:Reorder,request:Request,u=Depends(parent)):
         if len(set(b.ids))!=len(b.ids):err('Duplicate tasks')
         with db.tx(True) as c:
+            live_session(c,request,u,cookie)
             for n,id in enumerate(b.ids,1):
                 if not c.execute('UPDATE tasks SET position=? WHERE id=? AND active=1',(n*10,id)).rowcount:err('Unknown task')
             db.sync_pending(c)
