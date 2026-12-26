@@ -1702,8 +1702,47 @@ async function editTaskText(id,view){
         choice.onchange=load;load();
     }catch(error){if(live())toast(error.message)}
 }
-async function attachSteps(v){if(me.role!=='child'||v.day!==today)return;for(const o of v.items){if(o.completed_at)continue;const holder=main.querySelector('[data-action="toggle"][data-id="'+o.id+'"]')?.closest('.task');if(!holder)continue;const steps=await fam('/steps/'+o.id);if(!steps.length)continue;const box=document.createElement('div');box.className='substeps';box.innerHTML=steps.map((s,i)=>`<label class="plan-pack"><input type="checkbox" data-step="${i}" ${s.done?'checked':''}>${esc(taskStep(o,s.step))}</label>`).join('');holder.after(box);box.querySelectorAll('[data-step]').forEach(x=>x.onchange=async()=>{try{await fam('/steps/'+o.id,'PUT',{step:steps[Number(x.dataset.step)].step,done:x.checked})}catch(e){toast(e.message);x.checked=!x.checked}})}}
-
+async function attachSteps(v){
+    if(me.role!=='child'||v.day!==today)return;
+    for(const o of v.items){
+        if(o.completed_at)continue;
+        const toggle=main.querySelector('[data-action="toggle"][data-id="'+o.id+'"]');
+        if(!toggle)continue;
+        // Older local servers may still require the per-occurrence read.
+        const steps=o.steps??await fam('/steps/'+o.id);
+        if(!steps.length)continue;
+        const box=document.createElement('div');
+        box.className='substeps';
+        box.id='steps-'+o.id;
+        box.innerHTML=steps.map((s,i)=>`<label class="plan-pack"><input type="checkbox" data-step="${i}" ${s.done?'checked':''}>${esc(taskStep(o,s.step))}</label>`).join('');
+        toggle.closest('.task').after(box);
+        const hint=document.createElement('span');
+        hint.className='small muted';
+        hint.id='steps-hint-'+o.id;
+        hint.textContent=tr('Complete the checklist first');
+        box.prepend(hint);
+        toggle.setAttribute('aria-describedby',hint.id);
+        const inputs=Array.from(box.querySelectorAll('[data-step]'));
+        const update=()=>{
+            toggle.disabled=inputs.some(input=>input.disabled||!input.checked);
+            hint.hidden=!toggle.disabled;
+        };
+        update();
+        inputs.forEach((input,i)=>input.onchange=async()=>{
+            input.disabled=true;
+            update();
+            try{
+                await fam('/steps/'+o.id,'PUT',{step:steps[i].step,done:input.checked});
+            }catch(error){
+                if(!error.stale&&input.isConnected)toast(error.message);
+                input.checked=!input.checked;
+            }finally{
+                input.disabled=false;
+                update();
+            }
+        });
+    }
+}
 async function childSummary(view){
     const user=me;
     try{
@@ -1711,7 +1750,7 @@ async function childSummary(view){
         if(me!==user)return;
         const now=Date.now();
         const event=result.events.filter(item=>Date.parse(item.departure)>now&&!['holiday','public_holiday'].includes(item.kind))
-            .sort((a,b)=>a.departure.localeCompare(b.departure))[0];
+            .sort((a,b)=>Date.parse(a.departure)-Date.parse(b.departure))[0];
         if(view.day===view.today&&paired)void OfflineWindow.refresh(user);
         const box=document.createElement('section');
         box.className='card child-summary';
@@ -1724,7 +1763,8 @@ async function childSummary(view){
             ${done===view.items.length&&done&&extOptions.encouragements?`<p class="done-text">${F('great_job')}</p>`:''}
             ${event?`<div class="actions"><button id="ready-prep">${F('ready')}</button>
             <button id="ready-go" class="secondary">${F('departed')}</button></div>`:''}`;
-        main.querySelector('.hero')?.after(box);
+        if(event)main.querySelector('.day-overview')?.prepend(box);
+        else main.querySelector('.day-tasks')?.append(box);
         if(event){
             for(const [id,anchor] of [['ready-prep','preparation'],['ready-go','departure']]){
                 $('#'+id).onclick=async e=>{
