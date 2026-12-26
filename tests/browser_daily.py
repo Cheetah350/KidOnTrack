@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright,expect
 from tests.browser_audit import idle
 from tests.browser_release import seed_accounts,start_server,api
 def run(browser,url,uid,token):
-    directory=Path(os.environ["SCREEN_DIR"])
+    directory=Path(os.getenv("SCREEN_DIR","test-artifacts"))
     directory.mkdir(exist_ok=True,parents=True)
     p=browser.new_page(base_url=url,locale='fr-BE')
     c=browser.new_page(base_url=url,locale='fr-BE')
@@ -100,6 +100,28 @@ def run(browser,url,uid,token):
     c.locator('.task.checked .check').click()
     expect(c.locator('.next-task h3')).to_have_text('Préparer mon cartable')
     idle(c)
+    p.locator('#nav a[href="#planner"]').click()
+    start_date=p.locator('#plan-first')
+    end_date=p.locator('#plan-last')
+    expect(start_date).to_be_visible()
+    idle(p)
+    start_date.fill('2028-02-29')
+    idle(p)
+    expect(end_date).to_have_value('2028-02-29')
+    for invalid in ['2028-02-28','2029-03-02']:
+        end_date.fill(invalid)
+        assert not end_date.evaluate('n=>n.validity.valid')
+        # A single Tab can move between native date segments without a blur.
+        start_date.focus()
+        expect(end_date).to_have_value('2028-02-29')
+    p.locator('[data-span="31"]').click()
+    expect(p.locator('[data-calendar-day]')).to_have_count(29)
+    idle(p)
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    p.screenshot(path=directory/'february.png',full_page=True)
+    p.locator('#plan-add-event').click()
+    expect(p.locator('#editor')).to_be_visible()
+    p.keyboard.press('Escape')
     assert not errors,errors
     print('Daily workspace PASS')
 
