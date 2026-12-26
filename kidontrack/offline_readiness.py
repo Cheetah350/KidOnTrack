@@ -37,7 +37,7 @@ def reset_occurrence(c, event_id, day):
         set_ready(c, event_id, day, anchor)
 
 
-def describe(c, event, anchor, zone):
+def describe(c, event, anchor, zone, *, custody_memo=None):
     if anchor not in ANCHORS or event['kind'] in ('holiday', 'public_holiday'):
         return None
     context = event.get('context' if anchor == 'preparation' else 'departure_context') or {}
@@ -53,9 +53,15 @@ def describe(c, event, anchor, zone):
     fields = [event[k] for k in ('id','day','title','kind','start','end','preparation','departure','home_id')]
     from .series_history import occurrence_revision,linked_revision
     from .custody_history import readiness_revision
+    # A window can project the same series for both anchors on all 30 days.
+    # Replay does not reuse this per-snapshot cache.
+    if custody_memo is None:
+        custody_memo = {}
+    if event['id'] not in custody_memo:
+        custody_memo[event['id']] = readiness_revision(c, event['id'])
     fields.extend((anchor, str(zone), context.get('home_id'), row[0], row[1],
                    occurrence_revision(c,event['id'],event['day']),
-                   readiness_revision(c,event['id'])))
+                   custody_memo[event['id']]))
     if event.get('parent_stay_id') is not None:fields.append(linked_revision(c,event['id']))
     revision = hashlib.sha256(json.dumps(fields, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
     return {'anchor': anchor, 'day': at.astimezone(zone).date().isoformat(),

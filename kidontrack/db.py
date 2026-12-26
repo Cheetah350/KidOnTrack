@@ -336,7 +336,37 @@ def clear_completion(c, occurrence_id):
               (secrets.token_hex(16),occurrence_id))
 
 
-def occurrence_revision(c,row,*,members=None,legacy_text=False,freshness_memo=None):
+def occurrence_details(c, rows, *, public_members=False):
+    """Batch only already scoped occurrences in the caller's SQLite snapshot."""
+    from itertools import islice
+    iterator=iter(rows)
+    while batch:=list(islice(iterator,128)):
+        ids=json.dumps([row['id'] for row in batch])
+        members={row['id']:[] for row in batch}
+        steps={row['id']:[] for row in batch}
+        if public_members:
+            for oid,uid,name,color in c.execute("""
+                    SELECT ou.occurrence_id,u.id,u.name,u.color FROM occurrence_users ou
+                    JOIN users u ON u.id=ou.user_id
+                    WHERE ou.occurrence_id IN (SELECT value FROM json_each(?))
+                    ORDER BY ou.occurrence_id,ou.user_id""",(ids,)):
+                members[oid].append({'id':uid,'name':name,'color':color})
+        else:
+            for oid,uid in c.execute("""
+                    SELECT occurrence_id,user_id FROM occurrence_users
+                    WHERE occurrence_id IN (SELECT value FROM json_each(?))
+                    ORDER BY occurrence_id,user_id""",(ids,)):
+                members[oid].append(uid)
+        for oid,step,done in c.execute("""
+                SELECT occurrence_id,step,done FROM task_steps
+                WHERE occurrence_id IN (SELECT value FROM json_each(?))
+                ORDER BY occurrence_id,rowid""",(ids,)):
+            steps[oid].append([step,done])
+        for row in batch:
+            yield row,members[row['id']],steps[row['id']]
+
+
+def occurrence_revision(c,row,*,members=None,steps=None,legacy_text=False,freshness_memo=None):
     fields=('id','task_id','day','slot','title','description','routine_name','start_time',
             'due_time','routine_position','position','mode','completed_at','completed_by','archived','catalog_key','catalog_snapshot','custody_snapshot')
     # Preserve snapshot field ordering; authorization freshness is bound below.
@@ -345,7 +375,7 @@ def occurrence_revision(c,row,*,members=None,legacy_text=False,freshness_memo=No
     if 'undo_revision' in row.keys() and row['undo_revision'] is not None:
         fields += ('undo_revision',)
     if members is None:members=[r[0] for r in c.execute('SELECT user_id FROM occurrence_users WHERE occurrence_id=? ORDER BY user_id',(row['id'],))]
-    steps=[list(r) for r in c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(row['id'],))]
+    if steps is None:steps=[list(r) for r in c.execute('SELECT step,done FROM task_steps WHERE occurrence_id=? ORDER BY rowid',(row['id'],))]
     from .task_text import operational_snapshot
     values = [operational_snapshot(row[f]) if f=='catalog_snapshot' and not legacy_text else row[f] for f in fields]
     from .task_freshness import revision as task_revision

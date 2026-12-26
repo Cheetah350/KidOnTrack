@@ -87,10 +87,13 @@ def _verify(key, session, token, now, expected_version=1, *, allow_expired=False
         return None
 
 
+def _ordinary_pending(row, period):
+    return not row['completed_at'] and not row['custody_snapshot'] and not period
+
+
 def _eligible(c, row):
     return (
-        not row['completed_at'] and not row['custody_snapshot']
-        and not custody_enabled(c, row['task_id'])
+        _checklist_eligible(c, row)
         and not c.execute(
             'SELECT 1 FROM task_steps WHERE occurrence_id=? AND done=0', (row['id'],)
         ).fetchone()
@@ -104,7 +107,7 @@ def _steps(c, occurrence):
 
 
 def _checklist_eligible(c, row):
-    return not row['completed_at'] and not row['custody_snapshot'] and not custody_enabled(c,row['task_id'])
+    return _ordinary_pending(row,custody_enabled(c,row['task_id']))
 
 
 def _checklist_apply(c,key,session,op,user,now,current):
@@ -556,8 +559,9 @@ def router(actor, cookie):
             freshness_memo={}
             projection_groups=_projection_groups(c,rows,u['id'],first,last)
             from . import task_text
-            for row in rows:
-                revision = db.occurrence_revision(c, row,freshness_memo=freshness_memo)
+            period_tasks={}
+            for row,members,steps in db.occurrence_details(c,rows):
+                revision = db.occurrence_revision(c,row,members=members,steps=steps,freshness_memo=freshness_memo)
                 item = {k: row[k] for k in (
                     'id', 'day', 'title', 'catalog_key', 'catalog_snapshot',
                     'due_time', 'completed_at', 'completed_by', 'description')}
@@ -567,11 +571,17 @@ def router(actor, cookie):
                 item['reward_counted']=bool(row['completed_at'] and row['completed_by']==u['id'] and row['day']<=str(first))
                 if row['id'] in projection_groups:
                     item['custody_group']=projection_groups[row['id']]
-                item['grant'] = _grant(key, session, row, revision, expires) if _eligible(c, row) else None
-                item['steps'] = _steps(c,row['id'])
-                item['checklist_grant'] = (_grant(key,session,row,revision,expires,version=3)
-                    if item['steps'] and _checklist_eligible(c,row) else None)
-                if row['custody_snapshot'] and not row['completed_at'] and custody_enabled(c,row['task_id']):
+                # Read only within this transaction. Replay always checks live state.
+                tid=row['task_id']
+                if tid not in period_tasks:
+                    period_tasks[tid]=custody_enabled(c,tid)
+                ordinary=_ordinary_pending(row,period_tasks[tid])
+                item['steps']=[{'step':name,'done':bool(done)} for name,done in steps]
+                item['grant']=(_grant(key,session,row,revision,expires)
+                    if ordinary and all(done for _,done in steps) else None)
+                item['checklist_grant']=(_grant(key,session,row,revision,expires,version=3)
+                    if ordinary and steps else None)
+                if row['custody_snapshot'] and not row['completed_at'] and period_tasks[tid]:
                     custody_revision=_custody_revision(c,row,u['id'],custody_memo,freshness_memo=freshness_memo)
                     if item['steps']:
                         item['checklist_grant']=_grant(key,session,row,custody_revision,expires,version=7)
@@ -605,6 +615,7 @@ def router(actor, cookie):
                         _routine_revision(row),expires,version=11)})
             if len(routines)>100:
                 raise HTTPException(413,'Too many routines for offline window')
+            readiness_memo={}
             for event in events:
                 if event['material']:
                     revision=_event_revision(c,event)
@@ -612,7 +623,7 @@ def router(actor, cookie):
                         material['grant']=_packing_grant(key,session,event,material,expires,revision)
                 event['readiness']=[]
                 for anchor,version in offline_readiness.ANCHORS.items():
-                    state=offline_readiness.describe(c,event,anchor,db.TZ)
+                    state=offline_readiness.describe(c,event,anchor,db.TZ,custody_memo=readiness_memo)
                     if state and str(first)<=state['day']<=str(last):
                         revision=state.pop('revision')
                         state['grant']=None if state['ready'] else _grant(key,session,event,revision,expires,version)

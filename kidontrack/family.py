@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS holiday_changes(id INTEGER PRIMARY KEY,profile_id INT
 CREATE TABLE IF NOT EXISTS holiday_observations(profile_id INTEGER NOT NULL REFERENCES school_profiles(id),external_key TEXT NOT NULL,profile_hash TEXT NOT NULL,source_data TEXT NOT NULL,seen TEXT NOT NULL,PRIMARY KEY(profile_id,external_key));
 CREATE TABLE IF NOT EXISTS history_log(id INTEGER PRIMARY KEY,entity TEXT NOT NULL,entity_id INTEGER NOT NULL,child_id INTEGER,changed TEXT NOT NULL,data TEXT NOT NULL,action TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_history_entity ON history_log(entity,entity_id,id);
+CREATE INDEX IF NOT EXISTS idx_history_child_id ON history_log(child_id,id);
 CREATE TABLE IF NOT EXISTS subject_material(child_id INTEGER NOT NULL REFERENCES users(id),subject TEXT NOT NULL,items TEXT NOT NULL,PRIMARY KEY(child_id,subject));
 CREATE TABLE IF NOT EXISTS family_notes(id INTEGER PRIMARY KEY,child_id INTEGER NOT NULL REFERENCES users(id),author INTEGER NOT NULL REFERENCES users(id),body TEXT NOT NULL,kind TEXT NOT NULL,created TEXT NOT NULL,resolved INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS event_options(event_id INTEGER PRIMARY KEY REFERENCES events(id),data TEXT NOT NULL);
@@ -983,7 +984,7 @@ def router(actor,parent):
             current=b.model_dump(mode='json')
             current=preserve(raw,current)
             if raw.get('steps',[])!=current.get('steps',[]):current=bump(current)
-            store(c,'task_options','task_id',id,current);db.sync_pending(c)
+            store(c,'task_options','task_id',id,current);db.sync_pending(c,task_id=id)
         return {'ok':True}
     from . import free_text,task_text
     free_text.register(r,parent)
@@ -999,7 +1000,7 @@ def router(actor,parent):
             task=c.execute('SELECT title,description FROM tasks WHERE id=? AND active=1',(id,)).fetchone()
             if not task:err('Unknown task',404)
             options=task_text.change(task,opts(c,'task_options','task_id',id),lang,b)
-            store(c,'task_options','task_id',id,options);db.sync_pending(c)
+            store(c,'task_options','task_id',id,options);db.sync_pending(c,task_id=id)
             return task_text.state(task,options)
     @r.get('/task-options/{id}')
     def get_task_opts(id:int,u=Depends(parent)):

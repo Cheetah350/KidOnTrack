@@ -847,7 +847,7 @@ def router(actor,parent):
                 c.execute('DELETE FROM task_context WHERE task_id=? AND child_id=?',(id,b.child_id))
             else:
                 c.execute('INSERT INTO task_context VALUES(?,?,?) ON CONFLICT(task_id,child_id) DO UPDATE SET home_id=excluded.home_id WHERE task_context.home_id IS NOT excluded.home_id',(id,b.child_id,b.home_id))
-            db.sync_pending(c)
+            db.sync_pending(c,task_id=id)
         return {'ok':True}
     @r.get('/catalog')
     def catalog(u=Depends(actor)):

@@ -327,10 +327,16 @@ def delete_routine(id:int,u=Depends(parent)):
     return {'ok':True}
 @app.get('/api/tasks')
 def tasks(u=Depends(parent)):
-    with db.tx() as c:
+    with db.tx(snapshot=True) as c:
+        assignments=defaultdict(list)
+        for tid,uid in c.execute('SELECT task_id,user_id FROM assignments ORDER BY task_id,user_id'):
+            assignments[tid].append(uid)
         rows=[]
         for t in c.execute('SELECT * FROM tasks ORDER BY active DESC,routine_id,position,id'):
-            a=dict(t); a['days']=list(map(int,a['days'].split(','))) if a['days'] else []; a['user_ids']=[r[0] for r in c.execute('SELECT user_id FROM assignments WHERE task_id=? ORDER BY user_id',(t['id'],))]; rows.append(a)
+            a=dict(t)
+            a['days']=list(map(int,a['days'].split(','))) if a['days'] else []
+            a['user_ids']=assignments[t['id']]
+            rows.append(a)
         return rows
 def save_task(b,id,owner=None):
     with db.tx(True) as c:
@@ -378,7 +384,7 @@ def save_task(b,id,owner=None):
             c.execute('DELETE FROM assignments WHERE task_id=? AND user_id NOT IN (SELECT value FROM json_each(?))',(id,json.dumps(b.user_ids)))
         c.execute('UPDATE tasks SET catalog_key=? WHERE id=?',(b.catalog_key,id))
         c.execute('DELETE FROM task_context WHERE task_id=? AND child_id NOT IN (SELECT value FROM json_each(?))',(id,json.dumps(b.user_ids)))
-        c.executemany('INSERT INTO assignments VALUES(?,?) ON CONFLICT(task_id,user_id) DO NOTHING',[(id,uid) for uid in b.user_ids]); db.sync_pending(c); return {'id':id}
+        c.executemany('INSERT INTO assignments VALUES(?,?) ON CONFLICT(task_id,user_id) DO NOTHING',[(id,uid) for uid in b.user_ids]); db.sync_pending(c,task_id=id); return {'id':id}
 @app.post('/api/tasks')
 def create_task(b:TaskIn,u=Depends(parent)): return save_task(b,None)
 @app.put('/api/tasks/{id}')
@@ -387,7 +393,7 @@ def update_task(id:int,b:TaskIn,u=Depends(parent)): return save_task(b,id)
 def delete_task(id:int,u=Depends(parent)):
     with db.tx(True) as c:
         if not c.execute('UPDATE tasks SET active=0 WHERE id=?',(id,)).rowcount: fail('Tâche introuvable',404)
-        db.sync_pending(c)
+        db.sync_pending(c,task_id=id)
     return {'ok':True}
 @app.post('/api/personal')
 def personal(b:PersonalIn,u=Depends(actor)):
@@ -396,19 +402,24 @@ def personal(b:PersonalIn,u=Depends(actor)):
     return save_task(TaskIn(routine_id=b.routine_id,title=b.title,due_time=b.due_time,start_date=b.day,recurrence='once',user_ids=[u['id']]),None,u['id'])
 @app.get('/api/occurrences')
 def occurrences(day:date|None=None,user_id:int|None=None,u=Depends(actor)):
-    ds=(day or date.fromisoformat(db.today())).isoformat()
-    if ds>db.today(): fail('Historique limité à aujourd’hui')
+    today=db.today()
+    ds=day.isoformat() if day else today
+    if ds>today: fail('Historique limité à aujourd’hui')
     if u['role']=='child': user_id=u['id']
-    with db.tx() as c:
+    with db.tx(snapshot=True) as c:
         query='SELECT o.*,t.personal_owner,u.name completed_by_name FROM occurrences o JOIN tasks t ON t.id=o.task_id LEFT JOIN users u ON u.id=o.completed_by WHERE o.day=? AND o.archived=0'; params=[ds]
         if user_id is not None: query+=' AND EXISTS(SELECT 1 FROM occurrence_users ou WHERE ou.occurrence_id=o.id AND ou.user_id=?)'; params.append(user_id)
         query+=' ORDER BY o.routine_position,o.position,o.due_time IS NULL,o.due_time,o.id'; result=[]
-        for r in c.execute(query,params):
+        memo={}
+        for r,members,steps in db.occurrence_details(c,c.execute(query,params),public_members=True):
             item=dict(r)
-            item['members']=[dict(x) for x in c.execute('SELECT u.id,u.name,u.color FROM occurrence_users ou JOIN users u ON u.id=ou.user_id WHERE ou.occurrence_id=? ORDER BY u.id',(r['id'],))]
-            item['revision']=db.occurrence_revision(c,r,members=[m['id'] for m in item['members']])
+            item['members']=members
+            item['revision']=db.occurrence_revision(c,r,members=[m['id'] for m in members],
+                                                    steps=steps,freshness_memo=memo)
+            if u['role']=='child' and ds==today and not r['completed_at']:
+                item['steps']=[{'step':name,'done':bool(done)} for name,done in steps]
             result.append(item)
-        return {'day':ds,'today':db.today(),'timezone':str(db.TZ),'items':result}
+        return {'day':ds,'today':today,'timezone':str(db.TZ),'items':result}
 @app.put('/api/occurrences/{id}')
 def complete(id:int,b:Done,u=Depends(actor)):
     with db.tx(True) as c:
