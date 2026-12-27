@@ -49,13 +49,21 @@ public final class NativeSignedSetupDeviceTest extends TestCase {
         try {
             instrumentation.waitForIdleSync();
             AtomicBoolean setup = new AtomicBoolean(false);
+            AtomicBoolean camera = new AtomicBoolean(false), paste = new AtomicBoolean(false),
+                    manual = new AtomicBoolean(false);
             instrumentation.runOnMainSync(() -> {
                 setup.set(hasSetupField(activity.findViewById(android.R.id.content)));
-                assertTrue(activity.findViewById(R.id.scan_code).isEnabled());
-                assertTrue(activity.findViewById(R.id.paste_code).isEnabled());
-                assertTrue(activity.findViewById(R.id.manual_ca).isEnabled());
+                View scanCode = activity.findViewById(R.id.scan_code);
+                View pasteCode = activity.findViewById(R.id.paste_code);
+                View certificate = activity.findViewById(R.id.manual_ca);
+                camera.set(scanCode != null && scanCode.isEnabled());
+                paste.set(pasteCode != null && pasteCode.isEnabled());
+                manual.set(certificate != null && certificate.isEnabled());
             });
             assertTrue("Actual setup view must expose the invitation field", setup.get());
+            assertTrue("Scan button is available", camera.get());
+            assertTrue("Paste button is available", paste.get());
+            assertTrue("Manual certificate is available", manual.get());
             assertTrue(NativeState.prefs(target).getBoolean("native_shell_profile", false));
             assertFalse(NativeState.prefs(target).contains("origin"));
         } finally {

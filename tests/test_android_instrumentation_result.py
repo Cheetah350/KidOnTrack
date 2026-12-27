@@ -25,3 +25,14 @@ def test_pretty_runner_output_seen_in_ci_is_not_proof_of_completion():
     with pytest.raises(RuntimeError):
         verify(pretty, 4)
     verify('INSTRUMENTATION_RESULT: stream=\n' + pretty + '\nINSTRUMENTATION_CODE: -1\n', 4)
+
+
+def test_diagnostics_never_copy_instrumentation_messages():
+    text = ('INSTRUMENTATION_STATUS: test=testFreshSignedSetup\n'
+            'java.lang.NullPointerException: private-fixture\n'
+            ' at org.kidontrack.app.MainActivity.configure(MainActivity.java:112)\n')
+    with pytest.raises(RuntimeError) as error:
+        verify(text, 4)
+    assert 'testFreshSignedSetup' in str(error.value)
+    assert 'MainActivity#112' in str(error.value)
+    assert 'private-fixture' not in str(error.value)
