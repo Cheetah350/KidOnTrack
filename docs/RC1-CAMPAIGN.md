@@ -1,5 +1,19 @@
 # Journal de qualification RC1
 
+## Installation familiale après `7ba72aa`
+
+| Parcours | Preuve de développement | Limites restantes |
+|---|---|---|
+| Windows | Deux rôles compilés en Release avec le SDK .NET 10. Cible x64 et nouvel assistant Inno testé par la recette Windows. | Avertissement de compilation WindowsBase/WebView2 observé sous Linux. Vérifier l’interface, la confiance et le démarrage sur PC réel. |
+| Debian et DSM | Deux paquets AMD64 construits sur un kit réel du commit intermédiaire `69a31e0`, extraits puis vérifiés. Construction des paquets depuis les kits dans la recette CI. | DSM et le moteur système du gestionnaire Linux sont simulés dans les tests de cycle de vie. Contrôler les permissions, polkit et les mises à niveau sur matériel. |
+| HTTPS | Conteneur AMD64 isolé sans réseau externe, limite demandée de 256 Mio, création d’identité et contrôle du service par TLS avec vérification IP. Le build local fournit le certificat du proxy à pip et npm par un montage temporaire BuildKit. | Ni compatibilité de l’ancien noyau ni confiance des téléphones prouvées. Le proxy DSM reste à préparer. |
+| Premier parent | Base SQLite jetable, concurrence, expiration, essais limités, permissions du marqueur, création unique et refus du rejeu. Chromium atteint le guide en sept étapes avec cookie Secure sur localhost. | Windows conserve la création locale dans le serveur. Aucune invitation à saisir sur un site externe. |
+| Ergonomie | Les 34 choix de langue passent à 320 px. Quatre langues principales vérifiées jusqu’à 1920 px. Axe ne relève aucune violation des règles WCAG A/AA automatisées ciblées sur le formulaire et le diagnostic des vues contrôlées. | Les nouveaux textes web se replient en anglais pour les langues bêta. Les assistants des paquets sont bilingues FR/EN. Lecteurs d’écran et compréhension par des parents à tester. |
+
+Le diagnostic réservé au parent administrateur affiche la version, les appareils associés et l’espace disponible. La date de certificat concerne le HTTPS direct géré par Linux. Le navigateur ne redémarre jamais le serveur et ne restaure aucune base. Les invitations existantes restent à usage unique. La découverte locale demeure facultative. Les captures proviennent de Chromium sur une base fictive.
+
+[Guide et maintenance](INSTALL.md) · [Critères INS-01 à INS-06](SPECIFICATION.md) · [Recette à exécuter](PHYSICAL-ACCEPTANCE.md)
+
 ## Campagne famille
 
 La décision du propriétaire après `fcd11450cb37f8ab159f5fcf951f8b5af2673691` lève le gel fonctionnel. La branche de travail et les conditions de publication restent inchangées. Les mesures et résultats des campagnes précédentes sont conservés ci-dessous avec leur périmètre.

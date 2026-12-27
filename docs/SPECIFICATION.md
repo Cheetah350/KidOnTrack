@@ -1,5 +1,18 @@
 # KidOnTrack — Cahier des charges évolutif
 
+## RC1 · Installation familiale
+
+| Réf. | Critère d’acceptation | Contrôle associé |
+|---|---|---|
+| INS-01 | Choisir le serveur, le client ou les deux sur un PC Windows x64. Refuser les collisions et expliquer une installation partielle. | `test_windows_installer.py`, `windows_installer_acceptance.ps1`, essai utilisateur Windows |
+| INS-02 | Sur DSM, contrôler l’image et conserver les dossiers existants. Sur Debian AMD64/ARM64, permettre une installation graphique ou en terminal et le passage de localhost au partage privé. | `test_synology_spk.py`, `test_linux_install.py`, `accept_kit.sh`, essais physiques |
+| INS-03 | Créer exactement un premier parent avec un code temporaire, sans secret dans l’adresse. Fermer cette voie après création et conserver les comptes préexistants. | `test_first_installation.py`, `test_guided_docker.py`, `browser_installation.py` |
+| INS-04 | Distinguer ordinateur seul et réseau privé. Vérifier la chaîne HTTPS et l’adresse, signaler l’expiration, demander l’accord avant remplacement et rétablir la confiance sur chaque appareil. | `check_private_https.sh`, tests Linux, essai TLS et QR physique |
+| INS-05 | Afficher un diagnostic réservé au parent administrateur, guider vers la sauvegarde, garder la base précédente, vérifier les restaurations et invalider les sessions restaurées. | Tests serveur, Linux, DSM et guide de recette |
+| INS-06 | Proposer les guides depuis les deux pages d’accueil, vérifier la création du compte à 320 px dans 34 langues et mesurer le temps jusqu’à la première tâche. | `browser_installation.py`, [recette physique](PHYSICAL-ACCEPTANCE.md) |
+
+Les objectifs de temps seront mesurés avec des parents sur des installations vierges. La confiance HTTPS et les droits locaux demeurent des décisions explicites de la personne qui administre l’appareil.
+
 ## RC1 · Familles et autonomie
 
 Décision du propriétaire après `fcd1145`. Le gel fonctionnel est levé. Le périmètre de distribution reste inchangé.

@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Installation familiale.** Après `7ba72aa`, intégration des assistants et générateurs, du premier compte protégé, de la maintenance et des [guides illustrés](INSTALL.md). [Matrice et limites](RC1-CAMPAIGN.md). Les paquets de développement ne sont ni signés pour la production ni qualifiés sur le matériel des familles.
+
 **RC1 · Expérience familiale.** À partir de `fcd1145`, le propriétaire a levé le gel fonctionnel. Choix de présentation par compte, sept étapes de configuration et navigation responsive intégrés. [Journal et essais](RC1-CAMPAIGN.md#campagne-famille). La validation sur appareils physiques, H02-01, les revues humaines, les droits et les signatures restent ouverts. Aucune publication.
 
 **RC1 · Campagne après H02.** [Journal, matrices, mesures et validation](RC1-CAMPAIGN.md). Correction des intentions partagées, de la révocation en attente de transaction et de l’effacement local. Lectures groupées, nouvelle présentation de la journée, calendrier, accessibilité et relecture assistée des 34 langues. La répétition physique H02 reste bloquante. Aucun accord de publication.
