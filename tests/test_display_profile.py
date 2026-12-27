@@ -1,5 +1,6 @@
 """Presentation is an optional parent choice, independent of permissions and age data."""
 from contextlib import closing, contextmanager
+import secrets
 import sqlite3
 
 from fastapi.testclient import TestClient
@@ -17,7 +18,8 @@ def account(parent, uid):
 def test_parent_choice_survives_login_pairing_and_legacy_edits(clients, monkeypatch):
     parent = clients
     body = {'username': 'alex', 'name': 'Alex', 'display_profile': '5-7'}
-    result = parent.post('/api/users', json={**body, 'password': 'child-secret-123'})
+    password = secrets.token_urlsafe(24)
+    result = parent.post('/api/users', json={**body, 'password': password})
     assert result.status_code == 200
     user = result.json()
     assert user['display_profile'] == '5-7'
@@ -25,7 +27,7 @@ def test_parent_choice_survives_login_pairing_and_legacy_edits(clients, monkeypa
     assert user == account(parent, uid)
     assert parent.get('/api/me').json()['user']['display_profile'] == 'default'
     with TestClient(module.app, headers={'X-KidOnTrack': '1'}) as actor:
-        login = actor.post('/api/login', json={'username': 'alex', 'password': 'child-secret-123'})
+        login = actor.post('/api/login', json={'username': 'alex', 'password': password})
         assert login.json()['user']['display_profile'] == '5-7'
         assert actor.get('/api/me').json()['user'] == user
 

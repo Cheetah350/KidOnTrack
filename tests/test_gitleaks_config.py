@@ -96,3 +96,11 @@ def test_public_upstream_test_source_blob_exception_is_exact():
     assert not line_rule.fullmatch(lines[0].replace(identity, '0' * 40))
     assert not line_rule.fullmatch(lines[0].replace(member, 'other.py'))
     assert not line_rule.fullmatch(lines[0] + ' # unrelated content')
+
+
+def test_display_profile_fixture_reviews_are_history_only():
+    """Only the two original TestClient lines, never an entire path or future change."""
+    entries = [line.strip() for line in (ROOT / '.gitleaksignore').read_text().splitlines()
+               if line.strip() and not line.startswith('#')]
+    commit = 'ada4f51bb6fdaadc82e0469a405ba8cca92a8b90'
+    assert entries == [f'{commit}:tests/test_display_profile.py:generic-api-key:{n}' for n in (20, 28)]
