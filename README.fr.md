@@ -10,6 +10,8 @@ Le cartable, la gourde, les affaires de piscine… Avec **KidOnTrack**, chaque e
 
 > La première version, **v0.9RC1**, est en préparation. Attendez la fin des essais avant de lui confier le quotidien de votre famille.
 
+[**Installer KidOnTrack chez moi**](docs/INSTALL.md#français) · [Rejoindre ma famille](docs/INSTALL.md#ajouter-un-appareil)
+
 <p align="center">
   <a href="docs/screenshots/family/day-fr.png"><img src="docs/screenshots/family/day-fr.png" width="100%" alt="Alex retrouve son cartable à préparer, puis les autres étapes de sa journée"></a>
 </p>
@@ -84,12 +86,20 @@ Alex a cours de maths lundi et Lou a piano à 16 h. Affichez les deux enfants en
 
 </details>
 
+## Sur quel appareil voulez-vous commencer ?
+
+| [PC Windows](docs/INSTALL-WINDOWS.md) | [NAS Synology](docs/INSTALL-SYNOLOGY.md) | [Linux ou Raspberry Pi](docs/INSTALL-LINUX.md) |
+|:---:|:---:|:---:|
+| Héberger la famille ou rejoindre une installation existante | Installer depuis le Centre de paquets avec l’aide de la personne qui gère le NAS | Démarrer sur cet ordinateur, puis partager avec les téléphones |
+
+Les guides présentent les installateurs en cours d’essai. [Voir la création du premier compte parent en images](docs/INSTALL.md#créer-votre-compte-parent).
+
 ## Ce qu’il faut à la maison
 
 - Un appareil qui reste allumé pour héberger KidOnTrack, par exemple un PC Windows, un NAS Synology ou QNAP, un ordinateur Linux avec Docker ou un Raspberry Pi 64 bits.
 - Un téléphone, une tablette ou un ordinateur avec un navigateur récent. Sur iPhone et iPad, l’application web s’ajoute à l’écran d’accueil depuis Safari.
 - Une adresse locale en HTTPS reconnue par chaque appareil. Une fois la configuration terminée, les routines de base fonctionnent sans Internet.
 
-[Guide d’installation](docs/INSTALL.md) · [Connexion sécurisée](docs/LOCAL-HTTPS.md) · [Galerie](docs/GALLERY.md#français) · [Licence AGPL 3.0](LICENSE)
+[Guide d’installation](docs/INSTALL.md#français) · [Connexion sécurisée](docs/LOCAL-HTTPS.md) · [Galerie](docs/GALLERY.md#français) · [Licence AGPL 3.0](LICENSE)
 
 <sub>Captures de l’application avec une famille fictive. Les appareils visés restent à valider en conditions réelles.</sub>

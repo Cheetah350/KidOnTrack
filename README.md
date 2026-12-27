@@ -10,6 +10,8 @@ Pack the school bag, fill the water bottle, find the swimming kit. With **KidOnT
 
 > The first version, **v0.9RC1**, is still being tested. Please wait for testing to finish before relying on it for your family’s daily routine.
 
+[**Set up KidOnTrack at home**](docs/INSTALL.md) · [Join my family](docs/INSTALL.md#add-a-device)
+
 <p align="center">
   <a href="docs/screenshots/family/day-en.png"><img src="docs/screenshots/family/day-en.png" width="100%" alt="Alex sees the school bag first, then the rest of the day"></a>
 </p>
@@ -83,6 +85,14 @@ Alex has maths on Monday and Lou has piano at 4 pm. See both children together t
 </p>
 
 </details>
+
+## Where would you like to start?
+
+| [Windows PC](docs/INSTALL-WINDOWS.md#first-family-pc) | [Synology NAS](docs/INSTALL-SYNOLOGY.md#guided-installation-for-families) | [Linux or Raspberry Pi](docs/INSTALL-LINUX.md#english) |
+|:---:|:---:|:---:|
+| Host your family or join an existing home server | Use Package Center with help from the person managing your NAS | Start on this computer and share with phones later |
+
+These guides cover installers currently in testing. [See how to create your first parent account](docs/INSTALL.md#create-a-parent-account).
 
 ## What you’ll need at home
 

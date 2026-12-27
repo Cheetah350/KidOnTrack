@@ -68,7 +68,7 @@ You need an Intel/AMD x86-64 Synology model that supports Container Manager (or 
 
 ### Import the image and use a project
 
-1. [Download and extract the RC1 kit](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip).
+1. [Verify the exact test kit](INSTALL-RC1.md) before extraction.
 2. In DSM, open Package Center and check that Container Manager is available for your model. Install it if appropriate on your **test NAS**.
 3. In **Container Manager → Image → Action → Import → Add from file**, select the extracted **kidontrack-v0.9RC1-amd64.tar**. This is a Docker image, not a container settings export. The resulting tag should be **kidontrack:0.9.0-rc1**.
 4. Copy docker-compose.yml and .env.example into a new private project folder. Copy the example to .env and set MYROUTINE_ORIGIN to your actual private HTTPS address. Create a new data folder, writable only by container UID/GID 10001. In a terminal, from that folder: `sudo chown 10001:10001 data && sudo chmod 700 data`. Do not change permissions of existing folders.
@@ -87,7 +87,7 @@ sudo docker exec -it kidontrack python -m kidontrack.cli init-admin --username a
 
 Il faut un NAS Synology Intel/AMD x86-64 compatible Container Manager (ou l'ancien paquet Docker) et un accès HTTPS privé.
 
-1. [Télécharger et décompresser le kit RC1](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip).
+1. [Vérifiez le kit d’essai correspondant au commit](INSTALL-RC1.md) avant extraction.
 2. Vérifier la disponibilité de Container Manager dans le Centre de paquets de DSM sur le NAS de test.
 3. Dans **Container Manager → Image → Action → Importer → Ajouter depuis un fichier**, sélectionner **kidontrack-v0.9RC1-amd64.tar**. Il s'agit d'une image Docker, pas d'un export de paramètres de conteneur. Vérifier le nom **kidontrack:0.9.0-rc1**.
 4. Copier docker-compose.yml et .env.example dans un nouveau dossier de projet privé. Copier l'exemple en .env et renseigner l'adresse HTTPS privée exacte dans MYROUTINE_ORIGIN. Créer un dossier data neuf, accessible à l'UID/GID 10001 du conteneur. Depuis le dossier du projet, en terminal : `sudo chown 10001:10001 data && sudo chmod 700 data`. Ne pas modifier les permissions d'un dossier existant.

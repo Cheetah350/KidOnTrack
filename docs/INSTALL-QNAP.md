@@ -8,7 +8,7 @@
 
 You need a compatible QNAP Intel/AMD x86-64 NAS with Container Station, plus private HTTPS access. This kit is not a QPKG package.
 
-1. [Download and extract the RC1 kit](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip).
+1. [Verify the exact test kit](INSTALL-RC1.md) before extraction.
 2. Open **App Center → Container Station**. Under **Images → Import**, choose the extracted **kidontrack-v0.9RC1-amd64.tar** and confirm the image tag **kidontrack:0.9.0-rc1**. If the UI rejects the Docker archive, use `sudo docker load -i kidontrack-v0.9RC1-amd64.tar` in an authorized terminal.
 3. Place the supplied Compose file in a fresh private project directory. Make a data folder writable by UID/GID 10001 (`sudo chown 10001:10001 data && sudo chmod 700 data` from the directory). Copy .env.example to .env and set the exact private HTTPS origin.
 4. In Container Station, **Applications → Create** uses Compose YAML. The GUI may resolve relative paths and environment variables differently from Compose on a terminal. If you cannot choose the correct working directory and .env, use the [Docker terminal helper](INSTALL-DOCKER.md) instead. If using the GUI, set the bind mount to the absolute path of the new private data folder and supply the exact origin in the service environment. Retain all other settings including the local-only port and secure cookies. Use the existing imported image.
@@ -26,7 +26,7 @@ For a fresh installation with Compose available, the alternative is to copy the 
 
 Il faut un NAS QNAP Intel/AMD x86-64 compatible Container Station et un accès HTTPS privé. Le kit n'est pas un paquet QPKG.
 
-1. [Télécharger et décompresser le kit RC1](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip).
+1. [Vérifiez le kit d’essai correspondant au commit](INSTALL-RC1.md) avant extraction.
 2. Ouvrir **App Center → Container Station**, puis **Images → Importer**. Sélectionner **kidontrack-v0.9RC1-amd64.tar** et vérifier le tag **kidontrack:0.9.0-rc1**. Si l'interface refuse l'archive, utiliser `sudo docker load -i kidontrack-v0.9RC1-amd64.tar` dans un terminal autorisé.
 3. Placer le fichier Compose dans un dossier de projet privé neuf. Créer data, accessible à l'UID/GID 10001 (`sudo chown 10001:10001 data && sudo chmod 700 data` depuis le dossier). Copier .env.example en .env et renseigner l'adresse HTTPS privée exacte.
 4. Dans Container Station, **Applications → Créer** permet d'utiliser le YAML Compose. L'interface peut interpréter différemment les chemins et variables ; si le dossier de travail et le .env ne peuvent pas être sélectionnés, utiliser plutôt [l'assistant en terminal](INSTALL-DOCKER.md#français). Avec l'interface, remplacer le chemin relatif du dossier data par son chemin absolu et renseigner l'origine exacte dans l'environnement du service, en conservant les autres réglages (port local, cookies sécurisés).

@@ -1,47 +1,77 @@
-# Getting started / Installer KidOnTrack
+# Getting started · Installer KidOnTrack
 
-[English home](../README.md) · [Accueil français](../README.fr.md)
+[English home](../README.md) · [Accueil français](../README.fr.md) · [Guide en français](#français)
 
 ## English
 
-**RC1 is in preparation.** The following procedure describes an AMD64 development kit. Use only synthetic data until the exact release package and platform have passed acceptance; the final public packages are not approved yet.
+**Testing only.** These guides describe the new installers under evaluation. Wait for a verified release before entering family information. Use fictional names and tasks for trials.
 
-KidOnTrack is a family app you host on your own compatible computer or NAS. The installation kit contains an already-built AMD64 Docker image, configuration and a first-time setup helper. You do not need to install Python or Node.js or build the application.
+### Which device stays at home?
 
-1. [Download the installation kit](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip) and extract it.
-2. Follow the [Synology](INSTALL-SYNOLOGY.md), [QNAP](INSTALL-QNAP.md) or [Docker](INSTALL-DOCKER.md) guide.
-3. Create your parent account and open the private HTTPS address on your family's devices.
+Choose one computer to hold your family’s schedule. You’ll need it running whenever you sign in, change settings or sync. If someone has set it up already, ask them for an invitation and skip to [Add a device](#add-a-device).
 
-The kit requires a compatible Linux x86-64/AMD64 host with Docker and Compose. ARM models are not covered. It is not a native SPK or QPKG app-store package: private HTTPS and the first administrator still need setup. Older NAS hardware must be validated on the device.
+| I have… | Where to start |
+|---|---|
+| A Windows PC | [Windows setup](INSTALL-WINDOWS.md#first-family-pc) · Choose **Server and client** for your first PC, or **Client only** to join. |
+| A Synology NAS | [Synology Package Center](INSTALL-SYNOLOGY.md#guided-installation-for-families) · Ask your NAS administrator to prepare a secure private address first. |
+| A Linux computer or Raspberry Pi | [Debian, Ubuntu or Raspberry Pi OS](INSTALL-LINUX.md#english) · Open **KidOnTrack** after installing the package. |
+| Another Docker host or QNAP | [Docker](INSTALL-DOCKER.md) · [QNAP](INSTALL-QNAP.md) · Ask the person managing the server to prepare the installation. |
 
-### On iPhone and iPad (RC1 target)
+### Create a parent account
 
-Use Safari to open the trusted private HTTPS address, then Share → Add to Home Screen. Open the installed PWA and complete association there, not only in the browser tab. Complete initial synchronization online before relying on cached planning. Storage, Web Push permissions and background delivery must be validated on the actual device. The native iOS app and widgets are planned for RC2; no App Store installation is needed for the PWA.
+On Windows, create the account in **KidOnTrack Server** and sign in. With guided setup on Linux, Synology or Docker, open the secure address shown by the installer and choose **First setup**. On a PC set up for local use only, use the address on that computer.
 
-### Other local server options
+<img align="right" width="220" src="screenshots/install/parent-en.png" alt="The first parent form asks for a temporary code, name, username and password">
 
-[Raspberry Pi (ARM64)](INSTALL-PI.md). Final ARM64 and Windows installation packages await acceptance.
+1. Enter the one-time setup code. It expires after 24 hours. If it’s lost, use the host guide above to replace it. Keep it private.
+2. Enter your name and choose a username, for example *camille*. Pick a different password with at least 12 characters. Save it in your password manager.
+3. Choose **Create my parent account**. Follow the family guide to add a child and a morning task. You can resume the guide later from Settings.
+4. Sign in again if asked. To check the server, open **Settings → KidOnTrack status**. Use **Backup** to save a protected copy on another device.
+
+If you already have accounts, sign in as usual. Keep existing folders if setup stops. Ask the administrator for help before starting over.
+
+<br clear="right">
+
+### Add a device
+
+Connect both devices to your private home network. Open the trusted HTTPS address on the new device. If a security warning appears, stop and [check the certificate](LOCAL-HTTPS.md). For iPhone or iPad, use Safari → Share → Add to Home Screen, then open the installed app.
+
+In **Devices**, choose the child and generate a one-time invitation. Use the link or QR on the intended device and check the child’s name. On iPhone and iPad, complete pairing inside the installed app. A parent uses a separate parent invitation. Finish the first sync online. Revoke a lost device in **Devices**.
 
 ## Français
 
-**RC1 est en préparation.** La procédure ci-dessous décrit un kit de développement AMD64. Utilisez uniquement des données fictives jusqu'à la validation du paquet exact et de la plateforme ; les paquets publics définitifs ne sont pas encore approuvés.
+**Essais uniquement.** Ces guides présentent les installateurs en cours de validation. Attendez la version vérifiée avant de saisir les données de vos enfants. Pour essayer, choisissez des prénoms et des tâches fictifs.
 
-KidOnTrack est une application familiale à héberger sur un ordinateur ou NAS compatible. Le kit inclut l'image Docker AMD64 déjà construite, la configuration et un assistant d'installation. Inutile d'installer Python ou Node.js ou de compiler l'application.
+### Quel appareil reste à la maison ?
 
-1. [Télécharger le kit](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip) et le décompresser.
-2. Suivre le guide [Synology](INSTALL-SYNOLOGY.md#français), [QNAP](INSTALL-QNAP.md#français) ou [Docker](INSTALL-DOCKER.md#français).
-3. Créer le compte parent et ouvrir l'adresse HTTPS privée sur les appareils de la famille.
+Choisissez un seul appareil pour garder le planning familial. Il doit être allumé pour vous connecter, modifier les réglages ou synchroniser les tâches. Si une personne a déjà installé KidOnTrack chez vous, demandez-lui une invitation et passez à [Ajouter un appareil](#ajouter-un-appareil).
 
-Le kit nécessite un système Linux x86-64/AMD64 compatible avec Docker et Compose. Les modèles ARM ne sont pas couverts. Ce n'est pas un paquet natif SPK ou QPKG ; il reste à configurer HTTPS privé et le premier compte. Les anciens NAS doivent être validés physiquement.
+| Vous avez… | Par où commencer |
+|---|---|
+| Un PC Windows | [Assistant Windows](INSTALL-WINDOWS.md) · Choisissez **Serveur et client sur ce PC** pour commencer ou **Client uniquement** pour rejoindre la famille. |
+| Un NAS Synology | [Centre de paquets Synology](INSTALL-SYNOLOGY.md) · Faites d’abord préparer une adresse privée sécurisée par la personne qui gère le NAS. |
+| Un ordinateur Linux ou un Raspberry Pi | [Debian, Ubuntu ou Raspberry Pi OS](INSTALL-LINUX.md) · Ouvrez **KidOnTrack** après avoir installé le paquet. |
+| Un autre serveur Docker ou QNAP | [Docker](INSTALL-DOCKER.md) · [QNAP](INSTALL-QNAP.md) · Confiez la préparation à la personne qui gère le serveur. |
 
-### Sur iPhone et iPad (objectif RC1)
+### Créer votre compte parent
 
-Dans Safari, ouvrez l'adresse HTTPS privée de confiance, puis Partager → Ajouter à l'écran d'accueil. Ouvrez la PWA installée et terminez l'association dans celle-ci, pas uniquement dans l'onglet du navigateur. Effectuez la première synchronisation en ligne avant d'utiliser le planning hors connexion. Le stockage, les autorisations Web Push et la livraison en arrière-plan doivent être validés sur l'appareil réel. L'application native iOS et ses widgets sont prévus pour RC2 ; aucun téléchargement App Store n'est requis pour la PWA.
+Sur Windows, créez votre compte dans **KidOnTrack Server** puis connectez-vous. Avec l’installation guidée Linux, Synology ou Docker, ouvrez l’adresse sécurisée indiquée et choisissez **Première installation**. Pour un PC configuré en usage individuel, ouvrez l’adresse sur ce même ordinateur.
 
-### Autres serveurs locaux
+<img align="right" width="220" src="screenshots/install/parent-fr.png" alt="Le formulaire du premier parent demande un code temporaire, un nom, un identifiant et un mot de passe">
 
-[Raspberry Pi ARM64](INSTALL-PI.md#français). Les paquets définitifs ARM64 et Windows attendent leur validation.
+1. Saisissez le code temporaire. Il sert une seule fois et expire au bout de 24 heures. Si vous l’avez perdu, suivez le guide de votre appareil pour le remplacer. Gardez-le confidentiel.
+2. Entrez votre nom et choisissez un identifiant, par exemple *camille*. Choisissez un mot de passe différent du code, avec au moins 12 caractères. Gardez-le dans votre gestionnaire de mots de passe.
+3. Cliquez sur **Créer mon compte parent**. L’assistant vous accompagne pour ajouter un enfant et une tâche du matin. Vous pourrez le reprendre dans les paramètres.
+4. Si l’application vous le demande, reconnectez-vous. Ouvrez **Paramètres → État de KidOnTrack** pour vérifier le serveur. La section **Sauvegarde** permet de conserver une copie à protéger sur un autre appareil.
 
-[Advanced installation, migration and rollback](INSTALL-RC1.md) · [Technical overview](TECHNICAL-OVERVIEW.md)
+Si vous avez déjà des comptes, connectez-vous comme d’habitude. En cas d’interruption, conservez vos dossiers et demandez de l’aide avant de recommencer.
 
-[Local HTTPS / HTTPS local — Windows development guide](LOCAL-HTTPS.md)
+<br clear="right">
+
+[![État du serveur, appareils associés, espace disponible et sauvegarde dans les paramètres](screenshots/install/status-fr.png)](screenshots/install/status-fr.png)
+
+### Ajouter un appareil
+
+Connectez les deux appareils au réseau privé de la maison. Ouvrez l’adresse HTTPS de la famille sur le nouvel appareil. Si un avertissement apparaît, arrêtez-vous et faites [vérifier le certificat](LOCAL-HTTPS.md). Sur iPhone et iPad, ouvrez Safari puis **Partager → Sur l’écran d’accueil**. Lancez l’application depuis son icône.
+
+Dans **Appareils**, sélectionnez l’enfant puis générez une invitation à usage unique. Utilisez le lien ou le QR sur l’appareil prévu. Vérifiez le prénom affiché. Sur iPhone et iPad, terminez l’association dans l’application installée. Pour un parent, utilisez l’invitation parent distincte. Laissez la première synchronisation se terminer en ligne. En cas de perte, révoquez l’appareil dans **Appareils**.
