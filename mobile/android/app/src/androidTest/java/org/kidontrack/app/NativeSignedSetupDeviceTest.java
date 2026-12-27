@@ -49,7 +49,12 @@ public final class NativeSignedSetupDeviceTest extends TestCase {
         try {
             instrumentation.waitForIdleSync();
             AtomicBoolean setup = new AtomicBoolean(false);
-            instrumentation.runOnMainSync(() -> setup.set(hasSetupField(activity.findViewById(android.R.id.content))));
+            instrumentation.runOnMainSync(() -> {
+                setup.set(hasSetupField(activity.findViewById(android.R.id.content)));
+                assertTrue(activity.findViewById(R.id.scan_code).isEnabled());
+                assertTrue(activity.findViewById(R.id.paste_code).isEnabled());
+                assertTrue(activity.findViewById(R.id.manual_ca).isEnabled());
+            });
             assertTrue("Actual setup view must expose the invitation field", setup.get());
             assertTrue(NativeState.prefs(target).getBoolean("native_shell_profile", false));
             assertFalse(NativeState.prefs(target).contains("origin"));

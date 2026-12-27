@@ -9,6 +9,7 @@ import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.Base64;
 import javax.net.ssl.*;
 
 public class NativePrivateCaContracts {
@@ -43,9 +44,62 @@ public class NativePrivateCaContracts {
             peer.join(6000);require(!peer.isAlive(),"fixture thread stopped");return accepted;
         }
     }
+    private static void qr(Path dir) throws Exception {
+        String host="192.168.1.12",origin="https://"+host+":8443";
+        byte[] der=Files.readAllBytes(dir.resolve("qr.der"));
+        String cert=Base64.getEncoder().encodeToString(der);
+        String qr="KOT1|"+origin+"|"+cert+"|",token="Ab_-".repeat(10)+"xyz";
+        NativeEnrollmentQr card=NativeEnrollmentQr.parse(Files.readString(dir.resolve("card.txt")));
+        require(card.trust.origin().equals(origin),"server generated card");
+        require(handshake(server(dir.resolve("card-server.p12")),card.trust.openHealth().getSSLSocketFactory(),host),
+                "server generated leaf and issuer");
+        NativeEnrollmentQr parent=NativeEnrollmentQr.parse(qr),child=NativeEnrollmentQr.parse(qr+token);
+        require(parent.invitation.toString().equals(origin+"/"),"bootstrap root");
+        require(child.invitation.toString().equals(origin+"/#pair="+token),"invitation fragment");
+        require(child.fingerprint.equals(pin(der)),"QR fingerprint");
+        require(PrivateOrigin.health(child.invitation).toString().equals(origin+"/api/health"),"no token probe");
+        byte[] record=child.trust.enrollmentRecord();
+        require(Arrays.equals(record,parent.trust.enrollmentRecord()),"no stored invitation");
+        NativePrivateCa trust=NativePrivateCa.restore(origin,record,pin(der));
+        reject(()->NativePrivateCa.restore(origin,record,"0".repeat(64)),"pin mismatch");
+        reject(()->NativePrivateCa.restore(origin+"1",record,pin(der)),"origin mismatch");
+        reject(()->NativePrivateCa.enroll(origin,der,pin(der)),"manual enrollment stays DNS-only");
+        for(String bad:new String[]{"https://10.1.2.3:8443","https://192.168.01.12:8443","https://8.8.8.8:8443",
+                "https://family.local:8443","https://127.0.0.1:8443","https://"+host,"https://"+host+":08443",
+                "https://"+host+":1023","https://"+host+":65536",origin+"/",origin+"#x",origin+"?x=1",
+                origin.replace("https","http"),origin.replace("//","//user@")})
+            reject(()->NativeEnrollmentQr.parse(qr.replace(origin,bad)),"invalid origin");
+        for(String bad:new String[]{null,""," "+qr,qr+"\n",qr+"|",qr+"é",qr+token+"A",qr+token.substring(1),
+                qr+token.replace("_","/"),qr.replace("KOT1","kot1"),qr.replace(cert,cert+"="),qr+"x".repeat(4096)})
+            reject(()->NativeEnrollmentQr.parse(bad),"invalid QR");
+        for(String fixture:new String[]{"ca","broad","curve","depth","expired-qr","leaf"}){
+            String wrong=Base64.getEncoder().encodeToString(Files.readAllBytes(dir.resolve(fixture+".der")));
+            reject(()->NativeEnrollmentQr.parse(qr.replace(cert,wrong)),"invalid QR CA "+fixture);
+        }
+        HttpsURLConnection probe=trust.openHealth();
+        require(!probe.getInstanceFollowRedirects()&&!probe.getUseCaches(),"no QR redirects/cache");
+        require(probe.getHostnameVerifier()==HttpsURLConnection.getDefaultHostnameVerifier(),"platform IP verification");
+        SSLSocketFactory factory=probe.getSSLSocketFactory();
+        SSLContext server=server(dir.resolve("qr-server.p12"));
+        require(handshake(server,factory,host),"QR IP SAN and trust");
+        require(!handshake(server,factory,"192.168.1.13"),"wrong hostname");
+        require(!handshake(server(dir.resolve("qr-wrong-ip.p12")),factory,host),"wrong IP SAN");
+        require(!handshake(server(dir.resolve("qr-dns.p12")),factory,host),"DNS SAN cannot stand in for IP");
+        require(!handshake(server,(SSLSocketFactory)SSLSocketFactory.getDefault(),host),"QR authority stays isolated");
+        for(String method:new String[]{"GET","POST"}){
+            boolean post=method.equals("POST");
+            String path="/api/installation";
+            require(NativeApiPolicy.request(origin,path,method,post?new byte[2]:null,post).toString().equals(origin+path),"setup route");
+            require(!NativeApiPolicy.authentication(method,path),"setup 201 without session");
+        }
+        reject(()->NativeApiPolicy.request(origin,"/api/installation","POST",new byte[2],false),"setup requires CSRF");
+        probe.disconnect();
+    }
+
     public static void main(String[] args) throws Exception {
         Path dir=Path.of(args[0]);byte[] ca=Files.readAllBytes(dir.resolve("ca.der")),other=Files.readAllBytes(dir.resolve("other.der"));
         byte[] leaf=Files.readAllBytes(dir.resolve("leaf.der")),expired=Files.readAllBytes(dir.resolve("expired.der"));
+        qr(dir);
         String good="https://fixture.home.arpa:8443",fingerprint=pin(ca);
         NativePrivateCa trust=NativePrivateCa.enroll(good,ca,fingerprint);
         require(trust.origin().equals(good),"exact origin");

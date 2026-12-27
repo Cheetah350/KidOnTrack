@@ -80,7 +80,8 @@ def test_android_archive_notices_reject_missing_and_tampered_entries(tmp_path):
             archive.writestr('assets/kot-notices/runtime-inventory.json', json.dumps(rows))
             for name,raw in files.items():archive.writestr('assets/kot-notices/'+name,raw)
     package(inventory,payload)
-    assert verify(apk)['notice_count']==len(policy)==14
+    assert verify(apk)['notice_count']==len(policy)==15
+    assert policy["com.google.zxing:core:3.5.3:core::jar"]["license"] == "Apache-2.0"
     name=inventory[0]['notices'][0]['file']
     package(inventory,{**payload,name:b'tampered'})
     with pytest.raises(ValueError,match='Dependency notice mismatch'):verify(apk)

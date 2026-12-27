@@ -11,4 +11,16 @@
     <string name="erasing">Lokale gegevens wissen…</string>
     <string name="erase_failed">Wis de opslag van KidOnTrack in de Android-instellingen.</string>
     <string name="departure_reminder">Bijna tijd om te vertrekken</string>
+    <string name="qr_help">Verbind met hetzelfde wifinetwerk als de gezinsserver. Scan de code op de server of een uitnodiging van een ouder.</string>
+    <string name="qr_scan">QR-code scannen</string>
+    <string name="qr_paste">Tekst van QR-code plakken</string>
+    <string name="qr_alternative">Of verbind via een link</string>
+    <string name="qr_aim">Zorg dat de hele code in het vierkant past. De code wordt alleen op dit apparaat gelezen.</string>
+    <string name="qr_invalid">De code is ongeldig of verlopen. Gebruik een nieuwe KidOnTrack-code of plak de volledige tekst.</string>
+    <string name="qr_camera_error">Camera niet beschikbaar. Geef toegang in de Android-instellingen of plak de tekst van de QR-code.</string>
+    <string name="qr_check">Server controleren…</string>
+    <string name="qr_server">Verbinding maken met deze server?</string>
+    <string name="qr_invitation">Deze uitnodiging accepteren?</string>
+    <string name="qr_confirm">Vertrouw alleen een code die een ouder of je eigen server laat zien. Controleer samen het adres en de vingerafdruk.\n\n%1$s\n\nSHA-256\n%2$s\n\nAlleen KidOnTrack zal deze server vertrouwen.</string>
+    <string name="qr_trust">Vertrouwen en verbinden</string>
 </resources>

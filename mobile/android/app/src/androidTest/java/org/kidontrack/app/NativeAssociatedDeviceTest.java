@@ -60,7 +60,7 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             views(root, EditText.class, fields); views(root, Button.class, buttons);
             assertEquals(1, fields.size()); assertTrue(buttons.size() >= 2);
             fields.get(0).setText(fixture.optString("invitation"));
-            buttons.get(1).performClick(); // private authority, not system trust
+            assertTrue(activity.findViewById(R.id.manual_ca).performClick());
         });
         fillEnrollment(pin, pem);
     }

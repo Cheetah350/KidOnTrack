@@ -78,6 +78,8 @@ tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
  }
 }
 dependencies {
+ // In-process QR decoding only. No scanning service or Google Play dependency.
+ implementation 'com.google.zxing:core:3.5.3'
  implementation 'androidx.webkit:webkit:1.13.0'
  // Lightweight Ed25519; no registration of the JCA provider. Exact APK acceptance pending.
  implementation 'org.bouncycastle:bcprov-jdk15to18:1.87'

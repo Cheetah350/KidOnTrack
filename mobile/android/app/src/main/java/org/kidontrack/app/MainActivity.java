@@ -5,6 +5,10 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.pm.PackageManager;
+import android.widget.ScrollView;
 import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.os.Build;
@@ -46,7 +50,9 @@ import org.json.JSONObject;
 
 /** A client for one explicitly configured HTTPS origin. */
 public class MainActivity extends Activity {
-    private static final int REQUEST_NOTIFICATIONS = 11;
+    private static final int REQUEST_NOTIFICATIONS = 11, REQUEST_CAMERA = 12;
+    private NativeQrCamera camera;
+    private AlertDialog qrDialog;
     private WebView web;
     private String origin;
     private SharedPreferences prefs;
@@ -107,6 +113,50 @@ public class MainActivity extends Activity {
         title.setTextSize(24);
         root.addView(title);
 
+        Button connect = new Button(this);
+        if (BuildConfig.KOT_SIGNED_SHELL) {
+            TextView guidance = new TextView(this);
+            guidance.setText(R.string.qr_help);
+            guidance.setTextSize(16);
+            int gap = Math.round(12 * getResources().getDisplayMetrics().density);
+            guidance.setPadding(0, gap, 0, gap);
+            root.addView(guidance);
+            Button scan = new Button(this);
+            scan.setId(R.id.scan_code);
+            scan.setText(R.string.qr_scan);
+            scan.setAllCaps(false);
+            scan.setTextColor(android.graphics.Color.WHITE);
+            scan.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff11685d));
+            scan.setOnClickListener(v -> {
+                if (!connect.isEnabled() || !canReadQr()) return;
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera();
+                else requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
+            });
+            root.addView(scan);
+            Button paste = new Button(this);
+            paste.setId(R.id.paste_code);
+            paste.setText(R.string.qr_paste);
+            paste.setAllCaps(false);
+            paste.setOnClickListener(v -> {
+                if (!connect.isEnabled() || !canReadQr()) return;
+                // Only plain text on explicit tap. Never resolve a clipboard URI or intent.
+                String raw = null;
+                try {
+                    ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+                    if (clip != null && clip.getItemCount() == 1) {
+                        CharSequence value = clip.getItemAt(0).getText();
+                        if (value != null && value.length() <= NativeEnrollmentQr.LIMIT) raw = value.toString();
+                    }
+                } catch (RuntimeException unavailable) { /* no clipboard access */ }
+                if (raw == null) qrError(R.string.qr_invalid);
+                else reviewQr(raw);
+            });
+            root.addView(paste);
+            TextView alternate = new TextView(this);
+            alternate.setText(R.string.qr_alternative);
+            alternate.setPadding(0, gap, 0, 0);
+            root.addView(alternate);
+        }
         EditText url = new EditText(this);
         url.setSingleLine(true);
         url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
@@ -116,9 +166,9 @@ public class MainActivity extends Activity {
         url.setHint(R.string.invitation);
         root.addView(url);
 
-        Button connect = new Button(this);
         connect.setText(R.string.connect);
         connect.setOnClickListener(view -> {
+            if (shellOpening || origin != null) return;
             try {
                 URI invitation = PrivateOrigin.invitation(url.getText().toString());
                 String candidate = PrivateOrigin.from(invitation);
@@ -146,6 +196,7 @@ public class MainActivity extends Activity {
         root.addView(connect);
         if(BuildConfig.KOT_SIGNED_SHELL){
             Button privateCa=new Button(this);
+            privateCa.setId(R.id.manual_ca);
             privateCa.setText(privateCaText(0));
             privateCa.setOnClickListener(v->{if(connect.isEnabled()&&origin==null)enrollPrivateCa(url.getText().toString(),false);});
             root.addView(privateCa);
@@ -179,7 +230,61 @@ public class MainActivity extends Activity {
             });
         });
         root.addView(find);
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(root);
+        setContentView(scroll);
+    }
+
+    private boolean canReadQr() {
+        return BuildConfig.KOT_SIGNED_SHELL && origin == null && !privateMode() && !shellOpening
+                && !NativeCookieGate.busy() && !isDestroyed() && !isFinishing() && !prefs.getBoolean("erasing", false);
+    }
+
+    private void startCamera() {
+        if (!canReadQr()) return;
+        camera = new NativeQrCamera(this, raw -> {
+            camera = null;
+            if (raw == null) qrError(R.string.qr_camera_error);
+            else reviewQr(raw);
+        });
+    }
+
+    private void qrError(int message) {
+        if (canReadQr()) new AlertDialog.Builder(this).setMessage(message).setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    private void reviewQr(String raw) {
+        if (!canReadQr()) return;
+        shellOpening = true;
+        AlertDialog loading = new AlertDialog.Builder(this).setMessage(R.string.qr_check).setCancelable(false).show();
+        qrDialog = loading;
+        new Thread(() -> {
+            NativeEnrollmentQr candidate = null;
+            try { candidate = NativeEnrollmentQr.parse(raw); }
+            catch (Exception rejected) { /* never include input or certificate in diagnostics */ }
+            final NativeEnrollmentQr qr = candidate;
+            runOnUiThread(() -> {
+                shellOpening = false;
+                if (qrDialog != loading) return;
+                loading.dismiss();
+                qrDialog = null;
+                if (!canReadQr()) return;
+                if (qr == null) { qrError(R.string.qr_invalid); return; }
+                int title = qr.invitation.getRawFragment() == null ? R.string.qr_server : R.string.qr_invitation;
+                String pin = qr.fingerprint.replaceAll("(.{8})(?!$)", "$1 ");
+                AlertDialog review = new AlertDialog.Builder(this).setTitle(title)
+                        .setMessage(getString(R.string.qr_confirm, qr.trust.origin(), pin))
+                        .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.qr_trust, null).create();
+                qrDialog = review;
+                review.setOnDismissListener(ignored -> { if (qrDialog == review) qrDialog = null; });
+                review.setOnShowListener(ignored -> review.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    if (!canReadQr() || qrDialog != review) return;
+                    review.setMessage(getString(R.string.qr_check));
+                    verifyEnrollment(review, qr.invitation, false, qr.fingerprint, null, qr.trust);
+                }));
+                review.show();
+            });
+        }, "kot-qr-review").start();
     }
 
     private String discoveryText(int index) {
@@ -195,6 +300,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onStop(){
+        if(qrDialog!=null){qrDialog.dismiss();qrDialog=null;}
         if(discovery!=null){discovery.cancel();discovery=null;}
         if(discoveryDialog!=null){discoveryDialog.dismiss();discoveryDialog=null;}
         super.onStop();
@@ -276,38 +382,45 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button->{
             if(shellOpening)return;
             String fingerprint=pin.getText().toString().trim().toLowerCase(java.util.Locale.ROOT),certificate=pem.getText().toString();
-            traceEnrollment("verification_started");
-            shellOpening=true;dialog.setCancelable(false);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
-            new Thread(()->{
-                String record=null;
-                try{
-                    NativePrivateCa verified=NativePrivateCa.enroll(candidate,NativeApiPolicy.pem(certificate),fingerprint);
-                    Verification result=verifyServer(invitation,verified);
-                    traceEnrollment("server_"+result.name());
-                    if(result==Verification.OK)
-                        record=java.util.Base64.getEncoder().encodeToString(verified.enrollmentRecord());
-                }catch(Exception rejected){traceEnrollment("verification_exception");}
-                final String enrolled=record;
-                runOnUiThread(()->{
-                    shellOpening=false;
-                    if(isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)){traceEnrollment("activity_inactive");dialog.dismiss();return;}
-                    if(enrolled==null||NativeCookieGate.busy()||(rotate?(!candidate.equals(origin)||!privateMode()||privateTransport!=null&&!privateTransport.idle()):origin!=null)){
-                        traceEnrollment("enrollment_refused");
-                        dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
-                    }
-                    if(!prefs.edit().putString("origin",candidate).putString("private_ca_record",enrolled)
-                            .putString("private_ca_pin",fingerprint).commit()){
-                        traceEnrollment("preferences_failed");
-                        dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
-                    }
-                    traceEnrollment("preferences_committed");
-                    closeWebView();origin=candidate;dialog.dismiss();
-                    open(rotate?origin+"/":invitation.toString());
-                });
-            },"kot-private-ca-enrollment").start();
+            verifyEnrollment(dialog,invitation,rotate,fingerprint,certificate,null);
         }));
         dialog.show();
+    }
+
+    // The health check starts only after the parent has explicitly accepted the authority.
+    private void verifyEnrollment(AlertDialog dialog, URI invitation, boolean rotate, String fingerprint,
+                                  String certificate, NativePrivateCa qrTrust) {
+        final String candidate=PrivateOrigin.from(invitation);
+        traceEnrollment("verification_started");
+        shellOpening=true;dialog.setCancelable(false);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+        new Thread(()->{
+            String record=null;
+            try{
+                NativePrivateCa verified=qrTrust!=null?qrTrust:NativePrivateCa.enroll(candidate,NativeApiPolicy.pem(certificate),fingerprint);
+                Verification result=verifyServer(invitation,verified);
+                traceEnrollment("server_"+result.name());
+                if(result==Verification.OK)
+                    record=java.util.Base64.getEncoder().encodeToString(verified.enrollmentRecord());
+            }catch(Exception rejected){traceEnrollment("verification_exception");}
+            final String enrolled=record;
+            runOnUiThread(()->{
+                shellOpening=false;
+                if((qrTrust!=null&&qrDialog!=dialog)||isFinishing()||isDestroyed()||prefs.getBoolean("erasing",false)){traceEnrollment("activity_inactive");dialog.dismiss();return;}
+                if(enrolled==null||NativeCookieGate.busy()||(rotate?(!candidate.equals(origin)||!privateMode()||privateTransport!=null&&!privateTransport.idle()):origin!=null)){
+                    traceEnrollment("enrollment_refused");
+                    dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
+                }
+                if(!prefs.edit().putString("origin",candidate).putString("private_ca_record",enrolled)
+                        .putString("private_ca_pin",fingerprint).commit()){
+                    traceEnrollment("preferences_failed");
+                    dialog.dismiss();new AlertDialog.Builder(this).setMessage(privateCaText(4)).setPositiveButton(android.R.string.ok,null).show();return;
+                }
+                traceEnrollment("preferences_committed");
+                closeWebView();origin=candidate;dialog.dismiss();
+                open(rotate?origin+"/":invitation.toString());
+            });
+        },"kot-private-ca-enrollment").start();
     }
 
     private boolean matchesOrigin(String url) {
@@ -636,7 +749,7 @@ public class MainActivity extends Activity {
     private void showDeviceSettings() {
         boolean enabled = NativeState.remindersEnabled(this);
         String reminders=getString(enabled ? R.string.disable_reminders : R.string.enable_reminders);
-        String[] items=privateMode()?new String[]{reminders,getString(R.string.forget_server),privateCaText(5)}
+        String[] items=privateMode()&&!PrivateOrigin.privateIpv4(URI.create(origin).getHost())?new String[]{reminders,getString(R.string.forget_server),privateCaText(5)}
                 :new String[]{reminders,getString(R.string.forget_server)};
         new AlertDialog.Builder(this).setItems(items, (dialog, selected) -> {
             if (selected == 0) setReminders(!enabled);
@@ -657,6 +770,10 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == REQUEST_CAMERA) {
+            if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) startCamera();
+            else qrError(R.string.qr_camera_error);
+        }
         if (code == REQUEST_NOTIFICATIONS) NativeState.setReminders(this, ReminderReceiver.canPost(this));
     }
 
@@ -728,6 +845,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (camera != null) { camera.close(); camera = null; }
         super.onPause();
         if (web != null) CookieManager.getInstance().flush();
     }

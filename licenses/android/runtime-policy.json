@@ -80,6 +80,15 @@
     "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
     "version_metadata": "https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.13.0/webkit-1.13.0.pom"
   },
+  "com.google.zxing:core:3.5.3:core::jar": {
+    "artifact": "core-3.5.3.jar",
+    "sha256": "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82",
+    "license": "Apache-2.0",
+    "license_file": "Apache-2.0.txt",
+    "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "license_source": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "version_metadata": "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.pom"
+  },
   "org.bouncycastle:bcprov-jdk15to18:1.87:bcprov-jdk15to18::jar": {
     "artifact": "bcprov-jdk15to18-1.87.jar",
     "sha256": "0f1ae1e90adbdf1804f53c5bd3b5e43085ae367c0bd82f1035911a810d9e796d",

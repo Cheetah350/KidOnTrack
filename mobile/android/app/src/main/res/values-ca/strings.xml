@@ -11,4 +11,16 @@
     <string name="erasing">Erasing local data…</string>
     <string name="erase_failed">Use Android app settings to clear KidOnTrack storage.</string>
     <string name="departure_reminder">Sortida imminent</string>
+    <string name="qr_help">Join the same Wi-Fi as your family server. Scan the code on the server or an invitation from a parent.</string>
+    <string name="qr_scan">Scan a QR code</string>
+    <string name="qr_paste">Paste QR text</string>
+    <string name="qr_alternative">Or connect with a link</string>
+    <string name="qr_aim">Fit the entire code in the square. The camera reads it on this device only.</string>
+    <string name="qr_invalid">This code is invalid or expired. Use a new KidOnTrack code or paste its full text.</string>
+    <string name="qr_camera_error">Camera unavailable. Allow camera access in Android settings or paste the QR text.</string>
+    <string name="qr_check">Checking the server…</string>
+    <string name="qr_server">Connect to this server?</string>
+    <string name="qr_invitation">Accept this invitation?</string>
+    <string name="qr_confirm">Only trust a code shown by a parent or on your own server. Check the address and fingerprint with the parent.\n\n%1$s\n\nSHA-256\n%2$s\n\nOnly KidOnTrack will trust this server.</string>
+    <string name="qr_trust">Trust and connect</string>
 </resources>
