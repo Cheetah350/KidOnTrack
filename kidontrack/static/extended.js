@@ -1285,7 +1285,18 @@ async function extendedView(){
  const parent=me.role==='parent';if(parent){const loadedUsers=await api('/users');if(me!==viewOwner||viewEpoch!==extViewEpoch)return;users=loadedUsers;const kids=users.filter(x=>x.role==='child'&&x.active);if(!kids.length){main.innerHTML=hero('KidOnTrack',F('family_tools'),F('create_child_first'));return}if(!kids.some(x=>x.id===extChild))extChild=kids[0].id}else extChild=me.id;
  const sections=parent?['tomorrow','notes','appearance','push','family_calendar','school_sync','documents','advanced_tasks','event_settings','custody_tools','catalog_edit','templates','coparents','integrations','calendar_sync','rewards']:['tomorrow','notes','appearance','push','timer','rewards'];if(parent){try{if(sessionStorage.getItem('kot-open-calendar')==='1'){sessionStorage.removeItem('kot-open-calendar');extSection='calendar_sync'}}catch{}}if(!sections.includes(extSection))extSection='tomorrow';
  main.innerHTML=hero('KidOnTrack',F('family_tools'),me.name)+`<section class="card tool-navigation">${toolGroups(sections)}${parent?`<select id="ext-child" aria-label="${F('Enfant')}">${users.filter(x=>x.role==='child'&&x.active).map(x=>`<option value="${x.id}" ${x.id===extChild?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:''}</section><section id="ext-content" class="card"><p>…</p></section>`;
- main.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{extSection=b.dataset.section;render()});if($('#ext-child'))$('#ext-child').onchange=e=>{extChild=Number(e.target.value);render()};const el=$('#ext-content'),q='?child_id='+extChild;
+ main.querySelectorAll('[data-section]').forEach(b=>b.onclick=async()=>{
+     const section=b.dataset.section;
+     extSection=section;
+     await render();
+     if(tab!=='extended'||extSection!==section||me!==viewOwner||modal.open)return;
+     const target=main.querySelector('#ext-content');
+     if(target){
+         target.tabIndex=-1;
+         target.focus({preventScroll:true});
+         target.scrollIntoView({block:'start'});
+     }
+ });if($('#ext-child'))$('#ext-child').onchange=e=>{extChild=Number(e.target.value);render()};const el=$('#ext-content'),q='?child_id='+extChild;
  if(extSection==='calendar_sync'){await showCalendarSync(el,extChild);return}
  if(extSection==='rewards'){await showRewards(el,extChild,parent);return}
  if(extSection==='tomorrow'){await renderTomorrow(el,extChild,parent,viewOwner,viewEpoch);return}
@@ -1763,7 +1774,10 @@ async function childSummary(view){
             ${done===view.items.length&&done&&extOptions.encouragements?`<p class="done-text">${F('great_job')}</p>`:''}
             ${event?`<div class="actions"><button id="ready-prep">${F('ready')}</button>
             <button id="ready-go" class="secondary">${F('departed')}</button></div>`:''}`;
-        if(event)main.querySelector('.day-overview')?.prepend(box);
+        if(event && event.day>today && user.display_profile && user.display_profile!=='default'){
+            box.classList.add('later-departure');
+            main.querySelector('.day-layout')?.append(box);
+        }else if(event)main.querySelector('.day-overview')?.prepend(box);
         else main.querySelector('.day-tasks')?.append(box);
         if(event){
             for(const [id,anchor] of [['ready-prep','preparation'],['ready-go','departure']]){

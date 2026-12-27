@@ -77,6 +77,11 @@ const SetupGuide=(()=>{
         }
         const old=main.querySelector('#setup-guide');
         if(old)old.replaceWith(el);else main.prepend(el);
+        const step=el.querySelector('[aria-current=step]');
+        if(step){
+            const list=step.closest('ol');
+            list.scrollLeft+=step.getBoundingClientRect().left-list.getBoundingClientRect().left-(list.clientWidth-step.offsetWidth)/2;
+        }
         AdminConnection.apply();
         if(focus&&!modal.open){
             const target=el.querySelector(focus==='child'?'#setup-child':'#setup-step-title')||el.querySelector('h2');

@@ -35,7 +35,23 @@ const taskTitle=o=>{
     return label||o.title;
 };
 const iconArt=x=>x?.svg&&/^[a-z0-9-]+$/.test(x.svg)?`<img class="catalog-icon" src="/static/icons/${x.svg}.svg" alt="">`:esc(x?.icon||'✓');
-const taskIcon=o=>{const x=taskModel(o)||catalog.tasks.find(t=>Object.values(t.labels).some(v=>v.toLowerCase()===o.title.toLowerCase()));const cat=catalog.categories[x?.category];return `<span class="task-icon" style="--tile:${x?.color||cat?.color||'#3e8b80'}" aria-hidden="true">${iconArt(x)}</span>`;};
+// Larger illustrated equivalents for common early routines, including offline.
+const pictures={
+    bag:'<path d="M25 14V9a7 5 0 0 1 14 0v5" fill="none"/><rect x="7" y="29" width="50" height="28" rx="6" fill="#287c95"/><path d="M12 55V27a20 18 0 0 1 40 0v28q0 5-6 5H18q-6 0-6-5Z" fill="#f57b55"/><rect x="17" y="35" width="30" height="20" rx="5" fill="#ffcc58"/><path d="M18 42h28m-6 0v5"/><path d="m32 16 6 6-6 6-6-6Z" fill="white"/>',
+    bottle:'<rect x="24" y="4" width="16" height="13" rx="3" fill="#ed7e56"/><path d="M24 15h16v6q6 4 6 10v23q0 6-6 6H24q-6 0-6-6V31q0-6 6-10Z" fill="#71cde0"/><path d="M18 32h28v18H18Z" fill="white"/><path d="M32 36q-9 10 0 10t0-10Z" fill="#3ba5c8" stroke="none"/>',
+    homework:'<path d="M5 12q14-5 27 3 12-8 27-3v40q-15-5-27 3-13-8-27-3Z" fill="#ffbb55"/><path d="M9 8q12-4 23 3 13-7 23-3v38q-12-3-23 4-11-7-23-4Z" fill="#fffcf0"/><path d="M32 11v38m-17-31 10 2m-10 7 10 2m-10 7 10 2m13-18 10-2m-10 11 10-2m-10 11 10-2"/>',
+    bed:'<path d="M7 54V13q0-5 6-5h38q6 0 6 5v41Z" fill="#db8752"/><rect x="13" y="15" width="38" height="19" rx="5" fill="#fff"/><path d="M6 57V28h52v29Z" fill="#77cbbb"/><path d="M6 38h52M13 57v4m38-4v4"/>',
+    alarm:'<path d="M13 22Q0 15 11 6q9-6 14 7m14 0q5-13 14-7 11 9-2 16M19 48l-8 11m34-11 8 11" fill="#f58163"/><circle cx="32" cy="33" r="23" fill="#ffbd58"/><circle cx="32" cy="33" r="17" fill="#fff"/><path d="M32 21v12l8 5" fill="none"/>',
+    set_table:'<circle cx="32" cy="32" r="20" fill="#97d7e4"/><circle cx="32" cy="32" r="14" fill="#fff"/><path d="M4 13v13h5V13M6 26v28m52 0V12q-6 6-4 22h4" fill="#ffbd58"/>'
+};
+function taskIcon(o){
+    const x=taskModel(o)||catalog.tasks.find(t=>Object.values(t.labels).some(v=>v.toLowerCase()===o.title.toLowerCase()));
+    const color=x?.color||catalog.categories[x?.category]?.color||'#3e8b80';
+    const key=x?.key||o.catalog_key;
+    const picture=['5-7','8-11'].includes(document.body.dataset.profile)&&Object.prototype.hasOwnProperty.call(pictures,key);
+    const art=picture?`<svg viewBox="0 0 64 64" fill="none" stroke="#1b4051" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${pictures[key]}</svg>`:iconArt(x);
+    return `<span class="task-icon" style="--tile:${esc(color)}" aria-hidden="true">${art}</span>`;
+}
 async function loadCatalog(){try{const r=await fetch('/static/catalog.json?v=090rc1offline15');if(r.ok)catalog=await r.json()}catch{}}
 const tr=k=>Object.hasOwn(dict,k)?dict[k]:String(k);
 function localizedCount(key,count){
@@ -266,9 +282,10 @@ function bindRecoveryClear(){
         finally{authenticating=false;clear.disabled=false;}
     };
 }
-function loginView(){if(modal.open)modal.close();$('#header').hidden=true;main.innerHTML=`<section class="card login"><div class="brand"><img class="brand-logo" src="/static/icon-192.png" alt=""> KidOnTrack</div><div class="eyebrow">${tr("Ton espace personnel")}</div><h1>${tr("Connexion")}</h1><p class="muted">${tr("Retrouve tes tâches et organise ta journée.")}</p>${langSelect(language)}<form id="login"><div class="field"><label for="username">${tr("Identifiant")}</label><input id="username" name="username" autocomplete="username" required maxlength="40"></div><div class="field"><label for="password">${tr("Mot de passe")}</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"></div><p class="error" id="login-error"></p><button>${tr("Se connecter")}</button></form><button class="secondary pair-open" id="pair-open">${tr('Associer un appareil')}</button>${recoveryPrompt()}</section>`;bindRecoveryClear();$('#language').onchange=async e=>{await loadLanguage(e.target.value);loginView()};$('#pair-open').onclick=()=>pairView();$('#login').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{const v=await authenticate('/login',{...Object.fromEntries(new FormData(e.target)),device_name:browserName()});me=v.user;AdminConnection.confirm(me);paired=!!v.paired;await loadLanguage(me.language);await loadOptions();await applyCatalogOverrides();today=v.today;filter='';historyDay=today;tab='today';location.hash='today';await render();}catch(e){if($('#login-error'))$('#login-error').textContent=e.message;}finally{b.disabled=false;}};}
+function loginView(){useProfile('default');document.body.classList.remove('child-mode');if(modal.open)modal.close();$('#header').hidden=true;main.innerHTML=`<section class="card login"><div class="brand"><img class="brand-logo" src="/static/icon-192.png" alt=""> KidOnTrack</div><div class="eyebrow">${tr("Ton espace personnel")}</div><h1>${tr("Connexion")}</h1><p class="muted">${tr("Retrouve tes tâches et organise ta journée.")}</p>${langSelect(language)}<form id="login"><div class="field"><label for="username">${tr("Identifiant")}</label><input id="username" name="username" autocomplete="username" required maxlength="40"></div><div class="field"><label for="password">${tr("Mot de passe")}</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128"></div><p class="error" id="login-error"></p><button>${tr("Se connecter")}</button></form><button class="secondary pair-open" id="pair-open">${tr('Associer un appareil')}</button>${recoveryPrompt()}</section>`;bindRecoveryClear();$('#language').onchange=async e=>{await loadLanguage(e.target.value);loginView()};$('#pair-open').onclick=()=>pairView();$('#login').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{const v=await authenticate('/login',{...Object.fromEntries(new FormData(e.target)),device_name:browserName()});me=v.user;AdminConnection.confirm(me);paired=!!v.paired;await loadLanguage(me.language);await loadOptions();await applyCatalogOverrides();today=v.today;filter='';historyDay=today;tab='today';location.hash='today';await render();}catch(e){if($('#login-error'))$('#login-error').textContent=e.message;}finally{b.disabled=false;}};}
 function resetSession(preserve=false){
     apiSessionEpoch++;
+    if(typeof SetupGuide!=='undefined')SetupGuide.reset();
     KotNativeTransport.cancelBackup();
     if(!preserve)clearOffline();else offlineMode=false;
     OfflineParent.reset();
@@ -278,16 +295,105 @@ function resetSession(preserve=false){
     applyOptions({animations:true});
 }
 $('#logout').onclick=async()=>{try{await explicitLogout();}catch(e){if(!e.stale)toast(e.message)}};
+// Locally drawn outline icons. Text labels remain the accessible names.
+const lineArt={
+    today:'M3 10 12 3l9 7v10H15v-7H9v7H3Z',
+    planner:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2',
+    tasks:'M9 5H5q-2 0-2 2v12q0 2 2 2h14q2 0 2-2V7q0-2-2-2h-4M9 3h6v4H9Zm-1 11 3 3 5-6',
+    routines:'M5 9a7.5 7.5 0 0 1 13-2l2 2m0-5v5h-5m4 6a7.5 7.5 0 0 1-13 2l-2-2m0 5v-5h5',
+    users:'M12 8a4 4 0 1 0-8 0 4 4 0 1 0 8 0ZM2 20v-1a6 5 0 0 1 12 0v1M16 5a3 3 0 1 1 0 6m1 3q5 0 5 6',
+    extended:'M4 3h6v7H3V4ZM14 3h6l1 1v6h-7ZM3 14h7v7H4l-1-1ZM14 14h7v6l-1 1h-6Z',
+    history:'M3 5v5h5m-5 0a9 9 0 1 1 2 8m7-11v5l3 2',
+    catalog:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14',
+    devices:'M12 17H3V4h16v3M6 20h5m-3 0v-3m6-7h7v11h-7Zm3 8h1',
+    settings:'M3 6h3m5 0h10M6 4h5v4H6ZM3 17h10m5 0h3m-8-2h5v4h-5Z',
+    morning:'M2 17h20M6 20h12M6 17a6 6 0 1 1 12 0M12 4v3M4 8l2 2m14-2-2 2',
+    after_school:'M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14M12 1v1m0 20v1M1 12h1m20 0h1M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1',
+    evening:'M20 15A9 9 0 1 1 9 3a9 9 0 0 0 11 12Zm-3-12v6m-3-3h6',
+    more:'M5 12h.2M12 12h.2M19 12h.2',
+    close:'M6 6l12 12M6 18 18 6',
+    arrow:'M4 12h16m-7-7 7 7-7 7'
+};
+function glyph(key){
+    return `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="${key==='more'?4:1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="${Object.prototype.hasOwnProperty.call(lineArt,key)?lineArt[key]:lineArt.routines}"/></svg>`;
+}
+const profiles=['default','5-7','8-11','12-15','16-18'];
+const profileName=value=>tr(value==='default'?'display_default':'display_'+value.replace('-','_'));
+function useProfile(value){
+    const profile=profiles.includes(value)?value:'default';
+    document.body.dataset.profile=profile;
+    return profile;
+}
+function profileField(user){
+    return `<div id="profile-option" class="field full">
+        <label for="f-display_profile">${esc(tr('display_profile'))}</label>
+        ${select('display_profile',profiles.map(key=>[key,profileName(key)]),user.display_profile||'default')}
+        <p class="small muted" id="profile-help">${esc(tr('display_help'))}</p></div>`;
+}
+function showMenu(open){
+    const trigger=$('#nav-more');
+    trigger.setAttribute('aria-expanded',String(open));
+    trigger.innerHTML=glyph(open?'close':'more')+esc(tr(open?'nav_less':'nav_more'));
+    $('#header').classList.toggle('menu-open',open);
+}
+$('#nav-more').onclick=()=>showMenu(!$('#header').classList.contains('menu-open'));
+$('#header').addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&$('#header').classList.contains('menu-open')){
+        showMenu(false);
+        $('#nav-more').focus();
+    }
+});
+$('#nav').addEventListener('click',()=>showMenu(false));
+function setupEntry(welcome){
+    const heading=welcome?`<h2>${esc(tr('family_welcome'))}</h2>`:'';
+    const shortcut=welcome?button(tr("+ Nouveau compte"),'edit-user','','secondary'):'';
+    return `<section class="setup-start card ${welcome?'welcome':''}"><div>
+        ${heading}<p>${esc(tr('family_intro'))}</p></div>
+        <div class="actions"><button type="button" data-setup-open data-requires-server>${esc(tr('family_start'))} ${glyph('arrow')}</button>
+        ${shortcut}</div></section>`;
+}
+function dayMeter(done,total){
+    const percentage=total?100*done/total:0;
+    return `<div class="day-meter" aria-hidden="true">
+        <svg viewBox="0 0 84 84" fill="none" stroke-width="8"><circle cx="42" cy="42" r="36"/>
+        <circle cx="42" cy="42" r="36" pathLength="100" stroke-dasharray="${percentage} 100"
+            transform="rotate(-90 42 42)" stroke-linecap="round"/></svg>
+        <strong>${Math.round(percentage)}%</strong></div>`;
+}
+function childStages(items,next,clock){
+    const open=items.filter(o=>!o.completed_at),done=items.filter(o=>o.completed_at);
+    const stage=(title,rows,kind)=>!rows.length?'':`<section class="card routine-block ${kind}">
+        <div class="row between"><h2>${esc(tr(title))}</h2><span class="tag">${rows.length}</span></div>
+        ${rows.map(o=>itemRow(o,false,o===next,clock)).join('')}</section>`;
+    return stage('daily_now',open.slice(0,1),'stage-current')+
+        stage('daily_upcoming',open.slice(1),'stage-next')+
+        stage('daily_finished',done,'stage-done');
+}
+
+// Preserve enough scroll room when translations, zoom or safe areas enlarge the dock.
+if(typeof ResizeObserver==='function'){
+    const dock=$('#nav');
+    new ResizeObserver(()=>{
+        const mobile=getComputedStyle(dock).position==='fixed';
+        const height=mobile&&!$('#header').classList.contains('menu-open')?dock.offsetHeight:0;
+        if(height)document.documentElement.style.setProperty('--dock-height',height+'px');
+    }).observe(dock);
+}
 function nav(){
     $('#logout').hidden=me.role==='child'&&paired;
     document.body.classList.toggle('child-mode',me.role==='child');
-    const tabs=me.scoped?['extended']:me.role==='parent'?Object.keys(routeNames):['today','planner','extended','history','settings','devices'];
+    useProfile(me.role==='child'?me.display_profile:'default');
+    $('#nav-more').hidden=me.role!=='parent'||!!me.scoped;
+    const tabs=me.scoped?['extended']:me.role==='parent'?['today','planner','tasks','users','routines','extended','catalog','history','devices','settings']:['today','planner','extended','history','settings','devices'];
     if(!tabs.includes(tab))tab=me.scoped?'extended':'today';
     $('#header').hidden=false;
     const navBar=$('#nav'), signature=JSON.stringify(tabs.map(t=>[t,routeNames[t]]));
     // Keep links and their keyboard focus during the periodic dashboard refresh.
     if(navBar.dataset.signature!==signature){
-        navBar.innerHTML=tabs.map(t=>'<a href="#'+t+'">'+esc(routeNames[t])+'</a>').join('');
+        showMenu(false);
+        navBar.innerHTML=tabs.map(t=>`<a href="#${t}">${glyph(t)}<span>${esc(routeNames[t])}</span></a>`).join('');
         navBar.dataset.signature=signature;
     }
     const changed=navBar.dataset.route!==tab;
@@ -302,6 +408,8 @@ function nav(){
         // Reveal the selected tab without moving the document vertically or
         // stealing keyboard focus (the child grid needs no horizontal scroll).
         const box=navBar.getBoundingClientRect(), link=active.getBoundingClientRect();
+        if(link.top<box.top)navBar.scrollTop-=box.top-link.top;
+        else if(link.bottom>box.bottom)navBar.scrollTop+=link.bottom-box.bottom;
         if(link.left<box.left)navBar.scrollLeft-=box.left-link.left+4;
         else if(link.right>box.right)navBar.scrollLeft+=link.right-box.right+4;
     }
@@ -313,7 +421,7 @@ function avatar(u){return `<span class="avatar" style="background:${esc(u.color)
 function progress(n,t,label=true){return `${label?`<div class="row between"><span class="small muted">${tr("Progression")}</span><strong>${n}/${t}</strong></div>`:''}<div class="progress" role="progressbar" aria-label="${esc(tr("Progression"))}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${Math.max(t,1)}"><span style="width:${t?100*n/t:0}%"></span></div>`;}
 function userFilter(){return `<select id="filter" class="filter" aria-label="${tr("Filtrer par enfant")}"><option value="">${tr("Tous les enfants")}</option>${users.filter(u=>u.role==='child').map(u=>`<option value="${u.id}" ${String(u.id)===filter?'selected':''}>${esc(u.name)}</option>`).join('')}</select>`;}
 function nowLocal(timeZone='Europe/Brussels'){return new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());}
-function itemRow(o,hist=false,next=false,clock=nowLocal()){let done=!!o.completed_at,late=!done&&o.due_time&&(hist||o.due_time<clock);let disabled=hist|| (me.role==='child'&&done&&o.completed_by!==me.id);return `<div class="task row ${next?'next-task':''} ${done?'checked':''}">${hist?`<span class="check" aria-hidden="true">${done?'✓':'–'}</span>`:`<button class="check" data-action="toggle" data-id="${o.id}" data-done="${done?'0':'1'}" aria-label="${done?tr("Annuler"):tr("Terminer")} : ${esc(taskTitle(o))}" aria-pressed="${done}" ${disabled?'disabled':''}>${done?'✓':''}</button>`}${taskIcon(o)}<div class="grow">${next?'<div class="eyebrow">'+esc(tr('Prochaine tâche'))+'</div>':''}<h3>${esc(taskTitle(o))}</h3>${taskDescription(o)?`<p class="muted">${esc(taskDescription(o))}</p>`:''}${me.role==='parent'?`<p class="muted">${o.members.map(x=>esc(x.name)).join(' · ')} ${o.mode==='shared'?tr("· Partagée"):''}</p>`:''}${done&&o.completed_by_name?`<p class="done-text">${tr("Validée par")} ${esc(o.completed_by_name)}</p>`:''}</div>${o.due_time?`<span class="tag ${late?'late':''}">${esc(o.due_time)}</span>`:''}</div>`;}
+function itemRow(o,hist=false,next=false,clock=nowLocal()){let done=!!o.completed_at,late=!done&&o.due_time&&(hist||o.due_time<clock);let disabled=hist|| (me.role==='child'&&done&&o.completed_by!==me.id);return `<div class="task row ${next?'next-task':''} ${done?'checked':''}">${hist?`<span class="check" aria-hidden="true">${done?'✓':'–'}</span>`:`<button class="check" data-action="toggle" data-id="${o.id}" data-done="${done?'0':'1'}" aria-label="${done?tr("Annuler"):tr("Terminer")} : ${esc(taskTitle(o))}" aria-pressed="${done}" ${disabled?'disabled':''}>${done?'✓':me.display_profile==='5-7'&&(next||focus)?esc(tr("Terminer")):''}</button>`}${taskIcon(o)}<div class="grow">${next?'<div class="eyebrow">'+esc(tr('Prochaine tâche'))+'</div>':''}<h3>${esc(taskTitle(o))}</h3>${taskDescription(o)?`<p class="muted">${esc(taskDescription(o))}</p>`:''}${me.role==='parent'?`<p class="muted">${o.members.map(x=>esc(x.name)).join(' · ')} ${o.mode==='shared'?tr("· Partagée"):''}</p>`:''}${done&&o.completed_by_name?`<p class="done-text">${tr("Validée par")} ${esc(o.completed_by_name)}</p>`:''}</div>${o.due_time?`<span class="tag ${late?'late':''}">${esc(o.due_time)}</span>`:''}</div>`;}
 function familyOverview(items){
     const cards=users.filter(u=>u.role==='child'&&u.active).map(u=>{
         const mine=items.filter(o=>o.members.some(m=>m.id===u.id));
@@ -333,6 +441,7 @@ function dayRoutines(items,hist,child,timeZone){
     if(child&&focus)return next
         ? `<section class="card focus"><h2 class="eyebrow">${tr("Prochaine tâche")}</h2>${itemRow(next,false,false,nowLocal(timeZone))}</section>`
         : `<div class="card empty done-text">${tr("Tout est terminé pour aujourd’hui.")}</div>`;
+    if(child&&['5-7','8-11'].includes(me.display_profile))return childStages(items,next,nowLocal(timeZone));
     const groups=new Map();
     for(const o of items){
         const key=JSON.stringify([o.routine_system_key||null,o.routine_name]);
@@ -343,7 +452,7 @@ function dayRoutines(items,hist,child,timeZone){
     return Array.from(groups.values(),rows=>{
         const first=rows[0];
         return `<section class="card routine-block">
-            <div class="row between"><h2>${esc(routineLabel(first))}</h2>
+            <div class="row between"><h2><span class="routine-symbol" data-routine="${esc(first.routine_system_key)}">${glyph(first.routine_system_key)}</span>${esc(routineLabel(first))}</h2>
             <span class="tag">${first.start_time?esc(first.start_time)+' · ':''}${rows.filter(x=>x.completed_at).length}/${rows.length}</span></div>
             ${rows.map(o=>itemRow(o,hist,o===next,clock)).join('')}</section>`;
     }).join('');
@@ -357,7 +466,12 @@ async function dashboard(hist=false){
     if(filter&&parent)qs.set('user_id',filter);
     const v=await api('/occurrences?'+qs);
     today=v.today;
+    if(child)me.display_profile=useProfile(v.display_profile??me.display_profile);
     const items=v.items,n=items.filter(x=>x.completed_at).length;
+    if(!hist&&parent&&!items.length&&!users.some(u=>u.role==='child'&&u.active)){
+        main.innerHTML=hero(tr("Mon organisation"),tr("Tableau de bord"),fmt(v.day))+setupEntry(true);
+        return;
+    }
     const action=hist
         ? `<input type="date" class="filter" id="history-day" value="${esc(v.day)}" max="${today}" aria-label="${tr("Date de l’historique")}">`
         : child?button(tr("Ajouter une tâche"),'personal','','secondary')
@@ -366,7 +480,7 @@ async function dashboard(hist=false){
     const heading=hist?tr("Historique"):parent?tr("Tableau de bord"):`${tr("Bonjour")} ${me.name}`;
     const intro=hero(hist?tr("Journal"):tr("Mon organisation"),heading,fmt(v.day),(parent?userFilter():'')+action);
     const overview=`<div class="card day-progress">
-        <div class="row between"><div><div class="eyebrow">${hist?tr("Bilan"):tr("Objectif du jour")}</div>
+        <div class="row between">${dayMeter(n,items.length)}<div class="goal-label"><div class="eyebrow">${hist?tr("Bilan"):tr("Objectif du jour")}</div>
         <div class="big">${n} / ${items.length}</div><span class="muted small">${tr("tâches terminées")}</span></div>
         ${child?button(focus?tr("Toutes les tâches"):tr("Mode focus"),'focus','','secondary'):''}</div>
         ${progress(n,items.length,false)}
@@ -410,9 +524,9 @@ async function quickTask(trigger){
 }
 async function adminTasks(){[users,routines,tasks]=await Promise.all([api('/users'),api('/routines'),api('/tasks')]);main.innerHTML=hero(tr("Administration"),tr("Tâches"),tr("Configure les obligations et leur attribution."),button(tr("+ Nouvelle tâche"),'edit-task'))+`<div class="card table-wrap"><table><thead><tr><th>${tr("Tâche")}</th><th>${tr("Attribution")}</th><th>${tr("Récurrence")}</th><th>${tr("Actions")}</th></tr></thead><tbody>${tasks.map(t=>`<tr><td><strong>${taskIcon(t)} ${esc(taskTitle(t))}</strong><span class="sub">${esc(routineLabel(routines.find(r=>r.id===t.routine_id)))} ${t.due_time?'· '+esc(t.due_time):''} ${!t.active?tr("· Archivée"):''}</span></td><td>${t.user_ids.map(id=>esc(users.find(u=>u.id===id)?.name)).join(', ')}<span class="sub">${modeLabel[t.mode]}</span></td><td>${t.recurrence==='daily'?tr("Chaque jour"):t.recurrence==='once'?esc(t.start_date):t.days.map(d=>weekday[d]).join(', ')}<span class="sub">${t.personal_owner?tr("Personnelle"):''}</span></td><td><div class="actions">${button(tr("Modifier"),'edit-task',t.id,'secondary')}${t.active?button(tr("Archiver"),'archive-task',t.id,'danger'):''}</div></td></tr>`).join('')}</tbody></table>${tasks.length?'':`<p class="empty">${tr("Ajoute ta première tâche.")}</p>`}</div>`;}
 async function adminRoutines(){routines=await api('/routines');main.innerHTML=hero(tr("Administration"),tr("Routines"),tr("Crée des périodes adaptées à la journée."),button(tr("+ Nouvelle routine"),'edit-routine'))+`<div class="grid">${routines.map(r=>`<div class="card"><h2>${esc(routineLabel(r))}</h2><p class="muted">${esc(r.start_time||tr("Sans heure"))} · ${tr("Ordre")} ${r.position} ${r.active?'':tr("· Archivée")}</p><div class="actions">${button(tr("Modifier"),'edit-routine',r.id,'secondary')}${r.active?button(tr("Archiver"),'archive-routine',r.id,'danger'):''}</div></div>`).join('')}</div>`;}
-async function adminUsers(){users=await api('/users');main.innerHTML=hero(tr("Administration"),tr("Comptes familiaux"),tr("Chaque membre dispose de son propre espace."),button(tr("+ Nouveau compte"),'edit-user'))+`<div class="grid">${users.map(u=>`<div class="card"><div class="row">${avatar(u)}<div class="grow"><h2 style="margin:0">${esc(u.name)}</h2><span class="muted small">${esc(u.username)} · ${u.role==='parent'?tr("Parent"):tr("Enfant")}</span></div></div><p class="muted small">${u.active?tr("Compte actif"):tr("Compte désactivé")}</p>${button(tr("Modifier"),'edit-user',u.id,'secondary')}</div>`).join('')}</div>`;}
-async function settings(){main.innerHTML=hero(tr("Mon espace"),tr("Paramètres"),me.name)+`<div class="card"><h2>${tr('Langue')}</h2>${langSelect(language)}</div>`+`<div class="card"><h2>${tr("Apparence")}</h2><p class="muted">${tr("Choisis le thème de cet appareil.")}</p>${button(tr("Changer le thème"),'theme','','secondary')}</div>${me.role==='parent'?`<div class="card" id="weather-settings"></div><div class="card"><h2>${tr("Sauvegarde")}</h2><p class="muted">${tr("Télécharge une copie de la base de données. Elle contient des données privées et les empreintes des mots de passe. Conserve-la dans un emplacement protégé.")}</p>${button(tr("Télécharger la sauvegarde"),'backup')}</div>`:''}<div class="card"><h2>${tr("Installation")}</h2><p>${tr("Dans un navigateur compatible, utilise le menu « Installer l’application » ou « Ajouter à l’écran d’accueil ». HTTPS est requis. La synchronisation des tâches nécessite une connexion au serveur.")}</p><p class="muted small"><a href="/static/icons/LICENSE.txt" target="_blank" rel="noopener">Font Awesome Free 6.7.2 — CC BY 4.0</a></p><p class="muted small">${tr("KidOnTrack v0.9.0-dev · Sans publicité ni service cloud obligatoire.").replace("v0.9.0-dev","v0.9RC1")}</p></div>`;$('#language').onchange=async e=>{try{await api('/preferences','PUT',{language:e.target.value});me.language=e.target.value;await loadLanguage(me.language);render()}catch(e){toast(e.message)}};if($('#weather-settings'))await weatherSettings($('#weather-settings'));}
-async function render(){if(!me)return;const owner=me,epoch=apiSessionEpoch;if(offlineMode&&me.role==='parent'){await OfflineParent.view();return;}if(offlineMode&&me.role==='child'){offlineView();return;}if(busy){pendingRender=true;return;}busy=true;try{nav();if(tab==='extended')await extendedView();else if(tab==='today'||tab==='history')await dashboard(tab==='history');else if(tab==='tasks')await adminTasks();else if(tab==='routines')await adminRoutines();else if(tab==='users')await adminUsers();else if(tab==='devices')await deviceView();else if(tab==='planner')await plannerView();else if(tab==='catalog')libraryView();else await settings();lastRender=Date.now();if(me?.role==='parent'&&!me.scoped)void OfflineWindow.sync();}catch(e){if(e.stale||me!==owner||apiSessionEpoch!==epoch)return;if(e.network&&me?.role==='parent'){AdminConnection.unavailable();if(!modal.open&&OfflineParent.valid())await OfflineParent.view();return}if(e.network&&(OfflineWindow.get()||snapshot())){offlineView();return}if(me)main.innerHTML=`<div class="card"><p class="error">${esc(e.message)}</p>${button(tr("Réessayer"),'refresh')}</div>`;}finally{busy=false;if(pendingRender){pendingRender=false;render();}}}
+async function adminUsers(){users=await api('/users');main.innerHTML=hero(tr("Administration"),tr("Comptes familiaux"),tr("Chaque membre dispose de son propre espace."),button(tr("+ Nouveau compte"),'edit-user'))+`<div class="grid">${users.map(u=>`<div class="card"><div class="row">${avatar(u)}<div class="grow"><h2 style="margin:0">${esc(u.name)}</h2><span class="muted small">${esc(u.username)} · ${u.role==='parent'?tr("Parent"):tr("Enfant")}</span></div></div><p class="muted small">${u.active?tr("Compte actif"):tr("Compte désactivé")}${u.role==='child'&&profiles.includes(u.display_profile)?' · '+esc(profileName(u.display_profile)):''}</p>${button(tr("Modifier"),'edit-user',u.id,'secondary')}</div>`).join('')}</div>`;}
+async function settings(){main.innerHTML=hero(tr("Mon espace"),tr("Paramètres"),me.name)+(me.role==='parent'&&!me.scoped?setupEntry(false):'')+`<div class="card"><h2>${tr('Langue')}</h2>${langSelect(language)}</div>`+`<div class="card"><h2>${tr("Apparence")}</h2><p class="muted">${tr("Choisis le thème de cet appareil.")}</p>${button(tr("Changer le thème"),'theme','','secondary')}</div>${me.role==='parent'?`<div class="card" id="weather-settings"></div><div class="card"><h2>${tr("Sauvegarde")}</h2><p class="muted">${tr("Télécharge une copie de la base de données. Elle contient des données privées et les empreintes des mots de passe. Conserve-la dans un emplacement protégé.")}</p>${button(tr("Télécharger la sauvegarde"),'backup')}</div>`:''}<div class="card"><h2>${tr("Installation")}</h2><p>${tr("Dans un navigateur compatible, utilise le menu « Installer l’application » ou « Ajouter à l’écran d’accueil ». HTTPS est requis. La synchronisation des tâches nécessite une connexion au serveur.")}</p><p class="muted small"><a href="/static/icons/LICENSE.txt" target="_blank" rel="noopener">Font Awesome Free 6.7.2 — CC BY 4.0</a></p><p class="muted small">${tr("KidOnTrack v0.9.0-dev · Sans publicité ni service cloud obligatoire.").replace("v0.9.0-dev","v0.9RC1")}</p></div>`;$('#language').onchange=async e=>{try{await api('/preferences','PUT',{language:e.target.value});me.language=e.target.value;await loadLanguage(me.language);render()}catch(e){toast(e.message)}};if($('#weather-settings'))await weatherSettings($('#weather-settings'));}
+async function render(){if(!me)return;const owner=me,epoch=apiSessionEpoch;if(offlineMode&&me.role==='parent'){await OfflineParent.view();return;}if(offlineMode&&me.role==='child'){offlineView();return;}if(busy){pendingRender=true;return;}busy=true;try{nav();if(tab==='extended')await extendedView();else if(tab==='today'||tab==='history')await dashboard(tab==='history');else if(tab==='tasks')await adminTasks();else if(tab==='routines')await adminRoutines();else if(tab==='users')await adminUsers();else if(tab==='devices')await deviceView();else if(tab==='planner')await plannerView();else if(tab==='catalog')libraryView();else await settings();if(me===owner&&apiSessionEpoch===epoch&&!offlineMode&&me.role==='parent'&&!me.scoped){if(typeof SetupGuide!=='undefined')SetupGuide.mount();AdminConnection.apply()}lastRender=Date.now();if(me?.role==='parent'&&!me.scoped)void OfflineWindow.sync();}catch(e){if(e.stale||me!==owner||apiSessionEpoch!==epoch)return;if(e.network&&me?.role==='parent'){AdminConnection.unavailable();if(!modal.open&&OfflineParent.valid())await OfflineParent.view();return}if(e.network&&(OfflineWindow.get()||snapshot())){offlineView();return}if(me)main.innerHTML=`<div class="card"><p class="error">${esc(e.message)}</p>${button(tr("Réessayer"),'refresh')}</div>`;}finally{busy=false;if(pendingRender){pendingRender=false;render();}}}
 function libraryView(){main.innerHTML=hero(tr('Administration'),tr('Catalogue'),tr('Modèles de tâches et matières scolaires'))+Object.entries(catalog.categories).map(([k,c])=>`<section class="card catalog-section" style="--tile:${c.color}"><h2>${iconArt(c)} ${esc(itemLabel(c))}</h2><div class="catalog-grid">${(k==='courses'?catalog.courses:catalog.tasks.filter(x=>x.category===k)).map(x=>`<div class="catalog-tile"><span aria-hidden="true">${iconArt(x)}</span><strong>${esc(itemLabel(x))}</strong></div>`).join('')}</div></section>`).join('');}
 function field(name,label,html,full=false){return `<div class="field ${full?'full':''}"><label for="f-${name}">${esc(label)}</label>${html}</div>`;}
 function input(name,value='',type='text',extra=''){return `<input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${extra}>`;}
@@ -420,7 +534,7 @@ function select(name,options,value){return `<select id="f-${name}" name="${name}
 function check(name,label,checked){return `<label><input type="checkbox" name="${name}" ${checked?'checked':''}> ${esc(label)}</label>`;}
 function showForm(title,html,submit){$('#modal-content').innerHTML=`<h2 id="editor-heading">${esc(title)}</h2><form id="editor"><div class="fields">${html}</div><p class="error" id="form-error" role="alert"></p><div class="actions"><button type="button" class="secondary" id="cancel">${tr("Annuler")}</button><button type="submit">${tr("Enregistrer")}</button></div></form>`;if(!modal.open)modal.showModal();modal.scrollTop=0;$('#cancel').onclick=()=>modal.close();$('#editor').onsubmit=async e=>{e.preventDefault();const editor=e.target,owner=me,b=editor.querySelector('[type=submit]'),live=()=>me===owner&&modal.open&&$('#editor')===editor&&editor.isConnected;if(!live()||b.disabled)return;if(me?.role==='parent'&&!AdminConnection.current()){AdminConnection.apply();void AdminConnection.probe();return;}b.dataset.adminSaving='1';b.disabled=true;try{if(await submit(new FormData(editor))===false||!live())return;modal.close();await render();if(me===owner)toast(tr("Enregistré"));}catch(e){if(live())editor.querySelector('#form-error').textContent=e.message;}finally{delete b.dataset.adminSaving;b.disabled=false;AdminConnection.apply();}};AdminConnection.apply();}
 const on=(f,k)=>f.has(k), s=(f,k)=>String(f.get(k)||''), nullable=(f,k)=>s(f,k)||null;
-function editUser(id){const u=users.find(x=>x.id===id)||{name:'',username:'',role:'child',active:true,color:'#356fe2',password_login:false};showForm(id?tr("Modifier le compte"):tr("Nouveau compte"),field('name',tr("Prénom / nom"),input('name',u.name,'text','required maxlength="60"'))+field('username',tr("Identifiant"),input('username',u.username,'text','required pattern="[A-Za-z0-9_.\\-]{3,40}" autocomplete="off"'))+field('role',tr("Rôle"),select('role',id?[[u.role,u.role==='parent'?tr("Parent"):tr("Enfant")]]:[['child',tr("Enfant")],['parent',tr("Parent")]],u.role))+field('color',tr("Couleur"),input('color',u.color,'color'))+field('language',tr('Langue'),select('language',languageChoices(),u.language||language))+`<div class="full checks" id="password-option">${check('password_login',tr('Autoriser la connexion par mot de passe'),!!u.password_login)}</div>`+field('password',id?tr("Nouveau mot de passe (facultatif)"):tr("Mot de passe parent / facultatif enfant"),input('password','','password',`minlength="8" maxlength="128" autocomplete="new-password"`),true)+`<div class="full checks">${check('active',tr("Compte actif"),u.active)}</div>`,f=>api('/users'+(id?'/'+id:''),id?'PUT':'POST',{name:s(f,'name'),username:s(f,'username'),role:s(f,'role'),color:s(f,'color'),language:s(f,'language'),password_login:s(f,'role')==='parent'||on(f,'password_login'),password:s(f,'role')==='parent'||on(f,'password_login')?nullable(f,'password'):null,active:on(f,'active')}));const role=$('#f-role'),pw=$('#f-password'),opt=$('#password-option'),cb=opt.querySelector('input');const showPassword=()=>{const parent=role.value==='parent';opt.hidden=parent;pw.closest('.field').hidden=!parent&&!cb.checked;pw.required=(parent||cb.checked)&&(!id||!u.password_login);if(pw.closest('.field').hidden)pw.value=''};role.onchange=showPassword;cb.onchange=showPassword;showPassword();}
+function editUser(id){const u=users.find(x=>x.id===id)||{name:'',username:'',role:'child',active:true,color:'#356fe2',password_login:false};showForm(id?tr("Modifier le compte"):tr("Nouveau compte"),field('name',tr("Prénom / nom"),input('name',u.name,'text','required maxlength="60"'))+field('username',tr("Identifiant"),input('username',u.username,'text','required pattern="[A-Za-z0-9_.\\-]{3,40}" autocomplete="off"'))+field('role',tr("Rôle"),select('role',id?[[u.role,u.role==='parent'?tr("Parent"):tr("Enfant")]]:[['child',tr("Enfant")]],u.role))+field('color',tr("Couleur"),input('color',u.color,'color'))+field('language',tr('Langue'),select('language',languageChoices(),u.language||language))+profileField(u)+`<div class="full checks" id="password-option">${check('password_login',tr('Autoriser la connexion par mot de passe'),!!u.password_login)}</div>`+field('password',id?tr("Nouveau mot de passe (facultatif)"):tr("Mot de passe parent / facultatif enfant"),input('password','','password',`minlength="8" maxlength="128" autocomplete="new-password"`),true)+`<div class="full checks">${check('active',tr("Compte actif"),u.active)}</div>`,f=>api('/users'+(id?'/'+id:''),id?'PUT':'POST',{name:s(f,'name'),username:s(f,'username'),role:s(f,'role'),color:s(f,'color'),language:s(f,'language'),display_profile:s(f,'role')==='child'?s(f,'display_profile'):'default',password_login:s(f,'role')==='parent'||on(f,'password_login'),password:s(f,'role')==='parent'||on(f,'password_login')?nullable(f,'password'):null,active:on(f,'active')}));const role=$('#f-role'),pw=$('#f-password'),opt=$('#password-option'),cb=opt.querySelector('input');const showPassword=()=>{const parent=role.value==='parent';opt.hidden=parent;$('#profile-option').hidden=parent;$('#f-display_profile').setAttribute('aria-describedby','profile-help');pw.closest('.field').hidden=!parent&&!cb.checked;pw.required=(parent||cb.checked)&&(!id||!u.password_login);if(pw.closest('.field').hidden)pw.value=''};role.onchange=showPassword;cb.onchange=showPassword;showPassword();}
 function editRoutine(id){const r=routines.find(x=>x.id===id)||{name:'',start_time:'',position:40,active:true};showForm(id?tr("Modifier la routine"):tr("Nouvelle routine"),field('system_key',routineLabels().type,select('system_key',[['',routineLabels().custom],...['morning','after_school','evening'].map(k=>[k,routineLabels()[k]])],r.system_key||''))+field('name',tr("Nom"),input('name',routineLabel(r),'text','maxlength="80"'),true)+field('start_time',tr("Heure de début"),input('start_time',r.start_time,'time'))+field('position',tr("Ordre"),input('position',r.position,'number','min="0" max="9999" required'))+`<div class="full checks">${check('active',tr("Routine active"),r.active)}</div>`,f=>api('/routines'+(id?'/'+id:''),id?'PUT':'POST',{name:s(f,'system_key')?routineLabels()[s(f,'system_key')]:s(f,'name'),system_key:nullable(f,'system_key'),start_time:nullable(f,'start_time'),position:Number(f.get('position')),active:on(f,'active')}));const kind=$('#f-system_key'),name=$('#f-name');if(kind&&name){const update=()=>{name.disabled=!!kind.value;name.required=!kind.value;if(kind.value)name.value=routineLabels()[kind.value]};kind.onchange=update;update()}}
 function editTask(id){if(!users.some(u=>u.role==='child'&&u.active)){toast(tr("Crée d’abord un compte enfant actif."));return}const t=tasks.find(x=>x.id===id)||{routine_id:routines.find(r=>r.active)?.id,title:'',description:'',due_time:'',recurrence:'daily',days:[0,1,2,3,4],start_date:today,end_date:'',mode:'individual',position:Math.max(0,...tasks.filter(x=>x.routine_id===routines.find(r=>r.active)?.id).map(x=>x.position))+10,active:true,user_ids:[]};showForm(id?tr("Modifier la tâche"):tr("Nouvelle tâche"),field('template',tr('Choisir un modèle'),select('template',[['',tr('Tâche personnalisée')],...catalog.tasks.filter(x=>!x.archived||x.key===t.catalog_key).map(x=>[x.key,(x.icon||'')+' '+itemLabel(x)]),...(t.catalog_key&&!catalogItem(t.catalog_key)?[[t.catalog_key,t.title]]:[])],t.catalog_key||''),true)+field('title',tr("Intitulé"),input('title',taskTitle(t),'text','required maxlength="120"'),true)+field('description',tr("Détails (facultatif)"),`<textarea id="f-description" name="description" maxlength="1000" rows="2">${esc(t.description)}</textarea>`,true)+field('routine_id',tr("Routine"),select('routine_id',routines.filter(r=>r.active||r.id===t.routine_id).map(r=>[r.id,routineLabel(r)]),t.routine_id))+field('due_time',tr("Heure limite"),input('due_time',t.due_time,'time'))+field('recurrence',tr("Récurrence"),select('recurrence',[['daily',tr("Tous les jours")],['weekly',tr("Jours sélectionnés")],['once',tr("Une seule fois")]],t.recurrence))+field('mode',tr("Attribution"),select('mode',Object.entries(modeLabel),t.mode))+`<div id="days-field" class="full"><label>${tr("Jours de la semaine")}</label><div class="checks">${weekday.map((d,i)=>check('day'+i,d,t.days.includes(i))).join('')}</div></div>`+field('start_date',tr("À partir du / date unique"),input('start_date',t.start_date,'date','required'))+field('end_date',tr("Jusqu’au (facultatif)"),input('end_date',t.end_date,'date'))+`<div class="full"><label>${tr("Enfants concernés")}</label><div class="checks">${users.filter(u=>u.role==='child'&&(u.active||t.user_ids.includes(u.id))).map(u=>check('user'+u.id,u.name,t.user_ids.includes(u.id))).join('')}</div></div>`+field('position',tr('Position dans la routine'),input('position',t.position,'number','min="0" max="9999" required'))+`<div class="checks">${check('active',tr("Tâche active"),t.active)}</div>`,f=>api('/tasks'+(id?'/'+id:''),id?'PUT':'POST',{title:s(f,'title'),catalog_key:(itemLabel(catalogItem(s(f,'template')))===s(f,'title')||(s(f,'template')===t.catalog_key&&s(f,'title')===t.title))?s(f,'template'):null,description:s(f,'description'),routine_id:Number(f.get('routine_id')),due_time:nullable(f,'due_time'),recurrence:s(f,'recurrence'),mode:s(f,'mode'),days:weekday.map((_,i)=>i).filter(i=>on(f,'day'+i)),start_date:s(f,'start_date'),end_date:nullable(f,'end_date'),position:Number(f.get('position')),active:on(f,'active'),user_ids:users.filter(u=>on(f,'user'+u.id)).map(u=>u.id)}));if(!id)$('#f-routine_id').onchange=e=>{$('#f-position').value=Math.min(9999,Math.max(0,...tasks.filter(x=>x.routine_id===Number(e.target.value)).map(x=>x.position))+10)};const tpl=$('#f-template');tpl.onchange=()=>{const x=catalogItem(tpl.value);if(x)$('#f-title').value=itemLabel(x)};$('#f-title').oninput=()=>{if(itemLabel(catalogItem(tpl.value))!==$('#f-title').value&&!(tpl.value===t.catalog_key&&$('#f-title').value===t.title))tpl.value=''};const r=$('#f-recurrence');const vis=()=>{$('#days-field').hidden=r.value!=='weekly';};r.onchange=vis;vis();}
 async function personal(){routines=await api('/routines');showForm(tr("Ma nouvelle tâche"),field('title',tr("À faire"),input('title','','text','required maxlength="120"'),true)+field('routine_id',tr("Routine"),select('routine_id',routines.map(r=>[r.id,routineLabel(r)]),routines[0]?.id))+field('day',tr("Date"),input('day',today,'date',`min="${today}" required`))+field('due_time',tr("Heure limite"),input('due_time','','time')),f=>api('/personal','POST',{title:s(f,'title'),routine_id:Number(f.get('routine_id')),day:s(f,'day'),due_time:nullable(f,'due_time')}));}
@@ -448,7 +562,7 @@ if(!window.__kotNativeVerifiedShell&&'serviceWorker'in navigator)
         if(event.source?.scriptURL===location.origin+'/sw.js')void workerSessionCheck(event.data);
     });
 window.addEventListener('hashchange',()=>{tab=location.hash.slice(1)||'today';render()});
-setInterval(()=>{if(me&&!offlineMode&&!modal.open&&!document.hidden&&['today','history'].includes(tab)&&Date.now()-lastRender>20000)render()},30000);
+setInterval(()=>{if(me&&!offlineMode&&!modal.open&&!document.hidden&&!document.activeElement?.closest('#setup-guide,[data-setup-open]')&&['today','history'].includes(tab)&&Date.now()-lastRender>20000)render()},30000);
 // An open Tomorrow screen must not keep yesterday's civil-day range indefinitely.
 let civilProbe=false;
 setInterval(async()=>{

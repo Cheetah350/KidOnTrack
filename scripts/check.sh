@@ -5,6 +5,7 @@ python -m pip check
 python -m pytest -q tests
 node --check kidontrack/static/weather.js
 node --check kidontrack/static/app.js
+node --check kidontrack/static/setup-guide.js
 node --check kidontrack/static/offline-window.js
 node --check kidontrack/static/admin-connection.js
 node --check kidontrack/static/offline-parent.js

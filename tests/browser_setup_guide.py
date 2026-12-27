@@ -37,6 +37,8 @@ def exercise(page, context):
     start = page.locator('[data-setup-open]')
     expect(start).to_be_visible()
     expect(page.locator('#setup-guide')).to_have_count(0)
+    expect(page.locator('.day-progress, #filter')).to_have_count(0)
+    expect(page.locator('.welcome [data-action=edit-user]')).to_be_visible()
     start.press('Enter')
     current(0)
     expect(page.locator('.setup-step')).to_have_count(7)

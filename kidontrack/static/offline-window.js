@@ -440,6 +440,7 @@ const OfflineWindow=(()=>{
             if(prior&&(prior.user.id!==user.id||prior.user.role!==user.role)){clear();return false;}
             if(prior?.queue.length)return false;
             if(!force&&!prior?.needsRefresh&&prior?.window.user_id===user.id&&fresh(prior.window)
+               && (user.role!=='child'||(prior.window.display_profile??'default')===(user.display_profile??'default'))
                && Date.now()-Date.parse(prior.window.issued_at)<15*60*1000)return false;
             if(user.role==='child'){
                 const support=status??await replayStatus();
@@ -915,6 +916,8 @@ function offlineWindowView(){
     const live=OfflineWindow.civilDay(w.timezone),fresh=OfflineWindow.fresh(w);
     const presentation=OfflineWindow.localPresentation(saved);
     applyOptions(fresh?presentation.appearance:{animations:true});
+    document.body.classList.add('child-mode');
+    useProfile(fresh?(w.display_profile??saved.user.display_profile):'default');
     main.dataset.offlineDay=live;main.dataset.offlineFresh=String(fresh);
     today=live;$('#header').hidden=true;
     const dates=Array.from({length:30},(_,i)=>dayPlus(w.first,i));
@@ -1003,7 +1006,7 @@ function offlineWindowView(){
             '<div class="row between"><p>'+items.filter(taskDone).length+' / '+items.length+'</p><button class="secondary" id="off-focus">'+esc(tr(presentation.focus?'Toutes les tâches':'Mode focus'))+'</button></div>'+
             (presentation.focus&&!shown.length?'<p>'+esc(tr('Tout est terminé pour aujourd’hui.'))+'</p>':'')+
             shown.map(item=>'<article><label class="task row"><input type="checkbox" data-off-window="'+item.id+'" '+(taskDone(item)?'checked ':'')+
-                (!(item.grant||item.checklist_grant||item.undo_grant)||taskLocked(item)||(!item.completed_at&&!stepStates(item).every(Boolean))?'disabled ':'')+'><span class="grow">'+esc(taskTitle(item))+
+                (!(item.grant||item.checklist_grant||item.undo_grant)||taskLocked(item)||(!item.completed_at&&!stepStates(item).every(Boolean))?'disabled ':'')+'>'+taskIcon(item)+'<span class="grow">'+esc(taskTitle(item))+
                 '</span><span>'+esc(item.due_time||'')+'</span></label>'+
                 (taskDescription(item)?'<p class="muted">'+esc(taskDescription(item))+'</p>':'')+
                 (item.steps||[]).map((step,i)=>'<label class="plan-pack"><input type="checkbox" data-off-step="'+item.id+'" data-step-index="'+i+'" '+
