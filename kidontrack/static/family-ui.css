@@ -275,3 +275,27 @@ body .day-overview .day-progress>.row:first-child,body.child-mode .day-overview 
 @media(min-width:730px){
     #ext-content .field:has(#f-family-calendar-start) {grid-column:auto}
 }
+
+/* Installation and support on the family server */
+.install-sheet {width:min(100%,580px);margin:0 auto;padding:clamp(18px,3vw,34px)}
+.install-sheet .brand {font-size:1.35rem;letter-spacing:-.04em}
+.install-sheet .brand-logo {width:44px;height:44px;border-radius:12px}
+.install-head,.install-names {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.install-head {justify-content:space-between;margin:16px 0}
+.install-head select {width:auto;max-width:100%}
+.install-names>* {flex:1 1 180px;min-width:0}
+.install-sheet h1 {font-size:clamp(1.6rem,4vw,2rem)}
+#first-parent .field {margin:0 0 14px}
+#install-help {margin:0 0 8px}
+#install-error:empty {display:none}
+#first-parent button,#first-install,#install-back {width:100%;margin-top:8px}
+#first-parent button .glyph {margin-left:8px}
+#maintenance dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+#maintenance dl div {background:var(--bg);border-radius:14px;padding:14px;overflow-wrap:anywhere}
+#maintenance dt {font-size:.87rem;color:var(--muted)}
+#maintenance dd {margin:4px 0 0;font-weight:700;font-size:1.2rem}
+#maintenance dd:first-letter {color:inherit}
+#maintenance dl div:first-child {background:var(--soft);color:var(--accent)}
+#maintenance summary,.pair-parent-link,#install-status a {cursor:pointer;min-height:44px;padding-block:10px}
+#install-status a,.pair-parent-link {display:inline-flex;align-items:center;gap:8px}
+#maintenance details {margin-top:12px;border-top:1px solid var(--line);padding-top:6px}

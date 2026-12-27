@@ -28,4 +28,7 @@ def main():
                 p.get_by_role('button',name='Terminer : Préparer mon cartable').click();p.get_by_role('button',name='Annuler : Préparer mon cartable').wait_for();p.reload();p.get_by_role('button',name='Annuler : Préparer mon cartable').wait_for();assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 assert not errors,errors;browser.close();print('Browser smoke test: PASS (desktop, mobile, admin CRUD, child completion, reload)')
         finally:server.terminate();server.wait(timeout=10)
-if __name__=='__main__':main()
+if __name__=='__main__':
+    main()
+    subprocess.run([sys.executable, '-m', 'tests.browser_installation'],
+                   cwd=Path(__file__).resolve().parents[1], check=True)

@@ -73,7 +73,7 @@ def webkit_trust(data):
         assert not target.exists(), 'Fixture CA cleanup failed'
 
 
-def start_server(data, *, tls=None, inject_fault=False):
+def start_server(data, *, tls=None, inject_fault=False, secure_local=False):
     if tls:
         port = tls['port']
         url = tls['origin']
@@ -86,8 +86,8 @@ def start_server(data, *, tls=None, inject_fault=False):
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
-        url = f'http://127.0.0.1:{port}'
-        env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='false', MYROUTINE_ORIGIN=url)
+        url = f'http://localhost:{port}' if secure_local else f'http://127.0.0.1:{port}'
+        env = dict(os.environ, MYROUTINE_DATA=str(data), MYROUTINE_SECURE_COOKIE='true' if secure_local else 'false', MYROUTINE_ORIGIN=url)
         app_args = ['kidontrack.app:app']
         ssl_args = []
         if inject_fault:
