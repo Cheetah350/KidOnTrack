@@ -1,5 +1,7 @@
 # Priorité 8 · Relecture linguistique RC1
 
+**Complément famille.** 30 libellés de configuration et de présentation dans chacune des 34 langues, plus 188 corrections de textes existants. Le contrôle automatisé de 34 612 entrées ne signale ni erreur ni alerte. `tests.browser_family_languages` couvre le premier écran du guide et les cinq choix de présentation à 320 px. Les quatre langues principales et les 30 statuts bêta restent inchangés. La vérification des textes en contexte par des locuteurs indépendants reste ouverte.
+
 Base publique `79129b2`. Exigences de localisation de [SPECIFICATION](SPECIFICATION.md) et contrôle indépendant [H11](PHYSICAL-ACCEPTANCE.md).
 
 ## Constats et changements
