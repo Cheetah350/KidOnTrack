@@ -54,18 +54,18 @@ async function showSeriesHistory(id){
             series:'history_series',exception:'history_exception',restore:'history_restore',
             presentation_baseline:'history_baseline',manual_text:'task_text_variants'};
         const choices=()=>versions.map((row,index)=>[index,new Date(row.changed).toLocaleString(language)+' · '+F(labels[row.action]||'history_series')+(row.day?' · '+fmt(row.day):'')+' · #'+(row.presentation_revision??row.id)]);
-        showForm(F('series_history'),extSelect('history_revision',choices(),0)+
+        showForm(F('series_history'),field('history_revision',F('series_history'),select('history_revision',choices(),0))+
             '<div class="full actions"><button type="button" class="secondary" id="series-first" hidden>'+esc(F('checklist_first_page'))+'</button>'+
             '<button type="button" class="secondary" id="series-next" '+(versions.length<100?'hidden':'')+'>'+esc(F('checklist_next_page'))+'</button></div>'+
             '<div id="series-snapshot" class="full history-snapshot" aria-live="polite"></div>',
             ()=>true);
         $('#editor button[type="submit"]').textContent=F('occ_close');
         let serial=0,loading=false;
-        const editor=$('#editor'),select=$('#f-history_revision'),first=$('#series-first'),next=$('#series-next');
+        const editor=$('#editor'),picker=$('#f-history_revision'),first=$('#series-first'),next=$('#series-next');
         const active=()=>live()&&modal.open&&editor.isConnected&&$('#editor')===editor;
         async function page(initial){
             if(loading||!active())return;
-            loading=true;first.disabled=next.disabled=select.disabled=true;
+            loading=true;first.disabled=next.disabled=picker.disabled=true;
             try{
                 const last=versions[versions.length-1];
                 const cursor=initial?'':last.presentation_revision!==null?'&before='+last.presentation_revision:'&before_series='+last.id;
@@ -73,11 +73,11 @@ async function showSeriesHistory(id){
                 if(!active())return;
                 if(!rows.length){next.hidden=true;return;}
                 versions=rows;
-                select.replaceChildren(...choices().map(([value,label])=>new Option(label,String(value))));
-                select.value='0';first.hidden=initial;next.hidden=versions.length<100;
+                picker.replaceChildren(...choices().map(([value,label])=>new Option(label,String(value))));
+                picker.value='0';first.hidden=initial;next.hidden=versions.length<100;
                 await display();
             }catch(e){if(active())toast(e.message)}
-            finally{loading=false;if(active()){first.disabled=next.disabled=select.disabled=false;}}
+            finally{loading=false;if(active()){first.disabled=next.disabled=picker.disabled=false;}}
         }
         first.onclick=()=>void page(true);next.onclick=()=>void page(false);
         async function display(){
@@ -99,7 +99,7 @@ async function showSeriesHistory(id){
                     (Object.entries(data.exceptions).map(([day,v])=>'<p>'+esc(fmt(day))+' · '+esc(v?historicalEventTitle(v)+' · '+v.start_time+'–'+v.end_time:F('occ_cancelled'))+'</p>').join('')||'<p>'+esc(F('occ_none'))+'</p>');
             }catch(e){if(seq===serial&&active()&&target.isConnected)target.textContent=e.message}
         }
-        select.onchange=display;
+        picker.onchange=display;
         await display();
     }catch(error){if(live())toast(error.message)}
 }

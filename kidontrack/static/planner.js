@@ -5,11 +5,105 @@ const planApi=(p,m='GET',b)=>api('/planner'+p,m,b);
 const dayPlus=(d,n)=>{let x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const planKinds=['school','activity','appointment','homework','exam','holiday','public_holiday','camp','trip','stage','personal'];
 const planFreq=['once','daily','weekly','monthly','yearly'];
-const planClock=x=>new Intl.DateTimeFormat(language,{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'}).format(new Date(x));
+const planClock=x=>new Intl.DateTimeFormat(language,{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short',year:'numeric'}).format(new Date(x));
 function planInput(n,v,type='text',extra=''){return field(n,P(n),input(n,v,type,extra));}
-function planSelect(n,values,v){return field(n,P(n),select(n,values.map(x=>Array.isArray(x)?x:[x,P(x)]),v));}
-function planRepeat(b){const r=b.repeat||{start:planFirst||today,frequency:'once',interval:1,weekdays:[]};return planInput('start',r.start,'date','required')+planInput('until',r.until||'','date')+planSelect('frequency',planFreq,r.frequency)+planInput('interval',r.interval,'number','min="1" max="366" required')+planInput('repeat_count',r.count??'','number','min="1" max="1000"')+field('weekdays',P('weekdays'),`<div class="checks">${weekday.map((w,i)=>check('w'+i,w,r.weekdays.includes(i))).join('')}</div>`,true)+planSelect('ordinal',[['',P('none')],...[-1,1,2,3,4,5].map(x=>[x,x===-1?P('last'):String(x)])],r.ordinal??'')+planInput('excluded',(r.excluded||[]).join(', '),'text','placeholder="YYYY-MM-DD, …"')+planInput('start_time',(b.start_time||'08:00').slice(0,5),'time','required')+planInput('end_time',(b.end_time||'09:00').slice(0,5),'time','required')+planInput('end_day_offset',b.end_day_offset??0,'number','min="0" max="366" required')+planInput('timezone',b.timezone||'Europe/Brussels','text','required maxlength="64"');}
-function readSpan(f,childId=planChild){return {repeat:{start:s(f,'start'),until:nullable(f,'until'),frequency:s(f,'frequency'),interval:Number(f.get('interval')),count:nullable(f,'repeat_count')===null?null:Number(f.get('repeat_count')),weekdays:weekday.map((_,i)=>i).filter(i=>on(f,'w'+i)),ordinal:nullable(f,'ordinal')===null?null:Number(f.get('ordinal')),excluded:s(f,'excluded').split(',').map(x=>x.trim()).filter(Boolean)},start_time:s(f,'start_time'),end_time:s(f,'end_time'),end_day_offset:Number(f.get('end_day_offset')),timezone:s(f,'timezone'),child_id:childId};}
+function planSelect(n,values,v){return field(n,P(n),select(n,values.map(x=>Array.isArray(x)?x:[x,P(x==='material'?'supplies':x)]),v));}
+function reminderMinutes(values=[]){
+    return '<fieldset class="full"><legend>'+esc(P('new_rule')+' · '+P('prep_label'))+'</legend>'+
+        '<div class="reminders">'+(values.length?values:['']).map(value=>
+            '<label>'+esc(P('minutes'))+input('reminder_minutes',value,'number','min="0" max="10080"').replace('id="f-reminder_minutes"','')+'</label>').join('')+
+        '</div><button type="button" class="secondary" id="more-minutes" aria-label="'+esc(P('new_rule'))+'">+</button></fieldset>';
+}
+function readMinutes(form){
+    return form.getAll('reminder_minutes').filter(value=>value!=='').map(Number);
+}
+function repeatFields(r){
+    return planInput('start',r.start,'date','required')+
+        planSelect('frequency',planFreq,r.frequency)+
+        '<div class="full repeat-more">'+
+        field('weekdays',P('weekdays'),'<div class="checks">'+weekday.map((w,i)=>check('w'+i,w,(r.weekdays||[]).includes(i))).join('')+'</div>',true)+
+        planSelect('ordinal',[['',P('none')],...[-1,1,2,3,4,5].map(x=>[x,x===-1?P('last'):String(x)])],r.ordinal??'')+
+        planInput('interval',r.interval??1,'number','min="1" max="366" required')+
+        planInput('until',r.until||'','date')+
+        '<details class="full" '+(r.count||r.excluded?.length?'open':'')+'><summary>'+esc(P('Paramètres'))+'</summary>'+
+        planInput('repeat_count',r.count??'','number','min="1" max="1000"')+
+        '<div class="field"><label for="skip-date">'+esc(P('excluded'))+'</label><div class="row">'+
+        '<input type="date" id="skip-date"><button type="button" class="secondary" id="skip-add" aria-label="'+esc(P('excluded'))+'">+</button></div>'+
+        '<div id="skip-list" class="actions"></div>'+input('excluded',(r.excluded||[]).join(','),'hidden')+'</div></details></div>';
+}
+function planRepeat(b){
+    const r=b.repeat||{start:planFirst||today,frequency:'once'};
+    return repeatFields(r)+
+        field('finish',P('end'),input('finish',dayPlus(r.start,b.end_day_offset??0),'date','required'))+
+        input('end_day_offset',b.end_day_offset??0,'hidden')+
+        '<div class="stay-times full">'+planInput('start_time',(b.start_time||'08:00').slice(0,5),'time','required')+
+        planInput('end_time',(b.end_time||'09:00').slice(0,5),'time','required')+'</div>'+
+        planInput('timezone',b.timezone||SetupGuide.zone(),'text','required maxlength="64"');
+}
+function bindRepeat(form){
+    const extra=form.querySelector('.repeat-more');
+    if(!extra)return;
+    const {start,finish,frequency,until,ordinal,interval,excluded,end_day_offset}=form.elements;
+    const days=extra.querySelector('.checks');
+    const custom=form.elements.namedItem('custom_repeat');
+    const chosenStart=()=>new Date(start.value+'T12:00:00Z').getUTCDay();
+    let autoDay=!days.querySelector(':checked');
+    days.onchange=()=>{autoDay=false;};
+    const unit={daily:'calendar_day',weekly:'calendar_week',monthly:'calendar_month',yearly:'calendar_year'};
+    function adapt(){
+        const mode=frequency.value,monthly=mode==='monthly';
+        extra.hidden=mode==='once'||custom&&!custom.checked;
+        extra.querySelectorAll('input,select').forEach(x=>x.disabled=extra.hidden);
+        ordinal.parentElement.hidden=!monthly;
+        days.parentElement.hidden=mode!=='weekly'&&!(monthly&&ordinal.value);
+        if(!days.parentElement.hidden&&autoDay&&start.value){
+            days.querySelectorAll('input').forEach((box,i)=>box.checked=i===(chosenStart()+6)%7);
+        }
+        if(unit[mode])interval.labels[0].textContent=P('interval')+' · '+P(unit[mode]);
+        if(custom)start.parentElement.hidden=frequency.parentElement.hidden=start.disabled=frequency.disabled=!custom.checked;
+    }
+    function syncDates(){
+        until.min=start.value;adapt();
+        if(!finish)return;
+        finish.min=start.value;
+        if(!start.value||!start.validity.valid)return;
+        finish.max=dayPlus(start.value,366);
+        finish.value=dayPlus(start.value,Number(end_day_offset.value));
+    }
+    if(finish)finish.oninput=()=>{
+        if(finish.validity.valid&&start.value)end_day_offset.value=(finish.valueAsNumber-start.valueAsNumber)/86400000;
+    };
+    start.addEventListener('change',syncDates);
+    if(finish)form.addEventListener('submit',()=>{
+        if(finish.validity.valid&&start.value)end_day_offset.value=(finish.valueAsNumber-start.valueAsNumber)/86400000;
+    });
+    const skip=form.querySelector('#skip-date'),list=form.querySelector('#skip-list');
+    const dates=new Set(excluded.value.split(',').filter(Boolean));
+    function paint(){
+        list.replaceChildren();excluded.value=[...dates].join(',');
+        for(const day of dates){
+            const b=document.createElement('button');
+            b.type='button';b.className='secondary';b.textContent=fmt(day)+' ×';
+            b.onclick=()=>{dates.delete(day);paint();};list.append(b);
+        }
+    }
+    form.querySelector('#skip-add').onclick=()=>{if(skip.value){dates.add(skip.value);skip.value='';paint();}};
+    if(custom)custom.onchange=adapt;
+    frequency.onchange=ordinal.onchange=adapt;
+    syncDates();adapt();paint();
+}
+function readRepeat(f){
+    const frequency=s(f,'frequency'),once=frequency==='once';
+    const ordinal=frequency==='monthly'&&s(f,'ordinal')?Number(f.get('ordinal')):null;
+    return {start:s(f,'start'),until:once?null:nullable(f,'until'),frequency,interval:once?1:Number(f.get('interval')),
+        count:nullable(f,'repeat_count')===null?null:Number(f.get('repeat_count')),
+        weekdays:frequency==='weekly'||ordinal?weekday.map((_,i)=>i).filter(i=>on(f,'w'+i)):[],
+        ordinal,excluded:s(f,'excluded').split(',').filter(Boolean)};
+}
+function readSpan(f,childId=planChild){
+    return {repeat:readRepeat(f),start_time:s(f,'start_time'),end_time:s(f,'end_time'),
+        end_day_offset:Number(f.get('end_day_offset')),timezone:s(f,'timezone'),child_id:childId};
+}
 function mergePackingTemplate(current,items){
     const merged=[...new Set([...current.split(',').map(x=>x.trim()).filter(Boolean),...items])];
     const text=merged.join(', ');
@@ -58,23 +152,36 @@ function eventForm(event,{childId,homeId,homes,save,batchChildren=[],parentStays
         childField+
         planInput('title',event.title||'','text','required maxlength="120"')+
         planSelect('kind',planKinds,event.kind||'activity')+
-        planRepeat(event)+homeField+stayField+
-        planInput('color',event.color||'#4385dc','color')+
+        planRepeat(event)+
+        '<details class="full activity-settings" '+(event.id||event.preparation||event.travel?'open':'')+'><summary>'+esc(P('event_settings'))+'</summary>'+
+        homeField+stayField+planInput('color',event.color||'#4385dc','color')+
         planInput('preparation',event.preparation||0,'number','min="0" max="1440" required')+
         planInput('travel',event.travel||0,'number','min="0" max="1440" required')+
         planInput('material',(event.material||[]).join(', '),'text','maxlength="2000"')+
         (me?.role==='parent'&&!me.scoped?'<div id="packing-template-picker" class="full" hidden></div>':'')+
-        planInput('reminder_minutes',(event.reminder_minutes||[]).join(', '),'text','maxlength="100"'),
+        reminderMinutes(event.reminder_minutes)+'</details>',
         form=>save({
             ...readSpan(form,childId),title:s(form,'title'),kind:s(form,'kind'),
             home_id:fixedHome?homeId:nullable(form,'home_id')===null?null:Number(form.get('home_id')),
             color:s(form,'color'),preparation:Number(form.get('preparation')),travel:Number(form.get('travel')),
             ...(stayChoices?{parent_stay_id:form.get('parent_stay')?Number(form.get('parent_stay')):null}:{}),
             material:s(form,'material').split(',').map(value=>value.trim()).filter(Boolean),
-            reminder_minutes:s(form,'reminder_minutes').split(',').map(value=>value.trim()).filter(Boolean).map(Number)
+            reminder_minutes:readMinutes(form)
         },form)
     );
-    void attachPackingTemplates(document.querySelector('#editor'));
+    const editor=document.querySelector('#editor');
+    const details=editor.querySelector('details.activity-settings');
+    details.querySelector('summary').after(editor.elements.timezone.closest('.field'));
+    const shared=()=>{
+        const multi=!!editor.querySelector('[name=batch_child_ids]:checked');
+        for(const entry of [editor.elements.home_id,editor.elements.parent_stay]){
+            if(!entry)continue;
+            entry.disabled=multi;entry.parentElement.hidden=multi;
+        }
+    };
+    editor.querySelectorAll('[name=batch_child_ids]').forEach(x=>x.onchange=shared);
+    shared();
+    void attachPackingTemplates(editor);
 }
 
 function editPlanEvent(id){
@@ -130,12 +237,12 @@ async function editPlanOccurrence(id,day){
             planInput('preparation',e.preparation,'number','min="0" max="1440" required')+
             planInput('travel',e.travel,'number','min="0" max="1440" required')+
             planInput('material',e.material.join(', '),'text','maxlength="2000"')+
-            planInput('reminder_minutes',e.reminder_minutes.join(', '),'text','maxlength="100"'),
+            reminderMinutes(e.reminder_minutes),
             form=>planApi(path,'PUT',{revision:state.revision,event:{...e,title:s(form,'title'),
                 start_time:s(form,'start_time'),end_time:s(form,'end_time'),end_day_offset:Number(form.get('end_day_offset')),
                 color:s(form,'color'),preparation:Number(form.get('preparation')),travel:Number(form.get('travel')),
                 material:s(form,'material').split(',').map(x=>x.trim()).filter(Boolean),
-                reminder_minutes:s(form,'reminder_minutes').split(',').map(x=>x.trim()).filter(Boolean).map(Number)}}));
+                reminder_minutes:readMinutes(form)}}));
     }catch(error){toast(error.message)}
 }
 async function cancelPlanOccurrence(id,day){
@@ -163,6 +270,20 @@ async function manageExceptions(id){
 }
 
 function newHome(home=null){const childId=planChild;showForm(P(home?'Modifier':'new_home'),planInput('name',home?.name||'','text','required maxlength="80"')+planInput('color',home?.color||'#229d78','color'),f=>planApi('/homes'+(home?'/'+home.id:''),home?'PUT':'POST',{child_id:childId,name:s(f,'name'),color:s(f,'color')}));}
+function simpleStay(r){
+    const p=r.repeat;
+    return r.priority===0&&p.frequency==='weekly'&&[1,2].includes(p.interval)&&!p.until&&!p.count&&
+        !p.excluded?.length&&p.weekdays?.length===1&&p.weekdays[0]===(new Date(p.start+'T12:00:00Z').getUTCDay()+6)%7&&
+        r.end_day_offset<=p.interval*7&&r.start_anchor==='fixed'&&r.end_anchor==='fixed'&&!r.start_offset&&!r.end_offset&&
+        [r.start_time,r.end_time].every(t=>/^\d\d:\d\d(:00)?$/.test(t));
+}
+function ruleLabel(r,homes){
+    const p=r.repeat,name=homes.find(h=>h.id===r.home_id)?.name||P('home_id');
+    if(!simpleStay(r))return name+' · '+fmt(p.start)+' · '+P(p.frequency);
+    const date=new Intl.DateTimeFormat(language,{weekday:'long',timeZone:'UTC'});
+    const day=n=>date.format(new Date(dayPlus(p.start,n)+'T12:00:00Z'));
+    return name+' · '+P(p.interval===2?'timetable_alternate':'stay_weekly')+' · '+day(0)+' '+r.start_time.slice(0,5)+' → '+day(r.end_day_offset)+' '+r.end_time.slice(0,5);
+}
 function newCustody(){
     if(!planHomes.length){toast(P('create_home_first'));return}
     const childId=planChild,owner=me?.id;
@@ -263,9 +384,9 @@ async function plannerView(){
  top+=calendarOverview(a.events);
  if(a.manual_text_limited)top+=`<p class="card error">${esc(F('task_text_offline_limit'))}</p>`;
  if(a.conflicts.length)top+=`<section class="card error">${P('conflicts')}: ${a.conflicts.length}${a.conflicts_limited?'+ · '+esc(P('family_overlay_limit')):''}</section>`;
- top+=`<section class="planner-events">${a.events.length?a.events.map(e=>`<article class="card plan-event" style="--event:${esc(e.color)}"><div class="row"><div class="grow"><span class="eyebrow">${esc(P(e.kind))}</span><h2>${esc(freeTextLabel(e))}</h2><p>${esc(planClock(e.start))} → ${esc(planClock(e.end))}</p></div><span class="pill">${esc(e.context.name||P(e.context.status))}</span></div>${['holiday','public_holiday'].includes(e.kind)?'':`<div class="plan-times"><span>${P('prep_label')} <b>${esc(planClock(e.preparation))}</b></span><span>${P('departure')} <b>${esc(planClock(e.departure))}</b></span></div>`}${e.material.length?`<h3>${P('material')}</h3>${e.material.map((m,i)=>`<label class="plan-pack"><input type="checkbox" data-pack="${e.id}" data-day="${esc(e.day)}" data-item="${esc(m.name)}" ${m.checked?'checked':''}> ${esc(m.name)}</label>`).join('')}`:''}${e.reminders.length?`<p class="muted small">${P('scheduled_only')}: ${e.reminders.map(x=>esc(planClock(x))).join(' · ')}</p>`:''}${occurrenceActions(e)}</article>`).join(''):`<p class="card">${P('no_events')}</p>`}</section>`;
+ top+=`<section class="planner-events">${a.events.length?a.events.map(e=>`<article class="card plan-event" style="--event:${esc(e.color)}"><div class="row"><div class="grow"><span class="eyebrow">${esc(P(e.kind))}</span><h2>${esc(freeTextLabel(e))}</h2><p>${esc(planClock(e.start))} → ${esc(planClock(e.end))}</p></div><span class="pill">${esc(e.context.name||P(e.context.status))}</span></div>${['holiday','public_holiday'].includes(e.kind)?'':`<div class="plan-times"><span>${P('prep_label')} <b>${esc(planClock(e.preparation))}</b></span><span>${P('departure')} <b>${esc(planClock(e.departure))}</b></span></div>`}${e.material.length?`<h3>${P('supplies')}</h3>${e.material.map((m,i)=>`<label class="plan-pack"><input type="checkbox" data-pack="${e.id}" data-day="${esc(e.day)}" data-item="${esc(m.name)}" ${m.checked?'checked':''}> ${esc(m.name)}</label>`).join('')}`:''}${e.reminders.length?`<p class="muted small">${P('scheduled_only')}: ${e.reminders.map(x=>esc(planClock(x))).join(' · ')}</p>`:''}${occurrenceActions(e)}</article>`).join(''):`<p class="card">${P('no_events')}</p>`}</section>`;
  const completed=stats.reduce((n,x)=>n+x.completed,0),total=stats.reduce((n,x)=>n+x.total,0);top+=`<section class="card"><h2>${P('personal_progress')}</h2>${progress(completed,total)}</section>`;
- if(me.role==='parent'){[planSeries,planRules]=await Promise.all([planApi('/series'+hq),planApi('/custody'+hq)]);top+=`<section class="card"><h2>${P('series')}</h2><div class="actions"><button class="secondary" id="plan-import">${P('import_csv')}</button><button class="secondary" id="plan-holidays">${P('import_holidays')}</button><button class="secondary" id="plan-task-context">${P('task_context')}</button><button class="secondary" id="plan-catalog">${P('custom_catalog')}</button></div>${planSeries.map(x=>`<div class="task row"><span class="grow">${esc(x.title)} · ${P(x.repeat.frequency)}</span><button class="secondary" data-edit-event="${x.id}">${P('Modifier')}</button><button class="secondary" data-occ-exceptions="${x.id}">${P('occ_exceptions')}</button><button class="secondary" data-series-history="${x.id}">${P('series_history')}</button><button class="danger" data-delete-event="${x.id}">${P('Archiver')}</button></div>`).join('')}</section><section class="card"><h2>${P('homes')}</h2><button id="plan-add-home">${P('new_home')}</button>${homes.map(h=>`<div class="task row"><span class="avatar" style="background:${esc(h.color)}" aria-hidden="true">⌂</span><span class="grow">${esc(h.name)}</span><button class="secondary" data-edit-home="${h.id}">${P('Modifier')}</button></div>`).join('')}<h2>${P('custody')}</h2><button id="plan-add-rule">${P('new_custody')}</button>${planRules.map(x=>`<div class="task row"><span class="grow">${esc(homes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} · ${P(x.repeat.frequency)} × ${x.repeat.interval} · ${esc(x.start_time)} → +${esc(localizedCount('duration_days',x.end_day_offset))} ${esc(x.end_time)}</span><button class="danger" data-delete-rule="${x.id}">${P('Supprimer')}</button></div>`).join('')}</section>`;}
+ if(me.role==='parent'){[planSeries,planRules]=await Promise.all([planApi('/series'+hq),planApi('/custody'+hq)]);top+=`<section class="card"><h2>${P('series')}</h2><div class="actions"><button class="secondary" id="plan-import">${P('import_csv')}</button><button class="secondary" id="plan-holidays">${P('import_holidays')}</button><button class="secondary" id="plan-task-context">${P('task_context')}</button><button class="secondary" id="plan-catalog">${P('custom_catalog')}</button></div>${planSeries.map(x=>`<div class="task row"><span class="grow">${esc(x.title)} · ${P(x.repeat.frequency)}</span><button class="secondary" data-edit-event="${x.id}">${P('Modifier')}</button><button class="secondary" data-occ-exceptions="${x.id}">${P('occ_exceptions')}</button><button class="secondary" data-series-history="${x.id}">${P('series_history')}</button><button class="danger" data-delete-event="${x.id}">${P('Archiver')}</button></div>`).join('')}</section><section class="card"><h2>${P('homes')}</h2><button id="plan-add-home">${P('new_home')}</button>${homes.map(h=>`<div class="task row"><span class="avatar" style="background:${esc(h.color)}" aria-hidden="true">⌂</span><span class="grow">${esc(h.name)}</span><button class="secondary" data-edit-home="${h.id}">${P('Modifier')}</button></div>`).join('')}<h2>${P('custody')}</h2><button id="plan-add-rule">${P('new_custody')}</button>${planRules.map(x=>`<div class="task row"><span class="grow">${esc(ruleLabel(x,homes))}</span><button class="danger" data-delete-rule="${x.id}">${P('Supprimer')}</button></div>`).join('')}</section>`;}
  main.innerHTML=top;
  const reload=()=>render();if($('#plan-child'))$('#plan-child').onchange=e=>{planChild=Number(e.target.value);planHomeFilter=null;reload()};if($('#plan-home-filter'))$('#plan-home-filter').onchange=e=>{planHomeFilter=e.target.value?Number(e.target.value):null;reload()};
  for(const input of [$('#plan-first'),$('#plan-last')]){
@@ -298,7 +419,11 @@ async function plannerView(){
     main.querySelectorAll('[data-occ-exceptions]').forEach(x=>x.onclick=()=>manageExceptions(x.dataset.occExceptions));
     main.querySelectorAll('[data-series-history]').forEach(x=>x.onclick=()=>showSeriesHistory(x.dataset.seriesHistory));
  }
- if(me.role==='parent'){ $('#plan-add-event').onclick=()=>editPlanEvent();$('#plan-import').onclick=importPlanCSV;$('#plan-holidays').onclick=importPlanHolidays;$('#plan-task-context').onclick=editTaskContext;$('#plan-catalog').onclick=editCustomCatalog;$('#plan-add-home').onclick=()=>newHome();main.querySelectorAll('[data-edit-home]').forEach(x=>x.onclick=()=>newHome(homes.find(h=>h.id===Number(x.dataset.editHome))));$('#plan-add-rule').onclick=newCustody;main.querySelectorAll('[data-edit-event]').forEach(x=>x.onclick=()=>editPlanEvent(Number(x.dataset.editEvent)));for(const [attr,path] of [['delete-event','series'],['delete-rule','custody']])main.querySelectorAll('[data-'+attr+']').forEach(x=>x.onclick=async()=>{const subject=attr==='delete-event'?planSeries.find(row=>String(row.id)===x.dataset.deleteEvent)?.title:x.closest('.task')?.querySelector('.grow')?.textContent;if(!confirm([subject,P('confirm_remove')].filter(Boolean).join('\n')))return;try{await planApi('/'+path+'/'+x.getAttribute('data-'+attr),'DELETE');reload()}catch(e){toast(e.message)}});}
+ if(me.role==='parent'){ $('#plan-add-event').onclick=()=>editPlanEvent();$('#plan-import').onclick=importPlanCSV;$('#plan-holidays').onclick=importPlanHolidays;$('#plan-task-context').onclick=editTaskContext;$('#plan-catalog').onclick=editCustomCatalog;$('#plan-add-home').onclick=()=>newHome();main.querySelectorAll('[data-edit-home]').forEach(x=>x.onclick=()=>newHome(homes.find(h=>h.id===Number(x.dataset.editHome))));$('#plan-add-rule').onclick=()=>{
+    if(!homes.length){newHome();return;}
+    const id=planChild;
+    SetupGuide.stay(users.find(k=>k.id===id),homes,()=>tab==='planner'&&planChild===id);
+};main.querySelectorAll('[data-edit-event]').forEach(x=>x.onclick=()=>editPlanEvent(Number(x.dataset.editEvent)));for(const [attr,path] of [['delete-event','series'],['delete-rule','custody']])main.querySelectorAll('[data-'+attr+']').forEach(x=>x.onclick=async()=>{const subject=attr==='delete-event'?planSeries.find(row=>String(row.id)===x.dataset.deleteEvent)?.title:x.closest('.task')?.querySelector('.grow')?.textContent;if(!confirm([subject,P('confirm_remove')].filter(Boolean).join('\n')))return;try{await planApi('/'+path+'/'+x.getAttribute('data-'+attr),'DELETE');reload()}catch(e){toast(e.message)}});}
 }
 
 function importReview(result){
@@ -306,7 +431,7 @@ function importReview(result){
  const rows=result.events; const body=`<p>${esc(result.source||'CSV')} · ${rows.length} ${P('series')}</p>${result.stale?`<p class="error">${P('stale_data')}</p>`:''}${result.source?`<p class="muted">${P('coverage_unknown')} ${esc(result.fetched_at||'')}</p>`:''}<div class="table-wrap"><table><thead><tr><th>${P('title')}</th><th>${P('start')}</th><th>${P('start_time')}</th></tr></thead><tbody>${rows.map(e=>`<tr><td>${esc(e.title)}</td><td>${esc(e.repeat.start)}</td><td>${esc(e.start_time)}</td></tr>`).join('')}</tbody></table></div>`;
  showForm(P('review_import'),body,()=>planApi('/import/confirm','POST',{child_id:rows[0].child_id,events:rows}));
 }
-function importPlanCSV(){showForm(P('import_csv'),`<div class="full"><p>${P('csv_format')}</p><label for="f-csv">CSV</label><textarea id="f-csv" name="csv" rows="8" required maxlength="250000" placeholder="title,date,start,end"></textarea><input type="file" id="csv-file" accept=".csv,text/csv"></div>`+planInput('timezone','Europe/Brussels'),async f=>{const r=await planApi('/import/csv/preview','POST',{child_id:planChild,content:s(f,'csv'),timezone:s(f,'timezone')});setTimeout(()=>importReview(r),0)});$('#csv-file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>250000){toast(P('csv_too_large'));return}$('#f-csv').value=await file.text()};}
-function importPlanHolidays(){showForm(P('import_holidays'),planInput('country','BE','text','required maxlength="2" pattern="[A-Z]{2}"')+planInput('group','','text','maxlength="80"')+planInput('subdivision','','text','maxlength="80"')+planSelect('kind',['holiday','public_holiday'],'holiday')+planInput('start',planFirst,'date','required')+planInput('until',dayPlus(planFirst,364),'date','required')+planInput('timezone','Europe/Brussels')+`<p class="full muted">${P('holiday_info')} <a href="https://www.openholidaysapi.org/" target="_blank" rel="noopener noreferrer">OpenHolidays API · ODbL</a></p>`,async f=>{const r=await planApi('/holidays/preview','POST',{child_id:planChild,country:s(f,'country'),group:s(f,'group'),subdivision:s(f,'subdivision'),kind:s(f,'kind'),language:providerLanguage(),first:s(f,'start'),last:s(f,'until'),timezone:s(f,'timezone')});setTimeout(()=>importReview(r),0)});}
+function importPlanCSV(){showForm(P('import_csv'),`<div class="full"><p>${P('csv_format')}</p><label for="f-csv">CSV</label><textarea id="f-csv" name="csv" rows="8" required maxlength="250000" placeholder="title,date,start,end&#10;${esc(P('activity'))},${today},16:00,17:00"></textarea><input type="file" id="csv-file" aria-label="CSV" accept=".csv,text/csv"></div>`+planInput('timezone','Europe/Brussels'),async f=>{const r=await planApi('/import/csv/preview','POST',{child_id:planChild,content:s(f,'csv'),timezone:s(f,'timezone')});if(editor.isConnected&&modal.open)importReview(r);return false});const editor=$('#editor');editor.querySelector('[type=submit]').textContent=P('preview');$('#csv-file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>250000){toast(P('csv_too_large'));return}$('#f-csv').value=await file.text()};}
+function importPlanHolidays(){holidayImportDialog(planChild,planFirst||today);}
 async function editTaskContext(){try{const ts=(await api('/tasks')).filter(t=>t.active&&t.user_ids.includes(planChild));if(!ts.length){toast(P('no_tasks'));return}showForm(P('task_context'),planSelect('task',ts.map(t=>[t.id,taskTitle(t)]),ts[0].id)+planSelect('home_id',[['',P('all_homes')],...planHomes.map(h=>[h.id,h.name])],''),f=>planApi('/task-context/'+Number(f.get('task')),'PUT',{child_id:planChild,home_id:nullable(f,'home_id')===null?null:Number(f.get('home_id'))}));}catch(e){toast(e.message)}}
-async function editCustomCatalog(){try{const list=await planApi('/catalog');const opts=[['',P('new_item')],...list.map(x=>[x.id,x.labels[language]||Object.values(x.labels)[0]])];showForm(P('custom_catalog'),planSelect('item',opts,'')+planSelect('kind',['task','subject','activity','material'],'task')+Object.entries(LANGS).map(([k,v])=>field(k,v,input(k,'','text','maxlength="120"'))).join('')+planInput('color','#4385dc','color'),f=>{const id=nullable(f,'item');const labels=Object.fromEntries(Object.keys(LANGS).filter(k=>s(f,k).trim()).map(k=>[k,s(f,k)]));return planApi('/catalog'+(id?'/'+id:''),id?'PUT':'POST',{kind:s(f,'kind'),labels,color:s(f,'color')})});$('#f-item').onchange=e=>{const x=list.find(x=>String(x.id)===e.target.value);$('#f-kind').value=x?.kind||'task';$('#f-color').value=x?.color||'#4385dc';for(const k of Object.keys(LANGS))$('#f-'+k).value=x?.labels[k]||''};}catch(e){toast(e.message)}}
+async function editCustomCatalog(){try{const list=await planApi('/catalog');const opts=[['',P('new_item')],...list.map(x=>[x.id,x.labels[language]||Object.values(x.labels)[0]])];showForm(P('custom_catalog'),planSelect('item',opts,'')+planSelect('kind',['task','subject','activity','material'],'task')+labelFields()+planInput('color','#4385dc','color'),f=>{const id=nullable(f,'item');const labels=Object.fromEntries(Object.keys(LANGS).filter(k=>s(f,k).trim()).map(k=>[k,s(f,k)]));return planApi('/catalog'+(id?'/'+id:''),id?'PUT':'POST',{kind:s(f,'kind'),labels,color:s(f,'color')})});$('#f-item').onchange=e=>{const x=list.find(x=>String(x.id)===e.target.value);$('#f-kind').value=x?.kind||'task';$('#f-color').value=x?.color||'#4385dc';for(const k of Object.keys(LANGS))$('#f-'+k).value=x?.labels[k]||''};}catch(e){toast(e.message)}}

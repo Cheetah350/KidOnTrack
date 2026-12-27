@@ -172,6 +172,31 @@ class Template(BaseModel):name:str=Field(min_length=1,max_length=80);task_ids:li
 class ApplyTemplate(BaseModel):child_ids:list[int]=Field(min_length=1,max_length=20);start:date
 class Override(BaseModel):labels:dict[Language,str]=Field(min_length=1,max_length=64);color:str=Field('#229d78',pattern=r'^#[a-fA-F0-9]{6}$');svg:str=Field('circle-check',pattern='^[a-z0-9-]{1,60}$');archived:bool=False
 
+def school_rows(profile,force=False):
+    """Load public dates only, with identical validation for previews and sync."""
+    first, last = profile.effective_window(date.fromisoformat(db.today()))
+    q=profile.model_copy(update={'first':first, 'last':last})
+    params={'countryIsoCode':q.country,'languageIsoCode':q.language,'validFrom':str(first),'validTo':str(last)}
+    if q.group:params['groupCode']=q.group
+    if q.subdivision:params['subdivisionCode']=q.subdivision
+    path='SchoolHolidays' if q.kind=='holiday' else 'PublicHolidays'
+    # Share the cache across children. No identifiers or family data leave the server.
+    cachekey=hashlib.sha256(json.dumps([path,params] if q.source=='openholidays' else [path,params,q.source],sort_keys=True).encode()).hexdigest()
+    with db.tx() as c:cache=c.execute('SELECT payload,fetched_at FROM holiday_cache WHERE cache_key=?',(cachekey,)).fetchone()
+    fresh = not force and cache and datetime.now(timezone.utc)-datetime.fromisoformat(cache['fetched_at'])<timedelta(days=7)
+    from .school_sources import fetch as fetch_official
+    data = json.loads(cache['payload']) if fresh else (planner.fetch_holidays(path,params) if q.source=='openholidays' else fetch_official(q))
+    pairs=[]
+    for source in data:
+        if not source.get('id'):raise ValueError('Missing source identifier')
+        try:e=planner.holiday_events(q,[source])[0]
+        except ValueError:
+            if date.fromisoformat(source['endDate'])<q.first or date.fromisoformat(source['startDate'])>q.last:continue
+            raise
+        pairs.append((str(source['id']),e,source))
+    if not pairs or len({p[0] for p in pairs})!=len(pairs):raise ValueError('Empty or duplicate provider identifiers')
+    return q,pairs,cachekey,data,fresh
+
 def refresh_profile(profile_id,force=False):
     from .holiday_review import observe,stable
     with db.tx(True) as c:
@@ -179,28 +204,9 @@ def refresh_profile(profile_id,force=False):
         if not row:return
         c.execute('UPDATE school_profiles SET last_attempt=? WHERE id=?',(db.now(),profile_id))
     profile = Profile.model_validate_json(row['data'])
-    first, last = profile.effective_window(date.fromisoformat(db.today()))
-    q=profile.model_copy(update={'first':first, 'last':last})
-    params={'countryIsoCode':q.country,'languageIsoCode':q.language,'validFrom':str(first),'validTo':str(last)}
-    if q.group:params['groupCode']=q.group
-    if q.subdivision:params['subdivisionCode']=q.subdivision
     try:
-        path='SchoolHolidays' if q.kind=='holiday' else 'PublicHolidays'
-        # Share the cache across children. No identifiers or family data leave the server.
-        cachekey=hashlib.sha256(json.dumps([path,params] if q.source=='openholidays' else [path,params,q.source],sort_keys=True).encode()).hexdigest()
-        with db.tx() as c:cache=c.execute('SELECT payload,fetched_at FROM holiday_cache WHERE cache_key=?',(cachekey,)).fetchone()
-        fresh = not force and cache and datetime.now(timezone.utc)-datetime.fromisoformat(cache['fetched_at'])<timedelta(days=7)
-        from .school_sources import fetch as fetch_official
-        data = json.loads(cache['payload']) if fresh else (planner.fetch_holidays(path,params) if q.source=='openholidays' else fetch_official(q))
-        pairs=[]
-        for source in data:
-            if not source.get('id'):raise ValueError('Missing source identifier')
-            try:e=planner.holiday_events(q,[source])[0]
-            except ValueError:
-                if date.fromisoformat(source['endDate'])<q.first or date.fromisoformat(source['startDate'])>q.last:continue
-                raise
-            pairs.append((str(source['id']),e,source))
-        if not pairs or len({p[0] for p in pairs})!=len(pairs):raise ValueError('Empty or duplicate provider identifiers')
+        q,pairs,cachekey,data,fresh=school_rows(profile,force)
+        first,last=q.first,q.last
         with db.tx(True) as c:
             # Abort if profile changed during network fetch.
             current=c.execute('SELECT data,enabled FROM school_profiles WHERE id=?',(profile_id,)).fetchone()
@@ -832,6 +838,30 @@ def router(actor,parent,cookie):
                 profiles.append({**dict(row), 'data':profile.model_dump(mode='json'),
                                  'window':{'first':first.isoformat(),'last':last.isoformat()}})
             return profiles
+    @r.get('/holiday-countries')
+    def countries(language:Literal['FR','EN','NL','DE']='EN',u=Depends(parent)):
+        try:
+            rows=planner.fetch_holidays('Countries',{'languageIsoCode':language})
+            return sorted({row['isoCode'] for row in rows
+                           if isinstance(row,dict) and re.fullmatch('[A-Z]{2}',str(row.get('isoCode','')))})
+        except Exception:
+            err('Group source unavailable',502)
+
+    @r.post('/school-profile/preview')
+    def preview_school(b:Profile,u=Depends(parent)):
+        with db.tx() as c:
+            planner.require_child(c,b.child_id)
+        try:
+            q,pairs,key,data,fresh=school_rows(b)
+        except Exception:
+            err('Source unavailable or invalid; previous calendar retained',502)
+        # Reuse the public feed on confirmation, without creating events or a subscription.
+        if not fresh:
+            with db.tx(True) as c:
+                c.execute('INSERT OR REPLACE INTO holiday_cache VALUES(?,?,?)',(key,json.dumps(data),db.now()))
+        return sorted([{'title':e.title,'first':source['startDate'],'last':source['endDate']}
+                       for _,e,source in pairs],key=lambda item:item['first'])
+
     @r.put('/school-profile')
     def profile(b:Profile,u=Depends(parent)):
         with db.tx(True) as c:
@@ -866,11 +896,16 @@ def router(actor,parent,cookie):
     @r.post('/school-profile/{id}/changes/{change_id}/accept')
     def holiday_change_accept(id:int,change_id:int,b:Acceptance,u=Depends(parent)):
         with db.tx(True) as c:return accept_holiday_change(c,id,change_id,b.revision)
-    @r.get('/holiday-groups')
-    def groups(country:str,u=Depends(parent)):
+    def locations(path,country,language):
         if not re.fullmatch('[A-Z]{2}',country):err('Invalid country')
-        try:return planner.fetch_holidays('Groups',{'countryIsoCode':country,'languageIsoCode':'EN'})
+        try:return planner.fetch_holidays(path,{'countryIsoCode':country,'languageIsoCode':language})
         except Exception:err('Group source unavailable',502)
+    @r.get('/holiday-groups')
+    def groups(country:str,language:Literal['FR','EN','NL','DE']='EN',u=Depends(parent)):
+        return locations('Groups',country,language)
+    @r.get('/holiday-subdivisions')
+    def subdivisions(country:str,language:Literal['FR','EN','NL','DE']='EN',u=Depends(parent)):
+        return locations('Subdivisions',country,language)
     @r.put('/subject-material')
     def subject(b:Subject,u=Depends(parent)):
         if any(not x.strip() or len(x)>100 for x in b.items):err('Invalid material')

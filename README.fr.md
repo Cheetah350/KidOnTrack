@@ -59,7 +59,9 @@ Alex a cours de maths lundi et Lou a piano à 16 h. Affichez les deux enfants en
 
 **École et loisirs.** Ajoutez les cours, les devoirs et les entraînements. Prévoyez le temps de préparation et de trajet. Une liste réutilisable permet de vérifier le sac de piscine chaque semaine.
 
-**Deux maisons.** Si votre enfant change de foyer, indiquez où il dort et ce qu’il emporte. Les routines peuvent varier selon la maison, les vacances et les exceptions à la garde habituelle.
+**Deux maisons.** Choisissez la première arrivée et le premier départ. KidOnTrack propose les trois prochains séjours, chaque semaine ou une semaine sur deux. Vérifiez les dates avant de les enregistrer.
+
+**Vacances scolaires.** Choisissez le pays de l’école puis, si nécessaire, sa communauté ou son académie. Vous pouvez prévisualiser les dates disponibles et demander à KidOnTrack de les vérifier chaque semaine. Deux calendriers belges sont aussi disponibles sans Internet.
 
 ## Sur le téléphone de chacun
 

@@ -11,7 +11,8 @@ const SetupGuide=(()=>{
         ['Appareils','setup_devices',true],
         ['family_calendar','setup_week']
     ];
-    let guide=null;
+    let guide=null, familyZone='Europe/Brussels';
+    function setZone(zone){familyZone=zone||'Europe/Brussels';}
     const allowed=()=>me?.role==='parent'&&!me.scoped&&!offlineMode;
     const live=g=>g&&guide===g&&allowed()&&me===g.owner&&apiSessionEpoch===g.epoch;
     const text=key=>esc(tr(key));
@@ -23,6 +24,74 @@ const SetupGuide=(()=>{
         return '<button type="button" class="'+style+'" data-setup="'+action+'" '+
             (action==='close'?'':'data-requires-server')+'>'+text(key)+'</button>';
     }
+    function everyOtherWeek(g){
+        const child=g.kids.find(k=>k.id===g.child);
+        if(child)stay(child,g.homes,()=>live(g)&&g.child===child.id);
+    }
+    function stay(child,homes,valid,original=null){
+        if(!child||!homes.length||!valid())return;
+        const old=original?.rule,zone=old?.timezone||familyZone,owner=me.id;
+        const dateFormat=new Intl.DateTimeFormat(language,{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'});
+        const civil=d=>dateFormat.format(new Date(d+'T12:00:00Z'));
+        const options=homes.map(h=>[h.id,h.name]);
+        const selected=old?.home_id??(homes.length===1?homes[0].id:'');
+        if(!selected)options.unshift(['','—']);
+        const mode=old?.repeat.interval===1?'1':'2';
+        const first=old?.repeat.start||'';
+        showForm(tr('custody'),
+            '<p class="full guide-who">'+glyph('calendar')+esc(child.name)+'</p>'+
+            planSelect('home_id',options,selected)+
+            planSelect('frequency',[['2',tr('timetable_alternate')],['1',tr('stay_weekly')]],mode)+
+            '<div class="full stay-line">'+field('start',tr('stay_first'),input('start',first,'date','required min="1900-01-01" max="2200-11-26"'))+
+            field('start_time',tr('start_time'),input('start_time',old?.start_time.slice(0,5)||'16:00','time','required'))+'</div>'+
+            '<div class="full stay-line">'+field('leave',tr('stay_last'),input('leave',first?dayPlus(first,old.end_day_offset):'','date','required'))+
+            field('end_time',tr('end_time'),input('end_time',old?.end_time.slice(0,5)||'08:00','time','required'))+'</div>'+
+            '<div class="full stay-summary" role="status" aria-live="polite"></div>'+
+            (!old?'<button type="button" class="quiet full" id="custom-stay">'+text('stay_other')+'</button>':''),
+            form=>{
+                const start=s(form,'start'),home=Number(form.get('home_id'));
+                if(!valid()||!homes.some(h=>h.id===home))throw Error(tr('Vérifie les champs du formulaire.'));
+                const rule={child_id:child.id,home_id:home,timezone:zone,priority:0,
+                    repeat:{frequency:'weekly',interval:Number(form.get('frequency')),start,weekdays:[(new Date(start+'T12:00:00Z').getUTCDay()+6)%7]},
+                    start_time:s(form,'start_time'),end_time:s(form,'end_time'),end_day_offset:distance(),
+                    start_anchor:'fixed',end_anchor:'fixed',start_offset:0,end_offset:0};
+                const review={zone,label:fields.frequency.selectedOptions[0].textContent,child:child.name};
+                if(old)return reviewCustody('/custody/'+original.id+'/review',{revision:original.revision,rule},editor,owner,review);
+                return reviewCustody('/custody/create-review',{rule},editor,owner,review);
+            });
+        const editor=$('#editor'),fields=editor.elements;
+        fields.home_id.required=true;
+        editor.querySelector('[type=submit]').textContent=tr('preview');
+        if(!old)editor.querySelector('#custom-stay').onclick=()=>{
+            if(valid()){planHomes=homes;planChild=child.id;newCustody();}
+        };
+        let duration=old?.end_day_offset??7;
+        function distance(){return (fields.leave.valueAsNumber-fields.start.valueAsNumber)/86400000;}
+        function update(e){
+            const start=fields.start.value,arrival=fields.start_time.value,departure=fields.end_time.value;
+            const summary=editor.querySelector('.stay-summary'),step=Number(fields.frequency.value)*7;
+            fields.leave.disabled=!start;
+            summary.textContent=tr('stay_hint');
+            if(!start||!fields.start.validity.valid)return;
+            if(e?.target===fields.start)fields.leave.value=dayPlus(start,duration);
+            fields.leave.min=start;fields.leave.max=dayPlus(start,step);
+            const days=distance();
+            fields.end_time.setCustomValidity('');
+            if(!fields.leave.validity.valid||!Number.isInteger(days))return;
+            duration=days;
+            if(!arrival||!departure)return;
+            if((days===0&&departure<=arrival)||(days===step&&departure>arrival)){
+                fields.end_time.setCustomValidity(tr('stay_range'));
+                summary.textContent=tr('stay_range');return;
+            }
+            summary.innerHTML='<strong>'+text('stay_next')+'</strong><ol>'+[0,step,2*step].map(offset=>
+                '<li><span>'+esc(civil(dayPlus(start,offset)))+' <b>'+esc(arrival)+'</b></span>'+
+                '<span> → '+esc(civil(dayPlus(start,offset+duration)))+' <b>'+esc(departure)+'</b></span></li>').join('')+'</ol>';
+        }
+        editor.addEventListener('input',update);
+        editor.addEventListener('change',update);
+        update();
+    }
     function panel(g){
         const i=g.step, [key,help,optional]=steps[i];
         const childRequired=i!==0&&i!==3&&!g.child;
@@ -33,15 +102,21 @@ const SetupGuide=(()=>{
         let actions='';
         if(childRequired)actions=primary('+ Nouveau compte','child');
         else if(i===0)actions=primary('+ Nouveau compte','child')+(g.child?command('Comptes','users'):'');
-        else if(i===1)actions=primary('new_home','home')+(g.homes.length?command('new_custody','custody')+command('custody_tools','custody_tools'):'');
-        else if(i===2)actions=primary('school_sync','school_sync');
+        else if(i===1){
+            actions=!g.homes.length?primary('new_home','home'):
+                (g.done[1]?primary('custody_tools','custody_tools')+command('timetable_alternate','alternate'):
+                    primary('new_custody','alternate')+command('custody_tools','custody_tools'))+
+                command('stay_other','custody')+command('new_home','home');
+        }else if(i===2)actions=primary('school_online','school_online')+schoolLocalChoices('setup')+command('school_other','school_sync');
         else if(i===3)actions=primary('+ Nouvelle routine','routine')+command('Routines','routines');
         else if(i===4)actions=g.done[3]?primary('+ Nouvelle tâche','task')+command('Tâches','tasks'):primary('+ Nouvelle routine','routine');
         else if(i===5)actions=primary('Associer un appareil','devices');
         else actions=primary('family_calendar','family_calendar');
         const summary=i===0?g.kids.map(k=>k.name):i===1&&g.child?g.homes.map(h=>h.name):i===3?g.routines:[];
         return '<div class="setup-copy"><h3 id="setup-step-title" tabindex="-1">'+text(key)+'</h3>'+
-            '<p>'+text(childRequired?'create_child_first':i===4&&!g.done[3]?'setup_routines':help)+'</p>'+
+            (i===1&&g.homes.length&&g.child?'<p>'+text(g.done[1]?'setup_done':'stay_hint')+'</p>'+
+                (g.rules||[]).map(r=>'<p class="stay-saved">'+esc(ruleLabel(r,g.homes))+'</p>').join(''):
+            '<p>'+text(childRequired?'create_child_first':i===4&&!g.done[3]?'setup_routines':help)+'</p>')+
             (summary.length?'<p class="muted">'+esc(summary.join(' · '))+'</p>':'')+picker+
             '<div class="actions setup-actions">'+actions+'</div></div>'+
             '<div class="actions setup-actions">'+(i?command('setup_previous','previous'):'')+
@@ -119,7 +194,7 @@ const SetupGuide=(()=>{
             if(child&&g.step===1){
                 const [homes,rules]=await Promise.all([planApi('/homes'+query),planApi('/custody'+query)]);
                 if(!live(g)||ticket!==g.ticket)return;
-                g.homes=homes;g.done[1]=!!homes.length&&!!rules.length;
+                g.homes=homes;g.rules=rules;g.done[1]=!!homes.length&&!!rules.length;
             }else if(child&&g.step===2){
                 const [profiles,dates]=await Promise.all([fam('/school-profiles'+query),mhApi(query)]);
                 if(!live(g)||ticket!==g.ticket)return;
@@ -215,6 +290,9 @@ const SetupGuide=(()=>{
             }else if(action==='child'){
                 g.adding=true;editUser(null);
             }else if(action==='routine')editRoutine(null);
+            else if(action==='school_online')chooseSchool(g.child,g.kids);
+            else if(action==='alternate')everyOtherWeek(g);
+            else if(action==='fwb_published'||action==='flanders_published')manualHolidayFile(g.child,action,g.kids);
             else if(action==='home'||action==='custody'){
                 planChild=g.child;planHomes=g.homes;planHomeFilter=null;
                 if(action==='home')newHome();else newCustody();
@@ -233,5 +311,5 @@ const SetupGuide=(()=>{
         if(event.target.id==='setup-child')void act(guide,event.target,'choose-child');
     });
     window.addEventListener('offline',reset);
-    return {open,mount,reset};
+    return {open,mount,reset,setZone,stay,zone:()=>familyZone};
 })();

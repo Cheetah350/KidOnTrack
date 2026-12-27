@@ -670,7 +670,7 @@ def fetch_holidays(path,params):
         payload=response.read(2_000_001)
     if len(payload)>2_000_000:raise ValueError('Response too large')
     data=json.loads(payload)
-    if not isinstance(data,list) or not data or len(data)>500:raise ValueError('Empty or invalid data')
+    if not isinstance(data,list) or (not data and path not in ('Groups','Subdivisions')) or len(data)>500:raise ValueError('Empty or invalid data')
     return data
 
 def holiday_preview(b):

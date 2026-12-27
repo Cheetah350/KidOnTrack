@@ -1,5 +1,14 @@
 # Journal de qualification RC1
 
+## Configuration sans codes techniques
+
+Essais avec famille fictive dans Chromium en français de Belgique. Les parcours parent et enfant couvrent les 16 rubriques, les 22 outils des deux rôles et les sept étapes du guide. Les profils d’âge, l’affichage standard et la navigation en petit écran sont inclus. Un dialogue avec plusieurs états peut produire plusieurs captures.
+
+- Garde. Tester une première arrivée un lundi à 16 h, départ le lundi suivant à 8 h et répétition toutes les deux semaines pendant le changement d’heure. Vérifier également le vendredi au dimanche chaque semaine. Aucune règle complémentaire n’est créée pour le deuxième foyer. L’enregistrement reste soumis à la revue du serveur.
+- Vacances. Le parcours en ligne est facultatif. En Belgique, on choisit la communauté. En France métropolitaine, on choisit l’académie. Les autres choix dépendent de la couverture d’OpenHolidays. Le serveur utilise un cache des données publiques et ne communique aucun nom ni identifiant familial aux fournisseurs. Vérifier la prévisualisation sans création, l’annulation, la détection des doublons et le retour aux copies belges en cas de panne. Les modifications de dates suivies restent soumises à la revue existante.
+- Ergonomie. À 320 px lors de la revue, la hauteur du formulaire initial d’une activité ponctuelle est passée de 2 349 à 911 px avec les mêmes données fictives. Le catalogue personnalisé passe de 3 283 à 569 px. L’ouverture des options révèle les réglages supplémentaires. La fin de l’activité est conservée à l’enregistrement. Les rappels liés à une tâche exigent une heure limite dans le sélecteur. Les formulaires de répétitions et de trajets n’exposent plus de JSON.
+- Limites. Les réponses des calendriers scolaires ont été simulées. Les requêtes directes aux sources ont été refusées par le réseau de test. Vérifier les réponses réelles et la couverture par pays, les deux appareils mobiles et DSM avant toute conclusion sur une version installable. Les 30 langues bêta demandent une relecture. La revue des interfaces ne constitue pas une qualification de distribution.
+
 ## SPK 5 après `8ead133`
 
 Dans le SPK 4, le bouton d’annulation visible appartenait à l’en-tête externe. Le contrôle automatisé ciblant le formulaire ne pouvait plus l’atteindre. Le SPK 5 intègre l’en-tête au formulaire. Essai local avec Chromium sur le code corrigé, dont annulation après reconnexion, non-restitution du brouillon, 81 vérifications de langue et 205 changements de page. La recette Android indique maintenant la phase associée en échec sans publier sa sortie brute.

@@ -31,6 +31,10 @@ def test_official_profile_refresh_and_source_switch_safety(clients,monkeypatch):
         calls.append(q.source);return [s.entry('flanders','fixture','Holiday',d,d+timedelta(days=4),'NL')]
     monkeypatch.setattr(s,'fetch',mock)
     body={'child_id':uid,'country':'BE','group':'BE-NL','source':'flanders','first':str(d),'last':str(d+timedelta(days=30))}
+    preview=p.post('/api/family/school-profile/preview',json=body)
+    assert preview.json()==[{'title':'Holiday','first':str(d),'last':str(d+timedelta(days=4))}]
+    assert not p.get('/api/family/school-profiles',params={'child_id':uid}).json()
+    assert not p.get('/api/planner/series',params={'child_id':uid}).json()
     r=p.put('/api/family/school-profile',json=body);assert r.status_code==200,r.text
     base=f"/api/family/school-profile/{r.json()['id']}"
     r=p.post(base+'/sync');assert r.json()['error'] is None,r.text
@@ -68,3 +72,36 @@ def test_fwb_published_ics_mardi_gras_and_rentree():
     rows=s.fwb_ics(raw)
     assert len(rows)==1 and rows[0]['name'][0]['text']=='Mardi Gras'
     assert rows[0]['startDate']==rows[0]['endDate']=='2027-02-09'
+
+
+def test_school_choices_query_only_the_public_region_and_language(clients,monkeypatch):
+    from kidontrack import planner
+    calls=[]
+    def lookup(path,params):
+        calls.append((path,params))
+        return []
+    monkeypatch.setattr(planner,'fetch_holidays',lookup)
+    for resource in ('groups','subdivisions'):
+        url='/api/family/holiday-'+resource
+        assert clients.get(url, params={'country':'BE','language':'FR'}).json()==[]
+        assert clients.get(url, params={'country':'000'}).status_code==400
+        assert clients.get(url, params={'country':'BE','language':'XX'}).status_code==422
+    assert calls==[(name,{'countryIsoCode':'BE','languageIsoCode':'FR'}) for name in ('Groups','Subdivisions')]
+
+
+def test_online_country_list_and_failed_school_preview(clients,monkeypatch):
+    from kidontrack import planner
+    child=create_child(clients,'Test')
+    calls=[]
+    def lookup(path,params):
+        calls.append((path,params))
+        if path=='Countries':
+            return [{'isoCode':'DE'},{'isoCode':'DE'},{'isoCode':'invalid'}]
+        raise OSError()
+    monkeypatch.setattr(planner,'fetch_holidays',lookup)
+    assert clients.get('/api/family/holiday-countries?language=FR').json()==['DE']
+    assert calls==[('Countries',{'languageIsoCode':'FR'})]
+    body={'child_id':child,'first':'2027-01-01','last':'2027-12-31','country':'DE','subdivision':'DE-BY','language':'FR'}
+    assert clients.post('/api/family/school-profile/preview',json=body).status_code==502
+    assert set(calls[-1][1])=={'countryIsoCode','languageIsoCode','validFrom','validTo','subdivisionCode'}
+    assert not clients.get('/api/family/school-profiles',params={'child_id':child}).json()

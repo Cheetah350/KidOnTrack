@@ -256,6 +256,18 @@ def run(browser,url,uid,token):
         idle(p)
     for selector in ('#plan-add-event','#plan-import','#plan-holidays','#plan-task-context','#plan-catalog'):
         form(p,selector);cancel(p)
+    form(p,'#plan-add-event')
+    p.locator('#f-title').fill('Overnight test')
+    expect(p.locator('#f-until')).not_to_be_visible()
+    p.locator('#f-start').fill(today)
+    p.locator('#f-finish').fill(tomorrow)
+    save(p)
+    overnight,=[row for row in api(p,'GET',f'/api/planner/series?child_id={uid}') if row['title']=='Overnight test']
+    assert overnight['end_day_offset']==1 and overnight['repeat']['until'] is None
+    api(p,'DELETE',f'/api/planner/series/{overnight["id"]}')
+    form(p,'[data-series-history]',True)
+    expect(p.locator('#series-snapshot h3').first).to_be_visible()
+    cancel(p)
     # Multi-child creation uses a single administrative request and creates
     # independent series. Cancel must not persist a draft or any series.
     batch_title='Synthetic shared stay'
@@ -298,7 +310,7 @@ def run(browser,url,uid,token):
     revised_title='Synthetic revised stay'
     for row in (first_row,second_row):
         p.locator(f'#editor #f-stay-{row["id"]}-title').fill(revised_title)
-    p.locator(f'#editor #f-stay-{second_row["id"]}-timezone').fill('Europe/Lisbon')
+    p.locator(f'#editor #f-stay-{second_row["id"]}-timezone').select_option('Europe/Lisbon')
     with p.expect_response(lambda response: response.url.endswith('/api/planner/series/batch-edit') and response.request.method=='POST') as receipt:
         save(p)
     assert receipt.value.status==200 and receipt.value.json()['confirmed'] and receipt.value.json()['changed']
@@ -335,6 +347,10 @@ def run(browser,url,uid,token):
         language(p,lang,'parent')
         nav(p,'planner','parent')
         form(p,'#plan-add-rule')
+        expect(p.locator('#f-start')).to_have_value('')
+        p.locator('#f-home_id').select_option(index=1)
+        p.locator('#f-start').fill(today)
+        expect(p.locator('#f-leave')).to_have_value(str(date.fromisoformat(today)+timedelta(days=7)))
         click(p,'#editor button[type="submit"]')
         expect(p.locator('#editor article')).to_have_count(1)
         expect(p.locator('#modal')).to_be_visible()
@@ -352,9 +368,22 @@ def run(browser,url,uid,token):
     section(p,'school_sync','parent')
     # Simulate provider group discovery at browser boundary; do not contact provider.
     p.route('**/api/family/holiday-groups?*',lambda route:route.fulfill(json=[{'code':'BE-FR','name':[{'language':'EN','text':'French community'}]}]))
+    p.route('**/api/family/holiday-subdivisions?*',lambda route:route.fulfill(json=[{'code':'BE-BRU','name':[{'language':'FR','text':'Bruxelles'}]}]))
     form(p,'#profile')
+    p.locator('#f-source').select_option('fwb')
+    expect(p.locator('#f-country')).not_to_be_visible()
+    p.locator('#f-source').select_option('france')
+    expect(p.locator('#f-zone option')).to_have_count(5)
+    p.locator('#f-source').select_option('openholidays')
+    expect(p.locator('#f-country')).to_have_value('BE')
     click(p,'#find-school-groups')
-    expect(p.locator('#school-groups option')).to_have_count(1)
+    expect(p.locator('#f-group option[value=BE-FR]')).to_have_text('French community')
+    expect(p.locator('#f-subdivision option[value=BE-BRU]')).to_have_text('Bruxelles')
+    p.locator('#f-group').select_option('BE-FR')
+    p.locator('#f-country').select_option('FR')
+    expect(p.locator('#f-group')).to_have_value('')
+    expect(p.locator('#f-subdivision option')).to_have_count(1)
+    p.unroute('**/api/family/holiday-subdivisions?*')
     cancel(p)
     p.unroute('**/api/family/holiday-groups?*')
     base='/api/school/manual'
@@ -386,7 +415,7 @@ def run(browser,url,uid,token):
     cancel(p)
     form(p,'#mh-add')
     p.locator('#f-title').fill('Audit closure')
-    p.locator('#f-first').fill('2031-02-01')
+    p.locator('#f-start').fill('2031-02-01')
     p.locator('#f-manual_last_inclusive').fill('2031-02-03')
     click(p,'#editor button[type="submit"]')
     expect(p.locator('#modal .manual-preview-list > p')).to_have_count(1)
@@ -418,6 +447,18 @@ def run(browser,url,uid,token):
         section(p,name,'parent')
         for selector in selectors:
             form(p,selector,first=True);cancel(p)
+    section(p,'event_settings','parent')
+    form(p,'[data-event-settings]',first=True)
+    expect(p.locator('#editor textarea')).to_have_count(0)
+    travel=p.locator('#editor input[name^=travel]').first
+    home=travel.get_attribute('name')[len('travel'):]
+    travel.fill('15')
+    with p.expect_response(lambda r:'/api/family/event-options/' in r.url and r.request.method=='PUT') as recorded:
+        save(p)
+    assert recorded.value.request.post_data_json['travel_by_home']=={home:15}
+    form(p,'[data-event-settings]',first=True)
+    expect(p.locator('#editor input[name=travel'+home+']')).to_have_value('15')
+    cancel(p)
     section(p,'custody_tools','parent')
     click(p,'#preview-custody');expect(p.locator('#custody-report')).not_to_be_empty()
     click(p,'#audit-custody');expect(p.locator('#custody-report')).not_to_be_empty()
@@ -425,6 +466,12 @@ def run(browser,url,uid,token):
     # Reusable stay profile: edit, cancel, save, reopen and read the actual API.
     profile=api(p,'POST','/api/tasks',{'routine_id':routines[0]['id'],'title':'Synthetic stay profile',
         'start_date':today,'due_time':'13:00','user_ids':[uid]})['id']
+    section(p,'push','parent')
+    form(p,'#new-rule')
+    p.locator('#f-source').select_option('t'+str(profile))
+    expect(p.locator('#f-anchor')).to_have_value('due')
+    expect(p.locator('#f-anchor option')).to_have_count(1)
+    cancel(p)
     section(p,'advanced_tasks','parent')
     form(p,f'[data-task-options="{profile}"]')
     p.locator('#editor input[name="stay_kind_stage"]').check()
@@ -436,7 +483,10 @@ def run(browser,url,uid,token):
     assert api(p,'GET',f'/api/family/task-options/{profile}')['stay_kinds']==['stage']
     form(p,f'[data-task-options="{profile}"]')
     expect(p.locator('#editor input[name="stay_kind_stage"]')).to_be_checked()
-    cancel(p)
+    p.locator('input[name=custom_repeat]').check()
+    p.locator('#f-frequency').select_option('daily')
+    save(p)
+    assert api(p,'GET',f'/api/family/task-options/{profile}')['repeat']['frequency']=='daily'
     api(p,'DELETE',f'/api/tasks/{profile}')
     section(p,'advanced_tasks','parent')
     REPORT['scenarios'].append('Reusable stay task profile saved, cancelled and reopened')

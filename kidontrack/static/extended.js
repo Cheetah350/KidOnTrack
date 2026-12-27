@@ -227,7 +227,59 @@ const extText=(name,val='',type='text',extra='')=>field(name,F(name),input(name,
 const extSelect=(name,values,value)=>field(name,F(name),select(name,values,value));
 const extLines=(name,val='')=>field(name,F(name),`<textarea id="f-${name}" name="${name}" rows="4">${esc(val)}</textarea>`,true);
 const lines=v=>v.split(/\n|,/).map(x=>x.trim()).filter(Boolean);
-const jsonField=(f,k)=>JSON.parse(s(f,k)||'{}');
+function chooseReminder(child,events,tasks){
+    const choices=[...events.filter(e=>!['holiday','public_holiday'].includes(e.kind)).map(e=>['e'+e.id,F(e.kind)+' · '+e.title]),
+        ...tasks.filter(t=>t.active&&t.user_ids?.includes(child)&&t.due_time).map(t=>['t'+t.id,F('Tâches')+' · '+t.title+' · '+t.due_time])];
+    const label=F('activity')+' / '+F('Tâches');
+    showForm(F('new_rule'),field('source',label,select('source',[['','—'],...choices],''),true)+
+        '<small class="full muted">'+esc(F('Tâches')+' · '+F('Heure limite'))+'</small>'+
+        extSelect('anchor',[],'')+extText('minutes',10,'number','min="0" max="10080" required')+
+        check('notify_parent',F('notify_parent'),false),f=>{
+            const x=s(f,'source');
+            return rem('/rules','POST',{child_id:child,event_id:x.startsWith('e')?Number(x.slice(1)):null,
+                task_id:x.startsWith('t')?Number(x.slice(1)):null,anchor:s(f,'anchor'),
+                minutes:Number(s(f,'minutes')),notify_parent:on(f,'notify_parent')});
+        });
+    const {source,anchor}=$('#editor').elements;
+    source.required=true;
+    source.onchange=()=>{
+        const options=source.value.startsWith('t')?['due']:['preparation','departure','start'];
+        anchor.parentElement.hidden=!source.value;
+        anchor.replaceChildren(...options.map(k=>new Option(F(k==='preparation'?'prep_label':k==='start'?'start_time':k),k)));
+    };
+    source.onchange();
+}
+function homeMinutes(homes,o){
+    return homes.map(h=>'<fieldset class="full"><legend>'+esc(h.name)+'</legend><div class="stay-times">'+
+        ['travel','preparation'].map(k=>field(k+h.id,F(k),input(k+h.id,o[k+'_by_home'][h.id]??'','number','min="0" max="1440"'))).join('')+
+        '</div></fieldset>').join('');
+}
+function readHomeMinutes(form,homes,key){
+    return Object.fromEntries(homes.filter(h=>s(form,key+h.id)!=='').map(h=>[h.id,Number(s(form,key+h.id))]));
+}
+function iconPicker(selected){
+    const icons=new Map([...catalog.tasks,...catalog.courses].filter(k=>k.svg).map(k=>[k.svg,itemLabel(k)]));
+    if(!icons.has(selected))icons.set(selected,F('Catalogue'));
+    return '<fieldset class="full"><legend>'+esc(F('Catalogue'))+'</legend><div class="art-picker">'+
+        [...icons].map(([key,title])=>'<label title="'+esc(title)+'"><input type="radio" name="svg" aria-label="'+
+            esc(title)+'" value="'+esc(key)+'" '+(key===selected?'checked':'')+'>'+iconArt({svg:key})+'</label>').join('')+'</div></fieldset>';
+}
+function avatarPicker(selected){
+    const options={person:'👤',cat:'🐱',dog:'🐶',futbol:'⚽',music:'🎵',book:'📖',bicycle:'🚲',brain:'🧠',seedling:'🌱',palette:'🎨'};
+    return '<fieldset><legend>'+esc(F('avatar'))+'</legend><div class="art-picker">'+Object.entries(options)
+        .map(([key,emoji])=>'<label><input type="radio" name="avatar" aria-label="'+emoji+'" value="'+key+'" '+(key===selected?'checked':'')+'>'+
+            iconArt({svg:key})+'</label>').join('')+'</div></fieldset>';
+}
+function renderHistory(rows,homes){
+    return rows.map(row=>{
+        let item;
+        try{item=JSON.parse(row.data);}catch{item=null;}
+        const name=item?.repeat&&row.entity==='custody'?ruleLabel(item,homes):item?.title||F('Agenda');
+        return '<article class="note"><b>'+esc(name)+'</b><p>'+esc(new Date(row.changed).toLocaleString(language))+
+            ' · '+esc(F(row.action==='delete'?'Supprimer':'Modifier'))+'</p></article>';
+    }).join('')||esc(F('series_history_empty'));
+}
+
 async function applyPackingBatch(template,element){
     const owner=me?.id;
     const targets=await fam('/packing-targets?days=31');
@@ -398,7 +450,7 @@ async function renderTransferLists(element,childId,isParent,eventMode,viewLive,r
             if(after!==null)query.set('after_id',String(after));
             const page=checklistListPage(await fam(path+'/page?'+query),after),rows=page.items;
             if(!live())return;
-            element.innerHTML='<h3>'+esc(F(heading))+'</h3><p class="muted">'+esc(F('transfer_online_only'))+'</p>'+
+            element.innerHTML='<h3>'+esc(F(heading))+'</h3>'+(eventMode?'<p class="muted">'+esc(F('transfer_online_only'))+'</p>':'')+
                 '<button type="button" class="secondary" data-checklist-history>'+esc(F(history?(eventMode?'event_checklists_upcoming':'transfer_upcoming'):'Historique'))+'</button>'+
                 (rows.length?rows.map(row=>{
                     const editable=!isParent&&row.editable;
@@ -1144,18 +1196,31 @@ async function renderFamilyCalendar(element){
     await draw();
 }
 
-function custodyReviewMarkup(result){
-    return '<p class="full">'+esc(F('custody_preview_heading'))+'</p>'+result.reports.map(report=>{
+function custodyReviewMarkup(result,review){
+    if(review){
+        const {zone,label,child}=review;
+        const fmt=new Intl.DateTimeFormat(language,{timeZone:zone,weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+        return result.reports.map(report=>{
+            const rows=report.segments, clashes=rows.filter(x=>x.status==='conflict');
+            const segment=x=>'<p class="'+(x.status==='conflict'?'error':'')+'">'+
+                esc(fmt.format(new Date(x.start)))+' → '+esc(fmt.format(new Date(x.end)))+'<br><b>'+esc(x.name||F(x.status))+'</b></p>';
+            return '<article class="full stay-summary"><strong>'+esc(child+' · '+label)+'</strong>'+
+                (clashes.length?'<p role="alert" class="error">'+esc(F('conflict'))+' ('+clashes.length+')</p>'+clashes.map(segment).join(''):'')+
+                rows.filter(x=>x.home_id===report.home_id).slice(0,3).map(segment).join('')+
+                '<details><summary>'+esc(F('preview_year'))+'</summary>'+rows.map(segment).join('')+'</details></article>';
+        }).join('');
+    }
+    return '<p class="full">'+esc(F('preview_year'))+'</p>'+result.reports.map(report=>{
         const kid=users.find(x=>x.id===report.child_id);
         return '<article class="note full"><h3>'+esc(kid?.name||String(report.child_id))+'</h3><p>'+
-            esc(report.first+' – '+report.last)+'</p>'+
+            esc(fmt(report.first)+' – '+fmt(report.last))+'</p>'+
             report.segments.map(x=>'<p>'+esc(planClock(x.start))+' – '+esc(planClock(x.end))+' · '+esc(x.name||F(x.status))+'</p>').join('')+'</article>';
     }).join('');
 }
-async function reviewCustody(path,body,editor,owner){
+async function reviewCustody(path,body,editor,owner,zone){
     const result=await fam(path,'POST',body);
     if(!modal.open||$('#editor')!==editor||me?.id!==owner)return false;
-    showForm(F('preview'),custodyReviewMarkup(result),
+    showForm(F('preview'),custodyReviewMarkup(result,zone),
         async()=>{if(!confirm(F('custody_confirm')))return false;
             return fam(path,'POST',{...body,confirm:true,review:result.review});});
     return false;
@@ -1180,6 +1245,10 @@ async function editCustodyRule(id,element){
     const rule=current.rule,homes=extHomes.slice();
     if(!homes.length){toast(F('create_home_first'));return;}
     const validHome=homes.some(h=>Number(h.id)===Number(rule.home_id));
+    if(validHome&&simpleStay(rule)){
+        SetupGuide.stay(users.find(k=>k.id===childId),homes,()=>element.isConnected&&extChild===childId&&me?.id===owner,{...current,id});
+        return;
+    }
     showForm(F('custody_tools'),
         planSelect('home_id',[['',F('none')],...homes.map(h=>[h.id,h.name])],validHome?rule.home_id:'')+
         planSelect('priority',[[0,F('usual')],[10,F('special')],[20,F('exception')]],rule.priority)+
@@ -1252,7 +1321,7 @@ async function renderTomorrow(element,childId,isParent,owner,epoch){
     const d=await fam('/tomorrow?child_id='+childId);
     if(!live())return;
     today=dayPlus(d.day,-1);
-    element.innerHTML='<h2>'+esc(F('tomorrow'))+' · '+esc(d.day)+'</h2><div id="tomorrow-progress">'+packingProgressMarkup(d.items)+'</div>'+
+    element.innerHTML='<h2>'+esc(F('tomorrow'))+' · '+esc(fmt(d.day))+'</h2><div id="tomorrow-progress">'+packingProgressMarkup(d.items)+'</div>'+
         (d.manual_text_limited?'<p class="error">'+esc(F('task_text_offline_limit'))+'</p>':'')+
         (d.items.map((x,i)=>'<label class="plan-pack"><input type="checkbox" data-tom="'+i+'" '+(x.checked?'checked':'')+'> '+esc(x.name)+' <small>'+esc(x.events.map(e=>freeTextLabel(e)).join(' · '))+'</small></label>').join('')||esc(F('no_events')))+
         '<details id="packing-summary-view"><summary>'+esc(F('packing_summary'))+'</summary><p class="muted">'+esc(F('packing_summary_help'))+'</p><div data-packing-summary></div></details>'+
@@ -1301,20 +1370,28 @@ async function extendedView(){
  if(extSection==='rewards'){await showRewards(el,extChild,parent);return}
  if(extSection==='tomorrow'){await renderTomorrow(el,extChild,parent,viewOwner,viewEpoch);return}
  if(extSection==='notes'){const n=await fam('/notes'+q);el.innerHTML=`<h2>${F('notes')}</h2>${extButton('new-note','new_note')}${n.map(x=>`<article class="note"><b>${esc(x.author_name)} · ${F(x.kind)}</b><p>${esc(freeTextLabel(x,'body'))}</p>${x.manual_text_limited?`<p class="muted">${esc(F('task_text_offline_limit'))}</p>`:''}${parent?`<button class="secondary" data-note-text="${x.id}">${esc(F('task_text_variants'))}</button>`:''}${parent&&!x.resolved?`<button data-resolve="${x.id}">${F('resolve')}</button>`:x.resolved?F('resolved'):''}</article>`).join('')}`;$('#new-note').onclick=()=>showForm(F('new_note'),extLines('body')+extSelect('kind',[['note',F('note')],['help',F('help')]],'note'),f=>fam('/notes','POST',{child_id:extChild,body:s(f,'body'),kind:s(f,'kind')}));el.querySelectorAll('[data-note-text]').forEach(x=>x.onclick=()=>editFreeText('note',Number(x.dataset.noteText),el,'notes'));el.querySelectorAll('[data-resolve]').forEach(x=>x.onclick=async()=>{await fam('/notes/'+x.dataset.resolve+'/resolve','PUT');render()});return}
- if(extSection==='appearance'){const v=await fam('/options');el.innerHTML=`<h2>${F('appearance')}</h2><form id="look">${extSelect('palette',['mint','ocean','sunset','lavender','berry','forest'].map(x=>[x,F(x)]),v.palette)}${extSelect('avatar',['person','cat','dog','futbol','music','book','bicycle','brain','seedling','palette'].map(x=>[x,x]),v.avatar)}${['sound','animations','large_text','encouragements'].map(k=>`<label class="plan-pack"><input type="checkbox" name="${k}" ${v[k]?'checked':''} ${k==='offline'&&(parent||!paired)?'disabled':''}>${F(k)}</label>`).join('')}<button>${F('save')}</button></form>`;$('#look').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b={palette:f.get('palette'),avatar:f.get('avatar'),offline_days:v.offline_days||1,offline:!!v.offline};for(const k of ['sound','animations','large_text','encouragements'])b[k]=f.has(k);await fam('/options','PUT',b);applyOptions(b);toast(F('saved'));render()};return}
- if(extSection==='push'){el.innerHTML=`<h2>${F('push')}</h2><p>${F('push_explain')}</p><label>${F('quiet_start')} <input type="time" id="quiet-start"></label><label>${F('quiet_end')} <input type="time" id="quiet-end"></label><div class="actions">${extButton('push-on','enable_push')}${extButton('push-off','disable_push')}${extButton('push-test','test_push')}</div><div id="recent-reminders"></div><div id="rules"></div>`;for(const [id,fn] of [['push-on',setupPush],['push-off',disablePush],['push-test',()=>rem('/test','POST').then(()=>toast(F('queued')))]])$('#'+id).onclick=()=>fn().catch(e=>toast(e.message));await recentReminders();if(parent){const [rules,events,tasks]=await Promise.all([rem('/rules'+q),planApi('/series'+q),api('/tasks')]);$('#rules').innerHTML=`<h3>${F('rules')}</h3>${extButton('new-rule','new_rule')}${rules.map(x=>`<p>${esc(x.event_id?events.find(e=>e.id===x.event_id)?.title:tasks.find(t=>t.id===x.task_id)?.title)} · ${F(x.anchor)} − ${x.minutes} min <button data-rule="${x.id}">${F('Supprimer')}</button></p>`).join('')}`;$('#new-rule').onclick=()=>showForm(F('new_rule'),extSelect('source',[...events.map(x=>['e'+x.id,x.title]),...tasks.filter(x=>x.user_ids?.includes(extChild)).map(x=>['t'+x.id,x.title])],'')+extSelect('anchor',['preparation','departure','start','due'].map(x=>[x,F(x)]),'preparation')+extText('minutes',10,'number','min="0" max="10080"')+field('notify_parent',F('notify_parent'),check('notify_parent',F('notify_parent'),false)),f=>{const x=s(f,'source');return rem('/rules','POST',{child_id:extChild,event_id:x.startsWith('e')?Number(x.slice(1)):null,task_id:x.startsWith('t')?Number(x.slice(1)):null,anchor:s(f,'anchor'),minutes:Number(s(f,'minutes')),notify_parent:on(f,'notify_parent')})});el.querySelectorAll('[data-rule]').forEach(x=>x.onclick=async()=>{await rem('/rules/'+x.dataset.rule,'DELETE');render()})}return}
- if(extSection==='timer'){const a=await planApi('/agenda?child_id='+extChild+'&first='+today+'&last='+dayPlus(today,1));const e=a.events.find(x=>Date.parse(x.departure)>Date.now());el.innerHTML=`<h2>${F('timer')}</h2><p>${esc(freeTextLabel(e))}</p><div class="big" id="countdown"></div><label>${F('minutes')} <input type="number" id="duration" value="10" min="1" max="120"></label>${extButton('timer-go','start_timer')}`;let target=e?Date.parse(e.departure):0,handle=null;const node=$('#countdown');function update(){if(node!==$('#countdown'))return;const sec=Math.max(0,Math.ceil((target-Date.now())/1000));node.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');if(sec>0)handle=setTimeout(update,1000);else if(target){target=0;soundDone()}}update();$('#timer-go').onclick=()=>{clearTimeout(handle);target=Date.now()+Math.max(1,Math.min(120,Number($('#duration').value)||1))*60000;update()};return}
+ if(extSection==='appearance'){const v=await fam('/options');el.innerHTML=`<h2>${F('appearance')}</h2><form id="look">${extSelect('palette',['mint','ocean','sunset','lavender','berry','forest'].map(x=>[x,F(x)]),v.palette)}${avatarPicker(v.avatar)}${['sound','animations','large_text','encouragements'].map(k=>`<label class="plan-pack"><input type="checkbox" name="${k}" ${v[k]?'checked':''} ${k==='offline'&&(parent||!paired)?'disabled':''}>${F(k)}</label>`).join('')}<button>${F('save')}</button></form>`;$('#look').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b={palette:f.get('palette'),avatar:f.get('avatar'),offline_days:v.offline_days||1,offline:!!v.offline};for(const k of ['sound','animations','large_text','encouragements'])b[k]=f.has(k);await fam('/options','PUT',b);applyOptions(b);toast(F('saved'));render()};return}
+ if(extSection==='push'){el.innerHTML=`<h2>${F('push')}</h2><p>${F('push_explain')}</p><label>${F('quiet_start')} <input type="time" id="quiet-start"></label><label>${F('quiet_end')} <input type="time" id="quiet-end"></label><div class="actions">${extButton('push-on','enable_push')}${extButton('push-off','disable_push')}${extButton('push-test','test_push')}</div><div id="recent-reminders"></div><div id="rules"></div>`;for(const [id,fn] of [['push-on',setupPush],['push-off',disablePush],['push-test',()=>rem('/test','POST').then(()=>toast(F('queued')))]])$('#'+id).onclick=()=>fn().catch(e=>toast(e.message));await recentReminders();if(parent){const [rules,events,tasks]=await Promise.all([rem('/rules'+q),planApi('/series'+q),api('/tasks')]);$('#rules').innerHTML=`<h3>${F('rules')}</h3>${extButton('new-rule','new_rule')}${rules.map(x=>`<p>${esc(x.event_id?events.find(e=>e.id===x.event_id)?.title:tasks.find(t=>t.id===x.task_id)?.title)} · ${F(x.anchor)} − ${x.minutes} min <button data-rule="${x.id}">${F('Supprimer')}</button></p>`).join('')}`;$('#new-rule').onclick=()=>chooseReminder(extChild,events,tasks);el.querySelectorAll('[data-rule]').forEach(x=>x.onclick=async()=>{await rem('/rules/'+x.dataset.rule,'DELETE');render()})}return}
+ if(extSection==='timer'){const a=await planApi('/agenda?child_id='+extChild+'&first='+today+'&last='+dayPlus(today,1));const e=a.events.filter(x=>!['holiday','public_holiday'].includes(x.kind)&&Date.parse(x.departure)>Date.now()).sort((a,b)=>Date.parse(a.departure)-Date.parse(b.departure))[0];el.innerHTML=`<h2>${F('timer')}</h2><p id="timer-label">${e?esc(F('next_departure')+' · '+freeTextLabel(e)):''}</p><div class="big" id="countdown"></div><div class="actions timer-presets">${[5,10,15,30].map(m=>`<button type="button" class="secondary" data-minutes="${m}">${m} min</button>`).join('')}</div><label>${F('minutes')} <input type="number" id="duration" value="10" min="1" max="120"></label>${extButton('timer-go','start_timer')}`;let target=e?Date.parse(e.departure):0,handle=null;const node=$('#countdown');function update(){if(node!==$('#countdown'))return;const sec=Math.max(0,Math.ceil((target-Date.now())/1000));node.textContent=(sec>=3600?String(Math.floor(sec/3600)).padStart(2,'0')+':':'')+String(Math.floor(sec/60)%60).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');if(sec>0)handle=setTimeout(update,1000);else if(target){target=0;soundDone()}}update();el.querySelectorAll('[data-minutes]').forEach(button=>button.onclick=()=>{
+        $('#duration').value=button.dataset.minutes;
+        el.querySelectorAll('[data-minutes]').forEach(x=>x.setAttribute('aria-pressed',String(x===button)));
+    });$('#duration').oninput=()=>el.querySelectorAll('[data-minutes]').forEach(x=>x.removeAttribute('aria-pressed'));
+    $('#timer-go').onclick=()=>{clearTimeout(handle);$('#timer-label').textContent='';target=Date.now()+Math.max(1,Math.min(120,Number($('#duration').value)||1))*60000;update()};return}
  if(extSection==='family_calendar'){await renderFamilyCalendar(el);return}
  if(extSection==='school_sync'){await showSchoolSync(el,q);return}
  if(extSection==='documents'){showDocuments(el);return}
- if(extSection==='advanced_tasks'){extTasks=await api('/tasks');extEvents=await planApi('/series'+q);el.innerHTML=`<h2>${F('advanced_tasks')}</h2><p>${F('drag_hint')}</p><div id="task-sort">${extTasks.filter(x=>x.active).map(x=>`<div class="task row" draggable="true" data-sort="${x.id}"><span class="grow">↕ ${esc(x.title)}</span><button data-task-options="${x.id}">${F('Modifier')}</button><button class="secondary" data-task-text="${x.id}">${F('task_text_variants')}</button><button data-up="${x.id}">↑</button><button data-down="${x.id}">↓</button></div>`).join('')}</div>${extButton('save-order','save')}`;el.querySelectorAll('[data-task-text]').forEach(x=>x.onclick=()=>editTaskText(Number(x.dataset.taskText),el));const sort=$('#task-sort');let dragging=null;sort.querySelectorAll('[data-sort]').forEach(x=>{x.ondragstart=()=>dragging=x;x.ondragover=e=>e.preventDefault();x.ondrop=e=>{e.preventDefault();if(dragging&&dragging!==x)sort.insertBefore(dragging,x)};x.querySelector('[data-up]').onclick=()=>{if(x.previousElementSibling)sort.insertBefore(x,x.previousElementSibling)};x.querySelector('[data-down]').onclick=()=>{if(x.nextElementSibling)sort.insertBefore(x.nextElementSibling,x)}});$('#save-order').onclick=()=>fam('/reorder','PUT',{ids:[...sort.children].map(x=>Number(x.dataset.sort))}).then(()=>toast(F('saved'))).catch(e=>toast(e.message));el.querySelectorAll('[data-task-options]').forEach(x=>x.onclick=async()=>{const id=Number(x.dataset.taskOptions),o=await fam('/task-options/'+id);showForm(F('advanced_tasks'),extLines('steps',o.steps.join('\n'))+extSelect('event_id',[['',F('none')],...extEvents.map(e=>[e.id,e.title])],o.event_id??'')+extSelect('stay_event_id',[['',F('none')],...extEvents.filter(x=>['camp','trip','stage'].includes(x.kind)).map(x=>[x.id,x.title])],o.stay_event_id??'')+`<fieldset class="full checks"><legend>${esc(F('stay_kinds'))}</legend>${['stage','camp','trip'].map(kind=>check('stay_kind_'+kind,F(kind),(o.stay_kinds||[]).includes(kind))).join('')}</fieldset>`+extSelect('anchor',['preparation','departure','start','end'].map(x=>[x,F(x)]),o.anchor)+extText('offset',o.offset,'number')+extLines('repeat_json',o.repeat?JSON.stringify(o.repeat):'')+field('once_per_custody',F('once_per_custody'),check('once_per_custody',F('once_per_custody'),o.once_per_custody))+ `<p class="full muted">${F('custody_task_help')}</p>`+field('during_stay',F('during_stay'),check('during_stay',F('during_stay'),o.during_stay)),f=>fam('/task-options/'+id,'PUT',{steps:lines(s(f,'steps')),event_id:s(f,'event_id')?Number(s(f,'event_id')):null,anchor:s(f,'anchor'),offset:Number(s(f,'offset')),repeat:s(f,'repeat_json')?JSON.parse(s(f,'repeat_json')):null,stay_event_id:s(f,'stay_event_id')?Number(s(f,'stay_event_id')):null,stay_kinds:['stage','camp','trip'].filter(kind=>on(f,'stay_kind_'+kind)),during_stay:on(f,'during_stay'),once_per_custody:on(f,'once_per_custody')}))});return}
+ if(extSection==='advanced_tasks'){extTasks=await api('/tasks');extEvents=await planApi('/series'+q);el.innerHTML=`<h2>${F('advanced_tasks')}</h2><p>${F('drag_hint')}</p><div id="task-sort">${extTasks.filter(x=>x.active).map(x=>`<div class="task row" draggable="true" data-sort="${x.id}"><span class="grow">↕ ${esc(x.title)}</span><button data-task-options="${x.id}">${F('Modifier')}</button><button class="secondary" data-task-text="${x.id}">${F('task_text_variants')}</button><button data-up="${x.id}">↑</button><button data-down="${x.id}">↓</button></div>`).join('')}</div>${extButton('save-order','save')}`;el.querySelectorAll('[data-task-text]').forEach(x=>x.onclick=()=>editTaskText(Number(x.dataset.taskText),el));const sort=$('#task-sort');let dragging=null;sort.querySelectorAll('[data-sort]').forEach(x=>{x.ondragstart=()=>dragging=x;x.ondragover=e=>e.preventDefault();x.ondrop=e=>{e.preventDefault();if(dragging&&dragging!==x)sort.insertBefore(dragging,x)};x.querySelector('[data-up]').onclick=()=>{if(x.previousElementSibling)sort.insertBefore(x,x.previousElementSibling)};x.querySelector('[data-down]').onclick=()=>{if(x.nextElementSibling)sort.insertBefore(x.nextElementSibling,x)}});$('#save-order').onclick=()=>fam('/reorder','PUT',{ids:[...sort.children].map(x=>Number(x.dataset.sort))}).then(()=>toast(F('saved'))).catch(e=>toast(e.message));el.querySelectorAll('[data-task-options]').forEach(x=>x.onclick=async()=>{const id=Number(x.dataset.taskOptions),o=await fam('/task-options/'+id);showForm(F('advanced_tasks'),extLines('steps',o.steps.join('\n'))+extSelect('event_id',[['',F('none')],...extEvents.map(e=>[e.id,e.title])],o.event_id??'')+extSelect('stay_event_id',[['',F('none')],...extEvents.filter(x=>['camp','trip','stage'].includes(x.kind)).map(x=>[x.id,x.title])],o.stay_event_id??'')+`<fieldset class="full checks"><legend>${esc(F('stay_kinds'))}</legend>${['stage','camp','trip'].map(kind=>check('stay_kind_'+kind,F(kind),(o.stay_kinds||[]).includes(kind))).join('')}</fieldset>`+extSelect('anchor',['preparation','departure','start','end'].map(x=>[x,F(x)]),o.anchor)+extText('offset',o.offset,'number')+check('custom_repeat',F('frequency'),!!o.repeat)+repeatFields(o.repeat||{start:today,frequency:'weekly'})+field('once_per_custody',F('once_per_custody'),check('once_per_custody',F('once_per_custody'),o.once_per_custody))+ `<p class="full muted">${F('custody_task_help')}</p>`+field('during_stay',F('during_stay'),check('during_stay',F('during_stay'),o.during_stay)),f=>fam('/task-options/'+id,'PUT',{steps:lines(s(f,'steps')),event_id:s(f,'event_id')?Number(s(f,'event_id')):null,anchor:s(f,'anchor'),offset:Number(s(f,'offset')),repeat:on(f,'custom_repeat')?readRepeat(f):null,stay_event_id:s(f,'stay_event_id')?Number(s(f,'stay_event_id')):null,stay_kinds:['stage','camp','trip'].filter(kind=>on(f,'stay_kind_'+kind)),during_stay:on(f,'during_stay'),once_per_custody:on(f,'once_per_custody')}))});return}
  if(extSection==='event_settings'){extEvents=await planApi('/series'+q);el.innerHTML=`<h2>${F('event_settings')}</h2>${extButton('subject-material','subject_material')}${extEvents.map(x=>`<div class="task row"><span class="grow">${esc(x.title)}</span><button data-event-settings="${x.id}">${F('Modifier')}</button>${!['holiday','public_holiday'].includes(x.kind)?`<button class="secondary" data-event-text="${x.id}">${esc(F('task_text_variants'))}</button>`:''}${x.repeat.frequency!=='once'&&!['holiday','public_holiday'].includes(x.kind)?'<button data-series-packing="'+x.id+'" data-requires-server>'+esc(F('series_packing_rule'))+'</button>':''}</div>`).join('')}`;$('#subject-material').onclick=()=>showForm(F('subject_material'),extText('subject')+extLines('material'),f=>fam('/subject-material','PUT',{child_id:extChild,subject:s(f,'subject'),items:lines(s(f,'material'))}));el.querySelectorAll('[data-event-text]').forEach(x=>x.onclick=()=>editFreeText('event',Number(x.dataset.eventText),el,'event_settings'));el.querySelectorAll('[data-series-packing]').forEach(button=>button.onclick=()=>{const event=extEvents.find(x=>x.id===Number(button.dataset.seriesPacking));if(event)editSeriesPacking(event,el).catch(error=>{if(el.isConnected)toast(error.message)})});el.querySelectorAll('[data-event-settings]').forEach(x=>x.onclick=async()=>{const id=Number(x.dataset.eventSettings),owner=me,epoch=extViewEpoch,childId=extChild;
-        const [o,transportParents]=await Promise.all([fam('/event-options/'+id),fam('/transport-parents')]);
+        const [o,transportParents,homes]=await Promise.all([fam('/event-options/'+id),fam('/transport-parents'),planApi('/homes'+q)]);
         if(!el.isConnected||me!==owner||extViewEpoch!==epoch||extChild!==childId||modal.open)return;
-        showForm(F('event_settings'),extText('subject',o.subject)+field('school_during_holidays',F('school_during_holidays'),check('school_during_holidays',F('school_during_holidays'),!!o.school_during_holidays))+extText('presence',o.presence)+extSelect('routine',[['normal',F('normal')],['suspend',F('suspend')],['replace',F('replace_routine')]],o.routine)+extText('driver',o.driver)+extSelect('driver_id',[['',F('none')],...transportParents.map(x=>[x.id,x.name+' · #'+x.id])],o.driver_id??'')+extText('driver_trip',o.driver_trip||'','text','maxlength="40" pattern="[A-Za-z0-9_-]*"')+extText('pickup',o.pickup)+extSelect('pickup_id',[['',F('none')],...transportParents.map(x=>[x.id,x.name+' · #'+x.id])],o.pickup_id??'')+extText('pickup_trip',o.pickup_trip||'','text','maxlength="40" pattern="[A-Za-z0-9_-]*"')+'<p class="full muted">'+esc(F('transport_shared_help'))+'</p>'+extText('pickup_minutes',o.pickup_minutes,'number')+extLines('travel_by_home',JSON.stringify(o.travel_by_home))+extLines('preparation_by_home',JSON.stringify(o.preparation_by_home)),f=>{if(!el.isConnected||me!==owner||extViewEpoch!==epoch||extChild!==childId)return false;return fam('/event-options/'+id,'PUT',{subject:s(f,'subject'),school_during_holidays:on(f,'school_during_holidays'),presence:s(f,'presence'),routine:s(f,'routine'),driver:s(f,'driver'),driver_id:s(f,'driver_id')?Number(s(f,'driver_id')):null,driver_trip:s(f,'driver_trip'),pickup:s(f,'pickup'),pickup_id:s(f,'pickup_id')?Number(s(f,'pickup_id')):null,pickup_trip:s(f,'pickup_trip'),pickup_minutes:Number(s(f,'pickup_minutes')),travel_by_home:jsonField(f,'travel_by_home'),preparation_by_home:jsonField(f,'preparation_by_home')})})});return}
+        showForm(F('event_settings'),extText('subject',o.subject)+field('school_during_holidays',F('school_during_holidays'),check('school_during_holidays',F('school_during_holidays'),!!o.school_during_holidays))+extText('presence',o.presence)+extSelect('routine',[['normal',F('normal')],['suspend',F('suspend')],['replace',F('replace_routine')]],o.routine)+'<details class="full" '+(o.driver||o.driver_id||o.pickup||o.pickup_id?'open':'')+'><summary>'+esc(F('driver')+' · '+F('pickup'))+'</summary>'+extText('driver',o.driver)+extSelect('driver_id',[['',F('none')],...transportParents.map(x=>[x.id,x.name+(transportParents.filter(p=>p.name===x.name).length>1?' · #'+x.id:'')])],o.driver_id??'')+extText('driver_trip',o.driver_trip||'','text','maxlength="40" pattern="[A-Za-z0-9_-]*"')+extText('pickup',o.pickup)+extSelect('pickup_id',[['',F('none')],...transportParents.map(x=>[x.id,x.name+(transportParents.filter(p=>p.name===x.name).length>1?' · #'+x.id:'')])],o.pickup_id??'')+extText('pickup_trip',o.pickup_trip||'','text','maxlength="40" pattern="[A-Za-z0-9_-]*"')+'<p class="full muted">'+esc(F('transport_shared_help'))+'</p>'+extText('pickup_minutes',o.pickup_minutes,'number')+'</details>'+homeMinutes(homes,o),f=>{if(!el.isConnected||me!==owner||extViewEpoch!==epoch||extChild!==childId)return false;return fam('/event-options/'+id,'PUT',{subject:s(f,'subject'),school_during_holidays:on(f,'school_during_holidays'),presence:s(f,'presence'),routine:s(f,'routine'),driver:s(f,'driver'),driver_id:s(f,'driver_id')?Number(s(f,'driver_id')):null,driver_trip:s(f,'driver_trip'),pickup:s(f,'pickup'),pickup_id:s(f,'pickup_id')?Number(s(f,'pickup_id')):null,pickup_trip:s(f,'pickup_trip'),pickup_minutes:Number(s(f,'pickup_minutes')),travel_by_home:readHomeMinutes(f,homes,'travel'),preparation_by_home:readHomeMinutes(f,homes,'preparation')})})});return}
  if(extSection==='custody_tools'){const childId=extChild,live=()=>el.isConnected&&me===viewOwner&&viewEpoch===extViewEpoch&&extChild===childId&&extSection==='custody_tools';
     const [rules,series,linked,homes]=await Promise.all([planApi('/custody'+q),planApi('/series'+q),fam('/vacation-plans'+q),planApi('/homes'+q)]);
-    if(!live())return;const holidays=series.filter(e=>e.kind==='holiday'&&e.repeat.frequency==='once');extHomes=homes;el.innerHTML=`<h2>${F('custody_tools')}</h2>${extButton('preview-custody','preview_year')}${extButton('audit-custody','history_log')}${extButton('historical-context','custody_history_context')}${extButton('split-vacation','vacation_split')}${extButton('annual-vacation','vacation_annual')}${linked.map(v=>`<div class="note"><p>${esc(holidays.find(e=>e.id===v.event_id)?.title||String(v.event_id))} · ${F(v.needs_review?'vacation_review_needed':'vacation_linked')}</p>${holidays.some(e=>e.id===v.event_id)?`<button class="secondary" data-vacation-revise="${v.event_id}">${F('vacation_revise')}</button>`:`<p class="muted">${F('vacation_archived_review')}</p>`}</div>`).join('')}${rules.map(x=>`<p>${esc(extHomes.find(h=>h.id===x.home_id)?.name)} · ${esc(x.repeat.start)} <button data-custody-edit="${x.id}">${F('Modifier')}</button> <button class="secondary" data-custody-copy="${x.id}">${esc(F('custody_copy'))}</button></p>`).join('')}<div id="custody-report"></div><section id="vacation-policies"></section><section id="transfer-rules"></section>`;$('#split-vacation').onclick=()=>vacationEditor(holidays,extHomes,extChild);$('#annual-vacation').onclick=()=>annualVacationEditor(holidays,extHomes,extChild,el);el.querySelectorAll('[data-vacation-revise]').forEach(button=>button.onclick=()=>vacationEditor(holidays,extHomes,extChild,linked.find(v=>v.event_id===Number(button.dataset.vacationRevise))));$('#preview-custody').onclick=async()=>{const r=await fam('/custody-preview'+q+'&first='+today+'&last='+dayPlus(today,364));$('#custody-report').innerHTML=r.map(x=>`<p>${esc(planClock(x.start))} – ${esc(planClock(x.end))} · ${esc(x.name||F(x.status))}</p>`).join('')};$('#audit-custody').onclick=async()=>{const result=await fam('/history'+q);if(live())el.querySelector('#custody-report').textContent=JSON.stringify(result,null,2)};
+    if(!live())return;const holidays=series.filter(e=>e.kind==='holiday'&&e.repeat.frequency==='once');extHomes=homes;el.innerHTML=`<h2>${F('custody_tools')}</h2><button id="new-stay">${esc(F(homes.length?'new_custody':'new_home'))}</button>${extButton('preview-custody','preview_year')}${extButton('audit-custody','history_log')}${extButton('historical-context','custody_history_context')}${extButton('split-vacation','vacation_split')}${extButton('annual-vacation','vacation_annual')}${linked.map(v=>`<div class="note"><p>${esc(holidays.find(e=>e.id===v.event_id)?.title||String(v.event_id))} · ${F(v.needs_review?'vacation_review_needed':'vacation_linked')}</p>${holidays.some(e=>e.id===v.event_id)?`<button class="secondary" data-vacation-revise="${v.event_id}">${F('vacation_revise')}</button>`:`<p class="muted">${F('vacation_archived_review')}</p>`}</div>`).join('')}${rules.map(x=>`<p>${esc(ruleLabel(x,extHomes))} <button data-custody-edit="${x.id}">${F('Modifier')}</button> <button class="secondary" data-custody-copy="${x.id}">${esc(F('custody_copy'))}</button></p>`).join('')}<div id="custody-report"></div><section id="vacation-policies"></section><section id="transfer-rules"></section>`;$('#split-vacation').onclick=()=>vacationEditor(holidays,extHomes,extChild);$('#annual-vacation').onclick=()=>annualVacationEditor(holidays,extHomes,extChild,el);el.querySelectorAll('[data-vacation-revise]').forEach(button=>button.onclick=()=>vacationEditor(holidays,extHomes,extChild,linked.find(v=>v.event_id===Number(button.dataset.vacationRevise))));$('#preview-custody').onclick=async()=>{const r=await fam('/custody-preview'+q+'&first='+today+'&last='+dayPlus(today,364));$('#custody-report').innerHTML=r.map(x=>`<p>${esc(planClock(x.start))} – ${esc(planClock(x.end))} · ${esc(x.name||F(x.status))}</p>`).join('')};$('#audit-custody').onclick=async()=>{const result=await fam('/history'+q);if(live())el.querySelector('#custody-report').innerHTML=renderHistory(result,homes)};
+    el.querySelector('#new-stay').onclick=()=>{
+        if(homes.length)SetupGuide.stay(users.find(k=>k.id===childId),homes,live);
+        else{planChild=childId;newHome();}
+    };
     el.querySelector('#historical-context').onclick=()=>showForm(F('custody_history_context'),
         '<p class="full muted">'+esc(F('custody_history_help'))+'</p>'+extText('custody_history_at','','datetime-local','required'),
         async form=>{
@@ -1329,7 +1406,7 @@ async function extendedView(){
                 (result.baseline?'<p class="muted">'+esc(F('custody_history_baseline')+' · '+planClock(result.baseline))+'</p>':'');
             return false;
         });el.querySelectorAll('[data-custody-edit]').forEach(x=>x.onclick=()=>editCustodyRule(Number(x.dataset.custodyEdit),el).catch(e=>toast(e.message)));el.querySelectorAll('[data-custody-copy]').forEach(x=>x.onclick=()=>copyCustodyRule(Number(x.dataset.custodyCopy),el).catch(e=>toast(e.message)));if(live())await Promise.all([renderTransferRules(el.querySelector('#transfer-rules'),childId,homes),renderAnnualPolicies(el.querySelector('#vacation-policies'),childId,homes)]);return}
- if(extSection==='catalog_edit'){const overrides=await fam('/catalog-overrides');const entries=[...catalog.tasks,...catalog.courses];el.innerHTML=`<h2>${F('catalog_edit')}</h2><input id="catalog-search" placeholder="${F('search')}"><div id="catalog-items">${entries.map((x,i)=>`<div class="task row" data-catalog-row="${i}">${iconArt(x)}<span class="grow">${esc(itemLabel(x))}</span><button data-catalog-edit="${i}">${F('Modifier')}</button></div>`).join('')}</div>`;$('#catalog-search').oninput=e=>el.querySelectorAll('[data-catalog-row]').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(e.target.value.toLowerCase()));el.querySelectorAll('[data-catalog-edit]').forEach(x=>x.onclick=()=>{const t=entries[Number(x.dataset.catalogEdit)],o=overrides[t.key]||t;showForm(F('catalog_edit'),Object.entries(LANGS).map(([k])=>extText(k,o.labels[k]||'')).join('')+extText('color',o.color||'#229d78','color')+extText('svg',o.svg||'circle-check')+field('archived',F('Archiver'),check('archived',F('Archiver'),!!o.archived)),async f=>{await fam('/catalog-overrides/'+t.key,'PUT',{labels:Object.fromEntries(Object.keys(LANGS).map(k=>[k,s(f,k)]).filter(x=>x[1])),color:s(f,'color'),svg:s(f,'svg'),archived:on(f,'archived')});await loadCatalog();await applyCatalogOverrides()})});return}
+ if(extSection==='catalog_edit'){const overrides=await fam('/catalog-overrides');const entries=[...catalog.tasks,...catalog.courses];el.innerHTML=`<h2>${F('catalog_edit')}</h2><input id="catalog-search" placeholder="${F('search')}"><div id="catalog-items">${entries.map((x,i)=>`<div class="task row" data-catalog-row="${i}">${iconArt(x)}<span class="grow">${esc(itemLabel(x))}</span><button data-catalog-edit="${i}">${F('Modifier')}</button></div>`).join('')}</div>`;$('#catalog-search').oninput=e=>el.querySelectorAll('[data-catalog-row]').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(e.target.value.toLowerCase()));el.querySelectorAll('[data-catalog-edit]').forEach(x=>x.onclick=()=>{const t=entries[Number(x.dataset.catalogEdit)],o=overrides[t.key]||t;showForm(F('catalog_edit'),labelFields(o.labels)+extText('color',o.color||'#229d78','color')+iconPicker(o.svg||'circle-check')+field('archived',F('Archiver'),check('archived',F('Archiver'),!!o.archived)),async f=>{await fam('/catalog-overrides/'+t.key,'PUT',{labels:Object.fromEntries(Object.keys(LANGS).map(k=>[k,s(f,k)]).filter(x=>x[1])),color:s(f,'color'),svg:s(f,'svg'),archived:on(f,'archived')});await loadCatalog();await applyCatalogOverrides()})});return}
  if(extSection==='templates'){const [templates,ts]=await Promise.all([fam('/templates'),api('/tasks')]);el.innerHTML=`<h2>${F('templates')}</h2>${extButton('new-template','new_template')}${templates.map(x=>`<p>${esc(x.name)} <button data-template="${x.id}">${F('apply_template')}</button></p>`).join('')}<section id="packing-template-library"></section><section id="structured-packing-library"></section>`;$('#new-template').onclick=()=>showForm(F('new_template'),extText('name')+field('tasks',F('Tâches'),ts.filter(t=>t.active&&!t.personal_owner).map(t=>check('t'+t.id,t.title,false)).join(''),true),f=>fam('/templates','POST',{name:s(f,'name'),task_ids:ts.filter(t=>on(f,'t'+t.id)).map(t=>t.id)}));el.querySelectorAll('[data-template]').forEach(x=>x.onclick=()=>showForm(F('apply_template'),extText('start',today,'date'),f=>fam('/templates/'+x.dataset.template+'/apply','POST',{child_ids:[extChild],start:s(f,'start')})));await renderPackingTemplateLibrary(el.querySelector('#packing-template-library'));await renderStructuredPacking(el.querySelector('#structured-packing-library'));return}
  if(extSection==='integrations'){const [feeds,tokens]=await Promise.all([api('/integrations/feeds'),api('/integrations/tokens')]);el.innerHTML=`<h2>${F('integrations')}</h2><p>${F('integration_privacy')}</p>${extButton('new-feed','new_feed')}${feeds.map(x=>`<div class="note"><b>${esc(x.name)}</b><p>${esc(x.last_success||'')} ${esc(x.error||'')}</p><button data-feed-sync="${x.id}" ${x.enabled?'':'disabled'}>${F('sync_now')}</button><button data-feed-delete="${x.id}">${F('Supprimer')}</button></div>`).join('')}<h3>Home Assistant / REST API</h3>${extButton('new-token','new_token')}${tokens.map(x=>`<p>${esc(x.name)} <button data-token-delete="${esc(x.id)}">${F('Supprimer')}</button></p>`).join('')}`;$('#new-feed').onclick=()=>showForm(F('new_feed'),extText('name')+extText('feed_url','','password','required'),f=>api('/integrations/feeds','POST',{child_id:extChild,name:s(f,'name'),url:s(f,'feed_url')}));$('#new-token').onclick=()=>showForm(F('new_token'),extText('name'),async f=>{const r=await api('/integrations/tokens','POST',{child_id:extChild,name:s(f,'name')});setTimeout(()=>{showForm(F('new_token'),extLines('token',r.token)+`<p>${F('token_once')}</p>`,()=>Promise.resolve())},0)});for(const [attr,path,method] of [['feed-sync','feeds','POST'],['feed-delete','feeds','DELETE'],['token-delete','tokens','DELETE']])el.querySelectorAll('[data-'+attr+']').forEach(x=>x.onclick=async()=>{await api('/integrations/'+path+'/'+x.getAttribute('data-'+attr)+(attr==='feed-sync'?'/sync':''),method);render()});return}
  if(extSection==='coparents'){await showCoparents(el,q);return}
@@ -1342,15 +1419,19 @@ async function showCoparents(element,query){
         ${esc(users.find(user=>user.id===grant.child_id)?.name)} · ${F(grant.can_edit?'home_edit_access':'read_only')}</span>
         <button data-toggle-grant="${i}" class="secondary">${F(grant.can_edit?'remove_edit_grant':'add_edit_grant')}</button>
         <button data-revoke-parent="${grant.parent_id}" class="danger">${F('Supprimer')}</button></div>`).join('')}`;
-    $('#new-coparent').onclick=()=>showForm(F('new_coparent'),
-        extText('username')+extText('name')+extText('password','','password','minlength="12" required')+
+    $('#new-coparent').onclick=()=>{
+        showForm(F('new_coparent'),
+        extText('name','','text','required maxlength="60"')+extText('username','','text','required minlength="3" maxlength="40"')+
+        extText('password','','password','minlength="12" maxlength="128" autocomplete="new-password" required')+
         extSelect('home_id',homes.map(home=>[home.id,home.name]),homes[0]?.id)+
         field('can_edit',F('add_edit_grant'),check('can_edit',F('add_edit_grant'),false)),
         form=>fam('/coparents','POST',{
             username:s(form,'username'),name:s(form,'name'),password:s(form,'password'),
             grants:[{child_id:extChild,home_id:Number(s(form,'home_id')),can_edit:on(form,'can_edit')}]
         })
-    );
+        );
+        suggestLogin();
+    };
     element.querySelectorAll('[data-toggle-grant]').forEach(button=>button.onclick=async()=>{
         const selected=grants[Number(button.dataset.toggleGrant)];
         try{
@@ -1371,57 +1452,51 @@ async function showCoparents(element,query){
 }
 
 function openSchoolProfile(profile){
-    const value=profile?.data||{};
-    const defaults={country:'BE',first:today.slice(0,4)+'-09-01',last:dayPlus(today,365)};
-    showForm(F('school_profile'),
-        extSelect('source',[['openholidays','OpenHolidays API'],['fwb','Fédération Wallonie-Bruxelles'],['flanders','Vlaanderen'],['ostbelgien','Ostbelgien'],['france','Éducation nationale (FR)']],value.source||'openholidays')+
-        extText('country',value.country||defaults.country,'text','required maxlength="2"')+
-        extText('group',value.group||'','text','list="school-groups" maxlength="80"')+
-        `<div class="full"><datalist id="school-groups"></datalist>
-         <button type="button" class="secondary" id="find-school-groups">${F('find_school_groups')}</button>
-         <span id="school-group-status" class="muted" role="status"></span></div>`+
-        extText('subdivision',value.subdivision||'')+
-        extSelect('kind',[['holiday',F('holiday')],['public_holiday',F('public_holiday')]],value.kind||'holiday')+
-        extText('first',value.first||defaults.first,'date')+
-        extText('last',value.last||defaults.last,'date')+
-        extText('timezone',value.timezone||'Europe/Brussels')+
-        field('rolling',F('rolling_school_year'),check('rolling',F('rolling_school_year'),value.rolling??true))+
-        field('enabled',F('enabled'),check('enabled',F('enabled'),value.enabled??true)),
-        form=>fam('/school-profile','PUT',{
-            child_id:extChild,source:s(form,'source'),country:s(form,'country').toUpperCase(),group:s(form,'group'),
-            subdivision:s(form,'subdivision'),kind:s(form,'kind'),first:s(form,'first'),last:s(form,'last'),
-            timezone:s(form,'timezone'),language:providerLanguage(),enabled:on(form,'enabled'),rolling:on(form,'rolling')
-        })
-    );
-    $('#f-source').onchange=()=>{
-        const presets={fwb:['BE','BE-FR'],flanders:['BE','BE-NL'],ostbelgien:['BE','BE-DE'],france:['FR','A']};
-        const source=$('#f-source').value;
-        if(presets[source]){
-            $('#f-country').value=presets[source][0];$('#f-group').value=presets[source][1];$('#f-kind').value='holiday';
-        }
+    const value=profile?.data||{},child=extChild;
+    const sources=[['','—'],...Object.entries(schoolAuthority).map(([id,a])=>[id,a[2]]),
+        ['france','France · Éducation nationale'],['openholidays','OpenHolidays']];
+    const zones=[['','—'],['A','Zone A'],['B','Zone B'],['C','Zone C'],['Corse','Corse']];
+    const start=(Number(today.slice(0,4))-(today.slice(5)<'09-01'?1:0))+'-09-01';
+    showForm(F('school_online'),extSelect('source',sources,value.source||'')+
+        field('zone','France',select('zone',zones,value.source==='france'?value.group:''))+
+        schoolLocationFields(value.source==='openholidays'?value:{})+
+        '<details class="full school-settings" '+(profile?'open':'')+'><summary>'+esc(F('Paramètres'))+'</summary>'+
+        planInput('start',value.first||start,'date','required')+
+        planInput('until',value.last||dayPlus(start,364),'date','required')+
+        extText('timezone',value.timezone||'Europe/Brussels','text','required')+
+        check('rolling',F('rolling_school_year'),value.rolling??true)+'</details>'+
+        check('enabled',F('enabled'),value.enabled??true),
+        form=>{
+            const source=s(form,'source'),other=source==='openholidays',france=source==='france';
+            return fam('/school-profile','PUT',{
+                child_id:child,source,country:other?s(form,'country'):france?'FR':'BE',
+                group:other?s(form,'group'):france?s(form,'zone'):schoolAuthority[source][1],
+                subdivision:other?s(form,'subdivision'):'',kind:other?s(form,'kind'):'holiday',
+                first:s(form,'start'),last:s(form,'until'),timezone:s(form,'timezone'),
+                language:providerLanguage(),enabled:on(form,'enabled'),rolling:on(form,'rolling')
+            });
+        });
+    const editor=$('#editor'),{source,zone,timezone}=editor.elements,location=editor.querySelector('.school-location');
+    bindSchoolLocation(editor);
+    source.required=true;
+    function pick(){
+        const france=source.value==='france';
+        zone.parentElement.hidden=!france;zone.required=france;
+        location.hidden=source.value!=='openholidays';
+        location.querySelectorAll('select').forEach(item=>item.disabled=location.hidden);
+    }
+    source.onchange=()=>{
+        pick();
+        if(source.value==='france')timezone.value='Europe/Paris';
+        else if(schoolAuthority[source.value])timezone.value='Europe/Brussels';
     };
-    $('#find-school-groups').onclick=async()=>{
-        const status=$('#school-group-status');
-        const choices=$('#school-groups');
-        try{
-            const query=new URLSearchParams({country:$('#f-country').value.trim().toUpperCase()});
-            const groups=await fam('/holiday-groups?'+query);
-            choices.replaceChildren(...groups.map(group=>{
-                const option=document.createElement('option');
-                option.value=group.code;
-                option.label=group.name?.find(name=>name.language===providerLanguage())?.text||group.name?.[0]?.text||group.code;
-                return option;
-            }));
-            status.textContent=F(groups.length?'school_groups_loaded':'school_groups_empty');
-            $('#f-group').focus();
-        }catch(error){status.textContent=error.message}
-    };
+    pick();
 }
 
 async function showSchoolSync(element,query){
     const profiles=await fam('/school-profiles'+query);
-    element.innerHTML=`<h2>${F('school_sync')}</h2>${extButton('profile','school_profile')}
-      ${profiles.map(profile=>`<article class="note"><h3>${esc(profile.data.country)} · ${esc(profile.data.group)} · ${F(profile.kind)} · ${esc(profile.data.source||'openholidays')}</h3>
+    element.innerHTML=`<h2>${F('school_sync')}</h2><button id="school-quick">${esc(F('school_online'))}</button>${schoolLocalChoices('tools')}<div class="actions">${extButton('profile','Paramètres')}</div>
+      ${profiles.map(profile=>`<article class="note"><h3>${esc(schoolProfileLabel(profile.data))}</h3>
         <p>${esc(fmt(profile.window.first))} → ${esc(fmt(profile.window.last))} · ${F('coverage_unknown')}</p>
         <p class="muted">${profile.last_success?esc(new Date(profile.last_success).toLocaleString(language)):'—'}
           ${profile.error?esc(F(profile.error)):''}</p>
@@ -1431,6 +1506,7 @@ async function showSchoolSync(element,query){
         <button class="secondary" data-changes="${profile.id}">${F('changes')}</button></div></article>`).join('')}
       <p class="muted">OpenHolidays API · ODbL</p><div id="school-changes" aria-live="polite"></div>`;
     await showManualHolidays(element,extChild);
+    $('#school-quick').onclick=()=>chooseSchool(extChild);
     $('#profile').onclick=()=>openSchoolProfile();
     element.querySelectorAll('[data-profile]').forEach(button=>button.onclick=()=>{
         openSchoolProfile(profiles.find(profile=>profile.id===Number(button.dataset.profile)));
@@ -1514,7 +1590,8 @@ function showDocuments(element){
       <div class="actions">${extButton('doc-preview','preview')}${extButton('doc-scan','ocr_scanned_pdf')}
       ${extButton('doc-text','parse_text')}${extButton('doc-grid','ocr_timetable')}</div>
       <label for="doc-output">${F('document_preview_text')}</label>
-      <textarea id="doc-output" rows="9" placeholder="title,date,start,end"></textarea><div class="note"><p>${F('timetable_grid_help')}</p><div class="fields">${extText('tt_monday',dayPlus(today,(7-new Date(today+'T12:00:00Z').getUTCDay()+1)%7),'date')}${extText('tt_until',dayPlus(today,120),'date')}${extSelect('tt_interval',[[1,F('weekly')],[2,F('timetable_alternate')]],1)}${extText('tt_timezone','Europe/Brussels')}</div>${extButton('doc-grid-preview','timetable_preview')}</div><div id="doc-result" aria-live="polite"></div>`;
+      <textarea id="doc-output" rows="9" placeholder="title,date,start,end&#10;${esc(F('activity'))},${today},16:00,17:00"></textarea><div class="note"><p>${F('timetable_grid_help')}</p><div class="fields">${extText('tt_monday',dayPlus(today,(7-new Date(today+'T12:00:00Z').getUTCDay()+1)%7),'date')}${extText('tt_until',dayPlus(today,120),'date')}${extSelect('tt_interval',[[1,F('weekly')],[2,F('timetable_alternate')]],1)}${extText('tt_timezone',SetupGuide.zone())}</div>${extButton('doc-grid-preview','timetable_preview')}</div><div id="doc-result" aria-live="polite"></div>`;
+    timeZoneChoices(element);
     const target=$('#doc-result');
     const output=$('#doc-output');
     let revision=0;

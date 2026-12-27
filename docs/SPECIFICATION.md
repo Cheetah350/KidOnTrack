@@ -4,6 +4,9 @@
 
 | Réf. | Critère d’acceptation | Contrôle associé |
 |---|---|---|
+| UX-FAM-01 | Choisir le rythme hebdomadaire ou une semaine sur deux, ajuster la première arrivée et le premier départ, voir trois séjours, confirmer sans attribuer les jours restants. | `browser_setup_guide.py`, `test_custody_review_core.py` |
+| UX-FAM-02 | Trouver les vacances par noms de pays, communautés, académies ou régions. Prévisualiser sans inscription. Garder les copies belges en cas de panne. | `browser_setup_guide.py`, `test_school_sources.py` |
+| UX-FAM-03 | Parcourir les deux rôles, choisir les durées et fréquences sans saisie technique, vérifier les dates enregistrées et les rappels. | `browser_audit.py`, `browser_profiles.py`, `browser_daily.py` |
 | LAN-01 | HTTPS local sur DSM et sur IPv4 privée choisie sous Windows ou Linux, sans service externe, renouvellement des certificats, QR de démarrage distinct des invitations à usage unique. Android et iOS/iPadOS natifs prioritaires en RC1. PWA de secours. | `test_lan_https.py`, `accept_native.py`, appareils physiques |
 | INS-01 | Choisir le serveur, le client ou les deux sur un PC Windows x64. Refuser les collisions et expliquer une installation partielle. | `test_windows_installer.py`, `windows_installer_acceptance.ps1`, essai utilisateur Windows |
 | INS-02 | Pour le SPK DSM 7 x64, vérifier l’image à la construction, utiliser le compte de paquet sans droits système ni accès Docker, activer HTTPS sur une IPv4 privée sans proxy, garder la boucle locale des anciennes installations et migrer sur copie. Conserver le parcours Docker indépendant. Sur Debian AMD64/ARM64, permettre une installation graphique ou en terminal et le passage de localhost au partage privé. | `test_synology_spk.py`, `test_linux_install.py`, `accept_kit.sh`, essais physiques |

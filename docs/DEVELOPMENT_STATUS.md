@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Revue des parcours parent et enfant avant reconstruction.** Le propriétaire a observé le démarrage du SPK 5 et l’accès à l’assistant Android. Les nouvelles interfaces et la recherche des vacances sont testées en environnement isolé. La vérification des sources publiques en direct, les essais natifs et la mise à jour DSM restent en attente. Aucun paquet supplémentaire à générer avant revue des captures par le propriétaire. Voir [journal de qualification](RC1-CAMPAIGN.md).
+
 **RC1 · Réseau familial.** Retour du client iOS natif dans RC1. Le [SPK 5](INSTALL-SYNOLOGY.md) crée son identité HTTPS et sa carte publique. Windows et Linux proposent le QR aux nouvelles installations sur IPv4 privée. Essais de développement en environnement isolé. Pas de validation DSM, de distribution Apple ou de recette physique implicite.
 
 **RC1 · SPK natif de test.** DSM a refusé le premier paquet dès le téléversement en raison des privilèges demandés. Le deuxième utilise le compte du paquet et embarque son serveur. Le mode Docker reste distinct. [Recette et limites](RC1-CAMPAIGN.md). Acceptation du nouveau paquet sur DSM et DS1513+ en attente.

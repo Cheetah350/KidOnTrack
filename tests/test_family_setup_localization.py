@@ -17,6 +17,9 @@ def test_family_setup_language_contract():
     english = labels("en")
     copy = ("family_start", "family_welcome", "family_intro", "display_profile",
             "display_help", "display_default", "setup_done", "setup_optional",
+            "stay_first", "stay_arrival", "stay_departure", "stay_other",
+            "stay_weekly","stay_last","stay_range","stay_next","stay_hint","school_auto",
+            "school_follow","school_unavailable","supplies","school_included", "school_other", "school_online", "timetable_alternate",
             "nav_more", "nav_less", *DAY_STAGES,
             *("setup_" + key for key in (*STEPS, *ACTIONS)))
     for row in labels("manifest")["languages"]:

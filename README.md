@@ -59,7 +59,9 @@ Alex has maths on Monday and Lou has piano at 4 pm. See both children together t
 
 **School and activities.** Add lessons, homework and practice sessions. Allow time to get ready and travel. Reuse a packing list to check the swimming kit each week.
 
-**Two homes.** Plan where your child stays and what travels with them. Routines can change with the home, school holidays or an exception to the usual schedule.
+**Two homes.** Choose the first arrival and departure. Review the next three stays before saving a weekly or alternating schedule.
+
+**School holidays.** Choose the school’s country and, when needed, its region or school authority. Preview available dates and opt into weekly checks. Two Belgian calendars are also available without Internet access.
 
 ## On everyone’s phone
 
