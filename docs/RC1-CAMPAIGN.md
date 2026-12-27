@@ -1,5 +1,9 @@
 # Journal de qualification RC1
 
+## Reconnexion iOS
+
+Sur `ac06a0a`, le simulateur a terminé le parcours enfant et le premier parcours parent. Après reconnexion le formulaire vide restait ouvert après le geste « Annuler ». Le bouton rejoint le titre, le formulaire annulé est détruit et le test vérifie la fermeture effective avant toute déconnexion. Contrôle du point de contact et du retrait de l’éditeur à 320 × 520 dans `browser_smoke.py`. Les contrôles de séparation des comptes restent obligatoires.
+
 ## Lecture des QR après `ac06a0a`
 
 Le décodeur Android a échoué sur quatre des sept images initiales, selon la largeur et les arrondis de rendu. Le SPK 4 utilise une grille de pixels entiers avec les moteurs récents et une bordure blanche opaque. Essai local sur trois identités éphémères, avec un navigateur Chromium à 320, 390 et 1280 pixels. Le décodeur de l’application a relu 21 images sur 21, dont la carte du serveur, l’invitation et le PNG des assistants Windows et Linux. La prise de vue réelle reste à vérifier. Les tests de grille, d’identité, de compatibilité et de filtrage des diagnostics complètent cet essai.

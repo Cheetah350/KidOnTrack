@@ -616,7 +616,18 @@ final class AssociatedLifecycle: XCTestCase {
             stage("verifyDraft")
             XCTAssertTrue(AssociatedUIContract.emptyTextValue(field.value), "Offline draft must not replay")
             stage("cancelTap")
-            try await tapControl(cancels, "Cancel the empty online editor", preferPoint: true)
+            try await tapControl(cancels, "Cancel the empty online editor")
+            // If WebKit consumed the first touch to dismiss the keyboard, retry
+            // only the same unique Cancel on the still-empty, open form.
+            let closeDeadline = ProcessInfo.processInfo.systemUptime + 3
+            while cancel.exists && ProcessInfo.processInfo.systemUptime < closeDeadline {
+                try await Task.sleep(nanoseconds: 250_000_000)
+            }
+            if cancels.count == 1 && fields.count == 1 && saves.count == 1 &&
+                AssociatedUIContract.emptyTextValue(field.value) && cancel.isEnabled && !keyboard.exists,
+                let point = pointFor(cancel) {
+                web.coordinate(withNormalizedOffset: CGVector(dx: point.x, dy: point.y)).tap()
+            }
             stage("cancelTapped")
             try await waitFor("Online editor dismissed", timeout: 20, diagnostic: switchDiagnostic) {
                 fields.count == 0 && saves.count == 0 && cancels.count == 0
@@ -624,7 +635,7 @@ final class AssociatedLifecycle: XCTestCase {
             stage("editorClosed")
             print("Q2 parent UI: parent reconnected editor")
             stage("logoutTap")
-            try await tapControl(logouts, "Parent explicit logout", towardTop: true, preferPoint: true)
+            try await tapControl(logouts, "Parent explicit logout", towardTop: true)
             stage("logoutTapped")
             try await waitFor("Logged out and private planning absent", diagnostic: switchDiagnostic) {
                 usernames.count == 1 && passwords.count == 1 && pairOpens.count == 1 && !logout.exists &&

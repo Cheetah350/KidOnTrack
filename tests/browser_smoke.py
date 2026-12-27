@@ -23,6 +23,18 @@ def main():
                 if os.getenv('SCREEN_DIR'):p.screenshot(path=os.path.join(os.environ['SCREEN_DIR'],'KidOnTrack-admin.png'),full_page=True)
                 p.get_by_role('link',name='Agenda',exact=True).click();p.get_by_role('button',name='Nouvel événement').click();p.get_by_label('Titre',exact=True).fill('Football');p.get_by_label('Heure de début',exact=True).fill('18:30');p.get_by_label('Heure de fin',exact=True).fill('19:30');p.get_by_role('button',name='Enregistrer').click();p.get_by_role('heading',name='Football').wait_for()
                 if os.getenv('SCREEN_DIR'):p.screenshot(path=os.path.join(os.environ['SCREEN_DIR'],'KidOnTrack-agenda.png'),full_page=True)
+                p.get_by_role('link', name='Routines', exact=True).click()
+                p.set_viewport_size({'width':320,'height':520})
+                p.locator('[data-action="edit-routine"][data-id=""]').click()
+                cancel=p.locator('#cancel')
+                cancel.wait_for()
+                assert cancel.evaluate("""b=>{const r=b.getBoundingClientRect();
+                    return r.top>=0 && r.bottom<=innerHeight && r.height>=44 &&
+                        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b}""")
+                cancel.click()
+                p.locator('#modal').wait_for(state='hidden')
+                assert not p.locator('#editor').count()
+                p.set_viewport_size({'width':1280,'height':900})
                 p.get_by_role('button',name='Déconnexion').click();p.get_by_label('Identifiant').fill('alex');p.get_by_label('Mot de passe').fill('child-secret-123');p.get_by_role('button',name='Se connecter').click();p.get_by_role('heading',name='Bonjour Alex').wait_for();p.set_viewport_size({'width':390,'height':844});p.get_by_role('heading',name='Préparer mon cartable').wait_for();assert not p.get_by_role('link',name='Comptes').count()
                 if os.getenv('SCREEN_DIR'):p.screenshot(path=os.path.join(os.environ['SCREEN_DIR'],'KidOnTrack-enfant.png'),full_page=True)
                 p.get_by_role('button',name='Terminer : Préparer mon cartable').click();p.get_by_role('button',name='Annuler : Préparer mon cartable').wait_for();p.reload();p.get_by_role('button',name='Annuler : Préparer mon cartable').wait_for();assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
