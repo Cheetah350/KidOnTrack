@@ -165,6 +165,7 @@ class Login(BaseModel):
     device_name:str=Field(default='Browser',min_length=1,max_length=80)
     username:str=Field(min_length=1,max_length=40); password:str=Field(min_length=1,max_length=128)
 class UserIn(BaseModel):
+    display_profile:Literal['default','5-7','8-11','12-15','16-18']='default'
     password_login:bool|None=None
     language:Language|None=None
     username:str=Field(pattern=r'^[A-Za-z0-9_.-]{3,40}$'); name:str=Field(min_length=1,max_length=60); role:Literal['parent','child']='child'; password:str|None=Field(default=None,max_length=128); active:bool=True; color:str=Field(default='#356fe2',pattern=r'^#[a-fA-F0-9]{6}$')
@@ -172,6 +173,8 @@ class UserIn(BaseModel):
     def check(self):
         self.name=self.name.strip()
         if not self.name: raise ValueError('Nom obligatoire')
+        if self.role!='child' and self.display_profile!='default':
+            raise ValueError('Vérifie les champs du formulaire.')
         if self.password is not None and len(self.password)<(12 if self.role=='parent' else 8): raise ValueError('Mot de passe trop court')
         return self
 class RoutineIn(BaseModel):
@@ -248,7 +251,7 @@ def logout(request:Request):
 @app.get('/api/users')
 def users(u=Depends(parent)):
     with db.tx() as c: return [db.public_user(r) for r in c.execute('SELECT * FROM users ORDER BY role DESC,name COLLATE NOCASE')]
-def save_user(b,id,actor):
+def save_user(b,id,actor,request):
     if id is None and b.role=='parent':fail('Create a scoped co-parent in family tools')
     if b.role=='parent' and b.password_login is False: fail('Mot de passe obligatoire')
     if b.password_login is False and b.password: fail('Connexion par mot de passe désactivée')
@@ -259,8 +262,12 @@ def save_user(b,id,actor):
         h=db.hash_password(b.password or secrets.token_urlsafe(48))
     try:
         with db.tx(True) as c:
+            live_session(c,request,actor,COOKIE)
             if id is None:
-                id=c.execute('INSERT INTO users(username,name,role,password_hash,active,color,created_at,language,password_login) VALUES(?,?,?,?,?,?,?,?,?)',(b.username,b.name,b.role,h,b.active,b.color,db.now(),b.language or actor['language'],int(b.role=='parent' or bool(b.password)))).lastrowid
+                id=c.execute('''INSERT INTO users(username,name,role,password_hash,active,color,
+                    created_at,language,password_login,display_profile) VALUES(?,?,?,?,?,?,?,?,?,?)''',
+                    (b.username,b.name,b.role,h,b.active,b.color,db.now(),b.language or actor['language'],
+                     int(b.role=='parent' or bool(b.password)),b.display_profile)).lastrowid
             else:
                 old=c.execute('SELECT * FROM users WHERE id=?',(id,)).fetchone()
                 if not old: fail('Compte introuvable',404)
@@ -268,7 +275,12 @@ def save_user(b,id,actor):
                 if id==actor['id'] and not b.active: fail('Impossible de désactiver son propre compte')
                 login_enabled=1 if b.role=='parent' or b.password else int(old['password_login'] if b.password_login is None else b.password_login)
                 if login_enabled and not old['password_login'] and not h: fail('Mot de passe obligatoire')
-                c.execute('UPDATE users SET username=?,name=?,active=?,color=?,password_hash=?,language=?,password_login=? WHERE id=?',(b.username,b.name,b.active,b.color,h or old['password_hash'],b.language or old['language'],login_enabled,id))
+                # A client predating this option must not reset a parent's choice.
+                profile=b.display_profile if 'display_profile' in b.model_fields_set else old['display_profile']
+                c.execute('''UPDATE users SET username=?,name=?,active=?,color=?,password_hash=?,
+                    language=?,password_login=?,display_profile=? WHERE id=?''',
+                    (b.username,b.name,b.active,b.color,h or old['password_hash'],b.language or old['language'],
+                     login_enabled,profile,id))
                 if old['role']=='child' and old['active']!=b.active:
                     # Leaving or rejoining a team changes other children's
                     # participation even when the final roster looks identical.
@@ -276,15 +288,17 @@ def save_user(b,id,actor):
                         SELECT a.task_id,1 FROM assignments a JOIN tasks t ON t.id=a.task_id
                         WHERE a.user_id=? AND t.mode IN ('shared','rotation')
                         ON CONFLICT(task_id) DO UPDATE SET version=version+1''',(id,))
+                    # Only membership changes affect already materialized tasks.
+                    db.sync_pending(c)
                 if not login_enabled: c.execute('DELETE FROM sessions WHERE user_id=? AND paired=0',(id,))
                 if h or not b.active:
                     c.execute('DELETE FROM sessions WHERE user_id=?',(id,)); c.execute('DELETE FROM pairing_tokens WHERE user_id=? OR created_by=?',(id,id))
-            db.sync_pending(c); return db.public_user(c.execute('SELECT * FROM users WHERE id=?',(id,)).fetchone())
+            return db.public_user(c.execute('SELECT * FROM users WHERE id=?',(id,)).fetchone())
     except sqlite3.IntegrityError: fail('Identifiant déjà utilisé',409)
 @app.post('/api/users')
-def create_user(b:UserIn,u=Depends(parent)): return save_user(b,None,u)
+def create_user(b:UserIn,request:Request,u=Depends(parent)): return save_user(b,None,u,request)
 @app.put('/api/users/{id}')
-def update_user(id:int,b:UserIn,u=Depends(parent)): return save_user(b,id,u)
+def update_user(id:int,b:UserIn,request:Request,u=Depends(parent)): return save_user(b,id,u,request)
 @app.get('/api/routines')
 def routines(u=Depends(actor)):
     query = ('SELECT * FROM routines WHERE active=1 ORDER BY position,id' if u['role']=='child'
@@ -423,7 +437,10 @@ def occurrences(day:date|None=None,user_id:int|None=None,u=Depends(actor)):
             if u['role']=='child' and ds==today and not r['completed_at']:
                 item['steps']=[{'step':name,'done':bool(done)} for name,done in steps]
             result.append(item)
-        return {'day':ds,'today':today,'timezone':str(db.TZ),'items':result}
+        response={'day':ds,'today':today,'timezone':str(db.TZ),'items':result}
+        if u['role']=='child':
+            response['display_profile']=u['display_profile']
+        return response
 @app.put('/api/occurrences/{id}')
 def complete(id:int,b:Done,request:Request,u=Depends(actor)):
     with db.tx(True) as c:

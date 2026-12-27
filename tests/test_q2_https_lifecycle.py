@@ -95,7 +95,7 @@ def test_real_https_association_restart_revocation_and_rotation(tmp_path, monkey
                 child.get(f'https://127.0.0.1:{port}/api/health')
             request(parent, 'POST', '/api/login', {'username': 'q2-parent', 'password': password})
             uid = request(parent, 'POST', '/api/users', {'username': 'q2-child', 'name': 'Synthetic child',
-                                                        'password_login': False}).json()['id']
+                                                        'password_login': False, 'display_profile': '8-11'}).json()['id']
             routine = request(parent, 'GET', '/api/routines').json()[0]['id']
             request(parent, 'POST', '/api/tasks', {'routine_id': routine, 'title': 'Q2 fixture task',
                                                   'start_date': db.today(), 'user_ids': [uid]})
@@ -103,6 +103,7 @@ def test_real_https_association_restart_revocation_and_rotation(tmp_path, monkey
             assert invite['url'] == origin + '/#pair=' + invite['token']
             response = request(child, 'POST', '/api/pairing/redeem', {'token': invite['token']})
             assert response.json()['user']['id'] == uid
+            assert response.json()['user']['display_profile'] == '8-11'
             cookie = response.headers['set-cookie'].lower()
             assert all(flag in cookie for flag in ('secure', 'httponly', 'samesite=strict'))
             with client(first_trust) as reuse:
@@ -111,16 +112,25 @@ def test_real_https_association_restart_revocation_and_rotation(tmp_path, monkey
             snapshot = request(child, 'POST', BASE + '/window').json()
             op = {'id': 'q2-https-interruption-001', 'grant': snapshot['tasks'][0]['grant']}
             assert op['grant']
+            assert snapshot['display_profile'] == '8-11'
+            # The selected interface follows this account across reconnects.
+            # A presentation edit must preserve the already-issued task grant.
+            request(parent, 'PUT', f'/api/users/{uid}', {'username': 'q2-child', 'name': 'Synthetic child',
+                                                        'password_login': False, 'display_profile': '12-15'})
+            assert request(child, 'GET', '/api/occurrences').json()['display_profile'] == '12-15'
             device = next(row['device_id'] for row in request(child, 'GET', '/api/devices').json() if row['current'])
         # Actual TCP listener stopped. No queued operation reaches the server.
         with pytest.raises(httpx.ConnectError):
             child.get('/api/me')
         with running_server(port, original):
+            assert request(child, 'GET', '/api/me').json()['user']['display_profile'] == '12-15'
             receipt = request(child, 'POST', BASE + '/replay-safe-v1', {'ops': [op]}).json()
             assert receipt == [{'id': op['id'], 'status': 'applied'}]
             assert request(child, 'POST', BASE + '/replay-safe-v1', {'ops': [op]}).json() == receipt
             row = snapshot['tasks'][0]
-            assert request(child, 'POST', BASE + '/window').json()['tasks'][0]['id'] == row['id']
+            updated = request(child, 'POST', BASE + '/window').json()
+            assert updated['tasks'][0]['id'] == row['id']
+            assert updated['display_profile'] == '12-15'
             with db.tx() as c:
                 assert c.execute("SELECT COUNT(*) FROM history_log WHERE entity_id=? AND action='offline:complete'", (row['id'],)).fetchone()[0] == 1
         with running_server(port, expired):

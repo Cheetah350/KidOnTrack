@@ -631,7 +631,11 @@ def router(actor, cookie):
             from .family import Options,opts
             appearance=Options(**opts(c,'user_options','user_id',u['id'])).model_dump(
                 include={'palette','sound','animations','large_text','encouragements'})
+            # Take the preference and the delivery nonce from the same
+            # snapshot, even after waiting for another writer.
+            profile=c.execute('SELECT display_profile FROM users WHERE id=?',(u['id'],)).fetchone()[0]
             result = {
+                'display_profile':profile,
                 'appearance':appearance,'rewards':rewards,'personal_routines':routines,'reward_projection':1,
                 'protocol': 1, 'replay_contract': REPLAY_CONTRACT, 'user_id': u['id'], 'role': 'child', 'first': str(first), 'last': str(last),
                 **deliver(c, session),

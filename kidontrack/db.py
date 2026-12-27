@@ -81,6 +81,12 @@ def init(path=None):
         for statement in SCHEMA.split(';'):
             if statement.strip():
                 c.execute(statement)
+        # Additive V21 layout preference. Never derive a child's age from
+        # family data or require a birth date when opening an existing DB.
+        if 'display_profile' not in {r['name'] for r in c.execute('PRAGMA table_info(users)')}:
+            c.execute("""ALTER TABLE users ADD COLUMN display_profile TEXT NOT NULL DEFAULT 'default'
+                CHECK(display_profile='default' OR
+                    (role='child' AND display_profile IN ('5-7','8-11','12-15','16-18')))""")
         # Additive V15 metadata; never infer a legacy routine's origin from its name.
         if 'system_key' not in {r['name'] for r in c.execute('PRAGMA table_info(routines)')}:
             c.execute('ALTER TABLE routines ADD COLUMN system_key TEXT')
@@ -387,7 +393,7 @@ def matches_occurrence_revision(c,row,revision):
     # Pre-generation capabilities cannot establish freshness and conflict safely.
     return revision == occurrence_revision(c,row) or revision == occurrence_revision(c,row,legacy_text=True)
 
-def public_user(row): return {k:row[k] for k in ('id','username','name','role','active','color','language','password_login')}
+def public_user(row): return {k:row[k] for k in ('id','username','name','role','active','color','language','password_login','display_profile')}
 
 def backup_to(path):
     if Path(path).resolve()==DB.resolve():raise ValueError('Backup must not overwrite live database')
