@@ -18,15 +18,17 @@ for(const value of [
 ])assert.throws(()=>parse(value,20));
 // Drive the actual common form implementation with deferred responses and a
 // minimal DOM double. A stale completion/error must never touch a new editor.
-const begin=app.indexOf('function showForm('),stop=app.indexOf('\n',begin);
-assert.ok(begin>=0&&stop>begin);
+const begin=app.indexOf('function timeZoneChoices('),show=app.indexOf('function showForm('),stop=app.indexOf('\n',show);
+assert.ok(begin>=0&&show>begin&&stop>show);
 async function formContract(){
     let editor,closeCount=0,renderCount=0,toastCount=0,me={role:'parent'},error;
     const modal={open:false,showModal(){this.open=true},close(){closeCount++;this.open=false;editor.isConnected=false}};
     const container={set innerHTML(value){
         if(editor)editor.isConnected=false;
         const button={dataset:{},disabled:false},field={textContent:''};
-        editor={isConnected:true,button,field,querySelector(q){return q==='#form-error'?field:button}};
+        editor={isConnected:true,button,field,querySelectorAll:()=>[],
+            addEventListener(type,fn){this[type]=fn;},
+            querySelector(q){return q==='#form-error'?field:q==='[type=submit]'?button:null}};
     }};
     const cancel={};
     const $=q=>q==='#modal-content'?container:q==='#editor'?editor:q==='#cancel'?cancel:editor.field;
@@ -35,6 +37,7 @@ async function formContract(){
     let resolve,reject;
     form('A','',()=>new Promise((yes,no)=>{resolve=yes;reject=no}));
     const first=editor,task=first.onsubmit({preventDefault(){},target:first});
+    assert.equal(typeof first.invalid,'function');
     modal.close();
     form('B','',async()=>true);
     const second=editor;

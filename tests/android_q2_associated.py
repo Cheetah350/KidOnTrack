@@ -2,6 +2,7 @@
 
 Only synthetic data and a signed debug APK. No production trust or session injection.
 """
+from collections import deque
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.cookiejar import CookieJar
@@ -46,6 +47,7 @@ def force_stop():
 
 def phase(name):
     force_stop()
+    phase_http.clear()
     result = adb('shell', 'am', 'instrument', '-w', '-r', '-e', 'kotSynthetic', '1',
                  '-e', 'kotPhase', name, '-e', 'class', CLASS, RUNNER, timeout=300 if name in ('associate', 'rotate', 'rejectHostname', 'rejectExpired', 'parentAssociate') else 150, check=False)
     # Report fixed stage names and line numbers. Never print raw device output.
@@ -60,7 +62,8 @@ def phase(name):
         output = result.stdout.replace(chr(92) + '"', '"')
         bits = [key + '=' + value for key in flags for value in ('true', 'false')
                 if key + '=' + value in output or '"' + key + '":' + value in output]
-        print('::error::Android ' + stage + ' / ' + failure_summary(output) + ' / ' + ','.join(bits), flush=True)
+        print('::error::Android ' + stage + ' / ' + failure_summary(output) + ' / ' + ','.join(bits) +
+              ' / HTTP ' + ','.join(phase_http.copy()), flush=True)
         raise
     print('Android associated phase:', name, 'passed', flush=True)
     force_stop()
@@ -140,6 +143,9 @@ TRACE_ROUTES = {('GET', '/api/health'), ('GET', '/api/me'), ('POST', '/api/pairi
                 ('POST', '/api/offline/v1/window'), ('POST', '/api/offline/v1/ack'),
                 ('POST', '/api/offline/v1/replay-safe-v1')}
 TRACE_LIMIT = 2_000_000
+# Only fixed route names and numeric status codes. Never expose a URL, query,
+# headers or response data via Actions annotations.
+phase_http = deque(maxlen=12)
 
 
 def trace_offline(app):
@@ -169,6 +175,8 @@ def trace_offline(app):
         try:
             await app(scope, receive, observe)
         finally:
+            if type(status) is int and 100 <= status <= 599:
+                phase_http.append(route[1].rsplit('/', 1)[-1] + '=' + str(status))
             summary = {'status': status, 'complete': complete}
             if route == ('POST', '/api/offline/v1/window') and status == 200 and complete:
                 try:

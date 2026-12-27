@@ -63,6 +63,7 @@ async function testTomorrowLifetime(make,assert){
     f.finish();await pending;
     assert.equal(f.ctx.today,'2026-12-03');assert.equal(f.lists.length,2);
     assert.equal(f.el.innerHTML.includes('Vertaling · Other source'),true);
+    assert.equal(f.el.innerHTML.includes('vrijdag 4 december 2026'),true);
     assert.deepEqual(f.lists.map(x=>x.slice(1)),[[2,true,true,true],[2,true,false,true]]);
     f.ctx.extViewEpoch=2;await f.box.onchange();assert.equal(f.writes.length,0);
     f.ctx.extViewEpoch=1;
@@ -78,6 +79,8 @@ async function testTomorrowLifetime(make,assert){
 }
 const tomorrowStart=text.indexOf('function tomorrowViewCurrent('),tomorrowEnd=text.indexOf('async function extendedView(){',tomorrowStart);
 assert.ok(tomorrowStart>=0&&tomorrowEnd>tomorrowStart);
-const freeText=fs.readFileSync(require('path').join(__dirname,'../kidontrack/static/app.js'),'utf8').split('\n').find(line=>line.startsWith('const freeTextLabel='));
-assert.ok(freeText);
-testTomorrowLifetime(ctx=>vm.runInNewContext(freeText+'\n'+text.slice(tomorrowStart,tomorrowEnd)+'\n({renderTomorrow,tomorrowViewCurrent})',ctx),{equal:assert.equal,deepEqual:(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b))}).then(()=>console.log('Tomorrow view lifetime contracts: PASS')).catch(error=>{console.error(error);process.exitCode=1;});
+const appLines=fs.readFileSync(require('path').join(__dirname,'../kidontrack/static/app.js'),'utf8').split('\n');
+const freeText=appLines.find(line=>line.startsWith('const freeTextLabel='));
+const fmt=appLines.find(line=>line.startsWith('const fmt='));
+assert.ok(freeText&&fmt);
+testTomorrowLifetime(ctx=>vm.runInNewContext(fmt+'\n'+freeText+'\n'+text.slice(tomorrowStart,tomorrowEnd)+'\n({renderTomorrow,tomorrowViewCurrent})',ctx),{equal:assert.equal,deepEqual:(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b))}).then(()=>console.log('Tomorrow view lifetime contracts: PASS')).catch(error=>{console.error(error);process.exitCode=1;});

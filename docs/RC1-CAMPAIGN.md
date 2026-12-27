@@ -1,5 +1,9 @@
 # Journal de qualification RC1
 
+## Suivi du contrôle de `c1cabbf`
+
+Le test isolé de la vue Demain ne chargeait pas le formatage de date utilisé dans l’application. Celui de la durée de vie du formulaire isolait le formulaire de ses aides de saisie. Les deux tests chargent désormais ces fonctions réelles et vérifient en plus la date traduite et le branchement de la validation. Le parcours dans Chromium et WebKit et la recette du paquet extrait ont réussi sur ce premier commit. Le contrôle Android API 35 a échoué pendant l’association synthétique de l’enfant. La seconde campagne conserve les exigences et ajoute les statuts HTTP d’une liste fixe de routes, sans corps, paramètres ni identifiants. Le résultat Android doit être vérifié sur cette nouvelle révision.
+
 ## Configuration sans codes techniques
 
 Essais avec famille fictive dans Chromium en français de Belgique. Les parcours parent et enfant couvrent les 16 rubriques, les 22 outils des deux rôles et les sept étapes du guide. Les profils d’âge, l’affichage standard et la navigation en petit écran sont inclus. Un dialogue avec plusieurs états peut produire plusieurs captures.

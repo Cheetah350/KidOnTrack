@@ -238,6 +238,7 @@ def test_trace_logout_and_parent_delivery_without_credentials(capsys):
             assert client.post(path+'?token=synthetic-query', headers={'Cookie': 'synthetic-cookie'}, json={'secret': 'synthetic-body'}).status_code == 200
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 2
+    assert list(harness.phase_http)[-2:] == ['logout=200', 'parent-window=200']
     assert 'Q2 HTTP POST /api/logout' in lines[0]
     assert 'Q2 HTTP POST /api/offline/v1/parent-window' in lines[1]
     assert all('"status": 200' in line and 'synthetic-' not in line for line in lines)
