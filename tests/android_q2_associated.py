@@ -19,7 +19,7 @@ import time
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPSHandler, ProxyHandler, Request
 
 from android_q2_dns import HOST
-from check_android_instrumentation import verify
+from check_android_instrumentation import failure_summary, verify
 
 APP = 'org.kidontrack.app'
 RUNNER = APP + '.test/androidx.test.runner.AndroidJUnitRunner'
@@ -47,12 +47,21 @@ def phase(name):
     force_stop()
     result = adb('shell', 'am', 'instrument', '-w', '-r', '-e', 'kotSynthetic', '1',
                  '-e', 'kotPhase', name, '-e', 'class', CLASS, RUNNER, timeout=300 if name in ('associate', 'rotate', 'rejectHostname', 'rejectExpired', 'parentAssociate') else 150, check=False)
-    # Report precise JUnit results, not full logcat or app storage.
-    print('Android associated phase:', name, flush=True)
-    print(result.stdout, flush=True)
-    if result.returncode:
-        raise RuntimeError('Instrumentation command failed')
-    verify(result.stdout, 1)
+    # Report fixed stage names and line numbers. Never print raw device output.
+    try:
+        if result.returncode:
+            raise RuntimeError('Instrumentation command failed')
+        verify(result.stdout, 1)
+    except RuntimeError:
+        stage = name if re.fullmatch('[a-zA-Z]{1,24}', name) else 'unknown'
+        flags = ('originStored', 'recordStored', 'pinStored', 'associated', 'locked',
+                 'stored', 'fresh', 'onlyFixtureTitle', 'online', 'hidden', 'probeFailed')
+        output = result.stdout.replace(chr(92) + '"', '"')
+        bits = [key + '=' + value for key in flags for value in ('true', 'false')
+                if key + '=' + value in output or '"' + key + '":' + value in output]
+        print('::error::Android ' + stage + ' / ' + failure_summary(output) + ' / ' + ','.join(bits), flush=True)
+        raise
+    print('Android associated phase:', name, 'passed', flush=True)
     force_stop()
 
 

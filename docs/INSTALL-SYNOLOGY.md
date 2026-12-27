@@ -4,12 +4,12 @@
 
 **Recette uniquement.** Le paquet de développement `.spk` vise DSM 7 sur processeur Intel ou AMD 64 bits. Il n’est pas signé. Il n’a pas encore été essayé sur un NAS physique. Les essais utilisent exclusivement des données fictives. Les étapes ci-dessous ne constituent pas une autorisation d’installation en production.
 
-**[Télécharger le paquet de test sur GitHub](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml)**. Connectez-vous et choisissez le contrôle réussi du commit RC1 souhaité. Sous **Artifacts**, téléchargez `kidontrack-rc1-synology-dsm7-x64-build4-test` dans les sept jours. Extrayez le ZIP et comparez la somme SHA-256 du SPK avec `SHA256SUMS`. Cette vérification détecte les erreurs de transfert. Le paquet reste non signé.
+**[Télécharger le paquet de test sur GitHub](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml)**. Connectez-vous et choisissez le contrôle réussi du commit RC1 souhaité. Sous **Artifacts**, téléchargez `kidontrack-rc1-synology-dsm7-x64-build5-test` dans les sept jours. Extrayez le ZIP et comparez la somme SHA-256 du SPK avec `SHA256SUMS`. Cette vérification détecte les erreurs de transfert. Le paquet reste non signé.
 
 ### Sur le NAS
 
 1. Si vous êtes encore dans l’assistant du paquet précédent, annulez. Ne désinstallez rien. Sur une **nouvelle installation**, le paquet prépare lui-même HTTPS sur une adresse privée du NAS. Vous n’avez besoin ni de Docker ni d’un proxy. N’ouvrez aucun port sur Internet.
-2. Dans **Centre de paquets → Installation manuelle**, sélectionnez `KidOnTrack-RC1-DSM7-x64-build4-test.spk` (0.9.0-4). Si DSM refuse, conservez ses protections et arrêtez l’essai. Le dossier partagé **KidOnTrack-Connect** est réservé à la carte de connexion et au certificat public. Si ce nom existe déjà pour un autre usage, arrêtez-vous avant l’installation.
+2. Dans **Centre de paquets → Installation manuelle**, sélectionnez `KidOnTrack-RC1-DSM7-x64-build5-test.spk` (0.9.0-5). Si DSM refuse, conservez ses protections et arrêtez l’essai. Le dossier partagé **KidOnTrack-Connect** est réservé à la carte de connexion et au certificat public. Si ce nom existe déjà pour un autre usage, arrêtez-vous avant l’installation.
 3. Laissez la reprise décochée. Choisissez et confirmez un code temporaire unique de 20 à 128 caractères ASCII sans espace. Utilisez par exemple 24 lettres et chiffres générés par votre gestionnaire de mots de passe. Effacez tout remplissage automatique. N’utilisez ni le mot de passe du NAS ni celui du futur compte parent.
 4. Démarrez KidOnTrack. Dans **File Station → KidOnTrack-Connect**, téléchargez **KidOnTrack.html** depuis une session DSM dont le certificat est vérifié. Ouvrez-le sur l’ordinateur. Seul le paquet et les administrateurs autorisés doivent pouvoir modifier cette carte. Vérifiez les permissions avant de lui faire confiance. Si le dossier manque ou est modifiable par un tiers, arrêtez l’essai.
 
@@ -26,8 +26,8 @@
 
 **Testing only.** Use synthetic data on an authorized test NAS running DSM 7 x64. No physical acceptance or distribution signature yet. No Docker or reverse proxy needed for a fresh install. Keep router ports closed.
 
-1. Sign in to GitHub. Under **Artifacts** on the successful [KidOnTrack checks](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml) run for your commit, download `kidontrack-rc1-synology-dsm7-x64-build4-test` within seven days. Extract the ZIP and check the SPK against `SHA256SUMS`. This checks transfer integrity only.
-2. Cancel any previous unfinished wizard. Do not remove installed packages. Check that the **KidOnTrack-Connect** share name is unused. Open **Package Center → Manual Install** and select `KidOnTrack-RC1-DSM7-x64-build4-test.spk`. Stop if refused. Leave reuse unchecked. Set a unique temporary code of 20–128 printable ASCII characters without spaces. Avoid saved NAS credentials.
+1. Sign in to GitHub. Under **Artifacts** on the successful [KidOnTrack checks](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml) run for your commit, download `kidontrack-rc1-synology-dsm7-x64-build5-test` within seven days. Extract the ZIP and check the SPK against `SHA256SUMS`. This checks transfer integrity only.
+2. Cancel any previous unfinished wizard. Do not remove installed packages. Check that the **KidOnTrack-Connect** share name is unused. Open **Package Center → Manual Install** and select `KidOnTrack-RC1-DSM7-x64-build5-test.spk`. Stop if refused. Leave reuse unchecked. Set a unique temporary code of 20–128 printable ASCII characters without spaces. Avoid saved NAS credentials.
 3. Start the server. In a verified DSM session, check that only administrators and the package can write to **File Station → KidOnTrack-Connect**. Download **KidOnTrack.html** and open it locally. On home Wi-Fi, scan this card in the QR-enabled native test app, confirm and choose **First setup**. Enter the code within 24 hours. Physical app distribution is pending. For a child use a separate single-use invitation under **Devices**.
 4. Browser fallback requires explicit trust. Download `trust.cer` alongside the card via verified DSM, compare the SHA-256 fingerprint, and only then import it if authorized. Use a separate browser profile from DSM and the displayed HTTPS address with `/#setup`. Never bypass a TLS warning. Back up before any upgrade or removal. Existing proxy installations keep their proxy. Reuse requires intact native data including the TLS identity.
 
@@ -61,7 +61,7 @@ Use a trusted checkout of the exact source revision and Python 3.13 on the build
 
 ```bash
 python3 packaging/synology/build_spk.py --kit "$AMD64_KIT" --commit "$APPROVED_COMMIT" \
-  --kit-sha256 "$APPROVED_KIT_SHA256" --build 4 --output "$OUT/KidOnTrack-dev.spk"
+  --kit-sha256 "$APPROVED_KIT_SHA256" --build 5 --output "$OUT/KidOnTrack-dev.spk"
 python3 -m pytest -q tests/test_synology_spk.py tests/test_first_installation.py
 ```
 

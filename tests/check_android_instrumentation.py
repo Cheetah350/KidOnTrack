@@ -6,7 +6,7 @@ import re
 
 def failure_summary(output):
     """Report only fixed test names, known exception categories and source line numbers."""
-    names = ('testCanonicalIdentity', 'testMalformedResponses', 'testFreshSignedSetup', 'testSignedLoaderRecovery')
+    names = ('testLifecyclePhase', 'testCanonicalIdentity', 'testMalformedResponses', 'testFreshSignedSetup', 'testSignedLoaderRecovery')
     ran = [name for name in names if 'INSTRUMENTATION_STATUS: test=' + name in output]
     errors = [name for name in ('AssertionFailedError', 'NullPointerException', 'SecurityException',
                'IllegalStateException', 'IllegalArgumentException', 'ClassNotFoundException',
@@ -15,7 +15,7 @@ def failure_summary(output):
                'IllegalAccessError', 'UnsatisfiedLinkError', 'NoSuchFieldError', 'ExceptionInInitializerError', 'Process crashed', 'shortMsg=')
               if name in output]
     locations = re.findall(r'\b(NativeSignedSetupDeviceTest|NativeAuthResponseDeviceTest|MainActivity|'
-                           r'NativeShellWeb|VerifiedShellStore)\.java:([0-9]{1,5})\b', output)
+                           r'NativeShellWeb|NativeAssociatedDeviceTest|VerifiedShellStore)\.java:([0-9]{1,5})\b', output)
     return 'tests ' + ','.join(ran) + ' / errors ' + ','.join(errors) + ' / lines ' + ','.join(
         dict.fromkeys(name + '#' + line for name, line in locations[:10]))
 

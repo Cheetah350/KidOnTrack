@@ -1,5 +1,9 @@
 # Journal de qualification RC1
 
+## SPK 5 après `8ead133`
+
+Dans le SPK 4, le bouton d’annulation visible appartenait à l’en-tête externe. Le contrôle automatisé ciblant le formulaire ne pouvait plus l’atteindre. Le SPK 5 intègre l’en-tête au formulaire. Essai local avec Chromium sur le code corrigé, dont annulation après reconnexion, non-restitution du brouillon, 81 vérifications de langue et 205 changements de page. La recette Android indique maintenant la phase associée en échec sans publier sa sortie brute.
+
 ## Reconnexion iOS
 
 Sur `ac06a0a`, le simulateur a terminé le parcours enfant et le premier parcours parent. Après reconnexion le formulaire vide restait ouvert après le geste « Annuler ». Le bouton rejoint le titre, le formulaire annulé est détruit et le test vérifie la fermeture effective avant toute déconnexion. Contrôle du point de contact et du retrait de l’éditeur à 320 × 520 dans `browser_smoke.py`. Les contrôles de séparation des comptes restent obligatoires.

@@ -241,3 +241,16 @@ def test_trace_logout_and_parent_delivery_without_credentials(capsys):
     assert 'Q2 HTTP POST /api/logout' in lines[0]
     assert 'Q2 HTTP POST /api/offline/v1/parent-window' in lines[1]
     assert all('"status": 200' in line and 'synthetic-' not in line for line in lines)
+
+
+def test_safe_native_failure_receipt(monkeypatch, capsys):
+    monkeypatch.setattr(harness, 'force_stop', lambda: None)
+    raw = ('INSTRUMENTATION_STATUS: test=testLifecyclePhase\n'
+           'junit.framework.AssertionFailedError: private-fixture originStored=true "associated":false\n'
+           ' at org.kidontrack.app.NativeAssociatedDeviceTest.parentPhase(NativeAssociatedDeviceTest.java:311)')
+    monkeypatch.setattr(harness, 'adb', lambda *args, **kwargs: CompletedProcess(args, 0, raw, ''))
+    with pytest.raises(RuntimeError):
+        harness.phase('parentOffline')
+    output = capsys.readouterr().out
+    assert '::error::Android parentOffline' in output and 'NativeAssociatedDeviceTest#311' in output
+    assert 'originStored=true' in output and 'associated=false' in output and 'private-fixture' not in output
