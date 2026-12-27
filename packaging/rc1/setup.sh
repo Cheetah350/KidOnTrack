@@ -2,8 +2,16 @@
 # First-time setup only, on an authorized isolated Linux AMD64 or ARM64 test host.
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
+set +x
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
+guided=false
+if [[ $# == 1 && "$1" == --guided ]]; then
+    [[ -t 1 ]] || die 'Use a private terminal for the first-parent code.'
+    guided=true
+elif [[ $# != 0 ]]; then
+    die 'Usage: sudo bash setup.sh [--guided]'
+fi
 case "$(uname -m)" in
   x86_64) arch=amd64 ;;
   aarch64|arm64) arch=arm64 ;;
@@ -24,6 +32,9 @@ sha256sum -c SHA256SUMS
 printf '%s\n' 'KidOnTrack v0.9RC1 — fresh installation only.' 'Configure your private HTTPS reverse proxy/VPN to 127.0.0.1:8088 before continuing.'
 read -r -p 'Exact private HTTPS origin (no trailing slash): ' origin
 [[ "$origin" =~ ^https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$ ]] || die 'Invalid origin. Use a DNS hostname and optional port, no path or credentials.'
+if $guided; then
+    [[ "$origin" == "${origin,,}" && "$origin" != *:443 ]] || die 'Use the lowercase browser origin, without default port 443.'
+fi
 read -r -p 'Type YES to initialize a new local data directory and parent account: ' approval
 [[ "$approval" == YES ]] || die 'Cancelled; nothing changed.'
 docker load -i "$archive"
@@ -36,8 +47,21 @@ unset MYROUTINE_BIND MYROUTINE_PORT MYROUTINE_SECURE_COOKIE MYROUTINE_ORIGIN KOT
 mkdir -m 700 data
 chown 10001:10001 data
 "${compose[@]}" config --quiet
-"${compose[@]}" run --rm --no-deps kidontrack python -m kidontrack.cli init-admin --username admin --name Parent
+if $guided; then
+    code=$(od -An -v -N32 -tx1 /dev/urandom | tr -d '[:space:]')
+    [[ "$code" =~ ^[0-9a-f]{64}$ ]] || die 'Could not generate the setup code.'
+    (set -o noclobber; printf '%s' "$code" | sha256sum | cut -d' ' -f1 > data/.kot-setup)
+    chmod 600 data/.kot-setup
+    chown 10001:10001 data/.kot-setup
+else
+    "${compose[@]}" run --rm --no-deps kidontrack python -m kidontrack.cli init-admin --username admin --name Parent
+fi
 "${compose[@]}" up -d --no-build
 "${compose[@]}" ps
-printf 'Open %s in your browser. Sign in as admin.\n' "$origin"
+if $guided; then
+    printf 'Open %s/#setup in your browser. Private single-use code (24 hours)\n%s\n' "$origin" "$code"
+    unset code
+else
+    printf 'Open %s in your browser. Sign in as admin.\n' "$origin"
+fi
 printf '%s\n' 'If setup fails after creating data, preserve the folder and use the manual guide. Do not delete it or re-run the helper blindly.'

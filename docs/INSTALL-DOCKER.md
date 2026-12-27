@@ -1,5 +1,12 @@
 # Docker — ready-made RC1 installation kit
 
+## Créer le premier compte dans le navigateur / Set up in your browser
+
+Sur un Linux de test neuf avec Docker et Compose, après vérification du kit et de l’adresse HTTPS privée du proxy, exécutez `sudo bash setup.sh --guided` dans un terminal privé depuis le dossier extrait. Confirmez l’adresse et la création. Ouvrez l’adresse affichée avec `/#setup`, puis saisissez le code dans la page. Il expire au bout de 24 h. Si nécessaire, renouvelez-le avec `sudo docker exec -it kidontrack python -m kidontrack.cli setup-code` avant la création du premier compte. Conservez les fichiers en cas d’erreur. Le mode historique sans option crée le compte dans le terminal.
+
+On a fresh Linux test host with Docker and Compose, verify the kit and private HTTPS proxy first. In a private terminal inside the extracted folder, run `sudo bash setup.sh --guided`. Confirm the address and installation. Open the displayed `/#setup` address, then enter the one-time code in the form within 24 hours. Before creating the first account, use `sudo docker exec -it kidontrack python -m kidontrack.cli setup-code` to replace a lost or expired code. Keep the files if anything fails. Without the option, account creation stays in the terminal.
+
+
 ## Assistant Debian et Ubuntu · Debian and Ubuntu installer
 
 Voir [l’assistant de configuration FR/EN](INSTALL-LINUX.md) pour les paquets .deb AMD64 et ARM64 de test, y compris Raspberry Pi OS 64 bits. Docker Engine système 28+ est requis pour cet assistant. Le mode terminal fonctionne sans bureau. Les paquets ne sont pas annoncés comme disponibles. La procédure ZIP ci-dessous reste distincte.

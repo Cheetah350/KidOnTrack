@@ -18,6 +18,27 @@ pin=$(python3 packaging/rc1/kit_auth.py fingerprint --public-key "$auth/public.p
 python3 packaging/rc1/kit_auth.py sign --archive "$archive" --signature "$auth/kit.sig.json" --commit "$commit" --arch "$arch" --private-key "$auth/fixture.pem"
 python3 packaging/rc1/kit_auth.py verify --archive "$archive" --signature "$auth/kit.sig.json" --commit "$commit" --arch "$arch" --public-key "$auth/public.pem" --expected-key-sha256 "$pin"
 echo 'Exact kit detached Ed25519 fixture verification: PASS (not production trust)'
+# Inspect both installers without installing privileged packages on the runner.
+python3 packaging/linux/build_deb.py --kit "$archive" --arch "$arch" --commit "$commit" \
+    --revision "$GITHUB_RUN_NUMBER" --ci --output "$auth/kidontrack.deb"
+test "$(dpkg-deb -f "$auth/kidontrack.deb" Architecture)" = "$arch"
+dpkg-deb -x "$auth/kidontrack.deb" "$auth/deb"
+test -x "$auth/deb/usr/bin/kidontrack-install"
+test -x "$auth/deb/usr/lib/kidontrack/manage"
+(cd "$auth/deb/usr/share/kidontrack/kit" && sha256sum --quiet -c SHA256SUMS)
+echo "Debian package content: PASS ($arch)"
+if [[ "$arch" == amd64 ]]; then
+    # Test fixture only. Production builds require an independently verified digest.
+    python3 packaging/synology/build_spk.py --kit "$archive" --commit "$commit" \
+        --kit-sha256 "$(sha256sum "$archive" | cut -d' ' -f1)" --output "$auth/kidontrack.spk"
+    tar -xf "$auth/kidontrack.spk" -C "$auth" package.tgz scripts/start-stop-status
+    test -x "$auth/scripts/start-stop-status"
+    mkdir "$auth/dsm"
+    tar -xzf "$auth/package.tgz" -C "$auth/dsm"
+    (cd "$auth/dsm" && sha256sum --quiet -c SHA256SUMS)
+    echo 'DSM package content: PASS (no DSM execution)'
+fi
+bash packaging/rc1/check_private_https.sh kidontrack:0.9.0-rc1
 rm -rf -- "$auth"
 unzip -q "$archive" -d "$work"
 python3 scripts/stage_mpl_sources.py verify "$work/licenses/sources"
