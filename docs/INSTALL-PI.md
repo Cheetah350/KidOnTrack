@@ -1,5 +1,12 @@
 # Raspberry Pi — KidOnTrack server (RC1 update)
 
+## Assistant Debian et Ubuntu · Debian and Ubuntu installer
+
+Voir [l’assistant de configuration FR/EN](INSTALL-LINUX.md) pour les paquets .deb AMD64 et ARM64 de test, y compris Raspberry Pi OS 64 bits. Docker Engine système 28+ est requis pour cet assistant. Le mode terminal fonctionne sans bureau. Les paquets ne sont pas annoncés comme disponibles. La procédure ZIP ci-dessous reste distincte.
+
+See the [desktop and terminal setup guide](INSTALL-LINUX.md) for the candidate AMD64 and ARM64 Debian packages, including Raspberry Pi OS 64-bit. This route requires system Docker Engine 28+. Test packages remain subject to authentication and physical acceptance. The ZIP route below is separate.
+
+
 **Optional LAN discovery (development):** a separate, temporary host utility is documented in [Local HTTPS](LOCAL-HTTPS.md). It requires compatible host Python/zeroconf; manual address entry works without it. No main-container changes or physical validation. **FR :** utilitaire facultatif côté hôte, hors conteneur, décrit dans [HTTPS local](LOCAL-HTTPS.md) ; saisie manuelle en l'absence de compatibilité.
 
 [English home](../README.md) · [Accueil français](../README.fr.md) · [Installation](INSTALL.md)

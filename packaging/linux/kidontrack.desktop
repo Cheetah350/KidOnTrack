@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=KidOnTrack
+Comment=Set up or maintain your family server
+Comment[fr]=Configurer ou entretenir le serveur de ta famille
+Exec=/usr/bin/kidontrack-install
+Icon=kidontrack
+Terminal=false
+Categories=Utility;
