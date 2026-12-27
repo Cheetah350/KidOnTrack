@@ -281,3 +281,42 @@ def test_setup_digest_matches_enrollment_contract(tmp_path, monkeypatch):
     assert installation.read_marker() == db.digest(code)
     with pytest.raises(FileExistsError):
         manager.initial_code(tmp_path)
+
+
+def test_rotate_private_certificate_requires_direct_https(local_engine, monkeypatch):
+    from kidontrack import db, local_https
+    old, path, calls = local_engine
+    with pytest.raises(manager.Refusal, match='certificate'):
+        manager.maintain('rotate', '', old, None)
+    assert not calls
+    monkeypatch.setattr(db, 'DB', path)
+    old['origin'] = 'https://192.168.10.25:8443'
+    monkeypatch.setenv('MYROUTINE_ORIGIN', old['origin'])
+    monkeypatch.setenv('MYROUTINE_SECURE_COOKIE', 'true')
+    old['certificate'] = local_https.generate()['sha256']
+
+    def generate(info, target):
+        with monkeypatch.context() as temp:
+            temp.setattr(db, 'DB', target / path.name)
+            info['certificate'] = local_https.generate()['sha256']
+    monkeypatch.setattr(manager, 'initialize_tls', generate)
+    result = manager.maintain('rotate', '', old, None)
+    previous = manager.ROOT / result['backup'] / 'previous' / 'tls' / 'trust.cer'
+    assert manager.digest(previous) == old['certificate']
+    new = json.loads((manager.ROOT / 'current.json').read_text())
+    assert new['certificate'] != old['certificate']
+    assert hashlib.sha256(local_https.identity()[1]).hexdigest() == new['certificate']
+    with sqlite3.connect(path) as c:
+        assert c.execute('SELECT name FROM users').fetchall() == [('Alpha',)]
+
+
+def test_only_suggest_private_physical_adapter_addresses(monkeypatch):
+    import fcntl
+    import socket
+    monkeypatch.setattr(socket, 'if_nameindex', lambda: list(enumerate(['lo', 'docker0', 'eth0', 'wlan0', 'en1'])))
+    def address(sock, code, name):
+        assert code == 0x8915
+        ip = {b'eth0': '192.168.10.25', b'en1': '203.0.113.8', b'wlan0': '10.0.0.22'}[name.rstrip(b'\0')]
+        return bytes(20) + socket.inet_aton(ip)
+    monkeypatch.setattr(fcntl, 'ioctl', address)
+    assert installer.local_addresses() == ['https://10.0.0.22:8443', 'https://192.168.10.25:8443']

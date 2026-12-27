@@ -28,6 +28,7 @@ ACTIONS = {
     'backup': ('Back up family data', 'Sauvegarder les données familiales'),
     'list': ('List backup IDs', 'Voir les sauvegardes'),
     'restore': ('Restore a backup', 'Restaurer une sauvegarde'),
+    'rotate': ('Renew the private HTTPS certificate', 'Renouveler le certificat HTTPS privé'),
     'update': ('Apply the installed update', 'Appliquer la mise à jour installée'),
 }
 ADDRESS = ('Use http://localhost:8088 for this computer only. To share, enter the private address of this server '
@@ -52,6 +53,9 @@ ERRORS = {
 
 
 def prompt(action):
+    if action == 'rotate':
+        return t('Direct HTTPS only. A backup will be made. Export and verify the new certificate on every device before signing in again.',
+                 'HTTPS direct uniquement. Une sauvegarde sera créée. Exporte et vérifie le nouveau certificat sur chaque appareil avant la reconnexion.')
     if action in ('install', 'share'):
         return t(*ADDRESS)
     if action == 'restore':
@@ -70,6 +74,9 @@ def prompt(action):
 
 
 def approval(action, value):
+    if action == 'rotate':
+        return t('Replace the certificate? Every device will need to trust the new one.',
+                 'Remplacer le certificat ? Il faudra approuver le nouveau sur chaque appareil.')
     if action == 'restore':
         return t('Replace current data with backup ', 'Remplacer les données actuelles par la sauvegarde ') + value + ' ?'
     if action in ('install', 'share') and value != LOCAL:
@@ -153,6 +160,31 @@ def terminal():
     return int('error' in result)
 
 
+def local_addresses():
+    import fcntl
+    import ipaddress
+    import socket
+    import struct
+    networks = [ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')]
+    choices = set()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            for _, name in socket.if_nameindex():
+                if not name.startswith(('en', 'eth', 'wl')):
+                    continue
+                try:
+                    # Linux SIOCGIFADDR only reads the local interface configuration.
+                    data = fcntl.ioctl(sock, 0x8915, struct.pack('256s', name.encode()[:15]))
+                except OSError:
+                    continue
+                address = ipaddress.IPv4Address(data[20:24])
+                if any(address in net for net in networks):
+                    choices.add(f'https://{address}:8443')
+    except OSError:
+        return []
+    return sorted(choices)
+
+
 def gui():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -172,7 +204,7 @@ def gui():
     options.current(0)
     help_text = ttk.Label(pane, wraplength=440, justify='left')
     help_text.pack(anchor='w')
-    field = ttk.Entry(pane)
+    field = ttk.Combobox(pane)
     field.pack(fill='x', pady=10)
     output = tk.Text(pane, width=52, height=13, wrap='word', padx=12, pady=10, state='disabled',
                      background='#eff8f5', foreground='#123938', relief='flat')
@@ -191,8 +223,15 @@ def gui():
         help_text.configure(text=prompt(action))
         field.configure(state='normal')
         field.delete(0, 'end')
+        field.configure(values=())
         if action == 'install':
             field.insert(0, LOCAL)
+        elif action == 'share':
+            # Offer only the selected machine's own private addresses, never scan peers.
+            choices = local_addresses()
+            field.configure(values=choices)
+            if len(choices) == 1:
+                field.set(choices[0])
         elif action not in ('share', 'restore'):
             field.configure(state='disabled')
         # Keep a first-use code visible while the parent exports the certificate.

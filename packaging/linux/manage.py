@@ -245,14 +245,14 @@ def backup(old, name):
     return verified_copy(name, old['image'])
 
 
-def stage(info, old, target, source, restoring):
+def stage(info, old, target, source, restoring, *, rotate=False):
     prepare(target)
     mounts = [(target, '/app/data'), (source, '/copy:ro')]
     if restoring:
         isolated(info['image'], '-m', 'kidontrack.cli', 'restore', '/copy/backup.sqlite3', mounts=mounts)
     else:
         isolated(info['image'], '-c', MIGRATE, mounts=mounts)
-    if mode(old['origin']) == 'direct':
+    if mode(old['origin']) == 'direct' and not rotate:
         isolated(info['image'], '-c', COPY_TLS, mounts=[(ROOT / 'data', '/old:ro'), (target, '/app/data')])
     else:
         initialize_tls(info, target)
@@ -268,6 +268,8 @@ def maintain(action, value, old, info):
             info['certificate'] = old['certificate']
     else:
         info = {k: v for k, v in old.items() if k != 'container'}
+    if action == 'rotate':
+        require(mode(old['origin']) == 'direct', 'certificate')
     if action == 'share':
         require(mode(old['origin']) == 'local' and mode(value) != 'local', 'origin')
         info['origin'] = value
@@ -288,7 +290,7 @@ def maintain(action, value, old, info):
         copy = backup(old, name)
         if action == 'backup':
             return {'origin': old['origin'], 'backup': name}
-        stage(info, old, target, source or copy, action == 'restore')
+        stage(info, old, target, source or copy, action == 'restore', rotate=action == 'rotate')
         docker('rename', old['container'], 'kidontrack-previous-' + name)
         renamed = True
         data.rename(previous)
@@ -315,7 +317,7 @@ def maintain(action, value, old, info):
 
 
 def execute(action, value):
-    require(action in ('install', 'share', 'update', 'renew', 'backup', 'restore', 'certificate', 'list'), 'action')
+    require(action in ('install', 'share', 'update', 'renew', 'backup', 'restore', 'certificate', 'list', 'rotate'), 'action')
     if action in ('install', 'share'):
         mode(value)
     elif action == 'restore':
