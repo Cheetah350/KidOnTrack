@@ -15,7 +15,7 @@ def main():
     if args.command=='setup-code':
         import secrets
         from .installation import renew
-        code=secrets.token_hex(32) if args.generate else getpass.getpass('Code temporaire (20–128 caractères ASCII sans espace) ')
+        code=secrets.token_hex(32) if args.generate else getpass.getpass('Code temporaire (au moins 12 caractères sans espace, valable 24 h) ')
         if not args.generate and code != getpass.getpass('Confirmer le code '):
             p.error('Les codes sont différents.')
         try:

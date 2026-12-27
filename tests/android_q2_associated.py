@@ -21,9 +21,10 @@ from urllib.request import build_opener, HTTPCookieProcessor, HTTPSHandler, Prox
 from android_q2_dns import HOST
 from check_android_instrumentation import failure_summary, verify
 
-APP = 'org.kidontrack.app'
+NAMESPACE = 'org.kidontrack.app'
+APP = NAMESPACE + '.setup6'
 RUNNER = APP + '.test/androidx.test.runner.AndroidJUnitRunner'
-CLASS = APP + '.NativeAssociatedDeviceTest#testLifecyclePhase'
+CLASS = NAMESPACE + '.NativeAssociatedDeviceTest#testLifecyclePhase'
 
 
 def require_runner(env):

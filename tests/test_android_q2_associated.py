@@ -254,3 +254,14 @@ def test_safe_native_failure_receipt(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert '::error::Android parentOffline' in output and 'NativeAssociatedDeviceTest#311' in output
     assert 'originStored=true' in output and 'associated=false' in output and 'private-fixture' not in output
+
+
+def test_ephemeral_apk_isolated_from_existing_android_profile():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / '.github/workflows/ci.yml').read_text()
+    gradle = (root / 'mobile/android/app/build.gradle').read_text()
+    assert '-PkotAssistantTest=true' in workflow
+    assert "buildTypes.debug.applicationIdSuffix = '.setup6'" in gradle
+    assert harness.APP == 'org.kidontrack.app.setup6'
+    assert harness.CLASS.startswith('org.kidontrack.app.NativeAssociatedDeviceTest')
+    assert harness.RUNNER in (root / 'tests/android_emulator_acceptance.sh').read_text()

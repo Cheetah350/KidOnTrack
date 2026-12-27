@@ -19,7 +19,12 @@ case "$hook" in
             true|1|on) reuse=true; code=;;
             false|0|off)
                 reuse=false
-                [[ "$code" =~ ^[[:graph:]]{20,128}$ && "$code" == "$repeat" ]] || die 'Enter the same private code twice (20–128 ASCII characters without spaces).';;
+                # LC_ALL=C counts bytes. Count UTF-8 leading bytes before the
+                # bundled Python interpreter validates the full Unicode value.
+                chars=${code//[$'\x80'-$'\xbf']/}
+                [[ ${#chars} -ge 12 && ${#chars} -le 128 && ${#code} -le 512 &&
+                   "$code" != *[[:space:][:cntrl:]]* && "$code" == "$repeat" ]] ||
+                    die 'Enter the same code twice. Use at least 12 characters without spaces.';;
             *) die 'Invalid reuse setting.';;
         esac
         [[ "$hook" != preinst ]] || exit 0;;

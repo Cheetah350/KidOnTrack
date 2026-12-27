@@ -15,8 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from . import db
 from .localization import Language
+from .setup_code import valid_setup_code
 
-_CODE = re.compile(r'[!-~]{20,128}')
 _ATTEMPTS = deque()
 _LOCK = threading.Lock()
 LIFETIME = 86400
@@ -27,7 +27,7 @@ class Enrollment(BaseModel):
     username: str = Field(pattern=r'^[A-Za-z0-9_.-]{3,40}$')
     name: str = Field(min_length=1, max_length=60)
     language: Language
-    code: SecretStr = Field(min_length=20, max_length=128)
+    code: SecretStr = Field(min_length=12, max_length=128)
     password: SecretStr = Field(min_length=12, max_length=128)
 
     @field_validator('name')
@@ -103,7 +103,7 @@ def enroll(body: Enrollment, request: Request, secure: bool):
             raise HTTPException(409, 'installation_closed')
         if len(_ATTEMPTS) >= 8:
             raise HTTPException(429, 'Trop de tentatives. Réessaie dans quelques minutes.')
-        if not _CODE.fullmatch(code) or not secrets.compare_digest(expected, db.digest(code)):
+        if not valid_setup_code(code) or not secrets.compare_digest(expected, db.digest(code)):
             _ATTEMPTS.append(now)
             raise HTTPException(403, 'installation_invalid')
         if password == code or len(password.strip()) < 12:
@@ -132,7 +132,7 @@ def enroll(body: Enrollment, request: Request, secure: bool):
 
 def renew(code):
     """Only an already provisioned, empty installation can get another code."""
-    if not _CODE.fullmatch(code) or not db.DB.is_file():
+    if not valid_setup_code(code) or not db.DB.is_file():
         raise ValueError('Invalid code or missing database')
     with db.tx(True) as c:
         previous = read_marker(allow_expired=True)

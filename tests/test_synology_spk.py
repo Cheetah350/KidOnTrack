@@ -250,12 +250,15 @@ def test_update_does_not_extend_unclaimed_installation(dsm):
     assert migrated.stat().st_mtime == 1000
 
 
-def test_wizard_code_works_once_through_real_api(dsm, monkeypatch):
+@pytest.mark.parametrize('length', [12, 19, 20, 128])
+def test_wizard_code_works_once_through_real_api(dsm, monkeypatch, length):
     from fastapi.testclient import TestClient
     from kidontrack import app, db, installation
 
     run, root, code = dsm
-    run('postinst')
+    code = 'é' + secrets.token_urlsafe(100)[:length - 1]
+    run('preinst', wizard_code=code, wizard_repeat=code)
+    run('postinst', wizard_code=code, wizard_repeat=code)
     data = root / 'data'
     monkeypatch.setattr(db, 'DATA', data)
     monkeypatch.setattr(db, 'DB', data / 'myroutine.sqlite3')
@@ -306,3 +309,18 @@ def test_private_connection_share_and_no_network_input(tmp_path):
             wizard = outer.extractfile('WIZARD_UIFILES/install_uifile' + suffix).read()
             assert b'wizard_origin' not in wizard
             assert b'KidOnTrack-Connect' in wizard
+
+
+@pytest.mark.parametrize('code', ['é' * 11, 'x' * 11, 'a b' * 5, 'x' * 129, 'a' * 12 + '\n'])
+def test_invalid_temporary_code_cannot_provision(dsm, code):
+    run, root, _ = dsm
+    for hook in ('preinst', 'postinst'):
+        run(hook, ok=False, wizard_code=code, wizard_repeat=code)
+    assert not root.exists()
+
+
+def test_wizard_explains_temporary_code():
+    for french in (True, False):
+        wizard = spk.wizard(french).decode()
+        assert '12' in wizard and '24' in wizard and 'mobile' in wizard and 'parent' in wizard
+        assert 'ASCII' not in wizard

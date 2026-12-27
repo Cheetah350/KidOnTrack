@@ -313,9 +313,10 @@ def main(var, action, *args):
         if origin != 'auto':
             validate(origin)
         require(reuse in ('false', 'true'), 'Invalid reuse choice')
-        code = sys.stdin.buffer.read(129)
+        code = sys.stdin.buffer.read(513)
         if reuse == 'false':
-            require(re.fullmatch(rb'[!-~]{20,128}', code), 'Invalid setup code')
+            from kidontrack.setup_code import valid_setup_code
+            require(valid_setup_code(code.decode('utf-8')), 'Invalid setup code')
             require(not os.path.lexists(root), 'Existing installation, explicit reuse required')
             stage = Path(tempfile.mkdtemp(dir=parent, prefix='.setup-'))
             if origin == 'auto':

@@ -83,7 +83,7 @@ def exercise(browser, origin, code):
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        code = secrets.token_hex(24)
+        code = secrets.token_urlsafe(9)
         marker = Path(tmp) / '.kot-setup'
         marker.write_text(db.digest(code) + '\n')
         marker.chmod(0o600)

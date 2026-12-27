@@ -49,6 +49,6 @@ timeout 120 adb install "$app"
 timeout 120 adb install -t "$test_apk"
 timeout 240 adb shell am instrument -w -r -e kotSynthetic 1 \
   -e class org.kidontrack.app.NativeAuthResponseDeviceTest,org.kidontrack.app.NativeSignedSetupDeviceTest \
-  org.kidontrack.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/kot-android-instrumentation.txt"
+  org.kidontrack.app.setup6.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/kot-android-instrumentation.txt"
 python3 tests/check_android_instrumentation.py "$RUNNER_TEMP/kot-android-instrumentation.txt" --count 4
 PYTHONPATH=. python3 tests/android_q2_associated.py

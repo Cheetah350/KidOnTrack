@@ -9,10 +9,10 @@ const Installation=(()=>{
         first:['Première installation','First setup','Eerste installatie','Ersteinrichtung'],
         create:['Créer mon compte parent','Create my parent account','Mijn ouderaccount maken','Mein Elternkonto erstellen'],
         one:['Code temporaire','Temporary code','Tijdelijke code','Einrichtungscode'],
-        intro:['Saisissez le code fourni lors de l’installation. Il est valable 24 heures et ne sert qu’une fois.',
-            'Enter the code from the installer. It works once and expires after 24 hours.',
-            'Voer de code van de installatie in. De code is eenmalig en 24 uur geldig.',
-            'Gib den Code aus der Installation ein. Er gilt einmalig für 24 Stunden.'],
+        intro:['Saisis le code temporaire choisi pendant l’installation pour créer le premier compte parent. Il est valable 24 h et ne sert qu’une fois.',
+            'Enter the temporary code from setup to create the first parent account. It works once and expires in 24 hours.',
+            'Vul de tijdelijke installatiecode in om het eerste ouderaccount te maken. De code is eenmalig en 24 uur geldig.',
+            'Gib den Einrichtungscode ein, um das erste Elternkonto zu erstellen. Er gilt einmalig für 24 Stunden.'],
         choose:['Gardez un mot de passe différent du code, avec au moins 12 caractères.',
             'Choose at least 12 characters. Use a different password from the code.',
             'Kies minstens 12 tekens en gebruik een ander wachtwoord dan de code.',
@@ -112,7 +112,7 @@ const Installation=(()=>{
         const entryField=(id,label,type,options)=>field(id,label,input(id,'',type,'required '+options));
         page(t('admin'),`<p class="muted">${t('intro')}</p>
             <form id="first-parent" method="post">
-            ${entryField('setup-code',t('one'),'password','autocomplete="one-time-code" spellcheck="false" minlength="20" maxlength="128"')}
+            ${entryField('setup-code',t('one'),'password','autocomplete="one-time-code" spellcheck="false" minlength="12" maxlength="256"')}
             <div class="install-names">
             ${entryField('setup-name',tr('Prénom / nom'),'text','autocomplete="name" maxlength="60"')}
             ${entryField('setup-user',tr('Identifiant'),'text','autocomplete="username" minlength="3" maxlength="40" pattern="[A-Za-z0-9_.\\-]{3,40}"')}
@@ -136,6 +136,7 @@ const Installation=(()=>{
             if(!$('#f-setup-name').value.trim()){error.textContent=tr('Vérifie les champs du formulaire.');return;}
             const password=$('#f-setup-password').value,username=$('#f-setup-user').value;
             const code=$('#f-setup-code').value;
+            if(Array.from(code).length<12||Array.from(code).length>128||/\s/.test(code)){error.textContent=t('invalid');return;}
             if(password!==$('#f-setup-confirm').value){error.textContent=t('mismatch');return;}
             if(password===code||password.trim().length<12){error.textContent=t('choose');return;}
             error.textContent='';

@@ -64,13 +64,17 @@ def wizard(fr):
         {'type': 'multiselect', 'subitems': [
             {'key': 'wizard_reuse', 'desc': 'Reprendre une installation conservée' if fr
              else 'Reuse retained installation', 'defaultValue': False}]},
-        field('wizard_code', 'Code de départ (20 à 128 caractères ASCII sans espace)' if fr
-              else 'Setup code (20–128 ASCII characters, no spaces)', True),
+        field('wizard_code', 'Code temporaire (12 caractères minimum)' if fr
+              else 'Temporary code (at least 12 characters)', True),
         field('wizard_repeat', 'Confirmer ce code' if fr else 'Repeat setup code', True)]
-    help_text = ('Choisissez un code unique, différent du mot de passe du NAS. Après installation, ouvrez '
-                 'File Station → KidOnTrack-Connect → KidOnTrack.html. Créez le compte parent sous 24 h.' if fr else
-                 'Choose a unique code, different from your NAS password. After installation, open '
-                 'File Station → KidOnTrack-Connect → KidOnTrack.html. Create the first parent within 24 hours.')
+    help_text = ('Ce code sert à créer le premier compte parent dans l’application mobile KidOnTrack. '
+                 'Il est valable 24 h et ne sert qu’une fois. Choisissez au moins 12 caractères sans espace. '
+                 'N’utilisez pas le mot de passe du NAS. Après installation, ouvrez '
+                 'File Station → KidOnTrack-Connect → KidOnTrack.html et scannez le QR code dans l’application.' if fr else
+                 'Use this code in the KidOnTrack mobile app to create the first parent account. '
+                 'It works once and expires in 24 hours. Choose at least 12 characters without spaces. '
+                 'Do not use your NAS password. After installation, open '
+                 'File Station → KidOnTrack-Connect → KidOnTrack.html and scan the QR code in the app.')
     return json.dumps([{'step_title': 'KidOnTrack', 'items': [{'type': 'description', 'desc': help_text}, *items]}],
                       ensure_ascii=False, indent=2).encode()
 
@@ -133,6 +137,6 @@ if __name__ == '__main__':
     parser.add_argument('--commit', required=True)
     parser.add_argument('--kit-sha256', required=True)
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--build', type=int, default=5)
+    parser.add_argument('--build', type=int, default=6)
     args = parser.parse_args()
     print(build(**vars(args)), args.output)

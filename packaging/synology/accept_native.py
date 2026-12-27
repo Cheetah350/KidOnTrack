@@ -45,7 +45,8 @@ def exercise(var, direct):
     CONTEXT = None
     share = Path(var) / 'KidOnTrack-Connect'
     share.mkdir()
-    code = secrets.token_hex(32)
+    code = secrets.token_urlsafe(9)
+    assert len(code) == 12
     login = dict(username='camille', password=secrets.token_urlsafe(24))
 
     def run(hook, *args, expected=0):

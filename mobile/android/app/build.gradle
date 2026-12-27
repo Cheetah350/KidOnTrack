@@ -28,6 +28,9 @@ def kotShellAssets = providers.gradleProperty('kotShellAssets').orNull
 def kotShellKey = providers.gradleProperty('kotShellKeyHex').orNull
 def kotShellPin = providers.gradleProperty('kotShellKeySha256').orNull
 def kotShellBundle = providers.gradleProperty('kotShellBundleId').orNull
+// Ephemeral CI debug signatures cannot update a previously installed test APK.
+// Keep this trial separate from existing profiles and every release build.
+def kotAssistantTest = providers.gradleProperty('kotAssistantTest').orNull == 'true'
 def kotSigned = [kotShellAssets,kotShellKey,kotShellPin,kotShellBundle].any { it != null }
 if (kotSigned) {
  if (!kotShellAssets || !new File(kotShellAssets).isAbsolute() ||
@@ -45,6 +48,10 @@ android {
    buildConfigField 'String', 'KOT_SHELL_KEY', '"'+(kotShellKey ?: '')+'"'
    buildConfigField 'String', 'KOT_SHELL_PIN', '"'+(kotShellPin ?: '')+'"'
    buildConfigField 'String', 'KOT_SHELL_BUNDLE', '"'+(kotShellBundle ?: '')+'"'
+ }
+ if (kotAssistantTest) {
+   sourceSets.debug.res.srcDir('src/assistantTest/res')
+   buildTypes.debug.applicationIdSuffix = '.setup6'
  }
  if (kotSigned) sourceSets.main.assets.srcDir(new File(kotShellAssets))
  namespace 'org.kidontrack.app'
