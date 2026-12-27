@@ -3,6 +3,7 @@
 No downloads, signing, installation, profile reads or CI invocation.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -94,6 +95,35 @@ def validate_publish(root, role):
     return True
 
 
+def compile_installers(compiler, roles):
+    """Compile the two standalone roles before embedding their exact bytes."""
+    output = ROOT / 'out' / 'installers'
+    output.mkdir(exist_ok=True)
+    if reparse(output):
+        raise ValueError('Redirected installer directory')
+    digests = []
+    targets = list(roles)
+    if tuple(roles) == tuple(ROLES):
+        targets.append('setup')
+    for target in targets:
+        label = target.title()
+        package = output / f'KidOnTrack-{label}-0.9RC1-x64-unsigned.exe'
+        if package.is_symlink() or package.exists() and (reparse(package) or not package.is_file()):
+            raise ValueError('Invalid installer destination')
+        previous = package.stat().st_mtime_ns if package.exists() else None
+        defines = digests if target == 'setup' else ['/DValidatedPublish=1']
+        subprocess.run([str(compiler), *defines,
+                        str(ROOT / 'windows' / 'installers' / (target + '.iss'))],
+                       cwd=ROOT, check=True)
+        if (not package.is_file() or reparse(package) or not package.stat().st_size
+                or package.stat().st_mtime_ns == previous):
+            raise ValueError('Missing or unchanged installer output for ' + label)
+        if target != 'setup':
+            with package.open('rb') as stream:
+                digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+            digests.append(f'/D{label}Digest={digest}')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--role', choices=(*ROLES, 'both'), default='both')
@@ -132,10 +162,7 @@ def main(argv=None):
             if json.loads(frozen_report.read_text(encoding='utf-8-sig')) != frozen_mpl(ROOT / 'out' / role, role):
                 raise ValueError('Frozen MPL modules changed since staging')
         if args.compiler:
-            for role in roles:
-                subprocess.run([str(args.compiler), '/DValidatedPublish=1',
-                                str(ROOT / 'windows' / 'installers' / (role + '.iss'))],
-                               cwd=ROOT, check=True)
+            compile_installers(args.compiler, roles)
         print('Independent publish trees validated' + ('; unsigned installers built' if args.compiler else ''))
         return 0
     except (OSError, ValueError, ImportError, subprocess.CalledProcessError) as error:

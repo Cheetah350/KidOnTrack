@@ -544,5 +544,41 @@
     "fr": "Interface signée indisponible. Fermez puis rouvrez sans effacer les données.",
     "nl": "Ondertekende interface niet beschikbaar. Sluit en heropen zonder gegevens te wissen.",
     "de": "Signierte Oberfläche nicht verfügbar. Schließen und erneut öffnen, ohne Daten zu löschen."
+  },
+  "server_advanced": {
+    "en": "Advanced settings and existing certificates",
+    "fr": "Réglages avancés et certificats existants",
+    "nl": "Geavanceerde instellingen en bestaande certificaten",
+    "de": "Erweiterte Einstellungen und vorhandene Zertifikate"
+  },
+  "server_identity_needed": {
+    "en": "For {0}, generate a local certificate or select a certificate and key in advanced settings.",
+    "fr": "Pour {0}, générez un certificat local ou choisissez un certificat et sa clé dans les réglages avancés.",
+    "nl": "Maak voor {0} een lokaal certificaat of kies een certificaat en sleutel in de geavanceerde instellingen.",
+    "de": "Erzeugen Sie für {0} ein lokales Zertifikat oder wählen Sie in den erweiterten Einstellungen Zertifikat und Schlüssel."
+  },
+  "server_identity_selected": {
+    "en": "Files selected for {0}. Verify trust on this PC before opening KidOnTrack. For a generated certificate, check the exported .cer fingerprint first.",
+    "fr": "Fichiers choisis pour {0}. Avant d’ouvrir KidOnTrack, vérifiez la confiance HTTPS sur ce PC. Pour un certificat généré, contrôlez d’abord l’empreinte du fichier .cer exporté.",
+    "nl": "Bestanden voor {0} gekozen. Controleer het HTTPS-vertrouwen op deze pc voordat u KidOnTrack opent. Controleer bij een gegenereerd certificaat eerst de vingerafdruk van het geëxporteerde .cer-bestand.",
+    "de": "Dateien für {0} ausgewählt. Prüfen Sie vor dem Öffnen von KidOnTrack das HTTPS-Vertrauen auf diesem PC. Prüfen Sie bei einem erzeugten Zertifikat zuerst den Fingerabdruck der exportierten .cer-Datei."
+  },
+  "server_username_format": {
+    "en": "Use 3 to 40 letters (A–Z), digits, dots, underscores or hyphens.",
+    "fr": "Utilisez 3 à 40 caractères parmi les lettres de A à Z, chiffres, points, tirets et tirets bas.",
+    "nl": "Gebruik 3 tot 40 letters (A–Z), cijfers, punten, liggende streepjes of koppeltekens.",
+    "de": "Verwenden Sie 3 bis 40 Buchstaben (A–Z), Ziffern, Punkte, Unterstriche oder Bindestriche."
+  },
+  "server_name_format": {
+    "en": "Enter a name with 1 to 60 characters.",
+    "fr": "Saisissez un nom de 1 à 60 caractères.",
+    "nl": "Voer een naam van 1 tot 60 tekens in.",
+    "de": "Geben Sie einen Namen mit 1 bis 60 Zeichen ein."
+  },
+  "server_password_format": {
+    "en": "Use a password with 12 to 128 characters.",
+    "fr": "Choisissez un mot de passe de 12 à 128 caractères.",
+    "nl": "Kies een wachtwoord van 12 tot 128 tekens.",
+    "de": "Verwenden Sie ein Passwort mit 12 bis 128 Zeichen."
   }
 }

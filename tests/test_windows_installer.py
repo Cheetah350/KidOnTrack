@@ -191,3 +191,70 @@ def test_installer_validation_cannot_omit_frozen_evidence(publish, monkeypatch):
     monkeypatch.setattr(build.subprocess, 'run', lambda *a, **k: pytest.fail('unexpected execution'))
     assert build.main(['--role', 'server']) == 1
     assert calls == [(root, 'server')]
+
+
+@pytest.mark.parametrize('roles, expected', [
+    (('server',), ['server']), (('client',), ['client']),
+    (('server', 'client'), ['server', 'client', 'setup']),
+])
+def test_unified_build_uses_exact_fresh_role_packages(publish, monkeypatch, roles, expected):
+    import hashlib
+    for role in roles:
+        publish(role)
+    calls = []
+
+    def compiler(command, *, cwd, check):
+        assert cwd == build.ROOT and check
+        target = Path(command[-1]).stem
+        if target == 'setup':
+            assert command[1:-1] == [
+                '/D' + name.title() + 'Digest=' + hashlib.sha256(name.encode()).hexdigest()
+                for name in ('server', 'client')]
+        else:
+            assert command[1:-1] == ['/DValidatedPublish=1']
+        output = cwd / 'out' / 'installers' / f'KidOnTrack-{target.title()}-0.9RC1-x64-unsigned.exe'
+        output.write_bytes(target.encode())
+        calls.append(target)
+
+    monkeypatch.setattr(build.subprocess, 'run', compiler)
+    build.compile_installers('ISCC.exe', roles)
+    assert calls == expected
+
+
+def test_unified_build_refuses_a_stale_inner_package(publish, monkeypatch):
+    for role in build.ROLES:
+        publish(role)
+    output = build.ROOT / 'out' / 'installers'
+    output.mkdir()
+    (output / 'KidOnTrack-Server-0.9RC1-x64-unsigned.exe').write_bytes(b'stale')
+    calls = []
+    monkeypatch.setattr(build.subprocess, 'run', lambda command, **kw: calls.append(Path(command[-1]).stem))
+    with pytest.raises(ValueError, match='unchanged'):
+        build.compile_installers('ISCC.exe', tuple(build.ROLES))
+    assert calls == ['server']
+
+
+def test_unified_build_validates_both_trees_before_compilation(publish, monkeypatch):
+    publish('server')
+    client = publish('client')
+    (client / 'config.json').write_text('{}')
+    monkeypatch.setattr(build.subprocess, 'run', lambda *args, **kw: pytest.fail('unexpected execution'))
+    assert build.main(['--compiler', str(build.ROOT / 'ISCC.exe')]) == 1
+
+
+def test_launcher_has_localized_fixed_choices_and_opt_in_launch():
+    import re
+    script = (build.ROOT / 'windows/installers/setup.iss').read_text(encoding='utf-8-sig')
+    assert 'PrivilegesRequired=lowest' in script and 'Uninstallable=no' in script
+    assert 'CreateAppDir=no' in script and 'CloseApplications=no' in script
+    messages = set(re.findall(r"CustomMessage\('(\w+)'\)|\{cm:(\w+)\}", script))
+    for language in ['en', 'fr', 'nl', 'de']:
+        for left, right in messages:
+            assert re.search(rf'^{language}\.{left or right}=\S', script, re.MULTILINE)
+    assert script.count('Flags: postinstall unchecked nowait skipifsilent') == 2
+    assert script.count('Flags: dontcopy') == 2
+    assert "Existing('Client')" in script and script.index("Existing('Client')") < script.index("InstallRole('Server'")
+    assert script.index('GetSHA256OfFile(Path)') < script.index('Exec(Path,')
+    assert 'ewWaitUntilTerminated' in script and 'ExitCode = 0' in script
+    assert "if (WizardSilent or (Requested <> ''))" in script
+    assert 'RegWrite' not in script and '[Registry]' not in script

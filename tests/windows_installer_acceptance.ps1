@@ -49,3 +49,45 @@ foreach ($role in 'Client','Server') {
         throw 'Client removal affected server installation'
     }
 }
+
+# The unified launcher must use these same payloads. Silent installs never
+# infer consent to both roles or start the tray/client in a headless session.
+$launcher = 'out/installers/KidOnTrack-Setup-0.9RC1-x64-unsigned.exe'
+if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) { throw 'Missing unified installer' }
+function Assert-RefusedSetup([string] $options) {
+    $result = Start-Process -FilePath $launcher -ArgumentList "$silent /LANG=en $options" -Wait -PassThru
+    if ($result.ExitCode -eq 0) { throw 'Unexpected installation success' }
+}
+Assert-RefusedSetup ''
+Assert-RefusedSetup '/KOTROLE=unknown'
+foreach ($selection in 'client','server','both') {
+    $language = if ($selection -eq 'server') { 'en' } else { 'fr' }
+    InstallProcess $launcher "$silent /LANG=$language /KOTROLE=$selection"
+    if ($selection -eq 'client') {
+        # Existing second role must be detected before installing the first.
+        Assert-RefusedSetup '/KOTROLE=both'
+    }
+    foreach ($role in 'Server','Client') {
+        $path = Join-Path $programs $role
+        if ($selection -ne 'both' -and $selection -ne $role) {
+            if (Test-Path -LiteralPath $path) { throw "Unselected $role installed" }
+            continue
+        }
+        foreach ($name in "KidOnTrack.$role.exe", 'unins000.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md') {
+            if (!(Test-Path -LiteralPath (Join-Path $path $name) -PathType Leaf)) { throw "Missing $role program file" }
+        }
+        $app = "KidOnTrack.$role.exe"
+        if ((Get-FileHash -LiteralPath (Join-Path $path $app)).Hash -ne
+            (Get-FileHash -LiteralPath (Join-Path "out/$role" $app)).Hash) { throw "Wrong $role executable" }
+        if (Get-Process -Name "KidOnTrack.$role" -ErrorAction SilentlyContinue) { throw 'Unexpected launch' }
+    }
+    foreach ($role in 'Client','Server') {
+        if ($selection -eq 'both' -or $selection -eq $role) {
+            InstallProcess (Join-Path $programs $role 'unins000.exe') $silent
+        }
+        if (Test-Path (Join-Path $programs $role "KidOnTrack.$role.exe")) { throw 'Uninstall left the executable' }
+        if ((Get-Content -Raw -LiteralPath (Join-Path $profiles $role 'synthetic-retention.txt')) -cne $role) {
+            throw 'Combined setup changed profile data'
+        }
+    }
+}

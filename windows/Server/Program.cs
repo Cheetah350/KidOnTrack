@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -326,23 +327,29 @@ sealed class TrayHost : ApplicationContext
     async Task Setup()
     {
         if (working || File.Exists(ConfigPath)) return;
-        using var dialog = new Form { Text = NativeText.Get("server_setup_title"), Width = 650, Height = 620, StartPosition = FormStartPosition.CenterScreen };
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12), AutoScroll = true };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
+        using var dialog = new Form { Text = NativeText.Get("server_setup_title"), Width = 690, Height = 680,
+            MinimumSize = new Size(460, 450), StartPosition = FormStartPosition.CenterScreen };
+        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2,
+            Padding = new Padding(16), AutoScroll = true };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var entries = new Dictionary<string, TextBox>();
-        foreach (var field in new[] {
-            ("origin", NativeText.Get("server_origin"), "https://localhost:8443"),
-            ("bind", NativeText.Get("server_bind"), "127.0.0.1"),
-            ("certificate", NativeText.Get("server_cert_path"), ""),
-            ("key", NativeText.Get("server_key_path"), ""),
-            ("username", NativeText.Get("server_parent_user"), "admin"), ("name", NativeText.Get("server_parent_name"), "Parent"),
-            ("password", NativeText.Get("server_password"), ""), ("confirm", NativeText.Get("server_confirm_password"), "") })
+        void Row(Control control)
         {
-            var box = new TextBox { Text = field.Item3, Dock = DockStyle.Top, UseSystemPasswordChar = field.Item1 is "password" or "confirm" };
-            entries[field.Item1] = box;
-            grid.Controls.Add(new Label { Text = field.Item2, AutoSize = true, MaximumSize = new Size(170, 0) });
-            if (field.Item1 is "certificate" or "key")
+            grid.Controls.Add(control);
+            grid.SetColumnSpan(control, 2);
+        }
+        Label Caption(string text) => new Label { Text = text, AutoSize = true,
+            MaximumSize = new Size(580, 0), Margin = new Padding(3, 10, 3, 5) };
+        var entries = new Dictionary<string, TextBox>();
+        var advancedFields = new List<Control>();
+        void Field(string key, string label, string value = "", bool advanced = false)
+        {
+            var box = new TextBox { Text = value, Dock = DockStyle.Top,
+                UseSystemPasswordChar = key is "password" or "confirm", AccessibleName = label };
+            entries[key] = box;
+            var caption = new Label { Text = label, AutoSize = true, MaximumSize = new Size(175, 0) };
+            Control field = box;
+            if (key is "certificate" or "key")
             {
                 var panel = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true };
                 panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -352,36 +359,91 @@ sealed class TrayHost : ApplicationContext
                     using var picker = new OpenFileDialog { Filter = NativeText.Get("server_pem_filter"), CheckFileExists = true };
                     if (picker.ShowDialog(dialog) == DialogResult.OK) box.Text = picker.FileName;
                 };
-                panel.Controls.Add(box); panel.Controls.Add(browse); grid.Controls.Add(panel);
+                panel.Controls.Add(box); panel.Controls.Add(browse); field = panel;
             }
-            else grid.Controls.Add(box);
+            grid.Controls.Add(caption); grid.Controls.Add(field);
+            if (advanced) { advancedFields.Add(caption); advancedFields.Add(field); }
         }
-        var addresses = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top };
+
+        // A first PC starts on loopback. LAN and custom PEM files stay opt-in.
+        Row(Caption(NativeText.Get("server_setup_warning")));
+        var addresses = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Top,
+            AccessibleName = NativeText.Get("server_network") };
         addresses.Items.Add(NativeText.Get("server_loopback"));
         addresses.Items.AddRange(PrivateLanAddresses());
         addresses.SelectedIndex = 0;
+        grid.Controls.Add(new Label { Text = NativeText.Get("server_network"), AutoSize = true });
+        grid.Controls.Add(addresses);
+        var advanced = new CheckBox { Text = NativeText.Get("server_advanced"), AutoSize = true };
+        Row(advanced);
+        Field("origin", NativeText.Get("server_origin"), "https://localhost:8443", true);
+        Field("bind", NativeText.Get("server_bind"), "127.0.0.1", true);
+        Field("certificate", NativeText.Get("server_cert_path"), advanced: true);
+        Field("key", NativeText.Get("server_key_path"), advanced: true);
+        foreach (var control in advancedFields) control.Visible = false;
+        advanced.CheckedChanged += (_, _) => {
+            foreach (var control in advancedFields) control.Visible = advanced.Checked;
+        };
+        var prepare = new Button { Text = NativeText.Get("server_generate"), AutoSize = true };
+        Row(prepare);
+        var guidance = Caption("");
+        Row(guidance);
+        void ShowEndpoint()
+        {
+            var readyForSetup = entries["certificate"].TextLength > 0 && entries["key"].TextLength > 0;
+            guidance.Text = NativeText.Format(readyForSetup ? "server_identity_selected" : "server_identity_needed",
+                entries["origin"].Text);
+        }
+        entries["certificate"].TextChanged += (_, _) => ShowEndpoint();
+        entries["key"].TextChanged += (_, _) => ShowEndpoint();
+        foreach (var key in new[] { "origin", "bind" })
+            entries[key].TextChanged += (_, _) => {
+                // A certificate selected for an earlier endpoint may no longer match.
+                entries["certificate"].Clear(); entries["key"].Clear(); ShowEndpoint();
+            };
         addresses.SelectedIndexChanged += (_, _) => {
             var address = addresses.SelectedIndex <= 0 ? "127.0.0.1" : addresses.SelectedItem!.ToString()!;
             entries["bind"].Text = address;
             entries["origin"].Text = "https://" + (addresses.SelectedIndex <= 0 ? "localhost" : address) + ":8443";
         };
-        grid.Controls.Add(new Label { Text = NativeText.Get("server_network"), AutoSize = true });
-        grid.Controls.Add(addresses);
-        var warning = new Label { Text = NativeText.Get("server_setup_warning"), AutoSize = true, MaximumSize = new Size(500, 0) };
-        grid.Controls.Add(warning); grid.SetColumnSpan(warning, 2);
-        var prepare = new Button { Text = NativeText.Get("server_generate"), AutoSize = true };
-        grid.Controls.Add(prepare); grid.SetColumnSpan(prepare, 2);
+        ShowEndpoint();
+        Field("username", NativeText.Get("server_parent_user"), "admin");
+        Field("name", NativeText.Get("server_parent_name"), "Parent");
+        Field("password", NativeText.Get("server_password"));
+        Field("confirm", NativeText.Get("server_confirm_password"));
+        var startAtLogin = new CheckBox { Text = NativeText.Get("server_autostart"), AutoSize = true };
+        Row(startAtLogin);
         var confirm = new Button { Text = NativeText.Get("server_create_parent"), DialogResult = DialogResult.OK, AutoSize = true };
-        grid.Controls.Add(confirm); grid.SetColumnSpan(confirm, 2);
+        Row(confirm);
         bool preparing = false;
-        dialog.FormClosing += (_, e) => { if (preparing) e.Cancel = true; };
+        dialog.FormClosing += (_, e) => {
+            if (preparing) { e.Cancel = true; return; }
+            if (dialog.DialogResult != DialogResult.OK) return;
+            void Reject(Control control, string message)
+            {
+                e.Cancel = true;
+                MessageBox.Show(dialog, message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                control.Focus();
+            }
+            if (entries["certificate"].TextLength == 0 || entries["key"].TextLength == 0)
+                Reject(prepare, guidance.Text);
+            else if (!System.Text.RegularExpressions.Regex.IsMatch(entries["username"].Text, @"^[A-Za-z0-9_.-]{3,40}\z"))
+                Reject(entries["username"], NativeText.Get("server_username_format"));
+            else if (entries["name"].Text.Trim().EnumerateRunes().Count() is < 1 or > 60)
+                Reject(entries["name"], NativeText.Get("server_name_format"));
+            else if (entries["password"].Text.EnumerateRunes().Count() is < 12 or > 128)
+                Reject(entries["password"], NativeText.Get("server_password_format"));
+            else if (entries["password"].Text != entries["confirm"].Text)
+                Reject(entries["confirm"], NativeText.Get("server_password_mismatch"));
+        };
         prepare.Click += async (_, _) =>
         {
             if (preparing || MessageBox.Show(dialog,
                 NativeText.Get("server_generate_confirm"),
                 "KidOnTrack", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             preparing = true; confirm.Enabled = false; prepare.Enabled = false; addresses.Enabled = false;
-            entries["origin"].Enabled = false; entries["bind"].Enabled = false;
+            advanced.Enabled = false;
+            foreach (var control in advancedFields) control.Enabled = false;
             try
             {
                 var info = await BackendJson("prepare-tls", new() {
@@ -394,12 +456,12 @@ sealed class TrayHost : ApplicationContext
             catch { MessageBox.Show(dialog, NativeText.Get("server_generate_refused")); }
             finally {
                 preparing = false; confirm.Enabled = true; prepare.Enabled = true; addresses.Enabled = true;
-                entries["origin"].Enabled = true; entries["bind"].Enabled = true;
+                advanced.Enabled = true;
+                foreach (var control in advancedFields) control.Enabled = true;
             }
         };
         dialog.AcceptButton = confirm; dialog.Controls.Add(grid);
         if (dialog.ShowDialog() != DialogResult.OK) return;
-        if (entries["password"].Text != entries["confirm"].Text) { MessageBox.Show(NativeText.Get("server_password_mismatch")); return; }
         working = true; Update();
         try
         {
@@ -411,6 +473,7 @@ sealed class TrayHost : ApplicationContext
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             await process.WaitForExitAsync(timeout.Token);
             if (process.ExitCode != 0) throw new InvalidOperationException();
+            if (startAtLogin.Checked && !IsAutostartEnabled()) ToggleAutostart();
         }
         catch { MessageBox.Show(NativeText.Get("server_setup_refused")); }
         finally { working = false; Update(); }
