@@ -184,13 +184,9 @@ enum NativeShellVault {
     }
 }
 
-private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
-}
 
 /// Signed scheme handler and scoped HTTPS transport. Only the main frame of
-/// the verified local document may request API calls; native TLS stays default.
+/// the verified local document may request API calls; each session uses its associated trust policy.
 @MainActor final class NativeShellWeb: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply {
     private static weak var current: NativeShellWeb?
     private let shell: VerifiedShellStore.LoadedShell
@@ -201,7 +197,7 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
     private var cookie: NativeShellPolicy.Session?
     private var active = true, changing = false
     private var documentState = NativeShellPolicy.DocumentState()
-    private let backup = NativeBackupExporter()
+    private let backup: NativeBackupExporter
     private var inFlight = 0, inFlightMutations = 0
     private var tasks: [ObjectIdentifier: WKURLSchemeTask] = [:]
 
@@ -213,7 +209,9 @@ private final class NativeShellNoRedirect: NSObject, URLSessionTaskDelegate {
         config.urlCache = nil; config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 8; config.timeoutIntervalForResource = 20; config.waitsForConnectivity = false
         config.httpMaximumConnectionsPerHost = 4
-        session = URLSession(configuration: config, delegate: NativeShellNoRedirect(), delegateQueue: nil)
+        let transport = try FamilyTransport(origin: origin)
+        backup = NativeBackupExporter(transport: transport)
+        session = URLSession(configuration: config, delegate: transport, delegateQueue: nil)
         super.init()
         Self.current?.detach(); Self.current = self
         NativeShellStartupTrace.record("transport-created")

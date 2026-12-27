@@ -1,1 +1,2 @@
 "NSLocalNetworkUsageDescription" = "Verbinding maken met je KidOnTrack-gezinsserver op het lokale netwerk.";
+"NSCameraUsageDescription" = "Scan een QR-code om verbinding te maken met de gezinsserver.";

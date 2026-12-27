@@ -2,11 +2,6 @@ import Foundation
 import UIKit
 import UniformTypeIdentifiers
 
-private final class BackupNoRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
-}
-
 /// The only native network paths are the two fixed authenticated export
 /// endpoints. Stream directly into a device-protected temporary file.
 private enum NativeBackupTransfer {
@@ -24,19 +19,20 @@ private enum NativeBackupTransfer {
         request.setValue(NativeShellPolicy.cookieName + "=" + token, forHTTPHeaderField: "Cookie")
         return request
     }
-    static func session() -> URLSession {
+    static func session(_ transport: FamilyTransport) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
         config.urlCache = nil; config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForResource = 15 * 60; config.waitsForConnectivity = false
-        return URLSession(configuration: config, delegate: BackupNoRedirect(), delegateQueue: nil)
+        return URLSession(configuration: config, delegate: transport, delegateQueue: nil)
     }
-    static func download(origin: String, token: String, userID: Int, root: URL) async throws -> URL {
+    static func download(transport: FamilyTransport, origin: String, token: String, userID: Int, root: URL) async throws -> URL {
         let fm = FileManager.default, directory = root.appendingPathComponent(UUID().uuidString.lowercased(), isDirectory: true)
         try fm.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.protectionKey: FileProtectionType.complete])
         var success = false
         defer { if !success { try? fm.removeItem(at: directory) } }
-        let session = self.session()
+        try Task.checkCancellation()
+        let session = self.session(transport)
         defer { session.invalidateAndCancel() }
         let req = try request(origin: origin, token: token, userID: userID, check: false)
         let (bytes, response) = try await session.bytes(for: req)
@@ -81,8 +77,9 @@ private enum NativeBackupTransfer {
 
     /// The folder picker returns access to a directory, not the backup itself.
     /// Reauthorize after the picker closes, then copy under coordinated access.
-    static func save(_ source: URL, folder: URL, origin: String, token: String, userID: Int) async throws {
-        let session = self.session()
+    static func save(_ source: URL, folder: URL, transport: FamilyTransport, origin: String, token: String, userID: Int) async throws {
+        try Task.checkCancellation()
+        let session = self.session(transport)
         defer { session.invalidateAndCancel() }
         try await confirm(origin: origin, token: token, userID: userID, session: session)
         guard folder.isFileURL, folder.startAccessingSecurityScopedResource() else { throw NativeBackupFile.Failure.invalid }
@@ -162,14 +159,21 @@ private enum NativeBackupTransfer {
         }
     }
     private var job: Job?
-    override init() { super.init(); _ = Self.prepared }
+    // Keep the initiating shell's immutable trust policy even if a pending
+    // export races with Forget server while the document picker is open.
+    private let transport: FamilyTransport
+    init(transport: FamilyTransport) {
+        self.transport = transport
+        super.init()
+        _ = Self.prepared
+    }
     func start(origin: String, token: String, userID: Int, presenter: UIViewController,
                current: @escaping () -> Bool, reply: @escaping (Any?, String?) -> Void) {
         guard job == nil, let root = Self.prepared, current() else { reply("failed", nil); return }
         let next = Job(origin: origin, token: token, userID: userID, presenter: presenter, current: current, reply: reply)
         job = next
-        let work = Task.detached(priority: .userInitiated) {
-            try await NativeBackupTransfer.download(origin: origin, token: token, userID: userID, root: root)
+        let work = Task.detached(priority: .userInitiated) { [transport] in
+            try await NativeBackupTransfer.download(transport: transport, origin: origin, token: token, userID: userID, root: root)
         }
         next.work = work
         Task { @MainActor in
@@ -216,8 +220,8 @@ private enum NativeBackupTransfer {
         }
         job.picker = nil
         let origin = job.origin, token = job.token, userID = job.userID
-        let work = Task.detached(priority: .userInitiated) {
-            try await NativeBackupTransfer.save(file, folder: folder, origin: origin, token: token, userID: userID)
+        let work = Task.detached(priority: .userInitiated) { [transport] in
+            try await NativeBackupTransfer.save(file, folder: folder, transport: transport, origin: origin, token: token, userID: userID)
         }
         job.saving = work
         Task { @MainActor in

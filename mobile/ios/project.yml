@@ -58,6 +58,7 @@ targets:
         KotShellKey: '$(KOT_SHELL_KEY_HEX)'
         KotShellPin: '$(KOT_SHELL_KEY_SHA256)'
         KotShellBundle: '$(KOT_SHELL_BUNDLE_ID)'
+        NSCameraUsageDescription: Scan a QR code to connect to your family server.
         NSBonjourServices: ["_kidontrack._tcp"]
         NSLocalNetworkUsageDescription: Connect to your family KidOnTrack server on the local network.
         UILaunchScreen: {}

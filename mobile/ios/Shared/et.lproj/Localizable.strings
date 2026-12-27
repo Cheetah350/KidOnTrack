@@ -9,3 +9,10 @@
 "Erasing local data…" = "Erasing local data…";
 "Departure soon" = "Varsti on aeg lahkuda";
 "Daily progress and next departure" = "Päeva edenemine ja järgmine väljumine";
+"Scan QR code" = "Scan QR code";
+"QR text" = "QR text";
+"Check QR code" = "Check QR code";
+"Invalid QR code" = "Invalid QR code";
+"Camera unavailable. Enter the QR text." = "Camera unavailable. Enter the QR text.";
+"Only connect if you trust the source of this QR code." = "Only connect if you trust the source of this QR code.";
+"Cancel" = "Cancel";

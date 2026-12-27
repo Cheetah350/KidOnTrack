@@ -9,3 +9,10 @@
 "Erasing local data…" = "Effacement des données locales…";
 "Departure soon" = "Départ imminent";
 "Daily progress and next departure" = "Progression du jour et prochain départ";
+"Scan QR code" = "Scanner un QR code";
+"QR text" = "Texte du QR code";
+"Check QR code" = "Vérifier le QR code";
+"Invalid QR code" = "QR code invalide";
+"Camera unavailable. Enter the QR text." = "Caméra indisponible. Saisissez le texte du QR code.";
+"Only connect if you trust the source of this QR code." = "Connectez-vous uniquement si vous faites confiance à la personne qui vous a fourni ce QR code.";
+"Cancel" = "Annuler";

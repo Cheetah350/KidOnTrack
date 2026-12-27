@@ -20,6 +20,7 @@ struct RootView: View {
     @AppStorage("erasing") private var erasing = false
     @State private var invitation = ""
     @State private var initial: URL?
+    @State private var scanner: FamilyScanner.Mode?
     @State private var invalidInvitation = false
     @StateObject private var discovery = LanDiscovery()
     @State private var checking = false
@@ -75,7 +76,11 @@ struct RootView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let url = (retry == 0 ? initial : nil) ?? URL(string: origin + "/") {
-                    SecureWeb(url: url, origin: origin, retry: retry, shell: signedShell, profile: signedProfile, failure: $failure)
+                    SecureWeb(url: url, origin: origin, retry: retry, shell: signedShell, profile: signedProfile,
+                              failure: $failure, consumeInvitation: {
+                                  // Keep the pairing fragment only until WebKit has accepted the initial request.
+                                  if initial == url { initial = nil }
+                              })
                         .id(signedShell == nil ? 0 : retry)
                 }
             }
@@ -84,6 +89,12 @@ struct RootView: View {
         .confirmationDialog("Erase the local session and widget data? Server data stays intact.",
                             isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Erase", role: .destructive) { reset() }
+        }
+        .sheet(item: $scanner) { mode in
+            FamilyScanner(mode: mode) { url, pin in
+                guard signedShell != nil, signedProfile != nil else { return }
+                verify(url, pin: pin)
+            }
         }
         .onAppear { prepareRuntime() }
         .onChange(of: scenePhase) { phase in
@@ -215,6 +226,19 @@ struct RootView: View {
                         .multilineTextAlignment(.center)
                 }
                 VStack(alignment: .leading, spacing: 16) {
+                    if signedShell != nil && signedProfile != nil {
+                        Button { scanner = .camera } label: {
+                            Label("Scan QR code", systemImage: "qrcode.viewfinder")
+                                .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent).tint(accent)
+                        .accessibilityIdentifier("kot-qr-scan")
+                        .disabled(checking || discovery.running)
+                        Button { scanner = .manual } label: {
+                            Label("QR text", systemImage: "keyboard").frame(minHeight: 44)
+                        }.accessibilityIdentifier("kot-qr-manual").disabled(checking || discovery.running)
+                        Divider()
+                    }
                     TextField("HTTPS address or invitation link", text: $invitation)
                         .accessibilityIdentifier("kot-setup-address")
                         .autocorrectionDisabled()
@@ -283,21 +307,31 @@ struct RootView: View {
         guard !checking, !discovery.running else { return }
         discovery.cancel()
         verificationFailure = nil
-        guard let url = PrivateOrigin.invitation(invitation),
-              let connection = PrivateOrigin.from(url) else {
+        guard let url = PrivateOrigin.invitation(invitation) else {
             invalidInvitation = true
             return
         }
+        verify(url, pin: nil)
+    }
+
+    private func verify(_ url: URL, pin: FamilyTLS?) {
+        guard !checking, !discovery.running, !erasing, origin.isEmpty,
+              let connection = PrivateOrigin.from(url), pin == nil || pin?.origin == connection else { return }
+        verificationFailure = nil
         invalidInvitation = false
         checking = true
         Task { @MainActor in
-            let issue = await ServerProbe.verify(url)
+            let issue = await ServerProbe.verify(url, pin: pin)
             checking = false
             guard origin.isEmpty, !erasing else { return }
             if let issue {
                 verificationFailure = issue
                 return
             }
+            do {
+                if let pin { try FamilyTrustStore.save(pin) }
+                else if signedProfile != nil { try FamilyTrustStore.erase() }
+            } catch { verificationFailure = .tls; return }
             initial = url
             failure = nil
             origin = connection
@@ -339,7 +373,10 @@ struct RootView: View {
         WidgetCenter.shared.reloadAllTimelines()
         LocalReminders.cancel()
         if let signedProfile, !origin.isEmpty {
-            do { try NativeShellWeb.erase(profile: signedProfile, origin: origin) }
+            do {
+                try NativeShellWeb.erase(profile: signedProfile, origin: origin)
+                try FamilyTrustStore.erase()
+            }
             catch { failure = .nativeShell; return }
         }
         WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
@@ -352,18 +389,9 @@ struct RootView: View {
     }
 }
 
-private final class ServerProbe: NSObject, URLSessionTaskDelegate {
-    // Reject redirects. The default TLS challenge handler is not overridden.
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-
-    // nil means a successful, bounded and normally TLS-validated probe.
-    static func verify(_ invitation: URL) async -> NativeWebFailure? {
-        guard let url = PrivateOrigin.health(invitation) else { return .connection }
+private enum ServerProbe {
+    static func verify(_ invitation: URL, pin: FamilyTLS?) async -> NativeWebFailure? {
+        guard let url = PrivateOrigin.health(invitation), pin == nil || pin?.origin == PrivateOrigin.from(url) else { return .connection }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
@@ -372,13 +400,13 @@ private final class ServerProbe: NSObject, URLSessionTaskDelegate {
         configuration.timeoutIntervalForRequest = 5
         configuration.timeoutIntervalForResource = 10
         configuration.waitsForConnectivity = false
-        let session = URLSession(configuration: configuration, delegate: ServerProbe(), delegateQueue: nil)
+        let session = URLSession(configuration: configuration, delegate: FamilyTransport(pin: pin), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         do {
             var request = URLRequest(url: url)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             let (bytes, response) = try await session.bytes(for: request)
-            guard let http = response as? HTTPURLResponse else { return .connection }
+            guard let http = response as? HTTPURLResponse, http.url == url else { return .connection }
             guard http.statusCode == 200 else { return NativeWebFailure.httpStatus(http.statusCode) ?? .connection }
             var data = Data()
             for try await byte in bytes {
@@ -388,7 +416,7 @@ private final class ServerProbe: NSObject, URLSessionTaskDelegate {
             guard let value = try JSONSerialization.jsonObject(with: data) as? [String:Any],
                   value["application"] as? String == "KidOnTrack", value["status"] as? String == "ok" else { return .connection }
             return nil
-        } catch { return NativeWebFailure.classify(error) ?? .connection }
+        } catch { return NativeWebFailure.classify(error) ?? (pin == nil ? .connection : .tls) }
     }
 }
 
@@ -399,6 +427,7 @@ struct SecureWeb: UIViewRepresentable {
     let shell: VerifiedShellStore.LoadedShell?
     let profile: String?
     @Binding var failure: NativeWebFailure?
+    let consumeInvitation: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(origin: origin, retry: retry, nativeMode: shell != nil, failure: $failure) }
 
@@ -438,6 +467,7 @@ struct SecureWeb: UIViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         context.coordinator.activeNavigation = view.load(URLRequest(url: target))
+        if target.fragment != nil { DispatchQueue.main.async(execute: consumeInvitation) }
         return view
     }
 

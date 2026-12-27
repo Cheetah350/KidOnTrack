@@ -67,6 +67,13 @@ import Foundation
         _ = try NativeShellPolicy.apiURL(origin:origin,target:"/api/occurrences/1",method:"PUT",body:body,csrf:true)
         _ = try NativeShellPolicy.apiURL(origin:origin,target:"/api/logout",method:"POST",body:nil,csrf:true)
         func reject(_ action: () throws -> Void) { do { try action(); fatalError("accepted invalid fixture") } catch {} }
+        for method in ["GET", "POST"] {
+            let setup = try NativeShellPolicy.apiURL(origin: origin, target: "/api/installation", method: method,
+                                                     body: method == "POST" ? Data("{}".utf8) : nil, csrf: true)
+            precondition(setup.absoluteString == origin + "/api/installation")
+            precondition(NativeShellPolicy.Authentication.route(method: method, path: setup.path) == nil)
+        }
+        reject { _ = try NativeShellPolicy.apiURL(origin: origin, target: "/api/installation", method: "POST", body: body, csrf: false) }
         for target in ["//evil.invalid/api/me", "https://evil.invalid/api/me", "/api/../static/app.js", "/api/%2e%2e/static/app.js", "/api/%2fstatic/app.js", "/api//me", "/api/me#x", "/api/me\\x", "/api/", "/api/me/", "/api/me?x=hello world"] {
             reject { _ = try NativeShellPolicy.apiURL(origin:origin,target:target,method:"GET",body:nil,csrf:false) }
         }

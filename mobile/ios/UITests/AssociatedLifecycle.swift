@@ -116,6 +116,9 @@ final class AssociatedLifecycle: XCTestCase {
         launch()
         let address = app.textFields["kot-setup-address"]
         try await waitFor("Native connection form") { address.exists && address.isHittable }
+        XCTAssertTrue(app.buttons["kot-qr-scan"].exists && app.buttons["kot-qr-manual"].exists,
+                      "Signed setup must offer scanning and manual QR input")
+        XCTAssertFalse(app.buttons["kot-qr-approve"].exists, "Trust must never be preselected")
         address.tap()
         address.typeText(invitation)
         // An equality assertion with a boolean avoids printing the invitation.
@@ -413,7 +416,7 @@ final class AssociatedLifecycle: XCTestCase {
         let childFilter = web.staticTexts.matching(NSPredicate(format: "label == %@", "Filter by child")).firstMatch
         let signOut = web.buttons.matching(NSPredicate(format: "label == %@", "Sign out")).firstMatch
         let draft = "Q2 offline draft sentinel"
-        let navNames = ["Today", "Tasks", "Routines", "Accounts", "History", "Settings", "Calendar", "Daily tools", "Library", "Devices"]
+        let navNames = ["Today", "Calendar", "Tasks", "Accounts", "Routines", "Daily tools", "Library", "History", "Devices", "Settings"]
         func stage(_ name: String) { print("Q2 parent UI: step " + phase + "." + name) }
         func diagnostic() -> String {
             // Fixed booleans only: no labels, entered text, URL or debugDescription.
@@ -428,6 +431,12 @@ final class AssociatedLifecycle: XCTestCase {
         func tapNav(_ name: String) async throws {
             let target = web.links.matching(NSPredicate(format: "label == %@", name)).firstMatch
             let index = try XCTUnwrap(navNames.firstIndex(of: name))
+            // Phone layouts put the fifth link beyond the first row. Open
+            // the real menu before relying on WebKit to expose clipped links.
+            let more = web.buttons.matching(NSPredicate(format: "label == %@", "More"))
+            if more.count == 1 && more.firstMatch.isHittable && more.firstMatch.isEnabled {
+                more.firstMatch.tap()
+            }
             try await require("Parent navigation exists") { web.exists && target.exists }
             for _ in 0..<4 {
                 if target.isHittable && target.isEnabled { break }

@@ -218,10 +218,7 @@ async function restore(raw,recovering=false){
             }
         }
     }
-    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
-    }
+
     private static func migrationSession(origin: String, account: [String: Any]?, allowSessionless: Bool) async throws -> NativeShellPolicy.Session? {
         do { return try await confirmedSession(origin: origin, account: account) }
         catch Failure.noSession where allowSessionless && account == nil { return nil }
@@ -240,11 +237,11 @@ async function restore(raw,recovering=false){
             cookie: NativeShellPolicy.Session(value: cookie.value, expires: expires))
     }
 
-    private static func connection() -> URLSession {
+    private static func connection(origin: String) throws -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
         config.urlCache = nil; config.timeoutIntervalForRequest = 8; config.timeoutIntervalForResource = 15; config.waitsForConnectivity = false
-        return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+        return URLSession(configuration: config, delegate: try FamilyTransport(origin: origin), delegateQueue: nil)
     }
 
     private static func resumeRecovery(origin: String, profile: String, account: [String: Any],
@@ -291,7 +288,7 @@ async function restore(raw,recovering=false){
         }
         let payload = try JSONSerialization.data(withJSONObject: fields)
         let url = try NativeShellPolicy.apiURL(origin: origin, target: path, method: "POST", body: payload, csrf: true)
-        let session = connection()
+        let session = try connection(origin: origin)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.httpMethod = "POST"; request.httpBody = payload
@@ -320,7 +317,7 @@ async function restore(raw,recovering=false){
 
     private static func checkSession(origin: String, account: [String: Any]?, cookie: NativeShellPolicy.Session) async throws -> NativeShellPolicy.Session {
         guard cookie.valid(at: Date()), let url = URL(string: origin + "/api/me") else { throw Failure.noSession }
-        let session = connection()
+        let session = try connection(origin: origin)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue(NativeShellPolicy.cookieName + "=" + cookie.value, forHTTPHeaderField: "Cookie")

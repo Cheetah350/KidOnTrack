@@ -1,7 +1,8 @@
 name: iOS simulator
-# Native iOS is deferred to RC2 by the owner (2026-12-08).
-# Preserve the complete manual qualification workflow and its failures.
 "on":
+  push:
+    branches:
+      - release/v0.9RC1
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -95,6 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install -r requirements.txt -c requirements-validated.txt
+          PYTHONPATH=. python tests/ios_private_ca.py
           pins=$(PYTHONPATH=. python tests/prepare_native_shell_fixture.py "$RUNNER_TEMP/kot-ios-assets")
           key=$(printf '%s\n' "$pins" | sed -n '1p')
           pin=$(printf '%s\n' "$pins" | sed -n '2p')
@@ -129,6 +131,17 @@ jobs:
           # Q2 exercises the real Keychain. Keep Xcode simulator signing enabled
           # and verify the assembled app; no signing secrets or custom entitlements.
           /usr/bin/codesign --verify --deep --strict "$RUNNER_TEMP/kot-ios-q2/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
+      - name: Package ad hoc simulator build for testing only
+        run: |
+          app="$RUNNER_TEMP/kot-ios-q2/Build/Products/Debug-iphonesimulator/KidOnTrack.app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/KidOnTrack-iOS-Simulator.zip"
+      - name: Retain simulator-only client
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kidontrack-rc1-ios-simulator-test
+          path: ${{ runner.temp }}/KidOnTrack-iOS-Simulator.zip
+          retention-days: 7
+          if-no-files-found: error
       - name: Exercise associated iOS lifecycle on a fresh synthetic simulator
         id: associated
         run: |

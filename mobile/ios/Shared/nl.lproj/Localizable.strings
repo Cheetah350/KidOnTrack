@@ -9,3 +9,10 @@
 "Erasing local data…" = "Lokale gegevens wissen…";
 "Departure soon" = "Bijna tijd om te vertrekken";
 "Daily progress and next departure" = "Voortgang van vandaag en volgend vertrek";
+"Scan QR code" = "QR-code scannen";
+"QR text" = "Tekst van de QR-code";
+"Check QR code" = "QR-code controleren";
+"Invalid QR code" = "Ongeldige QR-code";
+"Camera unavailable. Enter the QR text." = "Camera niet beschikbaar. Voer de tekst van de QR-code in.";
+"Only connect if you trust the source of this QR code." = "Maak alleen verbinding als je de bron van deze QR-code vertrouwt.";
+"Cancel" = "Annuleren";
