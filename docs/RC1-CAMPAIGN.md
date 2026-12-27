@@ -1,5 +1,9 @@
 # Journal de qualification RC1
 
+## Réseau familial après `bc2bc20`
+
+Le test Linux du prototype couvre sélection automatique de l’interface, collision du port, vérification TLS avec la seule autorité générée, création d’un parent, invitation à usage unique, refus du rejeu et conservation de l’autorité après migration sur copie. Le test du SPK de chaque commit reprend ce scénario sur un réseau Docker interne éphémère. Vérifier séparément DSM et ses ACL, DHCP, les scans réels, la confiance sur appareils et le fonctionnement du NAS après redémarrage. Le report iOS est annulé. La campagne ajoute à nouveau le simulateur Apple, sans préjuger de la signature ni de la distribution.
+
 ## Synology après `437c835`
 
 Le premier SPK a été refusé à l’import par DSM pour demande de droits root. Le nouveau parcours natif remplace les appels au moteur Docker dans les scripts DSM. Les tests de cycle de vie exécutent désormais le service sur une boucle locale et une base jetable, avec conflit de port, reprise, migration et restauration. La recette Docker reste séparée.

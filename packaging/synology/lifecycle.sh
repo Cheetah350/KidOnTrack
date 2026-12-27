@@ -8,13 +8,13 @@ die(){ printf '%s\n' "$1" >&2; exit 1; }
 hook=${0##*/}
 code=${wizard_code:-}
 repeat=${wizard_repeat:-}
-origin=${wizard_origin:-}
+origin=${wizard_origin:-auto}
 reuse=${wizard_reuse:-false}
 unset wizard_code wizard_repeat
 case "$hook" in
     preinst|postinst)
         [[ ${SYNOPKG_PKG_STATUS:-} != UPGRADE ]] || exit 0
-        [[ "$origin" =~ ^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?$ ]] || die 'Private HTTPS origin required.'
+        [[ "$origin" == auto || "$origin" =~ ^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?$ ]] || die 'Private HTTPS origin required.'
         case "$reuse" in
             true|1|on) reuse=true; code=;;
             false|0|off)
@@ -41,7 +41,7 @@ esac
 pkg=${SYNOPKG_PKGDEST:-/var/packages/KidOnTrack/target}
 var=${SYNOPKG_PKGVAR:-/var/packages/KidOnTrack/var}
 [[ "$pkg" == /* && "$var" == /* && -x "$pkg/python" && -d "$var" ]] || die 'Missing DSM package directories.'
-cmd=(env -i PATH="$PATH" LANG=C.UTF-8 TZ=Europe/Brussels "$pkg/python" "$pkg/service.py" "$var" "$hook")
+cmd=(env -i PATH="$PATH" LANG=C.UTF-8 TZ=Europe/Brussels KOT_VOLUME="${SYNOPKG_PKGDEST_VOL:-}" "$pkg/python" "$pkg/service.py" "$var" "$hook")
 if [[ "$hook" == postinst ]]; then
     # Shell builtin only. Never put the code on a process command line.
     printf '%s' "$code" | "${cmd[@]}" "$origin" "$reuse"

@@ -13,7 +13,7 @@ Choose one computer to hold your family’s schedule. You’ll need it running w
 | I have… | Where to start |
 |---|---|
 | A Windows PC | [Windows setup](INSTALL-WINDOWS.md#first-family-pc) · Choose **Server and client** for your first PC, or **Client only** to join. |
-| A Synology NAS | [Synology Package Center](INSTALL-SYNOLOGY.md#guided-installation-for-families) · Ask your NAS administrator to prepare a private HTTPS reverse proxy first. The DSM 7 x64 test package runs without Docker. |
+| A Synology NAS | [Synology Package Center](INSTALL-SYNOLOGY.md#guided-installation-for-families) · For a fresh installation, DSM 7 x64 sets up private HTTPS and a QR connection card. |
 | A Linux computer or Raspberry Pi | [Debian, Ubuntu or Raspberry Pi OS](INSTALL-LINUX.md#english) · Open **KidOnTrack** after installing the package. |
 | Another Docker host or QNAP | [Docker](INSTALL-DOCKER.md) · [QNAP](INSTALL-QNAP.md) · Ask the person managing the server to prepare the installation. |
 
@@ -34,7 +34,7 @@ If you already have accounts, sign in as usual. Keep existing folders if setup s
 
 ### Add a device
 
-Connect both devices to your private home network. Open the trusted HTTPS address on the new device. If a security warning appears, stop and [check the certificate](LOCAL-HTTPS.md). For iPhone or iPad, use Safari → Share → Add to Home Screen, then open the installed app.
+Connect both devices to home Wi-Fi. Use the QR scanner in the native Android or iOS test client for a compatible server. The web app remains a fallback. Only after [checking certificate trust](LOCAL-HTTPS.md), open the HTTPS address in the browser. On iOS use Safari → Share → Add to Home Screen.
 
 In **Devices**, choose the child and generate a one-time invitation. Use the link or QR on the intended device and check the child’s name. On iPhone and iPad, complete pairing inside the installed app. A parent uses a separate parent invitation. Finish the first sync online. Revoke a lost device in **Devices**.
 
@@ -49,7 +49,7 @@ Choisissez un seul appareil pour garder le planning familial. Il doit être allu
 | Vous avez… | Par où commencer |
 |---|---|
 | Un PC Windows | [Assistant Windows](INSTALL-WINDOWS.md) · Choisissez **Serveur et client sur ce PC** pour commencer ou **Client uniquement** pour rejoindre la famille. |
-| Un NAS Synology | [Centre de paquets Synology](INSTALL-SYNOLOGY.md) · Faites d’abord préparer un proxy inversé HTTPS privé par la personne qui gère le NAS. Le paquet de test DSM 7 x64 fonctionne sans Docker. |
+| Un NAS Synology | [Centre de paquets Synology](INSTALL-SYNOLOGY.md) · En installation neuve, le paquet DSM 7 x64 prépare HTTPS et une carte de connexion avec QR code. |
 | Un ordinateur Linux ou un Raspberry Pi | [Debian, Ubuntu ou Raspberry Pi OS](INSTALL-LINUX.md) · Ouvrez **KidOnTrack** après avoir installé le paquet. |
 | Un autre serveur Docker ou QNAP | [Docker](INSTALL-DOCKER.md) · [QNAP](INSTALL-QNAP.md) · Confiez la préparation à la personne qui gère le serveur. |
 
@@ -72,6 +72,6 @@ Si vous avez déjà des comptes, connectez-vous comme d’habitude. En cas d’i
 
 ### Ajouter un appareil
 
-Connectez les deux appareils au réseau privé de la maison. Ouvrez l’adresse HTTPS de la famille sur le nouvel appareil. Si un avertissement apparaît, arrêtez-vous et faites [vérifier le certificat](LOCAL-HTTPS.md). Sur iPhone et iPad, ouvrez Safari puis **Partager → Sur l’écran d’accueil**. Lancez l’application depuis son icône.
+Connectez les deux appareils au Wi-Fi familial. Utilisez le lecteur QR du client natif Android ou iOS de test sur un serveur compatible. En dépannage, après [vérification du certificat](LOCAL-HTTPS.md), ouvrez l’adresse HTTPS dans le navigateur. Sur iOS, utilisez Safari puis **Partager → Sur l’écran d’accueil**.
 
 Dans **Appareils**, sélectionnez l’enfant puis générez une invitation à usage unique. Utilisez le lien ou le QR sur l’appareil prévu. Vérifiez le prénom affiché. Sur iPhone et iPad, terminez l’association dans l’application installée. Pour un parent, utilisez l’invitation parent distincte. Laissez la première synchronisation se terminer en ligne. En cas de perte, révoquez l’appareil dans **Appareils**.

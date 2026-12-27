@@ -1,5 +1,7 @@
 # KidOnTrack — roadmap de campagne autonome
 
+**RC1 · Priorité native.** Le propriétaire réintègre iOS et iPadOS. Les applications Android et Apple sont le premier parcours, la PWA un secours. Essais physiques de la confiance locale et du cycle complet requis.
+
 **Installation familiale RC1.** Les parcours Windows, Linux, Synology et Docker sont en qualification. Étapes suivantes dans [la recette groupée](PHYSICAL-ACCEPTANCE.md) avec mesure des difficultés sans assistance, vérification DSM et des réseaux privés, restauration à blanc et vérification des signatures avant distribution.
 
 **Campagne famille RC1.** Gel fonctionnel levé par le propriétaire. Le guide, les quatre présentations facultatives et la refonte des parcours ont été intégrés à RC1. Suite à qualifier avec des parents et des enfants sur leurs formats d’écran, en plus des portes matérielles et de distribution. Voir le [journal](RC1-CAMPAIGN.md#campagne-famille).

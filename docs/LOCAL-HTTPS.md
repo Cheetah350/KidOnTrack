@@ -1,5 +1,7 @@
 # Local HTTPS / HTTPS local
 
+**RC1 · Parcours privilégié.** [DSM 7 x64](INSTALL-SYNOLOGY.md) prépare une identité pour une seule IPv4 privée et une carte de connexion. Sur un client natif compatible, le QR KOT1 fourni par une personne de confiance associe une origine HTTPS exacte au certificat public de cette famille, dans le stockage de l’application uniquement. Un QR d’invitation ajoute un jeton à usage unique. Le QR de démarrage ne contient aucun secret. Les anciens parcours ci-dessous restent distincts. Aucune autorisation d’ignorer une erreur TLS.
+
 ## Android standard APK without family-specific compilation
 
 For an already system-trusted, hostname-matching HTTPS certificate, the standard app needs no private overlay. One optional approach is a real registered DNS name controlled by the owner, resolved to a private LAN address by local DNS, with an independently obtained public-CA certificate via DNS-based domain validation. No inbound WAN exposure is necessary for DNS-01; certificate issuance/renewal can require Internet and a public DNS account, and the domain may be recorded in public certificate transparency logs. Do not use a private .local/.home.arpa name for public issuance. This is optional, not a compulsory cloud dependency or automated service. Existing private certificate setup remains available. The project does not request, configure or renew these certificates, change DNS or router settings, or verify a real family server.

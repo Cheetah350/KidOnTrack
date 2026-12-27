@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Réseau familial.** Retour du client iOS natif dans RC1. Le [SPK 3](INSTALL-SYNOLOGY.md) crée son identité HTTPS et sa carte publique. Essais de développement en environnement isolé. Pas de validation DSM, de distribution Apple ou de recette physique implicite.
+
 **RC1 · SPK natif de test.** DSM a refusé le premier paquet dès le téléversement en raison des privilèges demandés. Le deuxième utilise le compte du paquet et embarque son serveur. Le mode Docker reste distinct. [Recette et limites](RC1-CAMPAIGN.md). Acceptation du nouveau paquet sur DSM et DS1513+ en attente.
 
 **RC1 · Récupération du SPK.** Après `46cdf51`, la recette AMD64 conserve une copie du paquet Synology contrôlé et sa somme SHA-256 dans un artefact séparé. [Accès au paquet de test](INSTALL-SYNOLOGY.md). La validation sur DSM et la signature restent ouvertes.

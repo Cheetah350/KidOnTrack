@@ -612,7 +612,10 @@ def maintenance(request: Request, u=Depends(parent)):
     origin = pairing_origin()
     local = bool(origin and urlsplit(origin).hostname in ('localhost', '127.0.0.1', '::1'))
     expires = None
-    if os.getenv('KOT_MANAGED_TLS') == '1':
+    if os.getenv('KOT_LAN_IDENTITY'):
+        from .lan_https import identity as lan_identity
+        expires = lan_identity(Path(os.environ['KOT_LAN_IDENTITY']), origin)[2].not_valid_after_utc.isoformat()
+    elif os.getenv('KOT_MANAGED_TLS') == '1':
         from .local_https import identity
         expires = identity()[2].not_valid_after_utc.isoformat()
     return {'version': __version__, 'paired': paired, 'database_bytes': size, 'tls_expires': expires,
@@ -644,18 +647,30 @@ def revoke(device_id:str,u=Depends(actor)):
         c.execute('DELETE FROM sessions WHERE device_id=?',(device_id,))
     return {'ok':True}
 
+def invitation_response(origin, token, exp):
+    from .lan_https import invitation
+    try:
+        text = invitation(origin, token)
+        img = qrcode.make(text, image_factory=SvgPathImage, box_size=6, border=4)
+        buf = io.BytesIO()
+        img.save(buf)
+    except Exception:
+        fail('Association temporairement indisponible', 503)
+    return {'url': origin + '/#pair=' + token, 'token': token, 'expires_at': exp,
+            'qr': 'data:image/svg+xml;base64,' + base64.b64encode(buf.getvalue()).decode()}
+
+
 @app.post('/api/pairing')
 def invite(b:Invite,u=Depends(parent)):
     origin=pairing_origin()
     if not origin: fail('HTTPS requis pour l’association',409)
     token=secrets.token_urlsafe(32); exp=(datetime.now(timezone.utc)+timedelta(minutes=b.valid_minutes)).isoformat(timespec='seconds')
+    result = invitation_response(origin, token, exp)
     with db.tx(True) as c:
         if not c.execute("SELECT 1 FROM users WHERE id=? AND active=1 AND role='child'",(b.user_id,)).fetchone(): fail('Enfant inconnu',404)
         c.execute('DELETE FROM pairing_tokens WHERE expires_at<=? OR user_id=?',(db.now(),b.user_id))
         c.execute('INSERT INTO pairing_tokens VALUES(?,?,?,?)',(db.digest(token),b.user_id,exp,u['id']))
-    url=origin+'/#pair='+token
-    img=qrcode.make(url,image_factory=SvgPathImage,box_size=6,border=4); buf=io.BytesIO();img.save(buf)
-    return {'url':url,'token':token,'expires_at':exp,'qr':'data:image/svg+xml;base64,'+base64.b64encode(buf.getvalue()).decode()}
+    return result
 
 @app.delete('/api/pairing/{user_id}')
 def cancel_invite(user_id:int,u=Depends(parent)):
@@ -680,6 +695,7 @@ def invite_self(b:SelfInvite,request:Request,u=Depends(parent)):
     if not ok:fail('Identifiant ou mot de passe incorrect',403)
     token=secrets.token_urlsafe(32)
     exp=(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat(timespec='seconds')
+    result = invitation_response(origin, token, exp)
     with db.tx(True) as c:
         from .device_sync import session
         session(c,request,u,COOKIE)
@@ -687,9 +703,7 @@ def invite_self(b:SelfInvite,request:Request,u=Depends(parent)):
             fail('Compte modifié',401)
         c.execute('DELETE FROM pairing_tokens WHERE expires_at<=? OR user_id=?',(db.now(),u['id']))
         c.execute('INSERT INTO pairing_tokens VALUES(?,?,?,?)',(db.digest(token),u['id'],exp,u['id']))
-    url=origin+'/#pair='+token
-    img=qrcode.make(url,image_factory=SvgPathImage,box_size=6,border=4);buf=io.BytesIO();img.save(buf)
-    return {'url':url,'token':token,'expires_at':exp,'qr':'data:image/svg+xml;base64,'+base64.b64encode(buf.getvalue()).decode()}
+    return result
 
 @app.post('/api/pairing/redeem')
 def redeem(b:Redeem,request:Request):

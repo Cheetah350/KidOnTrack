@@ -2,6 +2,10 @@
 // Online only. The setup code never appears in a URL, storage or a queued action.
 const Installation=(()=>{
     const labels={
+        scan:['Sur le nouvel appareil, ouvrez KidOnTrack et scannez ce QR code dans l’application.',
+            'On the new device, open KidOnTrack and scan this QR code in the app.',
+            'Open KidOnTrack op het nieuwe apparaat en scan deze QR-code in de app.',
+            'Öffne KidOnTrack auf dem neuen Gerät und scanne diesen QR-Code in der App.'],
         first:['Première installation','First setup','Eerste installatie','Ersteinrichtung'],
         create:['Créer mon compte parent','Create my parent account','Mijn ouderaccount maken','Mein Elternkonto erstellen'],
         one:['Code temporaire','Temporary code','Tijdelijke code','Einrichtungscode'],
@@ -53,7 +57,9 @@ const Installation=(()=>{
     };
     const t=k=>labels[k][({fr:0,en:1,nl:2,de:3})[language]??1];
     const local=()=>['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-    const available=()=>window.isSecureContext&&(location.protocol==='https:'||local())&&!window.__kotNativeVerifiedShell;
+    const nativeSetup=()=>window.__kotNativeVerifiedShell===true&&
+        (window.__kotIOSNativeTransport===true||window.__kotAndroidNativeTransport===true);
+    const available=()=>nativeSetup()||(window.isSecureContext&&(location.protocol==='https:'||local())&&!window.__kotNativeVerifiedShell);
     const safe=()=>!me&&!authenticating&&!offlineMode&&!OfflineWindow.get()&&!legacyRecord()?.value;
     // A first visit also gets a 401 and the offline barrier. Keep it in place.
     // Only the two public enrollment requests can run before normal login.
@@ -89,7 +95,7 @@ const Installation=(()=>{
     }
     async function entry(explicit=false){
         const login=$('#login')||$('.install-sheet');
-        if(!login||!safe()||window.__kotNativeVerifiedShell)return;
+        if(!login||!safe())return;
         if(!available()){if(explicit)closed(t('secure'));return;}
         try{
             const value=await enrollment();
@@ -213,5 +219,5 @@ const Installation=(()=>{
         link.onclick=e=>{e.preventDefault();parent.scrollIntoView({block:'center'});parent.focus({preventScroll:true});};
         $('#new-pair').parentElement.after(link);
     }
-    return {entry,maintenance,pairing};
+    return {entry,maintenance,pairing,scan:()=>t('scan')};
 })();

@@ -295,3 +295,14 @@ def test_bad_runtime_layer(tmp_path, name, alias, reason):
     with pytest.raises(ValueError, match=reason):
         spk.RUNTIME['stage_runtime'](image, tmp_path / 'runtime-test')
     assert not (tmp_path / 'escape').exists()
+
+
+def test_private_connection_share_and_no_network_input(tmp_path):
+    with tarfile.open(package(tmp_path)) as outer:
+        resource = json.load(outer.extractfile('conf/resource'))
+        assert resource == {'data-share': {'shares': [
+            {'name': 'KidOnTrack-Connect', 'permission': {'rw': ['KidOnTrack']}}]}}
+        for suffix in ('', '_fre'):
+            wizard = outer.extractfile('WIZARD_UIFILES/install_uifile' + suffix).read()
+            assert b'wizard_origin' not in wizard
+            assert b'KidOnTrack-Connect' in wizard

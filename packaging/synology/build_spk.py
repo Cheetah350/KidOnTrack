@@ -62,15 +62,15 @@ def wizard(fr):
         return item
     items = [
         {'type': 'multiselect', 'subitems': [
-            {'key': 'wizard_reuse', 'desc': 'Réutiliser les données conservées après désinstallation' if fr
-             else 'Reuse retained data after uninstall', 'defaultValue': False}]},
-        field('wizard_origin', 'Adresse HTTPS privée, sans / final' if fr else 'Private HTTPS address, no trailing slash'),
-        field('wizard_code', 'Code temporaire' if fr else 'Temporary code', True),
-        field('wizard_repeat', 'Confirmer le code' if fr else 'Repeat code', True)]
-    help_text = ('Préparez le proxy privé vers 127.0.0.1:8088. Choisissez un code unique de 20 à 128 caractères ASCII sans espace. '
-                 'Ouvrez votre adresse HTTPS suivie de /#setup sous 24 h. En cas de reprise, le code saisi est ignoré.' if fr else
-                 'Set up the private proxy to 127.0.0.1:8088. Choose a unique 20–128 character ASCII code without spaces. '
-                 'Open your HTTPS address followed by /#setup within 24 hours. On reuse, the new code is ignored.')
+            {'key': 'wizard_reuse', 'desc': 'Reprendre une installation conservée' if fr
+             else 'Reuse retained installation', 'defaultValue': False}]},
+        field('wizard_code', 'Code de départ (20 à 128 caractères ASCII sans espace)' if fr
+              else 'Setup code (20–128 ASCII characters, no spaces)', True),
+        field('wizard_repeat', 'Confirmer ce code' if fr else 'Repeat setup code', True)]
+    help_text = ('Choisissez un code unique, différent du mot de passe du NAS. Après installation, ouvrez '
+                 'File Station → KidOnTrack-Connect → KidOnTrack.html. Créez le compte parent sous 24 h.' if fr else
+                 'Choose a unique code, different from your NAS password. After installation, open '
+                 'File Station → KidOnTrack-Connect → KidOnTrack.html. Create the first parent within 24 hours.')
     return json.dumps([{'step_title': 'KidOnTrack', 'items': [{'type': 'description', 'desc': help_text}, *items]}],
                       ensure_ascii=False, indent=2).encode()
 
@@ -102,8 +102,8 @@ def build(kit, commit, kit_sha256, output, build):
         info = f'''package="KidOnTrack"
 version="0.9.0-{build}"
 displayname="KidOnTrack RC1"
-description="Private family planning. Unsigned development package. Dedicated package account. Requires private HTTPS."
-description_fre="Planning familial privé. Paquet de développement non signé. Compte de paquet dédié. HTTPS privé requis."
+description="Private family planning. Unsigned development package. Automatic private HTTPS. Open File Station / KidOnTrack-Connect after installation."
+description_fre="Planning familial privé. Paquet de développement non signé. HTTPS local automatique. Ouvrez File Station / KidOnTrack-Connect après installation."
 arch="x86_64"
 maintainer="KidOnTrack"
 os_min_ver="7.0-40000"
@@ -115,6 +115,8 @@ license="AGPL-3.0-only"
             'INFO': info.encode(), 'package.tgz': payload,
             'PACKAGE_ICON.PNG': HERE / 'icon-72.png', 'PACKAGE_ICON_256.PNG': HERE / 'icon-256.png',
             'conf/privilege': b'{"defaults":{"run-as":"package"}}\n',
+            'conf/resource': json.dumps({'data-share': {'shares': [
+                {'name': 'KidOnTrack-Connect', 'permission': {'rw': ['KidOnTrack']}}]}}).encode(),
             'WIZARD_UIFILES/install_uifile': wizard(False),
             'WIZARD_UIFILES/install_uifile_fre': wizard(True),
             **{'scripts/' + name: script for name in HOOKS}}
@@ -131,6 +133,6 @@ if __name__ == '__main__':
     parser.add_argument('--commit', required=True)
     parser.add_argument('--kit-sha256', required=True)
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--build', type=int, default=2)
+    parser.add_argument('--build', type=int, default=3)
     args = parser.parse_args()
     print(build(**vars(args)), args.output)

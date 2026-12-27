@@ -97,9 +97,9 @@ These guides cover installers currently in testing. [See how to create your firs
 ## What you’ll need at home
 
 - An always-on device to host KidOnTrack, such as a Windows PC, Synology or QNAP NAS, Linux computer with Docker, or 64-bit Raspberry Pi.
-- To try the Synology package without Docker, you need DSM 7 on a 64-bit Intel or AMD NAS and a private HTTPS address configured on the NAS.
-- A phone, tablet or computer with a recent browser. On iPhone and iPad, add the web app to the Home Screen from Safari.
-- A local HTTPS address trusted by each device. Once set up, everyday routines work without internet access.
+- For the Synology test package, a 64-bit Intel or AMD NAS with DSM 7. The package sets up HTTPS on the home network.
+- A phone or tablet on the same Wi-Fi. The Android, iPhone and iPad apps under test use a QR code. A browser is a fallback after verifying the certificate.
+- Once set up, daily routines work without Internet access.
 
 [Installation guide](docs/INSTALL.md) · [Secure connection](docs/LOCAL-HTTPS.md) · [Gallery](docs/GALLERY.md#english) · [AGPL 3.0 licence](LICENSE)
 

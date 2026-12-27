@@ -1,4 +1,4 @@
-"""One loopback-only process under a DSM package account. No system service access."""
+"""One local HTTPS or legacy loopback process under a DSM package account. No system service access."""
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -11,6 +11,9 @@ import re
 import socket
 import sqlite3
 import stat
+import ssl
+import struct
+import errno
 import subprocess
 import sys
 import tempfile
@@ -84,7 +87,8 @@ def publish(path, text):
 
 
 def activate(root, data, origin):
-    publish(root / POINTER, json.dumps({'directory': data.name, 'origin': origin}))
+    publish(root / POINTER, json.dumps({'directory': data.name, 'origin': origin,
+                                       'direct': (root / 'tls').exists()}))
 
 
 def current(root):
@@ -93,7 +97,12 @@ def current(root):
     require(re.fullmatch('data(-[a-zA-Z0-9_]+)?', name), 'Invalid data reference')
     data = private(root / name)
     regular(data / 'myroutine.sqlite3')
-    return data, validate(state['origin'])
+    address = validate(state['origin'])
+    require(state.get('direct', False) is os.path.lexists(root / 'tls'), 'Missing TLS identity')
+    if state.get('direct'):
+        from kidontrack import lan_https
+        lan_https.identity(root / 'tls', address)
+    return data, address
 
 
 def configure(data, origin):
@@ -131,8 +140,80 @@ def staged(root, data, origin, backup=None):
     activate(root, target, origin)
 
 
-def healthy():
-    conn = http.client.HTTPConnection(*SERVER, timeout=1)
+def choose_address(addresses, defaults):
+    from kidontrack.lan_https import private_ip
+    eligible = {}
+    for device, address in addresses.items():
+        if device.startswith(('lo', 'docker', 'veth', 'br-', 'tun', 'tap', 'tailscale', 'wg', 'virbr')):
+            continue
+        try:
+            eligible[device] = str(private_ip(address))
+        except ValueError:
+            continue
+    choices = {value for key, value in eligible.items() if not defaults or key in defaults}
+    require(len(choices) == 1, 'Expected one private LAN address')
+    return choices.pop()
+
+
+def detect():
+    # Kernel interface and route tables only. No DNS, discovery or outside probe.
+    addresses = {}
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for _, name in socket.if_nameindex():
+            try:
+                raw = fcntl.ioctl(sock.fileno(), 0x8915, struct.pack('256s', name.encode()[:15]))
+                addresses[name] = socket.inet_ntoa(raw[20:24])
+            except OSError:
+                continue
+    routes = [line.split() for line in Path('/proc/net/route').read_text().splitlines()[1:]]
+    return choose_address(addresses, {r[0] for r in routes if len(r) >= 8 and r[1] == r[7] == '00000000'})
+
+
+def automatic():
+    address = detect()
+    for port in range(8443, 8453):
+        try:
+            with socket.socket() as test:
+                test.bind((address, port))
+                return f'https://{address}:{port}'
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+    raise ValueError('No free HTTPS port')
+
+
+def share():
+    # DSM creates this resource. Never create or re-permission a NAS share ourselves.
+    name = 'KidOnTrack-Connect'
+    volume = Path(os.environ.get('KOT_VOLUME') or BASE.parents[1])
+    require(volume.is_absolute(), 'Expected DSM volume')
+    managed = Path('/var/packages/KidOnTrack/shares') / name
+    folder = managed.resolve(strict=True) if managed.is_symlink() else volume / name
+    require(folder.name == name and not folder.is_symlink() and folder.is_dir(), 'Missing DSM share')
+    return folder
+
+
+def connect_card(root, address):
+    from kidontrack import lan_https
+    lan_https.identity(root / 'tls', address)
+    lan_https.export(share(), address, (root / 'tls/trust.cer').read_bytes())
+
+
+def listener(root):
+    if (root / 'tls').exists():
+        from kidontrack import lan_https
+        return lan_https.endpoint(os.environ['MYROUTINE_ORIGIN'])
+    return SERVER
+
+
+def healthy(root):
+    host, port = listener(root)
+    if (root / 'tls').exists():
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(cadata=(root / 'tls/trust.cer').read_bytes())
+        conn = http.client.HTTPSConnection(host, port, context=context, timeout=2)
+    else:
+        conn = http.client.HTTPConnection(host, port, timeout=1)
     try:
         conn.request('GET', '/api/health')
         response = conn.getresponse()
@@ -146,14 +227,34 @@ def healthy():
 def serve(root, fd):
     import uvicorn
     sock = socket.socket(fileno=fd)
-    require(sock.getsockname() == SERVER, 'Unexpected listener')
+    host, port = listener(root)
+    require(sock.getsockname() == (host, port), 'Unexpected listener')
+    tls = {}
+    if (root / 'tls').exists():
+        from kidontrack import lan_https
+        folder = root / 'tls'
+        origin = os.environ['MYROUTINE_ORIGIN']
+        chain, key, _ = lan_https.identity(folder, origin)
+        os.environ['KOT_LAN_IDENTITY'] = str(folder)
+        lan_https.enable_qr(origin, folder / 'trust.cer')
+        tls = dict(ssl_certfile=str(chain), ssl_keyfile=str(key), ssl_ciphers='ECDHE+AESGCM:ECDHE+CHACHA20')
     with lock(root / 'service.lock'):
-        config = uvicorn.Config('kidontrack.app:app', host=SERVER[0], port=SERVER[1], workers=1,
+        config = uvicorn.Config('kidontrack.app:app', host=host, port=port, workers=1, **tls,
                                 access_log=False, proxy_headers=False, log_level='warning')
+        config.load()
         server = uvicorn.Server(config)
 
         def watch():
+            last = time.monotonic()
             while not server.should_exit:
+                if tls and time.monotonic() - last >= 3600:
+                    try:
+                        new_chain, new_key, _ = lan_https.identity(folder, origin)
+                        config.ssl.load_cert_chain(new_chain, new_key)
+                        last = time.monotonic()
+                    except Exception:
+                        server.should_exit = True
+                        return
                 if (root / 'stop').exists():
                     server.should_exit = True
                     return
@@ -164,14 +265,14 @@ def serve(root, fd):
 
 def start(root):
     if running(root):
-        require(healthy(), 'Existing service is unavailable')
+        require(healthy(root), 'Existing service is unavailable')
         return
     (root / 'stop').unlink(missing_ok=True)
     # Reserve the exact endpoint before spawning. A different HTTP server
     # answering the health check cannot count as a successful launch.
     with socket.socket() as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(SERVER)
+        sock.bind(listener(root))
         sock.listen(128)
         fd = sock.fileno()
         child = subprocess.Popen([PYTHON, str(BASE / 'service.py'), str(root.parent), 'serve', str(fd)],
@@ -180,7 +281,7 @@ def start(root):
     try:
         for _ in range(120):
             require(child.poll() is None, 'Service exited')
-            if running(root) and healthy() and child.poll() is None:
+            if running(root) and healthy(root) and child.poll() is None:
                 return
             time.sleep(0.25)
         raise ValueError('Startup timeout')
@@ -209,13 +310,18 @@ def main(var, action, *args):
     root = parent / 'family'
     if action == 'postinst':
         origin, reuse = args
-        validate(origin)
+        if origin != 'auto':
+            validate(origin)
         require(reuse in ('false', 'true'), 'Invalid reuse choice')
         code = sys.stdin.buffer.read(129)
         if reuse == 'false':
             require(re.fullmatch(rb'[!-~]{20,128}', code), 'Invalid setup code')
             require(not os.path.lexists(root), 'Existing installation, explicit reuse required')
             stage = Path(tempfile.mkdtemp(dir=parent, prefix='.setup-'))
+            if origin == 'auto':
+                from kidontrack import lan_https
+                origin = automatic()
+                lan_https.provision(stage / 'tls', origin)
             data = stage / 'data'
             data.mkdir(mode=0o700)
             configure(data, origin)
@@ -227,6 +333,8 @@ def main(var, action, *args):
             # even on simultaneous post-install attempts or an interrupted setup.
             with lock(parent / '.install.lock'):
                 require(not os.path.lexists(root), 'Existing installation')
+                if (stage / 'tls').exists():
+                    connect_card(stage, origin)
                 stage.rename(root)
             return
     private(root)
@@ -239,15 +347,20 @@ def main(var, action, *args):
             stop(root)
             return
         if action == 'status':
-            return 0 if running(root) and healthy() else 3
+            if not running(root):
+                return 3
+            configure(*current(root))
+            return 0 if healthy(root) else 3
         data, address = current(root)
         configure(data, address)
         if action == 'start':
             start(root)
             return
         require(not running(root), 'Stop the package before maintenance')
+        if action in ('migrate', 'postinst') and (root / 'tls').exists():
+            connect_card(root, address)
         if action == 'postinst':
-            require(origin == address, 'Different HTTPS address')
+            require(origin in ('auto', address), 'Different HTTPS address')
             staged(root, data, address)
         elif action == 'migrate':
             staged(root, data, address)
@@ -263,6 +376,6 @@ if __name__ == '__main__':
     try:
         sys.exit(main(*sys.argv[1:]))
     except Exception as error:
-        print('KidOnTrack: operation failed (' + type(error).__name__ + '). Check the private HTTPS address, '
-              'package storage, service state and local port 8088. Preserve existing files.', file=sys.stderr)
+        print('KidOnTrack: operation failed (' + type(error).__name__ + '). Check the private LAN, '
+              'package storage, connection folder and service port. Preserve existing files.', file=sys.stderr)
         sys.exit(1)

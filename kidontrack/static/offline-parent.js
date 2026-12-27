@@ -95,7 +95,7 @@ const OfflineParent=(()=>{
                 const result=await api('/pairing/self','POST',{password:s(f,'password')});
                 const holder=$('#parent-pair-result');
                 if(holder){
-                    holder.innerHTML='<img width="220" height="220" alt="QR code" src="'+esc(result.qr)+'"><p>'+esc(tr('invitation_single_use'))+'</p><input readonly aria-label="'+esc(tr('Lien d’invitation'))+'" value="'+esc(result.url)+'">';
+                    holder.innerHTML='<p>'+esc(Installation.scan())+'</p><img width="420" height="420" style="max-width:100%;height:auto;background:white"  alt="QR code" src="'+esc(result.qr)+'"><p>'+esc(tr('invitation_single_use'))+'</p><input readonly aria-label="'+esc(tr('Lien d’invitation'))+'" value="'+esc(result.url)+'">';
                     // Keep the QR in the current screen; do not persist or mail it.
                     modal.close();
                 }

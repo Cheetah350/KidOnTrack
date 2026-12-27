@@ -613,3 +613,18 @@ def test_stream_live_authorization_query(clients):
     assert not module.backup_session_current(user_id,'unrelated')
     assert p.post('/api/logout').status_code==200
     assert not module.backup_session_current(user_id,token_hash)
+
+
+def test_invalid_qr_configuration_does_not_replace_invitation(clients, monkeypatch):
+    origin = 'https://192.168.9.4:8443'
+    monkeypatch.setenv('MYROUTINE_ORIGIN', origin)
+    monkeypatch.setattr(module, 'SECURE', True)
+    uid = create_child(clients, 'Alex')
+    monkeypatch.delenv('KOT_LAN_TRUST', raising=False)
+    result = clients.post('/api/pairing', json={'user_id': uid})
+    assert result.status_code == 200
+    monkeypatch.setenv('KOT_LAN_TRUST', 'invalid')
+    assert clients.post('/api/pairing', json={'user_id': uid}).status_code == 503
+    with db.tx() as c:
+        assert c.execute('SELECT token_hash FROM pairing_tokens WHERE user_id=?',
+                         (uid,)).fetchone()[0] == db.digest(result.json()['token'])
