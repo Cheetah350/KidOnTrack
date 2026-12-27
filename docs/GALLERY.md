@@ -1,65 +1,109 @@
-# KidOnTrack in pictures / KidOnTrack en images
+# KidOnTrack en images · KidOnTrack in pictures
 
-[English home](../README.md) · [Accueil français](../README.fr.md) · [English gallery](#english) · [Galerie française](#français)
-
-Real application screenshots with fictional family accounts. Click any main image to see it at full size. / Captures réelles de l'application, comptes fictifs. Cliquez sur les images principales pour les agrandir.
+[English](../README.md) · [Français](../README.fr.md)
 
 ## English
 
-| My day (mobile) | Parent dashboard |
-|:---:|:---:|
-| <a href="screenshots/child-today.png"><img src="screenshots/child-today.png" width="235" alt="Child daily routine"></a> | <a href="screenshots/parent-dashboard.png"><img src="screenshots/parent-dashboard.png" width="600" alt="Parent dashboard"></a> |
-| Next departure, tasks and progress. | Manage daily routines and follow progress. |
+The screenshots show a fictional family. Select an image to enlarge it.
 
-### Family calendar
+Step two of the guide offers to add another home · Family dashboard with tasks for Alex and Lou
 
-<p align="center"><a href="screenshots/family-calendar-en.png"><img src="screenshots/family-calendar-en.png" width="640" alt="Family calendar, child filters, overlapping activities and conflicts"></a></p>
+<p align="center">
+  <a href="screenshots/family/guide-en.png"><img src="screenshots/family/guide-en.png" width="48%" alt="Step two of the guide offers to add another home"></a>
+  <a href="screenshots/family/family-en.png"><img src="screenshots/family/family-en.png" width="48%" alt="Family dashboard with tasks for Alex and Lou"></a>
+</p>
 
-| Custody review | Transfer checklist |
-|:---:|:---:|
-| <a href="screenshots/custody-review-en.png"><img src="screenshots/custody-review-en.png" width="440" alt="Review custody before saving"></a> | <a href="screenshots/transfer-checklist-en.png"><img src="screenshots/transfer-checklist-en.png" width="440" alt="Preview transfer checklist"></a> |
-| Review the period before confirmation. | Review items and quantities before creating the checklist. |
+A large picture of a school bag and a button to finish the task · Numbered steps for getting ready
+
+<p align="center">
+  <a href="screenshots/family/age-5-7-en.png"><img src="screenshots/family/age-5-7-en.png" width="48%" alt="A large picture of a school bag and a button to finish the task"></a>
+  <a href="screenshots/family/age-8-11-en.png"><img src="screenshots/family/age-8-11-en.png" width="48%" alt="Numbered steps for getting ready"></a>
+</p>
+
+A timeline grouped by time of day · A compact schedule with times on the left
+
+<p align="center">
+  <a href="screenshots/family/age-12-15-en.png"><img src="screenshots/family/age-12-15-en.png" width="48%" alt="A timeline grouped by time of day"></a>
+  <a href="screenshots/family/age-16-18-en.png"><img src="screenshots/family/age-16-18-en.png" width="48%" alt="A compact schedule with times on the left"></a>
+</p>
+
+Alex sees the school bag first, then the rest of the day
+
+<p align="center">
+  <a href="screenshots/family/day-en.png"><img src="screenshots/family/day-en.png" width="100%" alt="Alex sees the school bag first, then the rest of the day"></a>
+</p>
+
+School and activities for Alex and Lou in the same week
+
+<p align="center">
+  <a href="screenshots/family/week-en.png"><img src="screenshots/family/week-en.png" width="100%" alt="School and activities for Alex and Lou in the same week"></a>
+</p>
+
+Both children on the parent’s phone · The day in dark mode · Focus mode with one task to do
+
+<p align="center">
+  <a href="screenshots/family/family-mobile-en.png"><img src="screenshots/family/family-mobile-en.png" width="31%" alt="Both children on the parent’s phone"></a>
+  <a href="screenshots/family/night-en.png"><img src="screenshots/family/night-en.png" width="31%" alt="The day in dark mode"></a>
+  <a href="screenshots/family/focus-en.png"><img src="screenshots/family/focus-en.png" width="31%" alt="Focus mode with one task to do"></a>
+</p>
+
+Language selection on the sign-in page · Classic routine view · The task list while disconnected
+
+<p align="center">
+  <a href="screenshots/family/welcome-en.png"><img src="screenshots/family/welcome-en.png" width="31%" alt="Language selection on the sign-in page"></a>
+  <a href="screenshots/family/age-default-en.png"><img src="screenshots/family/age-default-en.png" width="31%" alt="Classic routine view"></a>
+  <a href="screenshots/family/offline-en.png"><img src="screenshots/family/offline-en.png" width="31%" alt="The task list while disconnected"></a>
+</p>
 
 ## Français
 
-| Ma journée (mobile) | Tableau de bord parent |
-|:---:|:---:|
-| <a href="screenshots/child-today-fr.png"><img src="screenshots/child-today-fr.png" width="235" alt="Routines quotidiennes enfant"></a> | <a href="screenshots/parent-dashboard-fr.png"><img src="screenshots/parent-dashboard-fr.png" width="600" alt="Tableau de bord parent"></a> |
-| Prochain départ, tâches et progression. | Organiser les routines et suivre les progrès. |
+Les images montrent une famille fictive. Cliquez pour agrandir.
 
-### Agenda familial
+Étape 2 du guide pour configurer un deuxième foyer si besoin · Tableau de bord avec les tâches d’Alex et de Lou
 
-<p align="center"><a href="screenshots/family-calendar-fr.png"><img src="screenshots/family-calendar-fr.png" width="640" alt="Agenda familial, filtres par enfant, simultanéités et conflits"></a></p>
+<p align="center">
+  <a href="screenshots/family/guide-fr.png"><img src="screenshots/family/guide-fr.png" width="48%" alt="Étape 2 du guide pour configurer un deuxième foyer si besoin"></a>
+  <a href="screenshots/family/family-fr.png"><img src="screenshots/family/family-fr.png" width="48%" alt="Tableau de bord avec les tâches d’Alex et de Lou"></a>
+</p>
 
-| Prévisualisation de garde | Checklist de transfert |
-|:---:|:---:|
-| <a href="screenshots/custody-review-fr.png"><img src="screenshots/custody-review-fr.png" width="440" alt="Prévisualiser la garde avant validation"></a> | <a href="screenshots/transfer-checklist-fr.png"><img src="screenshots/transfer-checklist-fr.png" width="440" alt="Prévisualiser la checklist de transfert"></a> |
-| Examiner la période avant confirmation. | Vérifier le matériel et les quantités avant création. |
+Un grand cartable illustré et un bouton Terminer · Étapes numérotées pour préparer sa journée
 
-Certains intitulés fictifs saisis librement (par exemple les noms des foyers) restent dans leur langue d'origine.
+<p align="center">
+  <a href="screenshots/family/age-5-7-fr.png"><img src="screenshots/family/age-5-7-fr.png" width="48%" alt="Un grand cartable illustré et un bouton Terminer"></a>
+  <a href="screenshots/family/age-8-11-fr.png"><img src="screenshots/family/age-8-11-fr.png" width="48%" alt="Étapes numérotées pour préparer sa journée"></a>
+</p>
 
-## More features / Autres fonctionnalités
+Tâches regroupées par moment de la journée · Planning compact avec les heures à gauche
 
-Additional real illustrations, in English; some show earlier layouts. / Illustrations complémentaires réelles en anglais, dont certaines présentent une interface antérieure.
+<p align="center">
+  <a href="screenshots/family/age-12-15-fr.png"><img src="screenshots/family/age-12-15-fr.png" width="48%" alt="Tâches regroupées par moment de la journée"></a>
+  <a href="screenshots/family/age-16-18-fr.png"><img src="screenshots/family/age-16-18-fr.png" width="48%" alt="Planning compact avec les heures à gauche"></a>
+</p>
 
-| Weather and departure / Météo et départ | Milestones / Réussites | Offline / Hors connexion |
-|:---:|:---:|:---:|
-| ![Weather and departure](screenshots/child-weather.png) | ![Milestones](screenshots/child-rewards.png) | ![Offline agenda and materials](screenshots/child-offline.png) |
+Alex retrouve son cartable à préparer, puis les autres étapes de sa journée
 
-| Parent on mobile / Parent sur mobile | Reward settings / Récompenses |
-|:---:|:---:|
-| <img src="screenshots/parent-mobile-dark.png" width="240" alt="Mobile parent dashboard"> | <img src="screenshots/parent-rewards.png" width="520" alt="Parent reward settings"> |
+<p align="center">
+  <a href="screenshots/family/day-fr.png"><img src="screenshots/family/day-fr.png" width="100%" alt="Alex retrouve son cartable à préparer, puis les autres étapes de sa journée"></a>
+</p>
 
-### Calendar and events / Agenda et événements
+Cours et activités d’Alex et de Lou sur la même semaine
 
-[Monthly calendar / Agenda mensuel](screenshots/parent-calendar.png)
+<p align="center">
+  <a href="screenshots/family/week-fr.png"><img src="screenshots/family/week-fr.png" width="100%" alt="Cours et activités d’Alex et de Lou sur la même semaine"></a>
+</p>
 
-<img src="screenshots/parent-event.png" width="820" alt="Event occurrence editing and history">
+Les tâches des deux enfants sur un téléphone · La journée en mode sombre · Mode focus avec une seule tâche à faire
 
-### School / École
+<p align="center">
+  <a href="screenshots/family/family-mobile-fr.png"><img src="screenshots/family/family-mobile-fr.png" width="31%" alt="Les tâches des deux enfants sur un téléphone"></a>
+  <a href="screenshots/family/night-fr.png"><img src="screenshots/family/night-fr.png" width="31%" alt="La journée en mode sombre"></a>
+  <a href="screenshots/family/focus-fr.png"><img src="screenshots/family/focus-fr.png" width="31%" alt="Mode focus avec une seule tâche à faire"></a>
+</p>
 
-<img src="screenshots/parent-timetable.png" width="820" alt="Timetable import preview">
+Choix de la langue sur la page de connexion · Présentation classique des routines · Tâches consultables et modifiables quand la connexion est coupée
 
-<img src="screenshots/parent-ocr.png" width="820" alt="Import school timetable from an image">
-
-[English home](../README.md) · [Retour à l'accueil français](../README.fr.md)
+<p align="center">
+  <a href="screenshots/family/welcome-fr.png"><img src="screenshots/family/welcome-fr.png" width="31%" alt="Choix de la langue sur la page de connexion"></a>
+  <a href="screenshots/family/age-default-fr.png"><img src="screenshots/family/age-default-fr.png" width="31%" alt="Présentation classique des routines"></a>
+  <a href="screenshots/family/offline-fr.png"><img src="screenshots/family/offline-fr.png" width="31%" alt="Tâches consultables et modifiables quand la connexion est coupée"></a>
+</p>

@@ -1,125 +1,95 @@
-<p align="center"><img src="docs/branding/kidontrack-logo.jpg" width="520" alt="KidOnTrack — Planifie. Prépare. N'oublie rien."></p>
+<p align="center"><img src="docs/branding/kidontrack-logo.jpg" width="370" alt="KidOnTrack"></p>
 
-<h3 align="center">Plus d'autonomie pour les enfants. Un peu moins de choses à penser pour les parents.</h3>
+<p align="center"><a href="README.md">English</a> · <strong>Français</strong></p>
 
-<p align="center"><a href="README.md">English</a> · <b>Français</b></p>
-<p align="center"><a href="#une-journée-avec-kidontrack">Pour les enfants</a> · <a href="#pour-les-parents">Pour les parents</a> · <a href="#comment-commencer">Bien démarrer</a> · <a href="docs/GALLERY.md">Galerie</a></p>
+# « Qu’est-ce qu’il me reste à faire ? »
 
-KidOnTrack est un organisateur familial conçu pour aider les enfants et les adolescents à devenir plus autonomes, tout en permettant aux parents de centraliser l'organisation quotidienne. Des routines du matin aux horaires scolaires, en passant par les activités, les affaires à préparer et la garde alternée, l'enfant retrouve dans son espace personnel ce qu'il doit faire et ce qu'il ne doit pas oublier.
+Le cartable, la gourde, les affaires de piscine… Avec **KidOnTrack**, chaque enfant voit ce qu’il doit préparer et coche ce qu’il a fait. Les parents peuvent suivre la journée de toute la famille sur un seul écran.
 
-**Logiciel libre et gratuit · Auto-hébergé · Conçu pour fonctionner hors connexion · 34 langues sélectionnables**
+**Gratuit et libre · 34 langues · Données conservées chez vous**
 
-> **v0.9RC1 — Première version en préparation.** KidOnTrack n'est pas encore prêt pour un usage familial quotidien. Les installateurs définitifs ne sont pas encore disponibles.
-
-## Une journée avec KidOnTrack
+> La première version, **v0.9RC1**, est en préparation. Attendez la fin des essais avant de lui confier le quotidien de votre famille.
 
 <p align="center">
-  <a href="docs/screenshots/child-today-fr.png"><img src="docs/screenshots/child-today-fr.png" width="30%" alt="Routines du jour et prochain départ de l'enfant"></a>
-  <a href="docs/screenshots/child-weather.png"><img src="docs/screenshots/child-weather.png" width="30%" alt="Météo facultative, préparation et tâches du jour"></a>
-  <a href="docs/screenshots/child-rewards.png"><img src="docs/screenshots/child-rewards.png" width="30%" alt="Objectifs personnels et récompenses"></a>
+  <a href="docs/screenshots/family/day-fr.png"><img src="docs/screenshots/family/day-fr.png" width="100%" alt="Alex retrouve son cartable à préparer, puis les autres étapes de sa journée"></a>
 </p>
-<p align="center"><em>Ma journée (FR) · Je me prépare et mes réussites (exemples EN)</em></p>
 
-### Commencer la journée avec des repères
+<p align="center"><em>Alex a fait son lit. Prochaine étape, préparer son cartable.</em></p>
 
-L'enfant retrouve ses routines du matin, de l'après-école et du soir. Il coche ses tâches au fur et à mesure, peut ajouter ses propres tâches et visualise ses progrès. Le mode concentration et le minuteur l'aident à avancer une étape à la fois. La météo et les conseils vestimentaires, facultatifs, l'aident à se préparer.
+## Une même journée, quatre façons de la voir
 
-### Être prêt pour l'école, le sport et le lendemain
+Les âges sont des repères. Dans **Comptes**, choisissez **Modifier** puis **Présentation de la journée**. Vous pouvez changer de présentation à tout moment ou garder la vue classique. Aucune date de naissance n’est demandée.
 
-Les cours, devoirs, examens et activités sont regroupés avec leurs temps de préparation et de trajet. L'enfant voit son prochain départ et peut indiquer qu'il est prêt ou parti. La vue du lendemain rassemble les activités prévues et les affaires à emporter.
+<p align="center">
+  <a href="docs/screenshots/family/age-5-7-fr.png"><img src="docs/screenshots/family/age-5-7-fr.png" width="23%" alt="Un grand cartable illustré et un bouton Terminer"></a>
+  <a href="docs/screenshots/family/age-8-11-fr.png"><img src="docs/screenshots/family/age-8-11-fr.png" width="23%" alt="Étapes numérotées pour préparer sa journée"></a>
+  <a href="docs/screenshots/family/age-12-15-fr.png"><img src="docs/screenshots/family/age-12-15-fr.png" width="23%" alt="Tâches regroupées par moment de la journée"></a>
+  <a href="docs/screenshots/family/age-16-18-fr.png"><img src="docs/screenshots/family/age-16-18-fr.png" width="23%" alt="Planning compact avec les heures à gauche"></a>
+</p>
 
-### Progresser à son rythme
-
-Les objectifs personnels et les récompenses facultatives encouragent l'autonomie sans classement entre frères et sœurs. L'enfant peut demander sa récompense lorsqu'il atteint son objectif, et le parent peut valoriser cette réussite.
-
-## Pour les parents
-
-### Tout organiser au même endroit
-
-Depuis le tableau de bord, sélectionnez un enfant puis **Nouvelle tâche**. Son nom est déjà coché. Vérifiez les destinataires avant d’enregistrer. Dans la vue enfant, la prochaine tâche ressort et les étapes à cocher apparaissent juste en dessous.
-
-Créez un espace distinct pour chaque enfant. Définissez des routines récurrentes, des tâches individuelles ou partagées, des responsabilités en rotation, des modèles de tâches, des sous-tâches et des rappels. Suivez la progression de chacun sans multiplier les listes dispersées.
-
-<p align="center"><a href="docs/screenshots/parent-dashboard-fr.png"><img src="docs/screenshots/parent-dashboard-fr.png" width="100%" alt="Tableau de bord parent et progression quotidienne"></a></p>
-
-| Au quotidien sur mobile (EN) | Encourager l'autonomie (EN) |
-|:---:|:---:|
-| <a href="docs/screenshots/parent-mobile-dark.png"><img src="docs/screenshots/parent-mobile-dark.png" width="240" alt="Tableau de bord mobile de deux enfants en thème sombre"></a> | <a href="docs/screenshots/parent-rewards.png"><img src="docs/screenshots/parent-rewards.png" width="440" alt="Gestion des récompenses personnelles par le parent"></a> |
-| Consultez la journée familiale sur votre téléphone. | Gérez les objectifs et récompenses facultatifs. |
-
-### Un agenda pour toute la famille
-
-Regroupez cours, sport, rendez-vous, vacances et stages. Passez de la vue jour à la semaine, au mois ou à l'année, ou consultez l'agenda commun aux enfants. Filtrez par enfant ou par foyer, repérez les chevauchements et déclarez les trajets communs. Modifiez, annulez ou rétablissez une occurrence sans recréer toute la série récurrente. Créez des événements pour plusieurs enfants à la fois, puis sélectionnez des séjours dans l’agenda familial pour modifier leurs horaires individuels ou archiver ensemble des séries entières.
-
-<p align="center"><a href="docs/screenshots/family-calendar-fr.png"><img src="docs/screenshots/family-calendar-fr.png" width="600" alt="Agenda familial : simultanéité et conflits, filtres par enfant"></a></p>
-<p align="center"><em>Agenda de plusieurs enfants, avec détection des chevauchements. Cliquez pour agrandir.</em></p>
-
-[Voir aussi l'agenda mensuel (illustration en anglais)](docs/screenshots/parent-calendar.png).
-
-### Ne rien oublier dans son sac
-
-Créez des listes de matériel réutilisables pour l'école, la piscine, le football, les week-ends ou les changements de maison. Définissez les quantités et distinguez les affaires individuelles des affaires partageables. Préparez une checklist indépendante pour chaque activité ou transfert, suivez ce qui a été emporté et réutilisez les modèles. Les parents peuvent autoriser la génération récurrente de listes et consulter leur historique.
-
-<p align="center"><a href="docs/screenshots/transfer-checklist-fr.png"><img src="docs/screenshots/transfer-checklist-fr.png" width="580" alt="Prévisualisation du matériel à préparer pour un changement de foyer"></a></p>
-
-### Un enfant, deux maisons
-
-KidOnTrack est pensé pour les familles en garde alternée. Définissez les foyers, les périodes de garde récurrentes, les vacances scolaires, les exceptions et les changements de maison. Adaptez les tâches et routines au foyer concerné, préparez les affaires à transférer et consultez l'historique de garde. Les coparents peuvent disposer d'un accès limité aux enfants et foyers qu'ils sont autorisés à gérer.
-
-<p align="center"><a href="docs/screenshots/custody-review-fr.png"><img src="docs/screenshots/custody-review-fr.png" width="580" alt="Prévisualisation d'une période de garde avant validation"></a></p>
-
-### Importer un horaire scolaire
-
-Utilisez la reconnaissance locale de documents et d'images (OCR), ou importez des données d'horaire structurées. Relisez et corrigez les cours reconnus avant de les ajouter à l'agenda de l'enfant. Associez le matériel à chaque matière et retrouvez devoirs, examens et vacances scolaires avec les autres activités.
-
-| Reconnaissance de documents (EN) | Relecture avant import (EN) |
-|:---:|:---:|
-| <a href="docs/screenshots/parent-ocr.png"><img src="docs/screenshots/parent-ocr.png" width="400" alt="Reconnaissance locale d'un document numérisé"></a> | <a href="docs/screenshots/parent-timetable.png"><img src="docs/screenshots/parent-timetable.png" width="400" alt="Aperçu des cours reconnus avant confirmation"></a> |
-
-[Découvrir la galerie](docs/GALLERY.md#français) · [Voir les fonctionnalités](docs/FEATURES.md#français)
-
-## Votre famille, vos appareils, vos données
-
-KidOnTrack fonctionne sur un serveur que vous contrôlez, sans compte familial hébergé obligatoire. Une interface commune et responsive est conçue pour les téléphones, tablettes et ordinateurs, avec thèmes clair et sombre. Pas de publicité, de cloud obligatoire ni de géolocalisation GPS.
-
-**Pensé pour le hors connexion.** L'application est conçue autour d'un planning glissant de 30 jours. Les actions quotidiennes autorisées, dont les tâches terminées et les validations de matériel, peuvent être conservées sur l'appareil puis synchronisées lorsque le serveur redevient accessible. Les parents peuvent consulter le planning conservé localement, mais les modifications administratives exigent une connexion authentifiée. Les changements en conflit sont conservés pour examen plutôt qu'écrasés silencieusement.
-
-**Respect de la vie privée.** Les comptes et données familiales restent sur votre serveur. Les appareils se connectent en HTTPS avec un certificat de confiance. Les parents disposant des droits complets peuvent exporter une sauvegarde ; protégez les fichiers exportés, car l'export lui-même n'est pas chiffré. La météo, les agendas externes et les notifications push distantes facultatives utilisent leurs services en ligne respectifs. Les rappels locaux et widgets dépendent des possibilités et autorisations de l'appareil.
-
-<p align="center"><a href="docs/screenshots/child-offline.png"><img src="docs/screenshots/child-offline.png" width="300" alt="Exemple d’agenda et de checklist de matériel disponibles hors connexion"></a></p>
-<p align="center"><em>Consulter son agenda et ses affaires hors connexion (illustration en anglais).</em></p>
-
-## Langues disponibles
-
-**4 langues principales :** Français (`fr`), English (`en`), Nederlands (`nl`), Deutsch (`de`).
-
-**30 langues supplémentaires en bêta :** Română (`ro`), Slovenčina (`sk`), Slovenščina (`sl`), Svenska (`sv`), Eesti (`et`), Suomi (`fi`), Hrvatski (`hr`), Magyar (`hu`), Italiano (`it`), Latviešu (`lv`), Lietuvių (`lt`), Polski (`pl`), Português (`pt`), Malti (`mt`), Български (`bg`), Čeština (`cs`), Dansk (`da`), Ελληνικά (`el`), Español (`es`), Bosanski (`bs`), Català (`ca`), Lëtzebuergesch (`lb`), Македонски (`mk`), Українська (`uk`), Galego (`gl`), Norsk (`no`), Русский (`ru`), Shqip (`sq`), Српски (`sr`), Türkçe (`tr`).
-
-Chaque membre de la famille peut choisir la langue de son interface. Les traductions bêta peuvent afficher certains textes en anglais.
-
-## Comment commencer
-
-<p align="center"><img src="docs/branding/kidontrack-app-icon.jpg" width="96" alt="Icône de l'application KidOnTrack"></p>
-
-Choisissez un serveur local pour la famille et connectez-y les appareils des enfants et des parents. La première version est en préparation pour les plateformes suivantes :
-
-| Serveur | Client |
+| Âge indicatif | Ce que voit votre enfant |
 |---|---|
-| NAS Synology et QNAP | Navigateur / application web installable (PWA) |
-| Linux / Docker (AMD64) | Application native Android ou PWA |
-| Raspberry Pi 64 bits (ARM64) | iPhone / iPad : PWA via Safari |
-| PC Windows | Client natif Windows ou application web |
+| **5–7 ans** | Une grande image et un bouton **Terminer** pour la tâche en cours. |
+| **8–11 ans** | Des étapes numérotées pour savoir quoi faire maintenant et ensuite. |
+| **12–15 ans** | Des repères de couleur pour le matin, l’après-école et le soir. |
+| **16–18 ans** | Un planning compact avec les horaires en première colonne. |
 
-**Qu'est-ce qu'une PWA ?** Une Progressive Web App est une application web installable depuis un navigateur compatible sur l'écran d'accueil ou le bureau. Sur iPhone ou iPad, ouvrez l'adresse HTTPS de confiance de votre serveur familial dans Safari, choisissez Partager → Ajouter à l'écran d'accueil, puis ouvrez l'application installée et associez l'appareil. Aucun téléchargement depuis l'App Store n'est nécessaire. Après une première configuration et une synchronisation réussies en ligne, l'application est conçue pour fonctionner hors connexion dans la fenêtre de planning conservée localement. Le stockage, l'activité en arrière-plan et les notifications web dépendent du navigateur et du système ; la livraison en arrière-plan n'est pas garantie.
+## Commencez par un seul matin
 
-**Quelle application installer ?** Les clients natifs Android et Windows sont en préparation. Sur iPhone et iPad, utilisez l'application web installée depuis Safari ; les widgets et rappels locaux natifs Apple ne font pas partie de cette version. La qualification des appareils se poursuit. Les installateurs et plateformes pris en charge seront confirmés sur la [page des versions](https://github.com/Cheetah350/KidOnTrack/releases).
+1. Ouvrez **Configurer ma famille** sur le tableau de bord ou dans **Paramètres**. Créez un compte pour votre enfant et choisissez sa présentation.
+2. Gardez la routine du matin et ajoutez une première tâche, par exemple *Préparer mon cartable*. Vous pourrez y joindre une liste avec la gourde, la trousse et le cahier.
+3. Associez son appareil si vous le souhaitez. Regardez la semaine ensemble et ajustez la routine après quelques jours.
 
-[Vue d'ensemble de l'installation](docs/INSTALL.md) · [Guide HTTPS local](docs/LOCAL-HTTPS.md) · [Applications natives](mobile/README.md)
+<p align="center">
+  <a href="docs/screenshots/family/guide-fr.png"><img src="docs/screenshots/family/guide-fr.png" width="48%" alt="Étape 2 du guide pour configurer un deuxième foyer si besoin"></a>
+  <a href="docs/screenshots/family/family-fr.png"><img src="docs/screenshots/family/family-fr.png" width="48%" alt="Tableau de bord avec les tâches d’Alex et de Lou"></a>
+</p>
 
-<sub>Captures réelles avec comptes fictifs. Les vues principales sont en français ; les illustrations complémentaires signalées EN sont en anglais. Certains textes d'exemple saisis librement ne sont pas traduits.</sub>
+<p align="center"><em>L’assistant de configuration et le tableau de bord des parents. Cliquez sur une image pour l’agrandir.</em></p>
 
-## Licence
+## Une semaine à plusieurs
 
-KidOnTrack est distribué sous la [GNU Affero General Public License, version 3 (AGPL-3.0-only)](LICENSE). Vous pouvez l'utiliser, l'étudier, le modifier et le redistribuer dans les conditions de cette licence, notamment l'obligation de mise à disposition du code source correspondant pour les versions modifiées accessibles par réseau. Les composants tiers conservent leurs licences respectives ; voir les [notices tierces](THIRD-PARTY-NOTICES.md).
+Alex a cours de maths lundi et Lou a piano à 16 h. Affichez les deux enfants ensemble pour repérer les horaires qui se chevauchent, ou sélectionnez un prénom pour suivre une seule journée.
 
-[Documentation du projet](docs/TECHNICAL-OVERVIEW.md)
+<p align="center">
+  <a href="docs/screenshots/family/week-fr.png"><img src="docs/screenshots/family/week-fr.png" width="100%" alt="Cours et activités d’Alex et de Lou sur la même semaine"></a>
+</p>
+
+**École et loisirs.** Ajoutez les cours, les devoirs et les entraînements. Prévoyez le temps de préparation et de trajet. Une liste réutilisable permet de vérifier le sac de piscine chaque semaine.
+
+**Deux maisons.** Si votre enfant change de foyer, indiquez où il dort et ce qu’il emporte. Les routines peuvent varier selon la maison, les vacances et les exceptions à la garde habituelle.
+
+## Sur le téléphone de chacun
+
+<p align="center">
+  <a href="docs/screenshots/family/family-mobile-fr.png"><img src="docs/screenshots/family/family-mobile-fr.png" width="31%" alt="Les tâches des deux enfants sur un téléphone"></a>
+  <a href="docs/screenshots/family/focus-fr.png"><img src="docs/screenshots/family/focus-fr.png" width="31%" alt="Mode focus avec une seule tâche à faire"></a>
+  <a href="docs/screenshots/family/night-fr.png"><img src="docs/screenshots/family/night-fr.png" width="31%" alt="La journée en mode sombre"></a>
+</p>
+
+<p align="center"><em>Vue parent · Mode focus pour une seule tâche · Mode sombre</em></p>
+
+**En déplacement**, un appareil déjà associé et synchronisé peut afficher les jours enregistrés et garder les tâches cochées jusqu’au retour de la connexion. Les réglages de la famille demandent une connexion au serveur de la maison.
+
+**Chacun sa langue.** Le français, l’anglais, le néerlandais et l’allemand sont les quatre langues principales. Les 30 autres sont en bêta et certains textes peuvent apparaître en anglais.
+
+<details>
+<summary>Voir la connexion, la vue classique et le mode hors connexion</summary>
+
+<p align="center">
+  <a href="docs/screenshots/family/welcome-fr.png"><img src="docs/screenshots/family/welcome-fr.png" width="31%" alt="Choix de la langue sur la page de connexion"></a>
+  <a href="docs/screenshots/family/age-default-fr.png"><img src="docs/screenshots/family/age-default-fr.png" width="31%" alt="Présentation classique des routines"></a>
+  <a href="docs/screenshots/family/offline-fr.png"><img src="docs/screenshots/family/offline-fr.png" width="31%" alt="Tâches consultables et modifiables quand la connexion est coupée"></a>
+</p>
+
+</details>
+
+## Ce qu’il faut à la maison
+
+- Un appareil qui reste allumé pour héberger KidOnTrack, par exemple un PC Windows, un NAS Synology ou QNAP, un ordinateur Linux avec Docker ou un Raspberry Pi 64 bits.
+- Un téléphone, une tablette ou un ordinateur avec un navigateur récent. Sur iPhone et iPad, l’application web s’ajoute à l’écran d’accueil depuis Safari.
+- Une adresse locale en HTTPS reconnue par chaque appareil. Une fois la configuration terminée, les routines de base fonctionnent sans Internet.
+
+[Guide d’installation](docs/INSTALL.md) · [Connexion sécurisée](docs/LOCAL-HTTPS.md) · [Galerie](docs/GALLERY.md#français) · [Licence AGPL 3.0](LICENSE)
+
+<sub>Captures de l’application avec une famille fictive. Les appareils visés restent à valider en conditions réelles.</sub>
