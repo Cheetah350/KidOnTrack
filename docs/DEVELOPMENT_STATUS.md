@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Récupération du SPK.** Après `46cdf51`, la recette AMD64 conserve une copie du paquet Synology contrôlé et sa somme SHA-256 dans un artefact séparé. [Accès au paquet de test](INSTALL-SYNOLOGY.md). La validation sur DSM et la signature restent ouvertes.
+
 **RC1 · Installation familiale.** Après `7ba72aa`, intégration des assistants et générateurs, du premier compte protégé, de la maintenance et des [guides illustrés](INSTALL.md). [Matrice et limites](RC1-CAMPAIGN.md). Les paquets de développement ne sont ni signés pour la production ni qualifiés sur le matériel des familles.
 
 **RC1 · Expérience familiale.** À partir de `fcd1145`, le propriétaire a levé le gel fonctionnel. Choix de présentation par compte, sept étapes de configuration et navigation responsive intégrés. [Journal et essais](RC1-CAMPAIGN.md#campagne-famille). La validation sur appareils physiques, H02-01, les revues humaines, les droits et les signatures restent ouverts. Aucune publication.

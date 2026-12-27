@@ -171,6 +171,16 @@ jobs:
           path: ${{ runner.temp }}/KidOnTrack-RC1-refresh-amd64.zip
           retention-days: 7
           if-no-files-found: error
+      - name: Retain verified unsigned Synology package for isolated testing
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kidontrack-rc1-synology-dsm7-x64-test
+          path: |
+            ${{ runner.temp }}/synology-test/KidOnTrack-RC1-DSM7-x64-test.spk
+            ${{ runner.temp }}/synology-test/SHA256SUMS
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
   android:
     if: github.ref == 'refs/heads/release/v0.9RC1'
     runs-on: ubuntu-latest

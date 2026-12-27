@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Synology.** Le contrôle AMD64 conserve le paquet de test DSM 7 et son empreinte pendant sept jours dans GitHub Actions.
+
 **RC1 · Installation.** Assistant Windows à trois choix, paquet de développement Synology et paquets Debian AMD64/ARM64. Création guidée du premier parent sur Linux, Docker et DSM. Diagnostic dans les paramètres, renouvellement du certificat Linux, sauvegarde et reprise sur copie. Guides illustrés français et anglais. Aucune migration de schéma ni activation automatique sur une famille existante.
 
 **RC1 · Familles.** Navigation latérale sur ordinateur et accès en bas d’écran sur téléphone, accueil de première utilisation, guide facultatif en sept étapes, présentation des journées par enfant, agenda familial et illustrations locales. Nouveaux textes dans les 34 langues. README anglais et français destinés aux parents, avec 28 captures de la [galerie](docs/GALLERY.md). [Qualification](docs/RC1-CAMPAIGN.md#campagne-famille).

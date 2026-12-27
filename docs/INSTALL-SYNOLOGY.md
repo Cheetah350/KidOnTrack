@@ -4,6 +4,8 @@
 
 **Recette uniquement.** Le paquet de développement `.spk` vise DSM 7 sur processeur Intel ou AMD 64 bits. Il n’est pas signé. Il n’a pas encore été essayé sur un NAS physique. Les essais utilisent exclusivement des données fictives. Les étapes ci-dessous ne constituent pas une autorisation d’installation en production.
 
+**Téléchargement de test.** Connecte-toi à GitHub, ouvre [KidOnTrack checks](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml) et sélectionne l’exécution réussie du commit RC1 à tester. Dans **Artifacts**, télécharge `kidontrack-rc1-synology-dsm7-x64-test` sous sept jours. Extrais le ZIP sur ton ordinateur. Vérifie le SHA-256 du fichier `.spk` avec `SHA256SUMS`. Cette somme détecte une erreur de transfert et ne remplace pas une signature. Dans DSM, sélectionne uniquement le fichier `.spk`.
+
 1. Demande à la personne qui gère ton NAS de préparer Docker ou Container Manager et une adresse HTTPS privée avec un certificat reconnu sur tous les appareils. Le proxy doit conserver le nom d’hôte et joindre `127.0.0.1:8088` sur le NAS. Le port 8088 doit être libre. N’ouvre aucun port sur Internet.
 2. Sur un NAS de test autorisé, vérifie la provenance et l’empreinte du paquet avant de l’ouvrir dans **Centre de paquets → Installation manuelle**. Si DSM refuse la signature ou les droits demandés, arrête-toi. Conserve les protections de DSM. L’installation manuelle par image ci-dessous reste une voie distincte.
 3. Pour une nouvelle famille, laisse la case de reprise décochée. Saisis l’adresse HTTPS exacte en minuscules, sans barre finale, chemin ni port 443 explicite. Choisis avec un gestionnaire de mots de passe un **code temporaire unique** de 20 à 128 caractères ASCII imprimables, sans espace. Confirme-le. Utilise un code différent du mot de passe du NAS et de ton futur mot de passe parent.
@@ -15,6 +17,8 @@ Le paquet garde les données en cas de désinstallation. Pour les retrouver, sé
 ## Guided installation for families
 
 **Test use only.** The unsigned development SPK targets DSM 7 on Intel/AMD x86-64. Physical acceptance is pending. Use a disposable NAS and synthetic data.
+
+**Test download.** Sign in to GitHub and open the successful [KidOnTrack checks](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml) run for the RC1 commit under test. Under **Artifacts**, download `kidontrack-rc1-synology-dsm7-x64-test` within seven days. Extract the ZIP on your computer. Compare the SPK digest with `SHA256SUMS` to detect transfer errors. This does not establish signing trust. Select only the `.spk` in DSM.
 
 1. Have the administrator prepare Docker or Container Manager and a private, trusted HTTPS address. Forward the original Host to the free local endpoint `127.0.0.1:8088`. Keep WAN ports closed.
 2. Verify provenance and package hash independently, then use **Package Center → Manual Install**. Stop if DSM rejects the package or privileges. Keep all DSM protections enabled.
