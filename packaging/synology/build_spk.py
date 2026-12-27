@@ -1,0 +1,121 @@
+"""Reproducible, unsigned DSM 7 development package from an authenticated RC1 kit."""
+import argparse
+import gzip
+import hashlib
+import io
+import json
+import os
+import runpy
+from pathlib import Path
+import re
+import shutil
+import tarfile
+import tempfile
+
+
+HERE = Path(__file__).resolve().parent
+IMAGE = 'kidontrack-v0.9RC1-amd64.tar'
+REQUIRED = {IMAGE, 'COMMIT.txt', 'IMAGE-ID.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'KidOnTrack-source.zip'}
+HOOKS = ('preinst', 'postinst', 'preupgrade', 'postupgrade', 'preuninst', 'postuninst', 'start-stop-status')
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def stage(kit, commit, expected, root):
+    if not re.fullmatch('[0-9a-f]{40}', commit) or not re.fullmatch('[0-9a-f]{64}', expected):
+        raise ValueError('Expected an exact commit and an independent kit SHA-256')
+    # Pin a private copy before parsing. Use the same Docker layer, config,
+    # revision, source-licence and checksum gate as the Linux installer.
+    private = root.parent / 'input.zip'
+    shutil.copyfile(kit, private)
+    if digest(private) != expected:
+        raise ValueError('Unexpected kit digest')
+    linux = runpy.run_path(str(HERE.parent / 'linux/build_deb.py'))
+    linux['stage_kit'](private, root, 'amd64', commit)
+    (root / 'KIT-SHA256.txt').write_text(expected + '\n', encoding='ascii')
+
+
+def pack(stream, entries):
+    with tarfile.open(fileobj=stream, mode='w|', format=tarfile.USTAR_FORMAT) as tar:
+        for name, value in sorted(entries.items()):
+            info = tarfile.TarInfo(name)
+            info.mode = 0o755 if name.startswith('scripts/') or name == 'maintenance' else 0o644
+            with (value.open('rb') if isinstance(value, Path) else io.BytesIO(value)) as source:
+                info.size = source.seek(0, 2)
+                source.seek(0)
+                tar.addfile(info, source)
+
+
+def wizard(fr):
+    def field(name, label, password=False):
+        item = {'type': 'password' if password else 'textfield', 'subitems': [
+            {'key': name, 'desc': label, 'validator': {'allowBlank': False}}]}
+        return item
+    items = [
+        {'type': 'multiselect', 'subitems': [
+            {'key': 'wizard_reuse', 'desc': 'Réutiliser les données conservées après désinstallation' if fr
+             else 'Reuse retained data after uninstall', 'defaultValue': False}]},
+        field('wizard_origin', 'Adresse HTTPS privée, sans / final' if fr else 'Private HTTPS address, no trailing slash'),
+        field('wizard_code', 'Code temporaire' if fr else 'Temporary code', True),
+        field('wizard_repeat', 'Confirmer le code' if fr else 'Repeat code', True)]
+    help_text = ('Préparez le proxy privé vers 127.0.0.1:8088. Choisissez un code unique de 20 à 128 caractères ASCII sans espace. '
+                 'Ouvrez votre adresse HTTPS suivie de /#setup sous 24 h. En cas de reprise, le code saisi est ignoré.' if fr else
+                 'Set up the private proxy to 127.0.0.1:8088. Choose a unique 20–128 character ASCII code without spaces. '
+                 'Open your HTTPS address followed by /#setup within 24 hours. On reuse, the new code is ignored.')
+    return json.dumps([{'step_title': 'KidOnTrack', 'items': [{'type': 'description', 'desc': help_text}, *items]}],
+                      ensure_ascii=False, indent=2).encode()
+
+
+def build(kit, commit, kit_sha256, output, build):
+    if not 1 <= build <= 65535:
+        raise ValueError('Invalid DSM build number')
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(output)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        root = Path(tmp) / 'payload'
+        stage(kit, commit, kit_sha256, root)
+        script = (HERE / 'lifecycle.sh').read_bytes()
+        (root / 'maintenance').write_bytes(script)
+        shutil.copyfile(HERE.parents[1] / 'docs/INSTALL-SYNOLOGY.md', root / 'INSTALL-SYNOLOGY.md')
+        payload = Path(tmp) / 'package.tgz'
+        with payload.open('xb') as stream, gzip.GzipFile(filename='', mode='wb', fileobj=stream,
+                                                       compresslevel=1, mtime=0) as zipped:
+            pack(zipped, {f.relative_to(root).as_posix(): f for f in root.rglob('*') if f.is_file()})
+        info = f'''package="KidOnTrack"
+version="0.9.0-{build}"
+displayname="KidOnTrack RC1"
+description="Private family planning. Unsigned development package. Requires local Docker and private HTTPS."
+description_fre="Planning familial privé. Paquet de développement non signé. Docker local et HTTPS privé requis."
+arch="x86_64"
+maintainer="KidOnTrack"
+os_min_ver="7.0-40000"
+startable="yes"
+thirdparty="yes"
+license="AGPL-3.0-only"
+'''
+        entries = {
+            'INFO': info.encode(), 'package.tgz': payload,
+            'PACKAGE_ICON.PNG': HERE / 'icon-72.png', 'PACKAGE_ICON_256.PNG': HERE / 'icon-256.png',
+            'conf/privilege': b'{"defaults":{"run-as":"root"}}\n',
+            'WIZARD_UIFILES/install_uifile': wizard(False),
+            'WIZARD_UIFILES/install_uifile_fre': wizard(True),
+            **{'scripts/' + name: script for name in HOOKS}}
+        ready = Path(tmp) / 'ready.spk'
+        with ready.open('xb') as stream:
+            pack(stream, entries)
+        os.link(ready, output)
+    return digest(output)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--kit', required=True, type=Path)
+    parser.add_argument('--commit', required=True)
+    parser.add_argument('--kit-sha256', required=True)
+    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--build', type=int, default=1)
+    args = parser.parse_args()
+    print(build(**vars(args)), args.output)
