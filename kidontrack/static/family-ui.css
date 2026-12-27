@@ -302,7 +302,7 @@ body .day-overview .day-progress>.row:first-child,body.child-mode .day-overview 
 
 /* Keep dismissal within reach before the keyboard opens on a phone. */
 .editor-title {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-.editor-title h2 {min-width:0;flex:1 1 8rem;margin:0;overflow-wrap:anywhere}
+.editor-title h2 {min-width:0;flex:1 1 8rem;margin:0;overflow-wrap:anywhere;text-wrap:balance}
 .editor-title #cancel {max-width:100%;min-height:44px;margin-inline-start:auto}
 
 .stay-child {margin:0;font-weight:650}

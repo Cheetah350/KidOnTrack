@@ -36,7 +36,9 @@ If you already have accounts, sign in as usual. Keep existing folders if setup s
 
 Connect both devices to home Wi-Fi. Use the QR scanner in the native Android or iOS test client for a compatible server. The web app remains a fallback. Only after [checking certificate trust](LOCAL-HTTPS.md), open the HTTPS address in the browser. On iOS use Safari → Share → Add to Home Screen.
 
-In **Devices**, choose the child and generate a one-time invitation. Use the link or QR on the intended device and check the child’s name. On iPhone and iPad, complete pairing inside the installed app. A parent uses a separate parent invitation. Finish the first sync online. Revoke a lost device in **Devices**.
+In **Devices**, choose the child and generate a one-time invitation. Use the link or QR on the intended device and check the child’s name. On iPhone and iPad, complete pairing inside the installed app. A parent uses a separate parent invitation. Finish the first sync online.
+
+**To disconnect a device**, open **Devices → Connected devices** while online. Choose **Revoke** on the correct row. Check the name and device, then confirm. The row should disappear. If no prompt opens, assume access is still active. Use a browser that already trusts the server certificate. The server blocks further requests from that session. An offline tablet may still display saved information until it reconnects.
 
 ## Français
 
@@ -74,4 +76,6 @@ Si vous avez déjà des comptes, connectez-vous comme d’habitude. En cas d’i
 
 Connectez les deux appareils au Wi-Fi familial. Utilisez le lecteur QR du client natif Android ou iOS de test sur un serveur compatible. En dépannage, après [vérification du certificat](LOCAL-HTTPS.md), ouvrez l’adresse HTTPS dans le navigateur. Sur iOS, utilisez Safari puis **Partager → Sur l’écran d’accueil**.
 
-Dans **Appareils**, sélectionnez l’enfant puis générez une invitation à usage unique. Utilisez le lien ou le QR sur l’appareil prévu. Vérifiez le prénom affiché. Sur iPhone et iPad, terminez l’association dans l’application installée. Pour un parent, utilisez l’invitation parent distincte. Laissez la première synchronisation se terminer en ligne. En cas de perte, révoquez l’appareil dans **Appareils**.
+Dans **Appareils**, sélectionnez l’enfant puis générez une invitation à usage unique. Utilisez le lien ou le QR sur l’appareil prévu. Vérifiez le prénom affiché. Sur iPhone et iPad, terminez l’association dans l’application installée. Pour un parent, utilisez l’invitation parent distincte. Laissez la première synchronisation se terminer en ligne.
+
+**Pour déconnecter une tablette**, ouvrez **Appareils → Appareils connectés** en ligne. Touchez **Révoquer** sur la ligne voulue. Vérifiez le prénom et l’appareil, puis confirmez. La ligne doit disparaître. Si aucune confirmation ne s’ouvre, considérez que l’accès reste actif. Utilisez un navigateur qui reconnaît déjà le certificat du serveur. Le serveur bloque les nouvelles requêtes de cette session. Une tablette hors ligne peut encore afficher des informations enregistrées jusqu’à sa reconnexion.

@@ -40,7 +40,7 @@ Use the ages as a guide. In **Accounts**, choose **Edit** and select a **Day vie
 
 1. Open **Set up my family** on the dashboard or in **Settings**. Add your child’s account and choose a day view.
 2. Keep the morning routine and add one task, such as *Pack my school bag*. You can add a checklist for the water bottle, pencil case and notebook.
-3. Link your child’s device if you wish. Look at the week together and adjust the routine after a few days.
+3. Use **Devices** to [pair a tablet or revoke its access](docs/INSTALL.md#add-a-device). Look at the week together and adjust the routine after a few days.
 
 <p align="center">
   <a href="docs/screenshots/family/guide-en.png"><img src="docs/screenshots/family/guide-en.png" width="48%" alt="Step two of the guide offers to add another home"></a>

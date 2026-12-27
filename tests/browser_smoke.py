@@ -3,6 +3,80 @@ import os, tempfile, subprocess, sys, time, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+def check_device_revocation(browser, child, errors):
+    # Embedded clients can silently dismiss window.confirm. Use the real
+    # online API and a second cookie jar to observe loss of access.
+    base = 'http://127.0.0.1:18776'
+    session = next(d for d in child.request.get(base + '/api/devices').json() if d['current'])
+    second = browser.new_context()
+    login = second.request.post(base + '/api/login', headers={'X-KidOnTrack': '1'},
+                                data={'username': 'alex', 'password': 'child-secret-123',
+                                      'device_name': session['device_name']})
+    assert login.status == 200
+    parent = browser.new_page(locale='fr-BE', viewport={'width': 360, 'height': 740},
+                              service_workers='block')
+    parent.on('pageerror', lambda e: errors.append(str(e)))
+    parent.add_init_script('window.confirm = () => false')
+    parent.goto(child.url.split('#')[0])
+    parent.locator('#username').fill('admin')
+    parent.locator('#password').fill('parent-secret-123')
+    parent.locator('#login button').click()
+    parent.locator('#nav-more').click()
+    parent.get_by_role('link', name='Appareils', exact=True).click()
+    siblings = parent.locator('.task.row').filter(has_text='Alex')
+    revoke = parent.locator('[data-revoke="' + session['device_id'] + '"]')
+    row = siblings.filter(has=revoke)
+    revoke.wait_for()
+    assert len(set(siblings.locator('h3').all_inner_texts())) == 2
+    target = '/api/devices/' + session['device_id']
+    writes = []
+    parent.on('request', lambda r: writes.append(r.url) if r.method == 'DELETE' else None)
+    revoke.click()
+    dialog = parent.get_by_role('dialog', name='Révoquer cette session ?')
+    dialog.wait_for(timeout=4000)
+    assert 'Alex' in dialog.inner_text() and row.locator('h3').inner_text() in dialog.inner_text()
+    assert dialog.locator('#cancel').evaluate('(b) => b === document.activeElement')
+    assert dialog.evaluate('(d) => d.scrollWidth <= d.clientWidth')
+    if os.getenv('SCREEN_DIR'):
+        parent.screenshot(path=os.path.join(os.environ['SCREEN_DIR'],'KidOnTrack-revoke.png'))
+    dialog.get_by_role('button', name='Annuler').click()
+    dialog.wait_for(state='hidden')
+    assert not writes
+    assert child.request.get(base + '/api/me').status == 200
+    revoke.click()
+    confirm = dialog.get_by_role('button', name='Révoquer', exact=True)
+    # A refused request must not remove the row or report success.
+    pending = []
+    parent.route('**' + target, lambda route: pending.append(route), times=1)
+    with parent.expect_request('**' + target):
+        confirm.click()
+    assert confirm.is_disabled() and dialog.locator('#cancel').is_disabled()
+    parent.keyboard.press('Escape')
+    assert dialog.is_visible()
+    pending[0].fulfill(status=403, json={'detail': 'Accès interdit'})
+    dialog.get_by_text('Accès interdit', exact=True).wait_for()
+    assert dialog.locator('#cancel').is_enabled()
+    assert row.is_visible() and child.request.get(base + '/api/me').status == 200
+    assert writes == [base + target]
+    writes.clear()
+    confirm.click()
+    row.wait_for(state='detached')
+    assert writes == [base + target]
+    assert child.request.get(base + '/api/me').status == 401
+    child.reload()
+    child.locator('#login').wait_for()
+    assert parent.request.get(base + '/api/me').status == 200
+    assert second.request.get(base + '/api/me').status == 200
+    second.close()
+    parent.locator('.task.row').filter(has_text='Cet appareil').locator('[data-revoke]').click()
+    assert 'Cet appareil' in dialog.inner_text()
+    confirm.click()
+    parent.locator('#login').wait_for()
+    assert parent.request.get(base + '/api/me').status == 401
+    parent.close()
+    print('Mobile device revocation PASS (cancel, refusal, same-name sessions, current device)')
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         env=dict(os.environ,MYROUTINE_DATA=tmp,MYROUTINE_SECURE_COOKIE='false',PYTHONPATH=str(Path(__file__).resolve().parents[1]))
@@ -38,6 +112,7 @@ def main():
                 p.get_by_role('button',name='Déconnexion').click();p.get_by_label('Identifiant').fill('alex');p.get_by_label('Mot de passe').fill('child-secret-123');p.get_by_role('button',name='Se connecter').click();p.get_by_role('heading',name='Bonjour Alex').wait_for();p.set_viewport_size({'width':390,'height':844});p.get_by_role('heading',name='Préparer mon cartable').wait_for();assert not p.get_by_role('link',name='Comptes').count()
                 if os.getenv('SCREEN_DIR'):p.screenshot(path=os.path.join(os.environ['SCREEN_DIR'],'KidOnTrack-enfant.png'),full_page=True)
                 p.get_by_role('button',name='Terminer : Préparer mon cartable').click();p.get_by_role('button',name='Annuler : Préparer mon cartable').wait_for();p.reload();p.get_by_role('button',name='Annuler : Préparer mon cartable').wait_for();assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                check_device_revocation(browser, p, errors)
                 assert not errors,errors;browser.close();print('Browser smoke test: PASS (desktop, mobile, admin CRUD, child completion, reload)')
         finally:server.terminate();server.wait(timeout=10)
 if __name__=='__main__':

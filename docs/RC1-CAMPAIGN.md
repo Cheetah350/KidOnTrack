@@ -1,5 +1,11 @@
 # Journal de qualification RC1
 
+## UX-FAM-04 · Déconnexion d’un appareil
+
+Le bouton de la version Android en essai pouvait rester sans effet. Dans Chromium, avec `window.confirm` qui renvoie faux comme en l’absence de gestionnaire de dialogue dans une vue intégrée, aucun envoi ne partait. Le nouveau dialogue commun reprend les libellés existants, sélectionne « Annuler » par défaut et conserve les contrôles de session et de connexion du formulaire. Le serveur reste seul responsable des droits. Les autres actions utilisant encore `window.confirm` restent à vérifier séparément.
+
+Recette sur données fictives avec `python tests/browser_smoke.py`. Vérifier l’annulation avant envoi, le refus simulé et la nouvelle tentative, la révocation d’une seule session enfant parmi deux du même nom, puis celle du parent lui-même. Les essais Chromium à 360 px et le contrôle complémentaire à 320 px ont réussi, y compris le retour à l’écran de connexion au rechargement. Le contrôle complémentaire simule l’identification du navigateur Android, une perte de connexion du parent et deux dates identiques. La suite locale a réussi pendant le développement (1 207 tests Python et contrôles JavaScript). Les 45 contrôles ciblés et les essais navigateur ont été rejoués après les ajustements visuels. Une révocation ne garantit pas l’effacement à distance sur un appareil hors ligne. À reprendre sur Android physique à la prochaine compilation autorisée.
+
 ## Suivi du contrôle de `c1cabbf`
 
 Le test isolé de la vue Demain ne chargeait pas le formatage de date utilisé dans l’application. Celui de la durée de vie du formulaire isolait le formulaire de ses aides de saisie. Les deux tests chargent désormais ces fonctions réelles et vérifient en plus la date traduite et le branchement de la validation. Le parcours dans Chromium et WebKit et la recette du paquet extrait ont réussi sur ce premier commit. Le contrôle Android API 35 a échoué pendant l’association synthétique de l’enfant. La seconde campagne conserve les exigences et ajoute les statuts HTTP d’une liste fixe de routes, sans corps, paramètres ni identifiants. Le résultat Android doit être vérifié sur cette nouvelle révision.

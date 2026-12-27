@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Appareils.** La confirmation de révocation s’ouvre dans KidOnTrack même si le navigateur intégré ignore les fenêtres de confirmation. Les sessions de même nom sont distinguées par la date de connexion et, si nécessaire, un repère court.
+
 **RC1 · Configuration familiale en cours de recette.** Les séjours se règlent avec deux dates et deux heures. Les vacances scolaires sont proposées à partir du pays et de l’école. La prévisualisation précède l’inscription aux mises à jour hebdomadaires. Les trajets par foyer, répétitions de tâches et images du catalogue disposent de contrôles visuels. L’agenda sépare la fin d’une activité de celle des répétitions. Le premier parent dispose de 24 h pour utiliser une seule fois son code de configuration de 12 caractères minimum.
 
 **RC1 · Connexion locale.** Synology 0.9.0-5 avec HTTPS automatique, carte de connexion File Station et invitations natives par QR. Lecture améliorée sur petits écrans. QR de connexion dans les assistants Windows et Linux pour les nouvelles installations sur réseau privé. Retour du client iOS natif dans RC1. Les anciens serveurs avec proxy conservent leur configuration.

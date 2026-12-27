@@ -40,7 +40,7 @@ Les âges sont des repères. Dans **Comptes**, choisissez **Modifier** puis **Pr
 
 1. Ouvrez **Configurer ma famille** sur le tableau de bord ou dans **Paramètres**. Créez un compte pour votre enfant et choisissez sa présentation.
 2. Gardez la routine du matin et ajoutez une première tâche, par exemple *Préparer mon cartable*. Vous pourrez y joindre une liste avec la gourde, la trousse et le cahier.
-3. Associez son appareil si vous le souhaitez. Regardez la semaine ensemble et ajustez la routine après quelques jours.
+3. Dans **Appareils**, vous pouvez [associer sa tablette ou révoquer son accès](docs/INSTALL.md#ajouter-un-appareil). Regardez la semaine ensemble et ajustez la routine après quelques jours.
 
 <p align="center">
   <a href="docs/screenshots/family/guide-fr.png"><img src="docs/screenshots/family/guide-fr.png" width="48%" alt="Étape 2 du guide pour configurer un deuxième foyer si besoin"></a>
