@@ -138,6 +138,8 @@ def test_render_does_not_pass_credentials_to_the_helper(monkeypatch, tmp_path):
         calls.append(args)
         return SimpleNamespace(stdout='{"origin":"http://localhost:8088"}', returncode=0)
     monkeypatch.setattr(installer.subprocess, 'run', authorize)
+    assert installer.request('install', 'https://example.test/#setup=private', True) == {'error': 'origin'}
+    assert installer.request('restore', '/outside/file', False) == {'error': 'backup'}
     installer.request('install', manager.LOCAL, True)
     installer.request('certificate', 'ignored', True)
     assert calls == [['/usr/bin/pkexec', installer.HELPER, 'install', manager.LOCAL],
@@ -253,3 +255,29 @@ def test_upgrade_preserves_data_and_rolls_back_on_failed_health(local_engine, fa
         assert c.execute('SELECT COUNT(*) FROM sessions').fetchone()[0] == 1
     receipt = json.loads((manager.ROOT / 'current.json').read_text())
     assert receipt['revision'] == (1 if failure else 2)
+
+
+def test_private_https_identity_survives_upgrade(tmp_path, monkeypatch):
+    from kidontrack import db, local_https
+    origin = 'https://192.168.10.25:8443'
+    data, target = tmp_path / 'data', tmp_path / 'candidate'
+    data.mkdir()
+    target.mkdir()
+    monkeypatch.setattr(db, 'DB', data / 'myroutine.sqlite3')
+    monkeypatch.setenv('MYROUTINE_ORIGIN', origin)
+    monkeypatch.setenv('MYROUTINE_SECURE_COOKIE', 'true')
+    fingerprint = local_https.generate()['sha256']
+    script = manager.COPY_TLS.replace('/old/tls', str(data / 'tls')).replace('/app/data/tls', str(target / 'tls'))
+    subprocess.run([sys.executable, '-c', script], check=True)
+    monkeypatch.setattr(db, 'DB', target / 'myroutine.sqlite3')
+    assert hashlib.sha256(local_https.identity()[1]).hexdigest() == fingerprint
+
+
+def test_setup_digest_matches_enrollment_contract(tmp_path, monkeypatch):
+    from kidontrack import db, installation
+    monkeypatch.setattr(db, 'DB', tmp_path / 'myroutine.sqlite3')
+    monkeypatch.setattr(manager.os, 'fchown', lambda *args: None)
+    code = manager.initial_code(tmp_path)
+    assert installation.read_marker() == db.digest(code)
+    with pytest.raises(FileExistsError):
+        manager.initial_code(tmp_path)

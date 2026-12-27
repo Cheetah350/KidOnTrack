@@ -107,18 +107,21 @@ def stage_kit(archive, target, arch, commit):
 def build(args):
     if not re.fullmatch('[1-9][0-9]{0,9}', args.revision):
         raise ValueError('Use a positive decimal revision')
-    if args.ci:
-        if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted' or os.environ.get('GITHUB_SHA') != args.commit:
-            raise ValueError('Only the hosted build may package an unsigned fixture')
-    else:
-        if not (args.public_key and args.signature and args.expected_key_sha256):
-            raise ValueError('Signed kit and independent key pin required')
-        AUTH['verify'](args.kit, args.signature, args.public_key, args.commit,
-                       args.arch, args.expected_key_sha256)
     with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
+        # Keep verification and extraction on the same operator-private bytes.
+        private = Path(tmp) / 'kit.zip'
+        shutil.copyfile(args.kit, private)
+        if args.ci:
+            if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted' or os.environ.get('GITHUB_SHA') != args.commit:
+                raise ValueError('Only the hosted build may package an unsigned fixture')
+        else:
+            if not (args.public_key and args.signature and args.expected_key_sha256):
+                raise ValueError('Signed kit and independent key pin required')
+            AUTH['verify'](private, args.signature, args.public_key, args.commit,
+                           args.arch, args.expected_key_sha256)
         tree = Path(tmp) / 'tree'
         kit = tree / 'usr/share/kidontrack/kit'
-        stage_kit(args.kit, kit, args.arch, args.commit)
+        stage_kit(private, kit, args.arch, args.commit)
         for folder in ('DEBIAN', 'usr/bin', 'usr/lib/kidontrack', 'usr/share/applications',
                        'usr/share/doc/kidontrack', 'usr/share/icons/hicolor/512x512/apps'):
             (tree / folder).mkdir(parents=True, exist_ok=True)

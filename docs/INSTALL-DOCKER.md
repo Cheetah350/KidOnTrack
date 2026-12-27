@@ -15,7 +15,7 @@ See the [desktop and terminal setup guide](INSTALL-LINUX.md) for the candidate A
 
 For a fresh, separate test installation on a compatible AMD64 Linux machine with Docker and Compose installed.
 
-1. [Download the kit](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip) and extract it on the machine that will host KidOnTrack.
+1. Obtain the exact AMD64 kit approved for this test. [Authenticate the complete ZIP](INSTALL-RC1.md) before extraction. No older release archive is assumed to match this candidate.
 2. Arrange a private HTTPS reverse proxy or private VPN HTTPS endpoint forwarding to 127.0.0.1:8088 on the same host. Use a valid, trusted certificate and restrict access to your family. Do not expose the backend directly.
 3. In the extracted directory, run:
 
@@ -33,7 +33,7 @@ The helper does not configure your router, proxy or VPN. If something fails, pre
 
 Pour une nouvelle installation de test sur une machine Linux AMD64 compatible disposant de Docker et Compose.
 
-1. [Télécharger le kit](https://github.com/Cheetah350/KidOnTrack/releases/download/v0.9RC1/KidOnTrack-v0.9RC1-install-amd64.zip) et le décompresser sur la machine qui hébergera KidOnTrack.
+1. Obtenir le kit AMD64 exact autorisé pour le test et [authentifier le ZIP complet](INSTALL-RC1.md) avant extraction. Une ancienne archive ne valide pas ce candidat.
 2. Préparer un proxy HTTPS privé ou un accès HTTPS via VPN redirigeant vers 127.0.0.1:8088 sur la même machine, avec certificat de confiance et accès limité à la famille. Ne pas exposer directement le serveur.
 3. Depuis le dossier décompressé, exécuter :
 

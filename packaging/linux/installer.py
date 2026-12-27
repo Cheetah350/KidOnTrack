@@ -5,6 +5,7 @@ import base64
 import concurrent.futures
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -78,6 +79,13 @@ def approval(action, value):
 
 def request(action, value, graphical):
     # Paths and credentials never go through the privileged interface.
+    # pkexec and sudo may log arguments. Reject pasted invitation links and
+    # credentials here, before the independent checks by the privileged helper.
+    if action in ('install', 'share') and value != LOCAL and not re.fullmatch(
+            r'https://[a-z0-9.-]{1,253}(?::[0-9]{1,5})?', value):
+        return {'error': 'origin'}
+    if action == 'restore' and not re.fullmatch('[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}', value):
+        return {'error': 'backup'}
     elevate = ['/usr/bin/pkexec'] if graphical or not Path('/usr/bin/sudo').exists() else ['/usr/bin/sudo', '--']
     command = [*elevate, HELPER, action]
     if action in ('install', 'share', 'restore'):
