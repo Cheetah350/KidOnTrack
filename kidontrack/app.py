@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.concurrency import run_in_threadpool
 from argon2.exceptions import VerificationError
-from . import db, __version__, backup_chunks, backup_export, backup_staging
+from . import db, __version__, installation, backup_chunks, backup_export, backup_staging
 from .localization import Language
 from .device_sync import session as live_session
 
@@ -589,6 +589,36 @@ def pairing_origin():
     except ValueError:return None
     if not SECURE or p.scheme!='https' or not p.hostname or p.username or p.password or p.path or p.query or p.fragment or (port is not None and not 1<=port<=65535): return None
     return origin
+
+@app.get('/api/installation')
+def installation_status():
+    return {'available': installation.ready(SECURE)}
+
+
+@app.post('/api/installation', status_code=201)
+def first_parent(body: installation.Enrollment, request: Request):
+    return installation.enroll(body, request, SECURE)
+
+
+@app.get('/api/maintenance')
+def maintenance(request: Request, u=Depends(parent)):
+    # Read-only summary. No paths, device names, network addresses or token material.
+    with db.tx() as c:
+        live_session(c, request, u, COOKIE)
+        paired = c.execute("""SELECT count(*) FROM sessions s JOIN users u ON u.id=s.user_id
+                              WHERE u.active=1 AND s.paired=1 AND s.expires_at>?""", (db.now(),)).fetchone()[0]
+        size = c.execute('PRAGMA page_count').fetchone()[0] * c.execute('PRAGMA page_size').fetchone()[0]
+    free = shutil.disk_usage(db.DB.parent).free
+    origin = pairing_origin()
+    local = bool(origin and urlsplit(origin).hostname in ('localhost', '127.0.0.1', '::1'))
+    expires = None
+    if os.getenv('KOT_MANAGED_TLS') == '1':
+        from .local_https import identity
+        expires = identity()[2].not_valid_after_utc.isoformat()
+    return {'version': __version__, 'paired': paired, 'database_bytes': size, 'tls_expires': expires,
+            'free_bytes': free, 'pairing': bool(origin and not local),
+            'checked_at': db.now()}
+
 
 @app.get('/api/config')
 def config(): return {'pairing_enabled':bool(pairing_origin())}

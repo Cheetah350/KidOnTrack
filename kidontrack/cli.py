@@ -9,7 +9,22 @@ def main():
     a=s.add_parser('reset-admin'); a.add_argument('username')
     a=s.add_parser('backup'); a.add_argument('path')
     a=s.add_parser('restore'); a.add_argument('path')
+    a=s.add_parser('setup-code', help='Renew a pending first-installation code')
+    a.add_argument('--generate', action='store_true')
     args=p.parse_args()
+    if args.command=='setup-code':
+        import secrets
+        from .installation import renew
+        code=secrets.token_hex(32) if args.generate else getpass.getpass('Code temporaire (20–128 caractères ASCII sans espace) ')
+        if not args.generate and code != getpass.getpass('Confirmer le code '):
+            p.error('Les codes sont différents.')
+        try:
+            renew(code)
+        except (ValueError, sqlite3.Error, OSError):
+            p.error('Renouvellement impossible. Vérifiez le code et l’installation.')
+        if args.generate:
+            print(code)
+        return
     if args.command in ('init-admin','reset-admin'):
         db.init()
         if not re.fullmatch(r'[A-Za-z0-9_.-]{3,40}',args.username): p.error('Identifiant: 3 à 40 caractères ASCII, chiffres, _ . -')

@@ -15,8 +15,9 @@ COPY LICENSE THIRD-PARTY-NOTICES.md ./
 COPY licenses ./licenses
 LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY kidontrack ./kidontrack
+COPY windows/__init__.py windows/local_tls.py windows/local_endpoint.py ./windows/
 COPY --from=ocr /vendor/tesseract ./kidontrack/static/vendor/tesseract
-RUN chmod a+r /app/LICENSE /app/THIRD-PARTY-NOTICES.md && chmod -R a+rX /app/kidontrack /app/licenses
+RUN chmod a+r /app/LICENSE /app/THIRD-PARTY-NOTICES.md && chmod -R a+rX /app/kidontrack /app/licenses /app/windows
 USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=8s --start-period=30s --retries=3 CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health',timeout=5).close()"
