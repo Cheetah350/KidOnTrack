@@ -1,6 +1,6 @@
 # RC1 continuation — approved branding and hosting
 
-**RC1 · Connexion locale.** Synology 0.9.0-3 avec HTTPS automatique, carte de connexion File Station et invitations natives par QR. Retour du client iOS natif dans RC1. Les anciens serveurs avec proxy conservent leur configuration.
+**RC1 · Connexion locale.** Synology 0.9.0-4 avec HTTPS automatique, carte de connexion File Station et invitations natives par QR. Lecture améliorée sur petits écrans. QR de connexion dans les assistants Windows et Linux pour les nouvelles installations sur réseau privé. Retour du client iOS natif dans RC1. Les anciens serveurs avec proxy conservent leur configuration.
 
 **RC1 · Synology 0.9.0-2.** Correction du refus de privilèges root rencontré avec le premier SPK. Serveur intégré sous le compte DSM du paquet, migration sur copie et contrôle du paquet extrait dans la recette AMD64. [Guide DSM 7](docs/INSTALL-SYNOLOGY.md).
 

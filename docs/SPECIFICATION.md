@@ -4,7 +4,7 @@
 
 | Réf. | Critère d’acceptation | Contrôle associé |
 |---|---|---|
-| LAN-01 | HTTPS local sans service externe, renouvellement des certificats, QR de démarrage distinct des invitations à usage unique. Android et iOS/iPadOS natifs prioritaires en RC1. PWA de secours. | `test_lan_https.py`, `accept_native.py`, appareils physiques |
+| LAN-01 | HTTPS local sur DSM et sur IPv4 privée choisie sous Windows ou Linux, sans service externe, renouvellement des certificats, QR de démarrage distinct des invitations à usage unique. Android et iOS/iPadOS natifs prioritaires en RC1. PWA de secours. | `test_lan_https.py`, `accept_native.py`, appareils physiques |
 | INS-01 | Choisir le serveur, le client ou les deux sur un PC Windows x64. Refuser les collisions et expliquer une installation partielle. | `test_windows_installer.py`, `windows_installer_acceptance.ps1`, essai utilisateur Windows |
 | INS-02 | Pour le SPK DSM 7 x64, vérifier l’image à la construction, utiliser le compte de paquet sans droits système ni accès Docker, activer HTTPS sur une IPv4 privée sans proxy, garder la boucle locale des anciennes installations et migrer sur copie. Conserver le parcours Docker indépendant. Sur Debian AMD64/ARM64, permettre une installation graphique ou en terminal et le passage de localhost au partage privé. | `test_synology_spk.py`, `test_linux_install.py`, `accept_kit.sh`, essais physiques |
 | INS-03 | Créer exactement un premier parent avec un code temporaire, sans secret dans l’adresse. Fermer cette voie après création et conserver les comptes préexistants. | `test_first_installation.py`, `test_guided_docker.py`, `browser_installation.py` |

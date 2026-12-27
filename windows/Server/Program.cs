@@ -246,6 +246,9 @@ sealed class TrayHost : ApplicationContext
         {
             var info = await BackendJson("identity-info");
             var url = info["origin"];
+            using var png = info.TryGetValue("qr_png", out var encoded)
+                ? new MemoryStream(Convert.FromBase64String(encoded)) : null;
+            using var qr = png is null ? null : Image.FromStream(png, false, true);
             using var dialog = new Form { Text = NativeText.Get("server_connection_title"), Width = 580, Height = 210,
                 StartPosition = FormStartPosition.CenterScreen };
             var box = new TextBox { Dock = DockStyle.Top, ReadOnly = true, Text = url };
@@ -254,6 +257,14 @@ sealed class TrayHost : ApplicationContext
             var trust = new Button { Dock = DockStyle.Top, Text = NativeText.Get("server_export_cert"),
                 Enabled = info.ContainsKey("trust"), AutoSize = true };
             trust.Click += (_, _) => { try { ExportTrust(info, dialog); } catch { MessageBox.Show(dialog,NativeText.Get("server_export_failed")); } };
+            if (qr is not null)
+            {
+                dialog.Height = 665;
+                var picture = new PictureBox { Dock = DockStyle.Fill, BackColor = Color.White, Image = qr,
+                    SizeMode = PictureBoxSizeMode.CenterImage, AccessibleName = "KidOnTrack QR" };
+                dialog.Controls.Add(picture);
+                dialog.Controls.Add(new TextBox { Dock = DockStyle.Bottom, ReadOnly = true, Text = info["sha256"] });
+            }
             dialog.Controls.Add(trust); dialog.Controls.Add(copy); dialog.Controls.Add(box);
             dialog.ShowDialog();
         }
@@ -391,9 +402,13 @@ sealed class TrayHost : ApplicationContext
         void ShowEndpoint()
         {
             var readyForSetup = entries["certificate"].TextLength > 0 && entries["key"].TextLength > 0;
-            guidance.Text = NativeText.Format(readyForSetup ? "server_identity_selected" : "server_identity_needed",
+            var auto = addresses.SelectedIndex > 0 && !advanced.Checked;
+            prepare.Visible = !auto;
+            guidance.Text = NativeText.Format(readyForSetup ? "server_identity_selected" :
+                auto ? "server_identity_automatic" : "server_identity_needed",
                 entries["origin"].Text);
         }
+        advanced.CheckedChanged += (_, _) => ShowEndpoint();
         entries["certificate"].TextChanged += (_, _) => ShowEndpoint();
         entries["key"].TextChanged += (_, _) => ShowEndpoint();
         foreach (var key in new[] { "origin", "bind" })
@@ -425,7 +440,8 @@ sealed class TrayHost : ApplicationContext
                 MessageBox.Show(dialog, message, dialog.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 control.Focus();
             }
-            if (entries["certificate"].TextLength == 0 || entries["key"].TextLength == 0)
+            if ((advanced.Checked || addresses.SelectedIndex <= 0) &&
+                (entries["certificate"].TextLength == 0 || entries["key"].TextLength == 0))
                 Reject(prepare, guidance.Text);
             else if (!System.Text.RegularExpressions.Regex.IsMatch(entries["username"].Text, @"^[A-Za-z0-9_.-]{3,40}\z"))
                 Reject(entries["username"], NativeText.Get("server_username_format"));
@@ -465,6 +481,14 @@ sealed class TrayHost : ApplicationContext
         working = true; Update();
         try
         {
+            if (!advanced.Checked && addresses.SelectedIndex > 0 &&
+                (entries["certificate"].TextLength == 0 || entries["key"].TextLength == 0))
+            {
+                var info = await BackendJson("prepare-tls", new() {
+                    ["origin"] = entries["origin"].Text, ["bind"] = entries["bind"].Text });
+                entries["certificate"].Text = info["certificate"];
+                entries["key"].Text = info["key"];
+            }
             using var process = Launch("init");
             var payload = entries.Where(x => x.Key != "confirm").ToDictionary(x => x.Key, x => x.Value.Text);
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(payload));
@@ -477,7 +501,11 @@ sealed class TrayHost : ApplicationContext
         }
         catch { MessageBox.Show(NativeText.Get("server_setup_refused")); }
         finally { working = false; Update(); }
-        if (File.Exists(ConfigPath)) await Start();
+        if (File.Exists(ConfigPath))
+        {
+            await Start();
+            if (addresses.SelectedIndex > 0 && !advanced.Checked) await ConnectionDetails();
+        }
     }
 
     async Task ToggleAnnouncement()

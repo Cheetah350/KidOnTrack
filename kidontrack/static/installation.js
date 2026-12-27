@@ -219,5 +219,14 @@ const Installation=(()=>{
         link.onclick=e=>{e.preventDefault();parent.scrollIntoView({block:'center'});parent.focus({preventScroll:true});};
         $('#new-pair').parentElement.after(link);
     }
-    return {entry,maintenance,pairing,scan:()=>t('scan')};
+    function qrImage(result){
+        // Keep whole pixels per module where CSS round() is available.
+        const n=result.qr_modules;
+        const size=Number.isInteger(n)&&n>=29&&n<=185
+            ? 'width:round(down,min(100%,440px),'+n+'px);' : '';
+        const copy=typeof result.qr_text==='string' && result.qr_text.startsWith('KOT1|')
+            ? '<details><summary>QR · '+esc(tr('Code d’association'))+'</summary><textarea readonly aria-label="QR" dir="ltr" spellcheck="false">'+esc(result.qr_text)+'</textarea></details>' : '';
+        return '<img width="420" height="420" style="display:block;margin:auto;max-width:100%;height:auto;background:white;padding:0;'+size+'" alt="QR code" src="'+esc(result.qr)+'">'+copy;
+    }
+    return {entry,maintenance,pairing,qrImage,scan:()=>t('scan')};
 })();

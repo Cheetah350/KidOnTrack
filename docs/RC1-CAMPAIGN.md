@@ -1,5 +1,9 @@
 # Journal de qualification RC1
 
+## Lecture des QR après `ac06a0a`
+
+Le décodeur Android a échoué sur quatre des sept images initiales, selon la largeur et les arrondis de rendu. Le SPK 4 utilise une grille de pixels entiers avec les moteurs récents et une bordure blanche opaque. Essai local sur trois identités éphémères, avec un navigateur Chromium à 320, 390 et 1280 pixels. Le décodeur de l’application a relu 21 images sur 21, dont la carte du serveur, l’invitation et le PNG des assistants Windows et Linux. La prise de vue réelle reste à vérifier. Les tests de grille, d’identité, de compatibilité et de filtrage des diagnostics complètent cet essai.
+
 ## Réseau familial après `bc2bc20`
 
 Le test Linux du prototype couvre sélection automatique de l’interface, collision du port, vérification TLS avec la seule autorité générée, création d’un parent, invitation à usage unique, refus du rejeu et conservation de l’autorité après migration sur copie. Le test du SPK de chaque commit reprend ce scénario sur un réseau Docker interne éphémère. Vérifier séparément DSM et ses ACL, DHCP, les scans réels, la confiance sur appareils et le fonctionnement du NAS après redémarrage. Le report iOS est annulé. La campagne ajoute à nouveau le simulateur Apple, sans préjuger de la signature ni de la distribution.

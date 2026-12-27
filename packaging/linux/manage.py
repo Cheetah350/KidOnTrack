@@ -316,6 +316,25 @@ def maintain(action, value, old, info):
     return {'origin': info['origin'], 'backup': name}
 
 
+def connection(info, result):
+    """Offer the public QR only when it matches the persisted installer pin."""
+    if mode(info['origin']) == 'direct' and info.get('certificate'):
+        try:
+            raw = docker('run', '--pull=never', '--rm', '--network', 'none', '--log-driver', 'none',
+                         *LIMITS, '--volume', f'{ROOT}/data/tls:/app/data/tls:ro',
+                         '--env', 'MYROUTINE_ORIGIN=' + info['origin'], info['image'],
+                         'python', '-m', 'kidontrack.local_https', 'qr')
+            card = json.loads(raw)
+            if (card['sha256'] == info['certificate'] and isinstance(card.get('qr_png'), str)
+                    and len(card['qr_png']) < 16000):
+                result.update(qr_png=card['qr_png'], fingerprint=info['certificate'])
+        except (ValueError, KeyError, TypeError, Refusal, subprocess.SubprocessError):
+            # Previous images may lack this optional display command. Preserve
+            # the one-time setup code and explicit public-certificate export.
+            pass
+    return result
+
+
 def execute(action, value):
     require(action in ('install', 'share', 'update', 'renew', 'backup', 'restore', 'certificate', 'list', 'rotate'), 'action')
     if action in ('install', 'share'):
@@ -344,7 +363,7 @@ def execute(action, value):
                 docker('stop', info['container'])
             raise
         write_receipt(ROOT / 'current.json', info)
-        return {'origin': value, 'code': code}
+        return connection(info, {'origin': value, 'code': code})
     status = ROOT.lstat()
     require(stat.S_ISDIR(status.st_mode) and not status.st_uid and not status.st_mode & 0o077, 'unsafe')
     old = current()
@@ -358,7 +377,10 @@ def execute(action, value):
                            mounts=[(ROOT / 'data', '/app/data:ro')])
         require(hashlib.sha256(base64.b64decode(encoded, validate=True)).hexdigest() == old['certificate'], 'certificate')
         return {'origin': old['origin'], 'certificate': encoded, 'sha256': old['certificate']}
-    return maintain(action, value, old, release(arch) if action == 'update' else None)
+    result = maintain(action, value, old, release(arch) if action == 'update' else None)
+    if action in ('share', 'renew', 'rotate'):
+        return connection(current(), result)
+    return result
 
 
 def main():

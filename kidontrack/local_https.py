@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
-from . import db
+from . import db, lan_https
 
 
 def endpoint():
@@ -29,21 +29,29 @@ def endpoint():
 
 
 def generate():
-    from windows.local_tls import generate as create
     origin, bind = endpoint()
     target = db.DB.parent / 'tls'
     if os.path.lexists(target):
         raise ValueError('Existing identity, refusing to replace it')
-    # The generator uses a fresh directory, a single-use issuer key and a
-    # name-constrained certificate. Competing initializers cannot replace it.
-    identity = create(db.DB.parent, origin, bind)
-    Path(identity['trust']).parent.rename(target)
-    return {key: identity[key] for key in ('sha256', 'expires')}
+    import tempfile
+    db.DB.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=db.DB.parent) as tmp:
+        folder = Path(tmp) / 'tls'
+        lan_https.provision(folder, origin)
+        _, _, leaf = lan_https.identity(folder, origin)
+        root = x509.load_der_x509_certificate((folder / 'trust.cer').read_bytes())
+        folder.rename(target)
+    return {'sha256': root.fingerprint(hashes.SHA256()).hex(),
+            'expires': leaf.not_valid_after_utc.isoformat()}
 
 
 def identity():
     _, bind = endpoint()
     directory = db.DB.parent / 'tls'
+    if os.path.lexists(directory / 'chain-0.pem'):
+        _, _, cert = lan_https.identity(directory, endpoint()[0])
+        der = (directory / 'trust.cer').read_bytes()
+        return directory, der, cert, x509.load_der_x509_certificate(der)
     for name in ('', 'server.pem', 'server-key.pem', 'trust.cer'):
         meta = (directory / name).lstat()
         if (meta.st_uid != os.geteuid() or meta.st_mode & 0o077
@@ -78,20 +86,30 @@ def check():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=('init', 'info', 'serve', 'check'))
+    parser.add_argument('action', choices=('init', 'info', 'serve', 'check', 'qr'))
     command = parser.parse_args().action
     if command == 'init':
         print(json.dumps(generate()))
+    elif command == 'qr':
+        directory, der, _, issuer = identity()
+        result = {'sha256': issuer.fingerprint(hashes.SHA256()).hex()}
+        if (directory / 'chain-0.pem').exists():
+            result['qr_png'] = lan_https.qr_png(endpoint()[0], der)
+        print(json.dumps(result))
     elif command == 'info':
         _, _, cert, issuer = identity()
         print(json.dumps({'sha256': issuer.fingerprint(hashes.SHA256()).hex(),
                           'expires': cert.not_valid_after_utc.isoformat()}))
     elif command == 'check':
         check()
-    else:
+    elif command == 'serve':
         import uvicorn
         os.environ['KOT_MANAGED_TLS'] = '1'
         directory, _, _, _ = identity()
+        if (directory / 'chain-0.pem').exists():
+            lan_https.rotating_server('kidontrack.app:app', endpoint()[0], directory,
+                                      '0.0.0.0', 8080).run()  # nosec B104: container namespace
+            return
         uvicorn.run('kidontrack.app:app', host='0.0.0.0', port=8080, workers=1,  # nosec B104: container namespace
                     ssl_certfile=str(directory / 'server.pem'), ssl_keyfile=str(directory / 'server-key.pem'),
                     proxy_headers=False, access_log=False)

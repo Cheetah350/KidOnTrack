@@ -101,13 +101,60 @@ def replace_certificate(directory,value):
         temporary.unlink(missing_ok=True)
 
 
+def prepare_identity(directory, origin, bind, replacement=False):
+    from kidontrack import lan_https
+    from windows.local_tls import _private_directory
+    import hashlib
+    _, address, host = endpoint(origin, bind)
+    if host is None or host.version != 4 or address.is_loopback or (urlsplit(origin).port or 443) < 1024:
+        return generate(directory, origin, bind, replacement=replacement)
+    lan_https.endpoint(origin)
+    if replacement:
+        _, _, config = _saved_config(directory)
+        if config['origin'] != origin or config['bind'] != bind:
+            raise ValueError('Replacement cannot change the endpoint')
+    elif (directory / 'config.json').exists():
+        raise ValueError('Existing server identity')
+    directory.mkdir(parents=True, exist_ok=True)
+    outer = Path(tempfile.mkdtemp(prefix='tls-', dir=directory))
+    _private_directory(outer)
+    folder = outer / 'lan'
+    lan_https.provision(folder, origin)
+    chain, key, cert = lan_https.identity(folder, origin)
+    trust = folder / 'trust.cer'
+    return dict(origin=origin, bind=bind, certificate=str(chain), key=str(key), trust=str(trust),
+                sha256=hashlib.sha256(trust.read_bytes()).hexdigest(), expires=cert.not_valid_after_utc.isoformat())
+
+
+def active_identity(directory):
+    from kidontrack import lan_https
+    config = _saved_config(directory)[2]
+    chain = Path(config['certificate']).resolve(strict=True)
+    folder = chain.parent
+    if (folder.name == 'lan' and folder.parent.name.startswith('tls-') and
+            folder.parent.parent == directory.resolve() and re.fullmatch(r'chain-[0-7]\.pem', chain.name)
+            and Path(config['key']).resolve(strict=True) == folder / chain.name.replace('chain-', 'key-')):
+        active, key, _ = lan_https.identity(folder, config['origin'])
+        config.update(certificate=str(active), key=str(key))
+        return validate_config(config), folder
+    return validate_config(config), None
+
+
 def identity_info(directory):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes
-    config=validate_config(json.loads((directory/'config.json').read_text(encoding='utf-8')))
+    config, lan = active_identity(directory)
     cert_path=Path(config['certificate'])
     result={'origin':config['origin']}
     folder=cert_path.parent
+    if lan:
+        from kidontrack import lan_https
+        trust = lan / 'trust.cer'
+        issuer = x509.load_der_x509_certificate(trust.read_bytes())
+        leaf = x509.load_pem_x509_certificate(cert_path.read_bytes())
+        return dict(origin=config['origin'], trust=str(trust), sha256=issuer.fingerprint(hashes.SHA256()).hex(),
+                    expires=leaf.not_valid_after_utc.isoformat(),
+                    qr_png=lan_https.qr_png(config['origin'], trust.read_bytes()))
     if (folder.parent==directory.resolve() and folder.name.startswith('tls-')
             and cert_path.name=='server.pem' and Path(config['key'])==folder/'server-key.pem'):
         trust=folder/'trust.cer'
@@ -153,15 +200,19 @@ def initialize(directory, value):
 
 
 def serve(directory):
-    config = validate_config(json.loads((directory / 'config.json').read_text(encoding='utf-8')))
+    config, lan = active_identity(directory)
     configure_environment(directory, config)
     import uvicorn
     from kidontrack.app import app
-    server = uvicorn.Server(uvicorn.Config(
-        app, host=config['bind'], port=urlsplit(config['origin']).port or 443,
-        ssl_certfile=config['certificate'], ssl_keyfile=config['key'],
-        workers=1, access_log=False, log_level='warning',
-    ))
+    if lan:
+        from kidontrack.lan_https import rotating_server
+        server = rotating_server(app, config['origin'], lan, config['bind'], urlsplit(config['origin']).port)
+    else:
+        server = uvicorn.Server(uvicorn.Config(
+            app, host=config['bind'], port=urlsplit(config['origin']).port or 443,
+            ssl_certfile=config['certificate'], ssl_keyfile=config['key'],
+            workers=1, access_log=False, log_level='warning',
+        ))
 
     def control():
         # Closing the tray's stdin also requests a clean shutdown.
@@ -189,7 +240,7 @@ def main():
             if len(raw) > 4096:
                 raise ValueError('Input too long')
             value = json.loads(raw)
-            result = generate(profile(),value['origin'],value['bind'])
+            result = prepare_identity(profile(),value['origin'],value['bind'])
             print(json.dumps(result),flush=True)
         elif action == 'init':
             raw = sys.stdin.readline(65537)
@@ -198,7 +249,7 @@ def main():
             initialize(profile(), json.loads(raw))
         elif action == 'prepare-renewal':
             _,_,old=_saved_config(profile())
-            print(json.dumps(generate(profile(),old['origin'],old['bind'],replacement=True)),flush=True)
+            print(json.dumps(prepare_identity(profile(),old['origin'],old['bind'],replacement=True)),flush=True)
         elif action == 'replace-tls':
             raw=sys.stdin.readline(16385)
             if len(raw)>16384:
@@ -216,7 +267,7 @@ def main():
         elif action == 'identity-info':
             print(json.dumps(identity_info(profile())),flush=True)
         elif action == 'check':
-            validate_config(json.loads((profile() / 'config.json').read_text(encoding='utf-8')))
+            active_identity(profile())
         else:
             serve(profile())
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, ImportError, subprocess.SubprocessError):

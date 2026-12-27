@@ -348,3 +348,15 @@ def test_containerd_image_id_requires_digest_chain(tmp_path, use_index):
     path.write_bytes(archive(entries))
     with pytest.raises(ValueError, match='Invalid OCI layer'):
         builder.verify_image(path, 'amd64', COMMIT, root['digest'])
+
+
+def test_display_qr_requires_matching_installer_pin(monkeypatch):
+    addr = 'https://192.168.9.4:8443'
+    info = {'origin': addr, 'certificate': 'a' * 64, 'image': 'fixture'}
+    def fake(*args):
+        assert 'none' in args and args[-1] == 'qr'
+        return json.dumps({'qr_png': 'fixture', 'sha256': 'a' * 64})
+    monkeypatch.setattr(manager, 'docker', fake)
+    assert manager.connection(info, {})['qr_png'] == 'fixture'
+    info['certificate'] = 'b' * 64
+    assert manager.connection(info, {}) == {}

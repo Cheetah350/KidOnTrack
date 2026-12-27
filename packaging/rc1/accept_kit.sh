@@ -36,9 +36,9 @@ if [[ "$arch" == amd64 ]]; then
     # Only retain the verified SPK, never the temporary signing key or test state.
     folder="${RUNNER_TEMP:?}/synology-test"
     mkdir -m 700 "$folder"
-    install -m 600 "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-build3-test.spk"
-    cmp "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-build3-test.spk"
-    (cd "$folder" && sha256sum KidOnTrack-RC1-DSM7-x64-build3-test.spk > SHA256SUMS)
+    install -m 600 "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-build4-test.spk"
+    cmp "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-build4-test.spk"
+    (cd "$folder" && sha256sum KidOnTrack-RC1-DSM7-x64-build4-test.spk > SHA256SUMS)
     echo 'DSM package content: PASS (no DSM execution)'
 fi
 bash packaging/rc1/check_private_https.sh kidontrack:0.9.0-rc1

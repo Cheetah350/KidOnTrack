@@ -1,7 +1,5 @@
-import json, os, re, secrets, sqlite3, threading, time, tempfile, logging, io, base64, shutil
+import json, os, re, secrets, sqlite3, threading, time, tempfile, logging, shutil
 from urllib.parse import urlsplit
-import qrcode
-from qrcode.image.svg import SvgPathImage
 from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -648,16 +646,14 @@ def revoke(device_id:str,u=Depends(actor)):
     return {'ok':True}
 
 def invitation_response(origin, token, exp):
-    from .lan_https import invitation
+    from .lan_https import invitation, qr_svg
     try:
         text = invitation(origin, token)
-        img = qrcode.make(text, image_factory=SvgPathImage, box_size=6, border=4)
-        buf = io.BytesIO()
-        img.save(buf)
+        image, modules = qr_svg(text)
     except Exception:
         fail('Association temporairement indisponible', 503)
     return {'url': origin + '/#pair=' + token, 'token': token, 'expires_at': exp,
-            'qr': 'data:image/svg+xml;base64,' + base64.b64encode(buf.getvalue()).decode()}
+            'qr_text': text, 'qr_modules': modules, 'qr': 'data:image/svg+xml;base64,' + image}
 
 
 @app.post('/api/pairing')

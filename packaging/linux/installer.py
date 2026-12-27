@@ -118,10 +118,12 @@ def display(result):
     if 'backup' in result:
         lines.append(t('Backup ID', 'Identifiant de sauvegarde') + '  ' + result['backup'])
     if 'code' in result:
-        lines += [t('Private code for the first parent, valid for 24 hours. Enter it in your browser.',
-                    'Code privé du premier parent, valable 24 h. Saisis-le dans le navigateur.'), result['code']]
+        lines += [t('Private code for the first parent, valid for 24 hours. Enter it in KidOnTrack.',
+                    'Code privé du premier parent, valable 24 h. Saisis-le dans KidOnTrack.'), result['code']]
     if 'certificate' in result:
         lines.append('SHA-256  ' + result['sha256'])
+    elif 'qr_png' in result:
+        lines.append('SHA-256  ' + result['fingerprint'])
     elif result['origin'].endswith(':8443') and result['origin'][8:9].isdigit():
         lines.append(t('Export the public certificate and verify trust before signing in. Never bypass a certificate warning.',
                        'Exporte le certificat public et vérifie la confiance avant la connexion. Ne contourne jamais un avertissement.'))
@@ -225,6 +227,7 @@ def gui():
         field.delete(0, 'end')
         field.configure(values=())
         if action == 'install':
+            field.configure(values=[LOCAL, *local_addresses()])
             field.insert(0, LOCAL)
         elif action == 'share':
             # Offer only the selected machine's own private addresses, never scan peers.
@@ -274,6 +277,16 @@ def gui():
                 messagebox.showinfo('KidOnTrack', display(result))
                 return
             report(display(result))
+            if 'qr_png' in result:
+                card = tk.Toplevel(root)
+                card.title('KidOnTrack')
+                ttk.Label(card, text=t('Scan in KidOnTrack on your home Wi-Fi.',
+                                      'Scanne avec KidOnTrack sur le Wi-Fi de la maison.'), padding=12).pack()
+                card.image = tk.PhotoImage(data=result['qr_png'], format='png')
+                ttk.Label(card, image=card.image).pack()
+                ttk.Label(card, text=result['origin'], padding=8).pack()
+                ttk.Label(card, text=result['fingerprint'], wraplength=360, padding=8).pack()
+                ttk.Button(card, text=t('Close', 'Fermer'), command=card.destroy).pack(pady=8)
             if 'error' not in result and action != 'list':
                 go.configure(state='normal', command=lambda: webbrowser.open(link(result)))
         finish()

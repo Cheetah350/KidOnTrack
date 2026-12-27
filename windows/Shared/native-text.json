@@ -551,6 +551,12 @@
     "nl": "Geavanceerde instellingen en bestaande certificaten",
     "de": "Erweiterte Einstellungen und vorhandene Zertifikate"
   },
+  "server_identity_automatic": {
+    "en": "Create the parent account to set up HTTPS at {0} and display the QR code for your phone.",
+    "fr": "Créez le compte parent pour activer HTTPS sur {0} et afficher le QR code à scanner avec votre téléphone.",
+    "nl": "Maak het ouderaccount aan om HTTPS op {0} in te stellen en de QR-code voor je telefoon te tonen.",
+    "de": "Erstellen Sie das Elternkonto, um HTTPS für {0} einzurichten und den QR-Code für Ihr Smartphone anzuzeigen."
+  },
   "server_identity_needed": {
     "en": "For {0}, generate a local certificate or select a certificate and key in advanced settings.",
     "fr": "Pour {0}, générez un certificat local ou choisissez un certificat et sa clé dans les réglages avancés.",
