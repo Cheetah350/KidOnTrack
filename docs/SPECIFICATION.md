@@ -5,7 +5,7 @@
 | Réf. | Critère d’acceptation | Contrôle associé |
 |---|---|---|
 | INS-01 | Choisir le serveur, le client ou les deux sur un PC Windows x64. Refuser les collisions et expliquer une installation partielle. | `test_windows_installer.py`, `windows_installer_acceptance.ps1`, essai utilisateur Windows |
-| INS-02 | Sur DSM, contrôler l’image et conserver les dossiers existants. Sur Debian AMD64/ARM64, permettre une installation graphique ou en terminal et le passage de localhost au partage privé. | `test_synology_spk.py`, `test_linux_install.py`, `accept_kit.sh`, essais physiques |
+| INS-02 | Pour le SPK DSM 7 x64, vérifier l’image à la construction, utiliser le compte de paquet sans droits système ni accès Docker, écouter sur la boucle locale et migrer sur copie. Conserver le parcours Docker indépendant. Sur Debian AMD64/ARM64, permettre une installation graphique ou en terminal et le passage de localhost au partage privé. | `test_synology_spk.py`, `test_linux_install.py`, `accept_kit.sh`, essais physiques |
 | INS-03 | Créer exactement un premier parent avec un code temporaire, sans secret dans l’adresse. Fermer cette voie après création et conserver les comptes préexistants. | `test_first_installation.py`, `test_guided_docker.py`, `browser_installation.py` |
 | INS-04 | Distinguer ordinateur seul et réseau privé. Vérifier la chaîne HTTPS et l’adresse, signaler l’expiration, demander l’accord avant remplacement et rétablir la confiance sur chaque appareil. | `check_private_https.sh`, tests Linux, essai TLS et QR physique |
 | INS-05 | Afficher un diagnostic réservé au parent administrateur, guider vers la sauvegarde, garder la base précédente, vérifier les restaurations et invalider les sessions restaurées. | Tests serveur, Linux, DSM et guide de recette |
@@ -303,7 +303,7 @@ Le parent administrateur choisit une commune ou un code postal dans Paramètres,
 
 ## Addendum — présentation familiale et installation simplifiée (02/12/2026)
 
-Accueil GitHub EN/FR centré sur les parents, captures réelles de données synthétiques, détails techniques séparés. Kit AMD64 préconstruit importable sur NAS compatibles et Docker, avec guide EN/FR, configuration sécurisée existante, aide à première installation sans écrasement et empreinte SHA256. Pas de paquet natif SPK/QPKG ni de publication publique à ce stade. Validation du kit en environnement isolé et validation physique distincte. Tag RC1 immuable.
+Accueil GitHub EN/FR centré sur les parents, captures réelles de données synthétiques, détails techniques séparés. Kit AMD64 préconstruit importable sur NAS compatibles et Docker, avec guide EN/FR, configuration sécurisée existante, aide à première installation sans écrasement et empreinte SHA256. À cette date, aucun SPK/QPKG ni publication publique. INS-02 introduit ensuite un SPK de développement. Validation du kit en environnement isolé et validation physique distincte. Tag RC1 immuable.
 
 
 ## Addendum — identité visuelle et nouveaux hébergements (02/12/2026)

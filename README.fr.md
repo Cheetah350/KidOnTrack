@@ -97,6 +97,7 @@ Les guides présentent les installateurs en cours d’essai. [Voir la création 
 ## Ce qu’il faut à la maison
 
 - Un appareil qui reste allumé pour héberger KidOnTrack, par exemple un PC Windows, un NAS Synology ou QNAP, un ordinateur Linux avec Docker ou un Raspberry Pi 64 bits.
+- Pour essayer le paquet Synology sans Docker, il faut DSM 7 sur un NAS Intel ou AMD 64 bits et une adresse HTTPS privée configurée sur le NAS.
 - Un téléphone, une tablette ou un ordinateur avec un navigateur récent. Sur iPhone et iPad, l’application web s’ajoute à l’écran d’accueil depuis Safari.
 - Une adresse locale en HTTPS reconnue par chaque appareil. Une fois la configuration terminée, les routines de base fonctionnent sans Internet.
 

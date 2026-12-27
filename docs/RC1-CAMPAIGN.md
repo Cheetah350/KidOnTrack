@@ -1,5 +1,11 @@
 # Journal de qualification RC1
 
+## Synology après `437c835`
+
+Le premier SPK a été refusé à l’import par DSM pour demande de droits root. Le nouveau parcours natif remplace les appels au moteur Docker dans les scripts DSM. Les tests de cycle de vie exécutent désormais le service sur une boucle locale et une base jetable, avec conflit de port, reprise, migration et restauration. La recette Docker reste séparée.
+
+Un essai local à partir du kit `46cdf51` a exercé le serveur embarqué, la création du parent et la reconnexion après migration en environnement Linux isolé. L’émulation QEMU du processeur Conroe a couvert l’import du serveur, SQLite, les fuseaux et Argon2. Elle ne reproduit ni l’Atom exact ni le noyau du NAS. La recette AMD64 reconstruit et teste le SPK du commit contrôlé avant de le conserver. Restent à qualifier sur DSM les droits, la signature, l’assistant, la persistance, le proxy, la consommation et le redémarrage.
+
 ## Installation familiale après `7ba72aa`
 
 | Parcours | Preuve de développement | Limites restantes |

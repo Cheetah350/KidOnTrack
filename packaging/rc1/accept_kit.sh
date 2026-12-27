@@ -32,17 +32,13 @@ if [[ "$arch" == amd64 ]]; then
     # Test fixture only. Production builds require an independently verified digest.
     python3 packaging/synology/build_spk.py --kit "$archive" --commit "$commit" \
         --kit-sha256 "$(sha256sum "$archive" | cut -d' ' -f1)" --output "$auth/kidontrack.spk"
-    tar -xf "$auth/kidontrack.spk" -C "$auth" package.tgz scripts/start-stop-status
-    test -x "$auth/scripts/start-stop-status"
-    mkdir "$auth/dsm"
-    tar -xzf "$auth/package.tgz" -C "$auth/dsm"
-    (cd "$auth/dsm" && sha256sum --quiet -c SHA256SUMS)
+    bash packaging/synology/accept_native.sh "$auth/kidontrack.spk" "$commit"
     # Only retain the verified SPK, never the temporary signing key or test state.
     folder="${RUNNER_TEMP:?}/synology-test"
     mkdir -m 700 "$folder"
-    install -m 600 "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-test.spk"
-    cmp "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-test.spk"
-    (cd "$folder" && sha256sum KidOnTrack-RC1-DSM7-x64-test.spk > SHA256SUMS)
+    install -m 600 "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-build2-test.spk"
+    cmp "$auth/kidontrack.spk" "$folder/KidOnTrack-RC1-DSM7-x64-build2-test.spk"
+    (cd "$folder" && sha256sum KidOnTrack-RC1-DSM7-x64-build2-test.spk > SHA256SUMS)
     echo 'DSM package content: PASS (no DSM execution)'
 fi
 bash packaging/rc1/check_private_https.sh kidontrack:0.9.0-rc1

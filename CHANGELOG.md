@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Synology 0.9.0-2.** Correction du refus de privilèges root rencontré avec le premier SPK. Serveur intégré sous le compte DSM du paquet, migration sur copie et contrôle du paquet extrait dans la recette AMD64. [Guide DSM 7](docs/INSTALL-SYNOLOGY.md).
+
 **RC1 · Synology.** Le contrôle AMD64 conserve le paquet de test DSM 7 et son empreinte pendant sept jours dans GitHub Actions.
 
 **RC1 · Installation.** Assistant Windows à trois choix, paquet de développement Synology et paquets Debian AMD64/ARM64. Création guidée du premier parent sur Linux, Docker et DSM. Diagnostic dans les paramètres, renouvellement du certificat Linux, sauvegarde et reprise sur copie. Guides illustrés français et anglais. Aucune migration de schéma ni activation automatique sur une famille existante.

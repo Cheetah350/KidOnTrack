@@ -13,7 +13,7 @@ Choose one computer to hold your family’s schedule. You’ll need it running w
 | I have… | Where to start |
 |---|---|
 | A Windows PC | [Windows setup](INSTALL-WINDOWS.md#first-family-pc) · Choose **Server and client** for your first PC, or **Client only** to join. |
-| A Synology NAS | [Synology Package Center](INSTALL-SYNOLOGY.md#guided-installation-for-families) · Ask your NAS administrator to prepare a secure private address first. |
+| A Synology NAS | [Synology Package Center](INSTALL-SYNOLOGY.md#guided-installation-for-families) · Ask your NAS administrator to prepare a private HTTPS reverse proxy first. The DSM 7 x64 test package runs without Docker. |
 | A Linux computer or Raspberry Pi | [Debian, Ubuntu or Raspberry Pi OS](INSTALL-LINUX.md#english) · Open **KidOnTrack** after installing the package. |
 | Another Docker host or QNAP | [Docker](INSTALL-DOCKER.md) · [QNAP](INSTALL-QNAP.md) · Ask the person managing the server to prepare the installation. |
 
@@ -49,7 +49,7 @@ Choisissez un seul appareil pour garder le planning familial. Il doit être allu
 | Vous avez… | Par où commencer |
 |---|---|
 | Un PC Windows | [Assistant Windows](INSTALL-WINDOWS.md) · Choisissez **Serveur et client sur ce PC** pour commencer ou **Client uniquement** pour rejoindre la famille. |
-| Un NAS Synology | [Centre de paquets Synology](INSTALL-SYNOLOGY.md) · Faites d’abord préparer une adresse privée sécurisée par la personne qui gère le NAS. |
+| Un NAS Synology | [Centre de paquets Synology](INSTALL-SYNOLOGY.md) · Faites d’abord préparer un proxy inversé HTTPS privé par la personne qui gère le NAS. Le paquet de test DSM 7 x64 fonctionne sans Docker. |
 | Un ordinateur Linux ou un Raspberry Pi | [Debian, Ubuntu ou Raspberry Pi OS](INSTALL-LINUX.md) · Ouvrez **KidOnTrack** après avoir installé le paquet. |
 | Un autre serveur Docker ou QNAP | [Docker](INSTALL-DOCKER.md) · [QNAP](INSTALL-QNAP.md) · Confiez la préparation à la personne qui gère le serveur. |
 

@@ -15,7 +15,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 IMAGE = 'kidontrack-v0.9RC1-amd64.tar'
-REQUIRED = {IMAGE, 'COMMIT.txt', 'IMAGE-ID.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'KidOnTrack-source.zip'}
+RUNTIME = runpy.run_path(str(HERE / 'runtime.py'))
+REQUIRED = {'COMMIT.txt', 'IMAGE-ID.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'KidOnTrack-source.zip'}
 HOOKS = ('preinst', 'postinst', 'preupgrade', 'postupgrade', 'preuninst', 'postuninst', 'start-stop-status')
 
 
@@ -34,15 +35,20 @@ def stage(kit, commit, expected, root):
     if digest(private) != expected:
         raise ValueError('Unexpected kit digest')
     linux = runpy.run_path(str(HERE.parent / 'linux/build_deb.py'))
-    linux['stage_kit'](private, root, 'amd64', commit)
+    verified = root.parent / 'verified'
+    linux['stage_kit'](private, verified, 'amd64', commit)
+    root.mkdir()
+    for name in REQUIRED | {'licenses'}:
+        (verified / name).rename(root / name)
+    RUNTIME['stage_runtime'](verified / IMAGE, root)
     (root / 'KIT-SHA256.txt').write_text(expected + '\n', encoding='ascii')
 
 
 def pack(stream, entries):
-    with tarfile.open(fileobj=stream, mode='w|', format=tarfile.USTAR_FORMAT) as tar:
+    with tarfile.open(fileobj=stream, mode='w|', format=tarfile.GNU_FORMAT) as tar:
         for name, value in sorted(entries.items()):
             info = tarfile.TarInfo(name)
-            info.mode = 0o755 if name.startswith('scripts/') or name == 'maintenance' else 0o644
+            info.mode = 0o755 if name.startswith('scripts/') or name in {'maintenance', 'python'} | RUNTIME['BINS'] else 0o644
             with (value.open('rb') if isinstance(value, Path) else io.BytesIO(value)) as source:
                 info.size = source.seek(0, 2)
                 source.seek(0)
@@ -79,7 +85,16 @@ def build(kit, commit, kit_sha256, output, build):
         stage(kit, commit, kit_sha256, root)
         script = (HERE / 'lifecycle.sh').read_bytes()
         (root / 'maintenance').write_bytes(script)
+        shutil.copyfile(HERE / 'python.sh', root / 'python')
+        shutil.copyfile(HERE / 'service.py', root / 'service.py')
         shutil.copyfile(HERE.parents[1] / 'docs/INSTALL-SYNOLOGY.md', root / 'INSTALL-SYNOLOGY.md')
+        with (root / 'SHA256SUMS').open('x') as sums:
+            for path in sorted(root.rglob('*')):
+                if path.is_file() and path != root / 'SHA256SUMS':
+                    name = path.relative_to(root).as_posix()
+                    if any(c in name for c in ('\n', '\r', '\\')):
+                        raise ValueError('Unsafe checksum path')
+                    sums.write(f'{digest(path)}  {name}\n')
         payload = Path(tmp) / 'package.tgz'
         with payload.open('xb') as stream, gzip.GzipFile(filename='', mode='wb', fileobj=stream,
                                                        compresslevel=1, mtime=0) as zipped:
@@ -87,8 +102,8 @@ def build(kit, commit, kit_sha256, output, build):
         info = f'''package="KidOnTrack"
 version="0.9.0-{build}"
 displayname="KidOnTrack RC1"
-description="Private family planning. Unsigned development package. Requires local Docker and private HTTPS."
-description_fre="Planning familial privé. Paquet de développement non signé. Docker local et HTTPS privé requis."
+description="Private family planning. Unsigned development package. Dedicated package account. Requires private HTTPS."
+description_fre="Planning familial privé. Paquet de développement non signé. Compte de paquet dédié. HTTPS privé requis."
 arch="x86_64"
 maintainer="KidOnTrack"
 os_min_ver="7.0-40000"
@@ -99,7 +114,7 @@ license="AGPL-3.0-only"
         entries = {
             'INFO': info.encode(), 'package.tgz': payload,
             'PACKAGE_ICON.PNG': HERE / 'icon-72.png', 'PACKAGE_ICON_256.PNG': HERE / 'icon-256.png',
-            'conf/privilege': b'{"defaults":{"run-as":"root"}}\n',
+            'conf/privilege': b'{"defaults":{"run-as":"package"}}\n',
             'WIZARD_UIFILES/install_uifile': wizard(False),
             'WIZARD_UIFILES/install_uifile_fre': wizard(True),
             **{'scripts/' + name: script for name in HOOKS}}
@@ -116,6 +131,6 @@ if __name__ == '__main__':
     parser.add_argument('--commit', required=True)
     parser.add_argument('--kit-sha256', required=True)
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--build', type=int, default=1)
+    parser.add_argument('--build', type=int, default=2)
     args = parser.parse_args()
     print(build(**vars(args)), args.output)
