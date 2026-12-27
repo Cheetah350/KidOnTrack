@@ -65,3 +65,7 @@ dpkg-deb --contents /trusted/kidontrack.deb
 ```
 
 Choose `arm64` for 64-bit Pi. Increment the integer revision for each package update. Hosted CI may package its own unsigned exact-commit build with `--ci` instead of the signature arguments for isolated acceptance only. A kit signature does not sign the resulting Debian package. Independent Debian package authentication, distribution source retention, legal clearance, actual system installation, polkit prompts, real LAN trust, updates on physical hosts and owner approval remain mandatory before distribution. The project source archive is outside the runtime image. Keep corresponding sources and notices as specified in [the distribution guide](INSTALL-RC1.md).
+
+### Image identity
+
+The builder checks the signed kit inventory and Docker save metadata before packaging. The classic image store uses a configuration digest. For a containerd manifest or index digest, the builder verifies the referenced manifest, the configuration digest and the ordered layer digests and sizes. An engine that reports a different image identity after import must stop the installation. Keep the original kit and use a build qualified for that engine. Never edit IMAGE-ID.txt to work around an import failure.

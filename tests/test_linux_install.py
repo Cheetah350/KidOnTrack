@@ -320,3 +320,31 @@ def test_only_suggest_private_physical_adapter_addresses(monkeypatch):
         return bytes(20) + socket.inet_aton(ip)
     monkeypatch.setattr(fcntl, 'ioctl', address)
     assert installer.local_addresses() == ['https://10.0.0.22:8443', 'https://192.168.10.25:8443']
+
+
+@pytest.mark.parametrize('use_index', [True, False])
+def test_containerd_image_id_requires_digest_chain(tmp_path, use_index):
+    entries = {}
+    def store(raw):
+        digest = hashlib.sha256(raw).hexdigest()
+        entries['blobs/sha256/' + digest] = raw
+        return {'digest': 'sha256:' + digest, 'size': len(raw)}
+
+    config = store(json.dumps({'os': 'linux', 'architecture': 'amd64', 'config': {
+        'Labels': {'org.opencontainers.image.revision': COMMIT}, 'User': '10001:10001'}}).encode())
+    layer = store(archive({'app/kidontrack/app.py': b'fixture'}))
+    manifest = store(json.dumps({'config': config, 'layers': [layer]}).encode())
+    root = store(json.dumps({'manifests': [manifest]}).encode()) if use_index else manifest
+    entries['index.json'] = json.dumps({'manifests': [root]}).encode()
+    layers = ['blobs/sha256/' + layer['digest'][7:]]
+    entries['manifest.json'] = json.dumps([{'Config': 'blobs/sha256/' + config['digest'][7:],
+                                           'RepoTags': ['docker.io/library/' + builder.TAG], 'Layers': layers}]).encode()
+    path = tmp_path / 'save.tar'
+    path.write_bytes(archive(entries))
+    builder.verify_image(path, 'amd64', COMMIT, root['digest'])
+    with pytest.raises(ValueError, match='Unreferenced'):
+        builder.verify_image(path, 'amd64', COMMIT, 'sha256:' + '3'*64)
+    entries[layers[0]] = archive({'app/kidontrack/app.py': b'changed'})
+    path.write_bytes(archive(entries))
+    with pytest.raises(ValueError, match='Invalid OCI layer'):
+        builder.verify_image(path, 'amd64', COMMIT, root['digest'])

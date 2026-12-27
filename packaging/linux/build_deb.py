@@ -20,6 +20,49 @@ AUTH = runpy.run_path(str(ROOT / 'packaging/rc1/kit_auth.py'))
 TAG = 'kidontrack:0.9.0-rc1'
 
 
+def verify_oci(metadata, entry, image_id, config_id, record):
+    """Prove the reported image ID commits to the selected config and every layer."""
+    def blob(digest):
+        if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+            raise ValueError('Invalid OCI digest')
+        return 'blobs/sha256/' + digest[7:]
+
+    def descriptor(ref):
+        raw = metadata(blob(ref['digest']))
+        if len(raw) != ref['size'] or 'sha256:' + hashlib.sha256(raw).hexdigest() != ref['digest']:
+            raise ValueError('Invalid OCI descriptor')
+        return json.loads(raw)
+
+    if record['Config'] != blob(config_id):
+        raise ValueError('Wrong OCI config path')
+    index = json.loads(metadata('index.json'))
+    roots = [r for r in index['manifests'] if r['digest'] == image_id]
+    if len(roots) != 1:
+        raise ValueError('Unreferenced OCI image ID')
+    current = descriptor(roots[0])
+    if 'manifests' in current:
+        # A BuildKit index can additionally carry non-runnable attestations.
+        matches = [item for ref in current['manifests']
+                   if (item := descriptor(ref)).get('config', {}).get('digest') == config_id]
+        if len(matches) != 1:
+            raise ValueError('Unbound OCI manifest')
+        current = matches[0]
+    if current['config']['digest'] != config_id:
+        raise ValueError('Wrong OCI configuration')
+    layers = current['layers']
+    if [blob(ref['digest']) for ref in layers] != record['Layers']:
+        raise ValueError('Wrong OCI layer inventory')
+    for ref, name in zip(layers, record['Layers']):
+        checksum = hashlib.sha256()
+        size = 0
+        with entry(name) as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                checksum.update(block)
+                size += len(block)
+        if size != ref['size'] or 'sha256:' + checksum.hexdigest() != ref['digest']:
+            raise ValueError('Invalid OCI layer')
+
+
 def verify_image(path, arch, commit, image_id):
     """Read Docker save metadata and layer names. Never unpack image layers as root."""
     with tarfile.open(path) as image:
@@ -40,11 +83,18 @@ def verify_image(path, arch, commit, image_id):
                 raise ValueError('Oversized image metadata')
             return raw
 
-        record, = json.loads(metadata('manifest.json'))
+        records = json.loads(metadata('manifest.json'))
+        if len(records) != 1:
+            raise ValueError('Unexpected Docker manifest count')
+        record = records[0]
+        if record['RepoTags'] not in ([TAG], ['docker.io/library/' + TAG]):
+            raise ValueError('Wrong Docker tag')
         config = metadata(record['Config'])
-        if ('sha256:' + hashlib.sha256(config).hexdigest() != image_id or
-                record['RepoTags'] not in ([TAG], ['docker.io/library/' + TAG])):
-            raise ValueError('Wrong image ID or tag')
+        config_id = 'sha256:' + hashlib.sha256(config).hexdigest()
+        # The classic engine reports the config digest. With the containerd
+        # image store, inspect can identify a manifest or its parent index.
+        if image_id != config_id:
+            verify_oci(metadata, entry, image_id, config_id, record)
         meta = json.loads(config)
         if (meta['architecture'] != arch or meta['os'] != 'linux' or
                 meta['config']['User'] != '10001:10001' or
@@ -174,7 +224,15 @@ def main():
     if subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip() != args.commit:
         parser.error('Package from the exact trusted checkout')
     subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--'], cwd=ROOT, check=True)
-    build(args)
+    try:
+        build(args)
+    except Exception as error:
+        if args.ci:
+            # Operator-visible stage only. Never print kit contents, keys or paths.
+            import traceback
+            frame = traceback.extract_tb(error.__traceback__)[-1]
+            print(f'::error::Debian validation failed at {Path(frame.filename).name} line {frame.lineno} ({type(error).__name__})')
+        raise
 
 
 if __name__ == '__main__':

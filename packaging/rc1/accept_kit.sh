@@ -7,6 +7,7 @@ archive=$1
 work=$(mktemp -d)
 auth=$(mktemp -d)
 trap 'docker rm -f kidontrack >/dev/null 2>&1 || true; sudo rm -rf -- "$work"; rm -rf -- "$auth"' EXIT
+trap 'echo "::error::Installation acceptance failed at accept_kit.sh line $LINENO"' ERR
 umask 077
 case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) exit 2 ;; esac
 commit=$(git rev-parse HEAD)
