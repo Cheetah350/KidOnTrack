@@ -1218,11 +1218,21 @@ function custodyReviewMarkup(result,review){
     }).join('');
 }
 async function reviewCustody(path,body,editor,owner,zone){
+    const current=apiGuard();
     const result=await fam(path,'POST',body);
     if(!modal.open||$('#editor')!==editor||me?.id!==owner)return false;
-    showForm(F('preview'),custodyReviewMarkup(result,zone),
-        async()=>{if(!confirm(F('custody_confirm')))return false;
-            return fam(path,'POST',{...body,confirm:true,review:result.review});});
+    // The preview is the confirmation screen. Embedded browsers can silently
+    // dismiss window.confirm, so keep the warning beside the final Save button.
+    const warning='<p id="custody-confirm" class="full note">'+esc(F('custody_confirm'))+'</p>';
+    showForm(F('preview'),custodyReviewMarkup(result,zone)+warning,()=>commitReviewedForm(async()=>{
+        current();
+        const saved=await fam(path,'POST',{...body,confirm:true,review:result.review});
+        if(!saved.confirmed||saved.review!==result.review)throw Error(F('calendar_conflict'));
+    }));
+    $('#editor button[type=submit]').setAttribute('aria-describedby','custody-confirm');
+    const heading=$('#editor-heading');
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
     return false;
 }
 function readCustodyEdit(form,original){

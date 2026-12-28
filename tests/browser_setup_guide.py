@@ -104,11 +104,37 @@ def exercise(page, context):
     if os.getenv('SCREEN_DIR'):
         page.locator('.stay-summary').click()
         page.locator('#modal').screenshot(path=Path(os.environ['SCREEN_DIR'])/'alternate.png')
-    page.locator('#editor button[type=submit]').click()
+    endpoint = '**/api/family/custody/create-review'
+    with page.expect_response(endpoint) as response:
+        page.locator('#editor button[type=submit]').click()
+    preview_body = response.value.request.post_data_json
+    receipt = response.value.json()
+    assert not receipt['confirmed'] and not receipt['changed']
     expect(page.locator('.stay-summary details')).to_be_visible()
+    expect(page.locator('#editor-heading')).to_be_focused()
+    expect(page.locator('#custody-confirm')).to_contain_text('Vérifie les conflits')
     assert not api(page, 'GET', f'/api/planner/custody?child_id={alex}')
-    page.once('dialog',lambda dialog:dialog.accept())
-    save()
+    if os.getenv('SCREEN_DIR'):
+        page.locator('#modal').screenshot(path=Path(os.environ['SCREEN_DIR'])/'confirm-stay.png')
+    # The phone may have Internet while the private server is unreachable.
+    # A browser-wide offline event would also close the entire setup guide.
+    page.route('**/api/me', lambda route: route.abort('connectionfailed'))
+    expect(page.locator('#editor button[type=submit]')).to_be_disabled(timeout=10000)
+    expect(page.locator('#editor-server-status')).to_be_visible()
+    page.unroute('**/api/me')
+    expect(page.locator('#editor button[type=submit]')).to_be_enabled(timeout=10000)
+    expect(page.locator('#editor-server-status')).to_be_hidden()
+    assert not api(page, 'GET', f'/api/planner/custody?child_id={alex}')
+    # Android WebView may suppress window.confirm. The preview itself must
+    # permit explicit approval, with the exact receipt issued by the server.
+    page.evaluate('window.confirm = () => false')
+    with page.expect_response(endpoint) as confirmed:
+        page.locator('#editor button[type=submit]').click()
+    assert confirmed.value.request.post_data_json == dict(preview_body, confirm=True, review=receipt['review'])
+    assert confirmed.value.json()['confirmed']
+    expect(page.locator('#modal')).not_to_be_visible()
+    expect(page.locator('#setup-step-title')).to_be_visible()
+    page.evaluate('delete window.confirm')
     rule, = api(page,'GET',f'/api/planner/custody?child_id={alex}')
     assert rule['repeat']['weekdays']==[0] and rule['repeat']['interval']==2
     assert rule['repeat']['frequency']=='weekly' and rule['end_day_offset']==7
@@ -222,6 +248,15 @@ def exercise(page, context):
     click('finish')
     expect(page.locator('#setup-guide')).to_have_count(0)
     page.goto('/#settings')
+    # A page render while the guide loads must preserve the initial step choice.
+    page.evaluate('''() => {
+        const observer = new MutationObserver(() => {
+            if (!document.querySelector('#setup-guide [role=status]')) return;
+            observer.disconnect();
+            SetupGuide.mount();
+        });
+        observer.observe(document.body, {childList:true, subtree:true});
+    }''')
     start.click()
     # With one child lacking tasks, reopening targets that child.
     current(4)

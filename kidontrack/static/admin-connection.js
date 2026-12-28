@@ -15,8 +15,10 @@ const AdminConnection=(()=>{
     const controls=()=>document.querySelectorAll('#editor button[type="submit"], #look button:not([type]), #look button[type="submit"], #save-order, [data-action="archive-task"], [data-action="archive-routine"], [data-action="backup"], [data-revoke], [data-requires-server]');
     function apply(){
         const blocked=isParent()&&!current();
-        const notice=document.getElementById('admin-server-status');
-        if(notice){
+        // The page banner is behind an open modal and cannot explain a disabled Save.
+        for(const id of ['admin-server-status','editor-server-status']){
+            const notice=document.getElementById(id);
+            if(!notice)continue;
             notice.hidden=!blocked;
             if(blocked&&notice.textContent!==message())notice.textContent=message();
         }

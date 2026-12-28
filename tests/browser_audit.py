@@ -356,8 +356,8 @@ def run(browser,url,uid,token):
         expect(p.locator('#modal')).to_be_visible()
         assert api(p,'GET',f'/api/planner/custody?child_id={uid}')==[]
         presentation_screenshot(p,'custody-'+lang,'#modal')
+        expect(p.locator('#custody-confirm')).to_be_visible()
         if confirm:
-            p.once('dialog',lambda dialog:dialog.accept())
             save(p)
         else:
             cancel(p)

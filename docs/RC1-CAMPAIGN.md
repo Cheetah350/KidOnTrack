@@ -1,5 +1,13 @@
 # Journal de qualification RC1
 
+## UX-FAM-05 · Enregistrer après l’aperçu de garde
+
+Sur le parcours de l’assistant, lorsque le navigateur intégré refuse les demandes de confirmation JavaScript, l’ancienne version restait sur l’aperçu sans envoyer la confirmation. Le scénario navigateur précédent acceptait systématiquement cette fenêtre. L’avertissement traduit dans les 34 langues fait désormais partie de l’aperçu. Le titre reçoit le focus et **Enregistrer** confirme précisément la règle affichée. Le serveur vérifie toujours la version du planning. L’éditeur signale une perte de connexion au serveur, sans sauvegarde automatique à la reconnexion. La fermeture est suspendue pendant l’envoi confirmé, comme pour la révocation.
+
+Essais sur famille fictive avec `python -m tests.browser_setup_guide`. Annuler le séjour hebdomadaire, puis vérifier deux lundis de semaines alternées à 16 h, départ le lundi suivant à 8 h, y compris au changement d’heure. Couper l’accès au serveur pendant l’aperçu et le rétablir. Vérifier la confirmation explicite, l’unicité de la règle et ses dates relues depuis le serveur. Une coupure réseau signalée par le système ferme le guide conformément à la politique hors ligne. Un autre scénario force un rafraîchissement de la page pendant le chargement du guide pour vérifier la reprise au premier réglage incomplet.
+
+Les tests Chromium de l’assistant et de la révocation ont réussi. L’audit navigateur a couvert 81 contrôles de langue, 205 navigations et 51 sélections de rubrique. Vérifications complémentaires en local sur famille fictive réussies pour l’annulation, la modification, la copie vers un deuxième enfant, le refus d’une confirmation périmée après modification concurrente et la protection pendant l’envoi. La suite locale exécutée pendant le développement a terminé avec 1 207 tests Python réussis et les contrôles JavaScript réussis. Les autres actions qui utilisent encore des confirmations JavaScript ont un périmètre distinct. Vérification sur téléphone Android à la prochaine compilation autorisée.
+
 ## UX-FAM-04 · Déconnexion d’un appareil
 
 Le bouton de la version Android en essai pouvait rester sans effet. Dans Chromium, avec `window.confirm` qui renvoie faux comme en l’absence de gestionnaire de dialogue dans une vue intégrée, aucun envoi ne partait. Le nouveau dialogue commun reprend les libellés existants, sélectionne « Annuler » par défaut et conserve les contrôles de session et de connexion du formulaire. Le serveur reste seul responsable des droits. Les autres actions utilisant encore `window.confirm` restent à vérifier séparément.

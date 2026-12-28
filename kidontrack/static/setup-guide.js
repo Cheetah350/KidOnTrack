@@ -235,7 +235,9 @@ const SetupGuide=(()=>{
             }
             g.destination=null;
         }
-        if(tab===g.page&&g.dirty){
+        // A page render may finish while open() is still choosing the first
+        // incomplete step. Redraw it without superseding that initial read.
+        if(tab===g.page&&g.dirty&&!g.loading){
             void refresh(g);
         }else draw(g);
     }
