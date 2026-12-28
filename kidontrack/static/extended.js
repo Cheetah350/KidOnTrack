@@ -93,7 +93,7 @@ function offlineView(){
                 return `<label class="task row"><input type="checkbox" data-off="${item.id}"
                     ${(op?.completed??Boolean(item.completed_at))?'checked':''}
                     disabled>
-                    <span class="grow">${esc(taskTitle(item))}</span><span>${esc(item.due_time||'')}</span></label>`;
+                    <span class="grow">${taskPeriod(item)}<span class="offline-title">${esc(taskTitle(item))}</span></span><span>${esc(item.due_time||'')}</span></label>`;
             }).join('')}
             <div class="actions"><button id="off-reconnect">${F('reconnect')}</button>
             <button class="secondary" id="off-clear">${F('clear_local')}</button></div></section>

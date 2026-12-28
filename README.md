@@ -32,7 +32,7 @@ Use the ages as a guide. In **Accounts**, choose **Edit** and select a **Day vie
 | Suggested age | What your child sees |
 |---|---|
 | **5–7** | A large picture and a clear button to finish the current task. |
-| **8–11** | Numbered steps for what to do now and what comes next. |
+| **8–11** | Numbered steps with a label on each task for morning, after school or evening. |
 | **12–15** | A colour-coded timeline for mornings, after school and evenings. |
 | **16–18** | A compact schedule with times in the first column. |
 

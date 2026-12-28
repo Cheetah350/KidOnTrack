@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Repères des routines.** [UX-FAM-06](RC1-CAMPAIGN.md) distingue les tâches de même nom dans les vues enfant par étapes, en mode focus et hors connexion. Les copies hors ligne antérieures récupèrent les repères à la prochaine synchronisation avec le serveur mis à jour. Validation sur tablette physique en attente de la prochaine compilation autorisée.
+
 **RC1 · Enregistrement de la garde.** [UX-FAM-05](RC1-CAMPAIGN.md) intègre la confirmation à l’aperçu et précise l’état de connexion dans les formulaires. Le chargement initial de l’assistant résiste au rafraîchissement de l’écran. Correctif local en attente de la prochaine compilation autorisée.
 
 **RC1 · Révocation sur mobile.** Correctif local de confirmation dans Appareils, avec essai de deux sessions enfant du même nom. [UX-FAM-04](RC1-CAMPAIGN.md). Aucune reconstruction demandée à ce stade. Vérification sur appareil physique en attente.

@@ -565,6 +565,11 @@ def router(actor, cookie):
                 item = {k: row[k] for k in (
                     'id', 'day', 'title', 'catalog_key', 'catalog_snapshot',
                     'due_time', 'completed_at', 'completed_by', 'description')}
+                # Preserve the occurrence snapshot, including renamed or archived routines.
+                if row['routine_system_key']:
+                    item['routine_system_key'] = row['routine_system_key']
+                else:
+                    item['routine_name'] = row['routine_name']
                 item['revision'] = revision
                 # Server reward baseline includes this child's accepted work;
                 # parent-attributed completions remain in the immutable baseline.

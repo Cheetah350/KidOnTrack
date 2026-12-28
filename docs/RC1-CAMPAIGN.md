@@ -1,5 +1,15 @@
 # Journal de qualification RC1
 
+## UX-FAM-06 · Distinguer les tâches du matin et du soir
+
+La vue par étapes des 5–7 et 8–11 ans et le mode focus indiquent la routine au-dessus du titre. Le premier groupe s’appelle « Prochaine tâche » pour éviter de présenter une tâche du soir comme immédiatement exigible. La progression, l’ordre et les droits restent identiques. Les autres vues conservent leurs titres de groupe.
+
+Chaque occurrence de la copie hors ligne conserve la clé de sa routine standard ou son nom personnalisé. Une copie antérieure sans cette information reste utilisable sans repère jusqu’à la synchronisation. Aucune heure limite ne sert à déduire une routine. Les trois libellés standards sont présents dans les 34 langues, sans changement du statut des traductions bêta.
+
+Recette sur famille fictive avec `python -m tests.browser_profiles`. Afficher deux brossages sans heure en mode 8–11 ans à 800 × 1 280 et 1 280 × 800, puis à 320 px. Vérifier les libellés accessibles, le mode focus, la consultation hors connexion et la validation indépendante du matin. Vérifier aussi les tâches personnelles ajoutées hors ligne. Les tests de `tests/test_routine_localization.py` contrôlent les trois routines et un nom personnalisé dans la copie hors ligne.
+
+Les essais Chromium des profils et du parcours de base ont réussi, ainsi que les 1 208 tests Python et les contrôles JavaScript. Le thème sombre et un nom personnalisé long avec caractères spéciaux ont aussi été vérifiés à 100 % et 200 % de 320 à 1 280 px. Essai sur tablette physique en attente.
+
 ## UX-FAM-05 · Enregistrer après l’aperçu de garde
 
 Sur le parcours de l’assistant, lorsque le navigateur intégré refuse les demandes de confirmation JavaScript, l’ancienne version restait sur l’aperçu sans envoyer la confirmation. Le scénario navigateur précédent acceptait systématiquement cette fenêtre. L’avertissement traduit dans les 34 langues fait désormais partie de l’aperçu. Le titre reçoit le focus et **Enregistrer** confirme précisément la règle affichée. Le serveur vérifie toujours la version du planning. L’éditeur signale une perte de connexion au serveur, sans sauvegarde automatique à la reconnexion. La fermeture est suspendue pendant l’envoi confirmé, comme pour la révocation.

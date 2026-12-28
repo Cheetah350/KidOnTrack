@@ -967,11 +967,14 @@ function offlineWindowView(){
         '<label for="off-personal-day">'+esc(tr('Date'))+'</label><input id="off-personal-day" type="date" name="day" min="'+esc(live)+'" max="'+esc(w.last)+'" value="'+esc(live)+'" required>'+
         '<label for="off-personal-time">'+esc(tr('Heure limite'))+'</label><input id="off-personal-time" type="time" name="due_time">'+
         '<button type="submit">'+esc(tr('Enregistrer'))+'</button></form>'+
-        pendingPersonal.map(x=>'<div class="task"><label class="row"><input type="checkbox" data-off-personal-finish="'+esc(x.id)+'" '+
-            (x.finish?'checked ':'')+(x.sent!==false||x.day!==live||
-                !personalRoutines.some(r=>r.personal_complete_grant&&(r.personal_grant===x.grant||r.personal_complete_grant===x.grant))?'disabled ':'')+
-            '><span class="grow">'+esc(x.title)+' · '+esc(fmt(x.day))+' · '+esc(F('pending_sync'))+'</span></label>'+
-            (x.sent===false?' <button class="secondary" data-off-personal-cancel="'+esc(x.id)+'">'+esc(tr('Annuler'))+'</button>':'')+'</div>').join('')+'</section>':'';
+        pendingPersonal.map(x=>{
+            const routine=personalRoutines.find(r=>r.personal_grant===x.grant||r.personal_complete_grant===x.grant);
+            const locked=x.sent!==false||x.day!==live||!routine?.personal_complete_grant;
+            return '<div class="task"><label class="row"><input type="checkbox" data-off-personal-finish="'+esc(x.id)+'" '+
+                (x.finish?'checked ':'')+(locked?'disabled ':'')+'><span class="grow">'+taskPeriod(routine)+
+                '<span class="offline-title">'+esc(x.title)+' · '+esc(fmt(x.day))+' · '+esc(F('pending_sync'))+'</span></span></label>'+
+                (x.sent===false?' <button class="secondary" data-off-personal-cancel="'+esc(x.id)+'">'+esc(tr('Annuler'))+'</button>':'')+'</div>';
+        }).join('')+'</section>':'';
     const rewardMarkup=(w.rewards||[]).map(g=>{
         const pending=saved.queue.find(x=>x.reward_id===g.id),conflict=saved.conflicts.some(x=>x.reward_id===g.id);
         const projected=OfflineWindow.rewardProgress(saved,g,live,projection);
@@ -1006,12 +1009,12 @@ function offlineWindowView(){
             '<div class="row between"><p>'+items.filter(taskDone).length+' / '+items.length+'</p><button class="secondary" id="off-focus">'+esc(tr(presentation.focus?'Toutes les tâches':'Mode focus'))+'</button></div>'+
             (presentation.focus&&!shown.length?'<p>'+esc(tr('Tout est terminé pour aujourd’hui.'))+'</p>':'')+
             shown.map(item=>'<article><label class="task row"><input type="checkbox" data-off-window="'+item.id+'" '+(taskDone(item)?'checked ':'')+
-                (!(item.grant||item.checklist_grant||item.undo_grant)||taskLocked(item)||(!item.completed_at&&!stepStates(item).every(Boolean))?'disabled ':'')+'>'+taskIcon(item)+'<span class="grow">'+esc(taskTitle(item))+
+                (!(item.grant||item.checklist_grant||item.undo_grant)||taskLocked(item)||(!item.completed_at&&!stepStates(item).every(Boolean))?'disabled ':'')+'>'+taskIcon(item)+'<span class="grow">'+taskPeriod(item)+'<span class="offline-title">'+esc(taskTitle(item))+'</span>'+
                 '</span><span>'+esc(item.due_time||'')+'</span></label>'+
                 (taskDescription(item)?'<p class="muted">'+esc(taskDescription(item))+'</p>':'')+
                 (item.steps||[]).map((step,i)=>'<label class="plan-pack"><input type="checkbox" data-off-step="'+item.id+'" data-step-index="'+i+'" '+
                 (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||item.completed_at||taskLocked(item)?'disabled ':'')+'> '+esc(taskStep(item,step.step))+'</label>').join('')+'</article>').join('')+
-            (covered.length?'<p class="muted">'+esc(label.covered)+' '+covered.map(x=>esc(taskTitle(x))).join(' · ')+'</p>':'')+
+            (covered.length?'<p class="muted">'+esc(label.covered)+' '+covered.map(x=>taskPeriod(x)+' '+esc(taskTitle(x))).join(' · ')+'</p>':'')+
             '<p class="muted">'+esc(label.confirmed)+'</p></section>'+readinessMarkup+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+

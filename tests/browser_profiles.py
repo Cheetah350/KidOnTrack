@@ -7,6 +7,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from kidontrack import db
 from tests.browser_audit import idle
 from tests.browser_wait import wait_for_predicate
 from tests.browser_release import ROOT, api, seed_accounts, start_server, reload_preference
@@ -153,9 +154,92 @@ def run(browser, url, uid, token, language):
     print('Profile selection, tasks, progress and focus PASS', language, flush=True)
 
 
+def check_tablet_periods(browser, data):
+    """Two identical tasks without times must remain distinct across views."""
+    uid, token = seed_accounts(data)
+    with db.tx(True) as conn:
+        conn.execute("UPDATE users SET display_profile='8-11', language='fr' WHERE id=?", (uid,))
+    process, url = start_server(data)
+    try:
+        p = browser.new_page(base_url=url)
+        c = browser.new_page(base_url=url, locale='fr-BE', reduced_motion='reduce', has_touch=True)
+        errors = []
+        c.on('pageerror', lambda e: errors.append(str(e)))
+        api(p, 'POST', '/api/login', {'username': 'release-parent', 'password': 'parent-browser-fixture'})
+        today = api(p, 'GET', '/api/me')['today']
+        title = 'Me brosser les dents'
+        for routine in api(p, 'GET', '/api/routines'):
+            if routine['system_key'] in ('morning', 'evening'):
+                api(p, 'POST', '/api/tasks', {'routine_id': routine['id'], 'title': title,
+                    'catalog_key': 'teeth', 'start_date': today, 'user_ids': [uid]})
+        c.context.add_cookies([{'name': 'myroutine_session', 'value': token, 'url': url, 'httpOnly': True}])
+        c.goto('/')
+        day = c.locator('.day-tasks')
+        expect(day.locator('.task h3')).to_have_text([title, title])
+        expect(day.locator('.task .tag')).to_have_count(0)
+        directory = Path(os.getenv('SCREEN_DIR', 'test-artifacts'))
+        directory.mkdir(exist_ok=True, parents=True)
+        for width, height in ((800, 1280), (1280, 800), (320, 640)):
+            c.set_viewport_size(dict(width=width, height=height))
+            expect(day.locator('.task-period')).to_have_text(['Matin', 'Soir'])
+            for badge in day.locator('.task-period').all():
+                if width == 320:
+                    badge.scroll_into_view_if_needed()
+                expect(badge).to_be_in_viewport(ratio=1)
+                expect(badge.locator('svg')).to_be_visible()
+            assert c.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            if width > 320:
+                day.screenshot(path=directory / f'periods-{width}.png')
+        c.set_viewport_size(dict(width=800, height=1280))
+        c.locator('[data-action=focus]').tap()
+        expect(day.locator('.focus .task-period')).to_have_text('Matin')
+        c.locator('[data-action=focus]').tap()
+        wait_for_predicate(c, "navigator.serviceWorker.controller && OfflineWindow.get()?.window?.tasks.length >= 2")
+        c.context.set_offline(True)
+        c.reload()
+        expect(c.locator('#off-focus')).to_be_visible()
+        expect(c.locator('.task-period')).to_have_text(['Matin', 'Soir'])
+        expect(c.locator('[data-off-window]').first).to_have_accessible_name('Matin ' + title)
+        c.locator('#off-focus').tap()
+        expect(c.locator('.task-period')).to_have_text(['Matin'])
+        c.locator('#off-focus').tap()
+        expect(c.locator('.task-period')).to_have_text(['Matin', 'Soir'])
+        # The same distinction applies before a personal task has a server ID.
+        drafts = c.locator('.task:has([data-off-personal-finish]) .task-period')
+        for count, period in enumerate(('Matin', 'Soir'), 1):
+            c.locator('#off-title').fill(title)
+            c.locator('#off-routine').select_option(label=period)
+            c.locator('#off-personal button[type=submit]').tap()
+            expect(drafts).to_have_count(count)
+        expect(drafts).to_have_text(['Matin', 'Soir'])
+        c.locator('[data-off-personal-finish]').first.tap()
+        expect(c.locator('[data-off-personal-finish]').first).to_be_checked()
+        expect(drafts).to_have_text(['Matin', 'Soir'])
+        for count in (1, 0):
+            c.locator('[data-off-personal-cancel]').first.tap()
+            expect(drafts).to_have_count(count)
+        c.context.set_offline(False)
+        expect(day.locator('.task-period')).to_have_text(['Matin', 'Soir'])
+        day.get_by_role('button', name='Terminer : ' + title + ' · Matin', exact=True).tap()
+        expect(day.locator('.stage-done .task-period')).to_have_text('Matin')
+        expect(day.locator('.stage-current h2')).to_have_text('Prochaine tâche')
+        expect(day.locator('.stage-current .task-period')).to_have_text('Soir')
+        expect(day.get_by_role('button', name='Terminer : ' + title + ' · Soir', exact=True)).to_have_attribute('aria-pressed', 'false')
+        day.screenshot(path=directory / 'periods-completed.png')
+        assert not errors, errors
+        c.close()
+        p.close()
+        print('Tablet routine periods PASS', flush=True)
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
+        with tempfile.TemporaryDirectory() as tmp:
+            check_tablet_periods(browser, Path(tmp))
         for lang in ('fr', 'en'):
             with tempfile.TemporaryDirectory() as tmp:
                 child_id, session = seed_accounts(Path(tmp))

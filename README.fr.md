@@ -32,7 +32,7 @@ Les âges sont des repères. Dans **Comptes**, choisissez **Modifier** puis **Pr
 | Âge indicatif | Ce que voit votre enfant |
 |---|---|
 | **5–7 ans** | Une grande image et un bouton **Terminer** pour la tâche en cours. |
-| **8–11 ans** | Des étapes numérotées pour savoir quoi faire maintenant et ensuite. |
+| **8–11 ans** | Des étapes numérotées et un repère sur chaque tâche pour distinguer le matin, l’après-école et le soir. |
 | **12–15 ans** | Des repères de couleur pour le matin, l’après-école et le soir. |
 | **16–18 ans** | Un planning compact avec les horaires en première colonne. |
 
