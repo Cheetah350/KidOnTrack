@@ -1,5 +1,13 @@
 # Journal de qualification RC1
 
+## UX-FAM-09 · Le sac illustré des 5–7 ans
+
+La liste du prochain départ associe un dessin, le libellé du parent et une case de 44 × 44 pixels. L’enfant peut toucher toute la ligne. Les quantités restent visibles. Chaque ligne expose une seule case avec son libellé aux lecteurs d’écran. La présentation des autres profils reste compacte.
+
+Les dessins vectoriels sont créés pour KidOnTrack et intégrés à l’application. Le choix du dessin utilise un vocabulaire local multilingue et tient compte de la piscine pour quelques termes français ambigus. La couverture dépend des mots employés. Un sac apparaît par défaut. Aucun libellé familial ne quitte l’appareil pour cette recherche et aucune donnée enregistrée ne change de format.
+
+**Contrôle reproductible.** `python -m tests.browser_departure_bag` parcourt les quatre tranches d’âge et le profil par défaut. Il vérifie la taille des cases, les gestes sur le dessin et sur le texte, les quantités, le clavier, les libellés inconnus, la reconnexion et l’absence de dessins supplémentaires dans les autres profils. Les essais physiques sur tablette restent en attente.
+
 ## UX-FAM-08 · Préparer mon sac
 
 Depuis **Aujourd’hui**, l’enfant ouvre **Préparer mon sac** sous **Prochain départ**. La liste regroupe les affaires de l’agenda et celles du modèle lié à cette sortie. Deux serviettes correspondent à une case indiquant la quantité. Deux lignes provenant de listes différentes restent indépendantes, même si elles ont le même nom. L’enfant garde la main sur **Tout est prêt** et **Je pars**.

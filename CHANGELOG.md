@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · 5–7 ans.** Dans « Préparer mon sac », les affaires courantes ont un dessin. L’enfant peut toucher le dessin, le texte ou la grande case, même hors connexion.
+
 **RC1 · Préparer mon sac.** Les enfants peuvent cocher les affaires de la prochaine sortie depuis leur journée. Le compteur affiche les lignes cochées. Les boutons « Tout est prêt » et « Je pars » restent indépendants.
 
 **RC1 · Confirmations sur téléphone et tablette.** Les demandes de confirmation s’affichent dans KidOnTrack. Les messages des formulaires restent visibles au premier plan. Sur Android, les imports de calendriers, de tableaux et de documents utilisent le sélecteur système pour choisir un fichier local.

@@ -57,7 +57,7 @@ Alex has maths on Monday and Lou has piano at 4 pm. See both children together t
   <a href="docs/screenshots/family/week-en.png"><img src="docs/screenshots/family/week-en.png" width="100%" alt="School and activities for Alex and Lou in the same week"></a>
 </p>
 
-**School and activities.** Add lessons, homework and practice sessions. Allow time to get ready and travel. For a weekly swim, reuse the same packing list. Your child can open **Pack my bag** under **Next departure** and tick off each item.
+**School and activities.** Add lessons, homework and practice sessions. Allow time to get ready and travel. For a weekly swim, reuse the same packing list. Your child can open **Pack my bag** under **Next departure** and tick off each item. Children aged 5–7 can tap a picture of their water bottle or swimsuit to mark it as packed.
 
 **Two homes.** Choose the first arrival and departure. Choose every week or every other week. Review the next three stays and tap **Save** on your home Wi-Fi.
 

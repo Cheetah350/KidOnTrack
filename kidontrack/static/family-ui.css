@@ -411,3 +411,28 @@ body .day-overview .day-progress>.row:first-child,body.child-mode .day-overview 
 .bag-items input {width:23px;height:23px;margin:0;accent-color:var(--accent);flex:none}
 .bag-items input:checked+span {color:var(--muted);text-decoration:line-through}
 #offline-departure-bag:empty {display:none}
+
+/* Early readers can tap the picture, the words or the large checkbox. */
+[data-profile="5-7"] .bag-items label {gap:12px;padding:8px 0;font-size:1.125rem;line-height:1.3}
+[data-profile="5-7"] .bag-items label span {flex:1}
+.bag-picture {flex:none;width:56px;height:56px;background:#eef5fb;border-radius:16px;padding:5px}
+[data-profile="5-7"] .bag-items input {
+    order:1;width:44px;height:44px;cursor:pointer;appearance:none;-webkit-appearance:none;
+    display:grid;place-items:center;border:2px solid var(--muted);border-radius:14px;background:var(--surface);
+}
+[data-profile="5-7"] .bag-items input:checked {background:var(--accent);border-color:var(--accent)}
+[data-profile="5-7"] .bag-items input:checked:after {
+    content:"";width:10px;height:21px;border:solid var(--accent-ink);border-width:0 4px 4px 0;
+    transform:translateY(-2px) rotate(45deg);
+}
+[data-profile="5-7"] .bag-items input:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+[data-profile="5-7"] .bag-items input:disabled {opacity:.65;cursor:default}
+@media (max-width:380px) {
+    [data-profile="5-7"] .bag-items label {gap:8px;font-size:1rem}
+    .bag-picture {width:46px;height:46px;padding:3px}
+}
+@media (forced-colors:active) {
+    [data-profile="5-7"] .bag-items input {appearance:auto}
+    [data-profile="5-7"] .bag-items input:checked:after {content:none}
+    .bag-picture {forced-color-adjust:none}
+}

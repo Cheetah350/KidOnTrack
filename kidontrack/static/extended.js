@@ -1841,6 +1841,69 @@ async function attachSteps(v){
         });
     }
 }
+// Fixed local artwork only. Labels belong to the family and remain plain text.
+const packingArt={
+    swimsuit:'<path fill="#fc7866" d="M17 5h8c0 17 14 17 14 0h8c-2 12-1 17 5 21l-4 18q-10 2-12 14h-8q-2-12-12-14l-4-18c6-4 7-9 5-21Z"/><path fill="#ffda58" d="m13 30 37 6-1 7-34-6Z"/><path stroke="white" d="m29 23 3 3 3-3"/>',
+    goggles:'<path d="M5 32V21Q32 5 59 21v11" stroke-width="5"/><path stroke="#ffb452" stroke-width="6" d="M22 30q10-6 20 0"/><path fill="#62d1e8" stroke-width="4" d="M5 30q0-6 6-6h10q7 0 7 7c0 20-23 18-23 6Zm54 0q0-6-6-6H43q-7 0-7 7c0 20 23 18 23 6Z"/><path stroke="white" d="m12 35 5-5m26 5 5-5"/>',
+    towel:'<path fill="#7bcbbe" d="M13 14Q13 7 20 7h27q8 0 8 8v32H13Z"/><path fill="#ffb944" d="M12 14q0-7 7-7h27q-6 0-6 7v40H12Z"/><path fill="white" d="M12 36h28v8H12Z"/><path d="M15 54v5m7-5v5m8-5v5m7-5v5M47 13v26"/>',
+    swimcap:'<path fill="#ac96ef" d="M5 40C3 1 61 1 59 40v5Q32 58 5 45Z"/><path fill="#ffd367" d="M5 38q27 12 54 0v7Q32 58 5 45Z"/><path stroke="white" stroke-width="4" d="M15 28q3-7 10-9"/>',
+    hat:'<circle cx="32" cy="10" r="7" fill="#ffbf52"/><path fill="#73c9db" d="M11 46q0-30 21-30t21 30Z"/><path d="M24 39q0-14 8-23 8 9 8 23"/><rect x="7" y="39" width="50" height="15" rx="5" fill="#ffae49"/>',
+    glasses:'<path d="M6 32 11 13h6m41 19-5-19h-6M27 32q5-6 10 0"/><g fill="#b9e8ff" stroke-width="4"><circle cx="16" cy="36" r="11"/><circle cx="48" cy="36" r="11"/></g>',
+    shirt:'<path fill="#71cbe8" d="m21 7-17 9 5 14 7-3v29h32V27l7 3 5-14-17-9q-11 13-22 0Z"/><path fill="#fff" d="M21 7h22q-11 17-22 0Z"/><path d="M17 46h30" stroke-width="6" stroke="white"/>',
+    pencilcase:'<path fill="#ffb940" d="m18 30-7-17 1-9 8 6 8 18Z"/><path fill="#5ed5ca" d="m30 30 3-20 6-7 4 9-4 18Z"/><path fill="#b794f7" d="m41 28 8-15 8 4-6 14Z"/><rect x="4" y="24" width="56" height="32" rx="8" fill="#ff896f"/><path fill="white" d="M5 31h54v6H5Z"/><rect x="39" y="33" width="8" height="13" rx="3" fill="#ffe479"/>',
+    pencil:'<path fill="#ffd253" d="M7 56l5-17L47 4l13 13-35 35Z"/><path fill="#ff8976" d="m39 12 8-8 13 13-8 8Z"/><path fill="#ffecd0" d="m7 56 5-17 13 13Z"/><path d="m21 42 21-21M10 50l4 4"/>',
+    lunch:'<rect x="5" y="18" width="54" height="37" rx="8" fill="#ffbb54"/><path d="M22 18v-5q0-5 5-5h10q5 0 5 5v5"/><rect x="5" y="18" width="54" height="16" rx="6" fill="#7bd3ba"/><rect x="25" y="29" width="14" height="12" rx="3" fill="white"/>',
+    shoes:'<path fill="#fa846a" d="M6 19q10 8 20-4l14 14q4 4 14 6 6 2 6 9v6H6Z"/><path fill="#fff" d="M6 41h54v10H6Z"/><path stroke="white" d="m23 29 6-6m1 12 6-6"/>',
+    ball:'<circle cx="32" cy="32" r="28" fill="#fff"/><path fill="#275b76" d="m32 20 12 9-5 13H25l-5-13ZM23 6l9 5 9-5M4 28l7 4 1 10-6 1m54-15-7 4-1 10 6 1M14 53l6-3 10 8M50 53l-6-3-10 8"/><path d="M32 10v10M11 32l9-3m24 0 9 3M20 50l5-8m19 8-5-8"/>',
+    bear:'<g fill="#db995c"><circle cx="14" cy="14" r="9"/><circle cx="50" cy="14" r="9"/><circle cx="32" cy="33" r="25"/></g><ellipse cx="32" cy="42" rx="13" ry="10" fill="#fff0ca"/><path stroke-width="5" d="M21 28v1m22-1v1M30 39h4"/><path d="m32 40 0 4"/>'
+};
+// Match whole words across languages, including when a parent and child use
+// different languages. Longer phrases take priority over single words.
+const packingNames={
+    swimsuit:'maillot de bain|maillots de bain|costume de bain|swimsuit|swimming costume|swimming trunks|swim trunks|swimwear|badpak|zwembroek|zwempak|badeanzug|badehose|bañador|costume da bagno|fato de banho|banyador|banador|strój kąpielowy|plavky|baddräkt|badedrakt|badedragt|uimapuku|ujumistrikoo|peldkostīms|maudymosi kostiumėlis|fürdőruha|μαγιό|costum de baie|kopalke|kupaći kostim|купальник|купаћи костим|костим за капење|бански|mayo|rroba banje|kostum tal-għawm|buedbox',
+    goggles:'lunettes de piscine|lunettes de natation|lunettes de bain|goggles|swimming goggles|zwembril|schwimmbrille|gafas de natación|occhialini|óculos de natação|ulleres de natació|lentes de natación|okulary pływackie|plavecké brýle|plavecké okuliare|simglasögon|svømmebriller|uimalasit|ujumisprillid|peldbrilles|plaukimo akiniai|úszószemüveg|γυαλιά κολύμβησης|ochelari de înot|plavalna očala|naočale za plivanje|наочаре за пливање|очки для плавания|окуляри для плавання|очила за пливање|очила за плуване|yüzücü gözlüğü|syze noti|nuċċali tal-għawm|schwammbrëll',
+    swimcap:'bonnet de bain|bonnet de piscine|bonnet de natation|swim cap|swimming cap|badmuts|zwemmuts|badekappe|schwimmkappe|gorro de natación|cuffia da nuoto|touca de natação|casquet de bany|czepek|plavecká čepice|plavecká čiapka|badmössa|badehette|badehætte|uimalakki|ujumismüts|peldcepure|plaukimo kepuraitė|úszósapka|σκουφάκι κολύμβησης|cască de înot|plavalna kapa|kapa za plivanje|капа за пливање|шапочка для плавания|шапочка для плавання|шапка за плуване|yüzücü bonesi|kapuç noti|beritta tal-għawm|schwammkap',
+    towel:'serviette|serviettes|essuie|essuies|drap de bain|towel|towels|handdoek|handdoeken|badlaken|handtuch|handtücher|badetuch|toalla|tovallola|asciugamano|toalha|ręcznik|ručník|uterák|handduk|håndkle|håndklæde|pyyhe|rätik|dvielis|rankšluostis|törölköző|πετσέτα|prosop|brisača|ručnik|peškir|пешкир|крпа|полотенце|рушник|кърпа|havlu|peshqir|xugaman|handduch',
+    bottle:'gourde|gourdes|bouteille|bidon|bottle|water bottle|waterbottle|drinkfles|waterfles|drinkbus|trinkflasche|wasserflasche|flasche|botella|ampolla|borraccia|garrafa|butelka|láhev|fľaša|vattenflaska|vannflaske|drikkedunk|juomapullo|veepudel|ūdens pudele|gertuvė|kulacs|παγούρι|sticlă|steklenica|boca|flaša|флаша|бутылка|пляшка|бутилка|matara|shishe|flixkun|drénkfläsch',
+    homework:'livre|livres|cahier|cahiers|agenda|manuel|classeur|book|books|notebook|boek|schrift|buch|heft|libro|livro|llibre|książka|kniha|bok|bog|kirja|raamat|grāmata|knyga|könyv|βιβλίο|carte de școală|knjiga|книга|књига|kitap|libër|ktieb',
+    pencilcase:'plumier|trousse|pencil case|pencilcase|pennenzak|etui|mäppchen|federmäppchen|estuche|astuccio|estojo|piórnik',
+    pencil:'crayon|crayons|stylo|pencil|pencils|pen|potlood|bleistift|lápiz|matita|lápis',
+    lunch:'boîte à tartines|boîte à goûter|tartines|goûter|collation|lunch|lunchbox|lunch box|snack|brooddoos|broodtrommel|brotdose|pausenbrot|merienda|merenda',
+    shoes:'chaussures|baskets|bottes|sandales|shoes|trainers|sneakers|boots|schoenen|sportschoenen|schuhe|turnschuhe|zapatos|scarpe|sapatos',
+    ball:'ballon|balle|ball|football|soccer ball|bal|voetbal|fußball|pelota|pallone|bola',
+    shirt:'maillot|tee shirt|t shirt|tshirt|pull|vêtements|tenue|shirt|clothes|sweater|kleding|trui|kleidung|pullover|camiseta|maglietta',
+    bear:'doudou|peluche|nounours|teddy|teddy bear|soft toy|knuffel|knuffelbeer|kuscheltier|teddybär',
+    glasses:'lunettes|glasses|bril|brille',
+    hat:'bonnet|casquette|chapeau|hat|cap|muts|mütze|hut',
+    bag:'trousse de toilette|trousse de secours|trousse de soins|trousse de voyage|trousse a pharmacie|trousse de premiers secours'
+};
+function packingWords(text){
+    return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+let packingLookup;
+function packingPicture(name,swimming){
+    const words=packingWords(name).replace(/^\d+\s*(?:x )?/,'').replace(/^(?:ma|mon|mes|le|la|les|my|mein|meine|mijn) /,'');
+    if(swimming){
+        if(/^bonnet\b/.test(words)&&!/(laine|hiver|polaire|ski)/.test(words))return 'swimcap';
+        if(/^lunettes\b/.test(words)&&!/(vue|soleil|ski)/.test(words))return 'goggles';
+        if(/^maillot\b/.test(words)&&!/(foot|sport|equipe)/.test(words))return 'swimsuit';
+    }
+    if(!packingLookup)packingLookup=new Map(Object.entries(packingNames).flatMap(([key,names])=>
+        names.split('|').map(name=>[packingWords(name),key])));
+    let phrase=words;
+    while(phrase){
+        if(packingLookup.has(phrase))return packingLookup.get(phrase);
+        const end=phrase.lastIndexOf(' ');
+        if(end<0)break;
+        phrase=phrase.slice(0,end);
+    }
+    return 'bag';
+}
+function packingIcon(name,swimming){
+    const key=packingPicture(name,swimming);
+    return '<svg class="bag-picture" aria-hidden="true" focusable="false" viewBox="0 0 64 64" fill="none" stroke="#1b4051" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">'+
+        (packingArt[key]||pictures[key])+'</svg>';
+}
 // The two kinds of checks are independent, even when their labels match.
 // Identify a recurring activity by its own occurrence day, not the family date.
 function bagItems(event,list,saved){
@@ -1864,6 +1927,9 @@ function mountDepartureBag(slot,event,list,previous,saved=null){
     const key=[owner.id,event.id,event.day].join('/');
     const open=previous?.open&&previous.dataset.bag===key;
     const {done,total}=packingProgress(items);
+    const illustrated=document.body.dataset.profile==='5-7';
+    const swimming=illustrated&&/\b(piscine|natation|baignade|swim|swimming|pool|zwemmen|zwembad|schwimmen|schwimmbad)\b/.test(
+        packingWords(event.title+' '+(list?.model_name||'')));
     const later=saved&&[event.material.length&&event.day,list?.day].some(day=>day&&day>dayPlus(today,1));
     slot.innerHTML='<details class="departure-bag" data-bag="'+esc(key)+'" '+(open?'open':'')+'>'+
         '<summary>'+glyph('backpack')+'<span>'+esc(F('pack_my_bag'))+'</span>'+
@@ -1871,7 +1937,8 @@ function mountDepartureBag(slot,event,list,previous,saved=null){
         '<div class="bag-items">'+(later?'<p class="muted">'+esc(F('bag_offline_days'))+'</p>':'')+items.map((item,i)=>{
             const heading=i===event.material.length&&list?
                 '<h3>'+esc(list.model_name)+'</h3>'+(list.status==='conflict'?'<p class="error">'+esc(F('transfer_stale'))+'</p>':''):'';
-            return heading+'<label><input type="checkbox" data-bag-index="'+i+'" '+
+            const picture=illustrated?packingIcon(item.line.name,swimming):'';
+            return heading+'<label>'+picture+'<input type="checkbox" data-bag-index="'+i+'" '+
                 (item.checked?'checked ':'')+(item.editable?'':'disabled')+'><span>'+esc(item.label)+'</span></label>';
         }).join('')+'</div></details>';
     const bag=slot.querySelector('details');

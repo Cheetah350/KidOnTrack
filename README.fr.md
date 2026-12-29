@@ -57,7 +57,7 @@ Alex a cours de maths lundi et Lou a piano à 16 h. Affichez les deux enfants en
   <a href="docs/screenshots/family/week-fr.png"><img src="docs/screenshots/family/week-fr.png" width="100%" alt="Cours et activités d’Alex et de Lou sur la même semaine"></a>
 </p>
 
-**École et loisirs.** Ajoutez les cours, les devoirs et les entraînements. Prévoyez le temps de préparation et de trajet. Pour la piscine, réutilisez la même liste chaque semaine. Votre enfant ouvre **Préparer mon sac** sous **Prochain départ** et coche ses affaires une à une.
+**École et loisirs.** Ajoutez les cours, les devoirs et les entraînements. Prévoyez le temps de préparation et de trajet. Pour la piscine, réutilisez la même liste chaque semaine. Votre enfant ouvre **Préparer mon sac** sous **Prochain départ** et coche ses affaires une à une. Les 5–7 ans peuvent cocher leur gourde en touchant son dessin.
 
 **Deux maisons.** Choisissez la première arrivée et le premier départ. KidOnTrack propose les trois prochains séjours, chaque semaine ou une semaine sur deux. Vérifiez les dates dans l’aperçu, puis touchez **Enregistrer** sur le Wi-Fi de la maison.
 

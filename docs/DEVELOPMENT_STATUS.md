@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Sac illustré.** [UX-FAM-09](RC1-CAMPAIGN.md) ajoute des pictogrammes aux affaires courantes pour les 5–7 ans. Les enfants peuvent toucher le dessin ou la grande case. Les essais sur appareil physique restent en attente de la prochaine compilation autorisée.
+
 **RC1 · Sac du prochain départ.** [UX-FAM-08](RC1-CAMPAIGN.md) rassemble les affaires de l’agenda et du modèle dans la carte de départ. Sur un appareil associé et synchronisé, les cases restent modifiables hors connexion pour aujourd’hui et demain. Essai sur tablette physique en attente. Aucun paquet généré.
 
 **RC1 · Fenêtres intégrées.** [UX-FAM-07](RC1-CAMPAIGN.md) couvre les 23 appels restants à la confirmation du navigateur, les messages derrière un formulaire, les liens ouvrant une fenêtre secondaire et les trois imports de fichiers Android. La validation sur appareil physique et les essais après installation restent en attente. Aucun paquet généré pour ce contrôle.
