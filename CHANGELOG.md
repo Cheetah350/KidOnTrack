@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Confirmations sur téléphone et tablette.** Les demandes de confirmation s’affichent dans KidOnTrack. Les messages des formulaires restent visibles au premier plan. Sur Android, les imports de calendriers, de tableaux et de documents utilisent le sélecteur système pour choisir un fichier local.
+
 **RC1 · Journée enfant.** « Me brosser les dents » le matin et le soir apparaît avec deux repères distincts, même sans heure limite. Les vues 5–7 et 8–11 ans et le mode focus affichent la routine de chaque tâche. Les repères restent visibles hors connexion après synchronisation.
 
 **RC1 · Garde.** Après la prévisualisation, **Enregistrer** confirme le séjour directement dans l’application. Si le serveur est indisponible, le formulaire explique pourquoi le bouton est grisé. L’assistant conserve la bonne étape pendant un rafraîchissement.

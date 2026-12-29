@@ -372,3 +372,17 @@ body .day-overview .day-progress>.row:first-child,body.child-mode .day-overview 
 #timer-go {width:100%;margin-top:12px}
 #editor .stay-line .field input[type=time] {min-height:44px}
 #editor .activity-settings {border-top:1px solid var(--line);padding-top:6px}
+
+/* Only the preview scrolls on short screens. The dialog itself can still
+   scroll if enlarged controls alone need more room than the viewport. */
+#action-confirm[open] {
+    display:flex;flex-direction:column;gap:16px;width:min(460px,calc(100vw - 28px));
+    max-height:90vh;max-height:90dvh;overflow:auto;overflow-wrap:anywhere;
+}
+#action-confirm :is(h2,.actions,[role=status]) {margin:0;flex:none}
+#action-confirm [role=status]:empty,#form-notice:empty {display:none}
+#action-confirm .actions {display:flex;flex-wrap:wrap;gap:10px}
+#action-confirm button {white-space:normal;max-width:100%;min-height:44px}
+#action-message {overflow:auto;white-space:pre-line;min-height:2lh;line-height:1.5}
+#form-notice,#form-error {overflow-wrap:anywhere;white-space:pre-line}
+.local-license {white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}

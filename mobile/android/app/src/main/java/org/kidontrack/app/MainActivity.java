@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private NativeQrCamera camera;
     private AlertDialog qrDialog;
     private WebView web;
+    private NativeImportChooser imports;
     private String origin;
     private SharedPreferences prefs;
     private LinearLayout retryPanel;
@@ -566,6 +567,10 @@ public class MainActivity extends Activity {
                     if(view==web&&isMain&&!prefs.getBoolean("erasing",false)&&matchesOrigin(source.toString()))
                         transport.receive(message.getData(),reply);
                 });
+        if(shell!=null){
+            imports=new NativeImportChooser(this,shellOrigin);
+            web.setWebChromeClient(imports);
+        }
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 return shell==null?null:NativeShellWeb.intercept(MainActivity.this,shellOrigin,shell,request,nativeHttps);
@@ -587,6 +592,7 @@ public class MainActivity extends Activity {
 
             @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (view != web) return;
+                if(imports!=null)imports.cancel();
                 if(transport!=null)transport.navigationStarted();
                 if(backup!=null)backup.navigationStarted();
                 if (!matchesOrigin(url)||(shell!=null&&NativeShellRoute.decide(shellOrigin,url,"GET",true).kind!=NativeShellRoute.Kind.SIGNED)) { view.stopLoading(); return; }
@@ -617,7 +623,8 @@ public class MainActivity extends Activity {
                 // A gone renderer cannot be reused. Keep persistent storage
                 // and never replay a one-use invitation or clear the profile.
                 boolean current = view == web;
-                if (current) {web = null;if(privateTransport!=null){privateTransport.close();privateTransport=null;}if(backupExport!=null){backupExport.close();backupExport=null;}}
+                // The renderer is gone. Never invoke a pending callback on it.
+                if (current) {imports=null;web = null;if(privateTransport!=null){privateTransport.close();privateTransport=null;}if(backupExport!=null){backupExport.close();backupExport=null;}}
                 if (view.getParent() instanceof LinearLayout) ((LinearLayout) view.getParent()).removeView(view);
                 view.destroy();
                 if (current) {
@@ -722,6 +729,7 @@ public class MainActivity extends Activity {
         try {
             JSONObject message = new JSONObject(data);
             if ("clear".equals(message.optString("type"))) {
+                if(imports!=null)imports.cancel();
                 NativeState.clear(this);
                 return;
             }
@@ -812,8 +820,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    int allocateBackupRequest(){
-        if(nextBackupRequest>65534)throw new IllegalStateException("Backup request IDs exhausted");
+    boolean canImport(WebView view,String expectedOrigin){
+        return view!=null&&view==web&&expectedOrigin.equals(origin)&&!failed&&!isFinishing()
+            &&!isDestroyed()&&!prefs.getBoolean("erasing",false);
+    }
+
+    // One sequence shared with backup exports, including after recreation.
+    int allocateDocumentRequest(){
+        if(nextBackupRequest>65534)throw new IllegalStateException("Document request IDs exhausted");
         return nextBackupRequest++;
     }
 
@@ -824,10 +838,12 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(imports!=null)imports.result(web,requestCode,resultCode,data);
         if(backupExport!=null)backupExport.result(requestCode,resultCode,data);
     }
 
     private void closeWebView() {
+        if(imports!=null){imports.cancel();imports=null;}
         if(backupExport!=null){backupExport.close();backupExport=null;}
         if(privateTransport!=null){privateTransport.close();privateTransport=null;}
         if (web != null) {

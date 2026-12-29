@@ -92,7 +92,7 @@ async function showManualHolidays(element,child){
     });
     box.querySelectorAll('[data-mh-delete]').forEach(button=>button.onclick=async()=>{
         const row=rows.find(r=>r.id===Number(button.dataset.mhDelete));
-        if(!confirm(F('confirm_remove')+(row.linked?'\n'+F('manual_linked_warning'):'')))return;
+        if(!await confirmAction(button,F('confirm_remove')+(row.linked?'\n'+F('manual_linked_warning'):''),F('Supprimer'),true))return;
         try{await mhApi('/'+row.id+'?revision='+encodeURIComponent(row.revision),'DELETE');await render()}catch(e){toast(e.message)}
     });
 }

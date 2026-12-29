@@ -16,7 +16,7 @@ const AdminConnection=(()=>{
     function apply(){
         const blocked=isParent()&&!current();
         // The page banner is behind an open modal and cannot explain a disabled Save.
-        for(const id of ['admin-server-status','editor-server-status']){
+        for(const id of ['admin-server-status','editor-server-status','action-server-status']){
             const notice=document.getElementById(id);
             if(!notice)continue;
             notice.hidden=!blocked;
@@ -34,7 +34,7 @@ const AdminConnection=(()=>{
             }
         }
     }
-    function confirm(user){
+    function markOnline(user){
         if(!isParent()||user!==me)return;
         account=user;available=true;confirmedAt=performance.now();apply();
     }
@@ -67,7 +67,7 @@ const AdminConnection=(()=>{
                 if(result.user?.id!==user.id||result.user?.role!=='parent'||!!result.user.scoped!==!!user.scoped){
                     await sessionExpired();return false;
                 }
-                confirm(user);
+                markOnline(user);
                 if(offlineMode){offlineMode=false;paired=!!result.paired;today=result.today;if(!modal.open)void render();void OfflineWindow.sync();}
                 return true;
             }catch(e){
@@ -106,5 +106,5 @@ const AdminConnection=(()=>{
     document.addEventListener('visibilitychange',poll);
     window.addEventListener('focus',poll);
     setInterval(poll,5000);
-    return {apply,confirm,unavailable,reset,probe,requireOnline,current};
+    return {apply,confirm:markOnline,unavailable,reset,probe,requireOnline,current};
 })();

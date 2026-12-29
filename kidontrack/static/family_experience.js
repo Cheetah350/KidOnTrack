@@ -31,7 +31,7 @@ async function showRewards(element,childId,isParent){
     element.querySelectorAll('[data-reward-edit]').forEach(x=>x.onclick=()=>rewardEditor(items.find(g=>g.id===Number(x.dataset.rewardEdit)),childId));
     for(const [attr,method,suffix,key] of [['archive','DELETE','','confirm_remove'],['grant','POST','/grant','reward_confirm_grant'],['request','POST','/request','reward_confirm_request']]){
         element.querySelectorAll('[data-reward-'+attr+']').forEach(button=>button.onclick=async()=>{
-            if(!confirm(F(key)))return;
+            if(!await confirmAction(button,F(key),button.textContent,attr==='archive'))return;
             button.disabled=true;
             try{await rewardsApi('/'+Number(button.getAttribute('data-reward-'+attr))+suffix,method);await showRewards(element,childId,isParent);}
             catch(e){toast(e.message)}finally{button.disabled=false}
@@ -141,11 +141,13 @@ function vacationEditor(holidays,homes,childId,linked=null){
             const b={child_id:childId,event_id:Number(s(form,'event_id')),home_a:Number(s(form,'home_a')),home_b:Number(s(form,'home_b')),
                 transfer:new Date(s(form,'transfer')).toISOString(),reference_year:Number(s(form,'reference_year')),
                 alternate_year:on(form,'alternate_year'),first_home_a:on(form,'first_home_a')};
-            const r=await fam('/vacation-split','POST',b);
+            const editor=$('#editor');
+            const r=await reviewPreview(editor,()=>fam('/vacation-split','POST',b));
+            if(!r)return false;
             if(r.issues.length){toast(F('Resolve custody conflicts before applying vacation plan'));return false}
             const text=r.rules.map(x=>homes.find(h=>h.id===x.home_id)?.name+' '+x.repeat.start+' '+x.start_time+' → '+dayPlus(x.repeat.start,x.end_day_offset)+' '+x.end_time).join('\n');
-            if(!confirm(text+'\n'+F('vacation_replace_rules')+': '+r.replaces.length))return false;
-            await fam('/vacation-split','POST',{...b,confirm:true,revision:r.revision});return true;
+            if(!await confirmAction(editor,text+'\n'+F('vacation_replace_rules')+': '+r.replaces.length,F('Enregistrer')))return false;
+            return commitReviewedForm(()=>fam('/vacation-split','POST',{...b,confirm:true,revision:r.revision}));
         });
 }
 
@@ -203,7 +205,7 @@ async function renderAnnualPolicies(element,childId,homes){
     });
     element.querySelectorAll('[data-archive-annual-policy]').forEach(button=>button.onclick=async()=>{
         const policy=policies[Number(button.dataset.archiveAnnualPolicy)];
-        if(!policy||!live()||!confirm(F('Archiver cet élément ? L’historique est conservé.'))||!live())return;
+        if(!policy||!live()||!await confirmAction(button,F('Archiver cet élément ? L’historique est conservé.'),F('Archiver'),true)||!live())return;
         button.disabled=true;
         try{await fam('/vacation-policies/'+policy.id+'/archive','PATCH',{revision:policy.revision});if(live())await render();}
         catch(error){if(live())toast(error.message)}

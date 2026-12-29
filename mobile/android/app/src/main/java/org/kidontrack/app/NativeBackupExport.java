@@ -182,7 +182,7 @@ final class NativeBackupExport {
             intent.setType("application/octet-stream");
             intent.putExtra(Intent.EXTRA_TITLE,"KidOnTrack.sqlite3");
             intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            j.requestCode=host.allocateBackupRequest();j.picking=true;
+            j.requestCode=host.allocateDocumentRequest();j.picking=true;
             host.startActivityForResult(intent,j.requestCode);
         }catch(Exception e){finish(j,"failed");}
     }

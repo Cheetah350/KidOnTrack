@@ -63,6 +63,8 @@ Alex a cours de maths lundi et Lou a piano à 16 h. Affichez les deux enfants en
 
 **Vacances scolaires.** Choisissez le pays de l’école puis, si nécessaire, sa communauté ou son académie. Vous pouvez prévisualiser les dates disponibles et demander à KidOnTrack de les vérifier chaque semaine. Deux calendriers belges sont aussi disponibles sans Internet.
 
+**Avant de valider.** Quand KidOnTrack demande une confirmation, vous pouvez relire le détail dans l’application. Touchez **Annuler** pour revenir au formulaire sans perdre votre saisie.
+
 ## Sur le téléphone de chacun
 
 <p align="center">

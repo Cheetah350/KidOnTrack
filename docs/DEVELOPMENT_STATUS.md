@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Fenêtres intégrées.** [UX-FAM-07](RC1-CAMPAIGN.md) couvre les 23 appels restants à la confirmation du navigateur, les messages derrière un formulaire, les liens ouvrant une fenêtre secondaire et les trois imports de fichiers Android. La validation sur appareil physique et les essais après installation restent en attente. Aucun paquet généré pour ce contrôle.
+
 **RC1 · Repères des routines.** [UX-FAM-06](RC1-CAMPAIGN.md) distingue les tâches de même nom dans les vues enfant par étapes, en mode focus et hors connexion. Les copies hors ligne antérieures récupèrent les repères à la prochaine synchronisation avec le serveur mis à jour. Validation sur tablette physique en attente de la prochaine compilation autorisée.
 
 **RC1 · Enregistrement de la garde.** [UX-FAM-05](RC1-CAMPAIGN.md) intègre la confirmation à l’aperçu et précise l’état de connexion dans les formulaires. Le chargement initial de l’assistant résiste au rafraîchissement de l’écran. Correctif local en attente de la prochaine compilation autorisée.

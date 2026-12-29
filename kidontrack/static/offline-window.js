@@ -862,7 +862,7 @@ function conflictMarkup(conflicts,label,details=true,legacy=false){
 }
 function bindConflictReview(root,redraw,label){
     root.querySelectorAll('[data-sync-conflict],[data-legacy-conflict]').forEach(button=>button.onclick=async()=>{
-        if(!confirm(label.confirmDiscard))return;
+        if(!await confirmAction(button,label.confirmDiscard,label.discard,true))return;
         button.disabled=true;
         try{
             if(button.dataset.syncConflict!==undefined)await OfflineWindow.resolveConflict(button.dataset.syncConflict);
@@ -871,11 +871,11 @@ function bindConflictReview(root,redraw,label){
         }catch{button.disabled=false;toast(F('offline_storage_error'))}
     });
 }
-function confirmLocalClear(){
+function confirmLocalClear(source){
     const saved=OfflineWindow.get(),legacy=legacyRecord()?.value;
     const pending=(saved?.queue.length||0)+(saved?.conflicts.length||0)+(legacy?.queue.length||0)+(legacy?.legacy_conflicts?.length||0);
     const label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
-    return confirm(pending?label.clearPending:label.clearSaved);
+    return confirmAction(source,pending?label.clearPending:label.clearSaved,F('clear_local'),true);
 }
 function syncNotice(saved,label){
     if(!saved)return '';
@@ -890,11 +890,13 @@ function showOnlineSyncNotice(){
     if(!me||me.role!=='child'||offlineMode||tab!=='today')return;
     const saved=OfflineWindow.get();
     const old=$('#online-sync-notice');
-    if(old)old.remove();
     const html=(saved?.user.id===me.id?syncNotice(saved,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en):'')+legacyNotice();
-    if(!html)return;
+    if(!html){old?.remove();return;}
     const section=document.createElement('div');
     section.id='online-sync-notice';section.innerHTML=html;
+    // Keep a pending review attached when a periodic refresh changed nothing.
+    if(old?.isEqualNode(section))return;
+    old?.remove();
     main.querySelector('.hero')?.after(section);
     bindConflictReview(section,showOnlineSyncNotice,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en);
 }
@@ -1028,7 +1030,7 @@ function offlineWindowView(){
         (legacyPending?.queue.length?'<section class="card"><p>'+legacyPending.queue.length+' '+esc(F('pending_sync'))+'</p></section>':'')+
         conflictMarkup(legacyPending?.legacy_conflicts||[],label,false,true);
     $('#off-reconnect').onclick=()=>location.reload();
-    $('#off-clear').onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
+    $('#off-clear').onclick=async e=>{if(await confirmLocalClear(e.currentTarget)){resetSession();loginView()}};
     if($('#off-day'))$('#off-day').onchange=e=>{offlineSelectedDay=e.target.value;offlineWindowView()};
     bindConflictReview(main,offlineWindowView,label);
     async function changePresentation(patch){

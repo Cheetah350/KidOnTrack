@@ -63,6 +63,8 @@ Alex has maths on Monday and Lou has piano at 4 pm. See both children together t
 
 **School holidays.** Choose the school’s country and, when needed, its region or school authority. Preview available dates and opt into weekly checks. Two Belgian calendars are also available without Internet access.
 
+**Before you confirm.** When KidOnTrack asks for confirmation, review the details in the app. Tap **Cancel** to return to the form without losing your changes.
+
 ## On everyone’s phone
 
 <p align="center">

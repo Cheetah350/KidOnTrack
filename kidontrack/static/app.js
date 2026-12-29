@@ -136,7 +136,110 @@ routeNames.planner=tr('Agenda');routeNames.extended=tr('family_tools');routeName
 function browserName(){const ua=navigator.userAgent;return /iPad|iPhone/.test(ua)?'iOS / iPadOS':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'macOS':'Linux / Browser';}
 function theme(){let saved;try{saved=localStorage.getItem('myroutine-theme')}catch{}document.documentElement.dataset.theme=saved|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}
 theme(); $('#theme').onclick=()=>{try{localStorage.setItem('myroutine-theme',document.documentElement.dataset.theme==='dark'?'light':'dark')}catch{}theme()};
-let toastTimer; function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4000)}
+let toastTimer;
+function visibleMessage(node,message){
+    node.textContent=message;
+    node.scrollIntoView({block:'nearest'});
+}
+function toast(message){
+    // A fixed page notification sits behind the native top layer of a dialog.
+    const notice=$('#action-confirm [role=status]:not(#action-server-status)')||(modal.open&&$('#form-notice'));
+    if(notice){visibleMessage(notice,message);return;}
+    const t=$('#toast');
+    t.textContent=message;t.classList.add('show');
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),4000);
+}
+
+// A WebView may silently reject browser prompts. Keep the editor underneath
+// intact and accept only an explicit click for the same view and account.
+function confirmAction(source,message,action,danger=false){
+    if(!source?.isConnected||$('#action-confirm')||modal.open!==modal.contains(source))return Promise.resolve(false);
+    const session=apiGuard(),route=location.hash,offline=offlineMode;
+    const valid=()=>{
+        try{session();}catch{return false;}
+        return source.isConnected&&!source.closest('[hidden]')&&modal.open===modal.contains(source)
+            &&location.hash===route&&offlineMode===offline;
+    };
+    if(!valid())return Promise.resolve(false);
+    const dialog=document.createElement('dialog');
+    dialog.id='action-confirm';
+    dialog.setAttribute('role','alertdialog');
+    dialog.setAttribute('aria-labelledby','action-title');
+    dialog.setAttribute('aria-describedby','action-message');
+    dialog.innerHTML='<h2 id="action-title"></h2><div id="action-message" dir="auto" tabindex="0"></div>'+
+        '<p role="status"></p><div class="actions"><button type="button" class="secondary" autofocus id="action-cancel"></button>'+
+        '<button type="button" id="action-accept"></button></div>';
+    const cancel=dialog.querySelector('#action-cancel'),accept=dialog.querySelector('#action-accept');
+    dialog.querySelector('#action-title').textContent=action;
+    dialog.querySelector('#action-message').textContent=message;
+    cancel.textContent=tr('Annuler');
+    accept.textContent=action;
+    if(danger)accept.className='danger';
+    if(me?.role==='parent'&&!offline){
+        accept.dataset.requiresServer='1';
+        const status=document.createElement('p');
+        status.id='action-server-status';status.className='note';status.hidden=true;
+        status.setAttribute('role','status');
+        dialog.querySelector('.actions').before(status);
+    }
+    $('#toast').classList.remove('show');
+    document.body.append(dialog);
+    AdminConnection.apply();
+    return new Promise(resolve=>{
+        const observer=new MutationObserver(()=>{if(!valid()||!dialog.isConnected)finish(false);});
+        let settled=false;
+        function finish(ok){
+            if(settled)return;
+            settled=true;
+            const accepted=ok&&!accept.disabled&&dialog.open&&dialog.isConnected&&valid();
+            observer.disconnect();
+            window.removeEventListener('hashchange',dismiss);
+            window.removeEventListener('pagehide',dismiss);
+            window.removeEventListener('storage',checkSession);
+            if(dialog.open)dialog.close();
+            dialog.remove();
+            resolve(accepted);
+        }
+        const dismiss=()=>finish(false);
+        const checkSession=()=>{if(!valid())dismiss();};
+        cancel.onclick=dismiss;
+        accept.onclick=()=>finish(true);
+        dialog.oncancel=e=>{e.preventDefault();dismiss();};
+        dialog.onclose=dismiss;
+        window.addEventListener('hashchange',dismiss);
+        window.addEventListener('pagehide',dismiss);
+        window.addEventListener('storage',checkSession);
+        observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
+        try{dialog.showModal();cancel.focus({preventScroll:true});}
+        catch{dismiss();toast(tr('Erreur'));}
+    });
+}
+
+// Signed clients deliberately block secondary web windows. Keep the licence
+// local and expose school source URLs for copying without leaving an editor.
+document.addEventListener('click',async event=>{
+    const link=event.target.closest('a[target="_blank"]');
+    if(!link||!window.__kotNativeVerifiedShell)return;
+    event.preventDefault();
+    if(link.pathname==='/static/icons/LICENSE.txt'&&link.origin===location.origin){
+        const open=link.parentElement.querySelector('pre');
+        if(open){open.remove();return;}
+        try{
+            const response=await fetch('/static/icons/LICENSE.txt');
+            if(!response.ok)throw Error();
+            const text=await response.text();
+            if(!link.isConnected||link.parentElement.querySelector('pre'))return;
+            const block=document.createElement('pre');
+            block.className='local-license';block.tabIndex=0;
+            block.textContent=text;link.after(block);block.focus();
+        }catch{if(link.isConnected)toast(tr('Erreur'));}
+    }else if(link.protocol==='https:'){
+        const url=link.parentElement.querySelector('input[readonly]')||document.createElement('input');
+        url.readOnly=true;url.value=link.href;
+        url.setAttribute('aria-label',link.textContent);
+        link.after(url);url.focus();url.select();
+    }
+});
 function apiGeneration(){try{return localStorage.getItem('kot-offline-generation');}catch{return null;}}
 let logoutInProgress=false;
 function apiGuard(allowLogout=false){const owner=me,epoch=apiSessionEpoch,generation=apiGeneration();return ()=>{if((logoutInProgress&&!allowLogout)||me!==owner||apiSessionEpoch!==epoch||apiGeneration()!==generation){const e=Error(tr('Session expirée'));e.stale=true;throw e;}};}
@@ -286,7 +389,7 @@ function bindRecoveryClear(){
     }).catch(()=>{});
     clear.onclick=async()=>{
         const label=OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en;
-        if(authenticating||!confirm(label.clearPending))return;
+        if(authenticating||!await confirmAction(clear,label.clearPending,F('clear_local'),true)||authenticating)return;
         authenticating=true;clear.disabled=true;
         const current=apiGuard();
         try{
@@ -611,13 +714,52 @@ function suggestLogin(){
         original=name.value.trim()?choice:'';login.value=original;
     });
 }
-function showForm(title,html,submit,successMessage){$('#modal-content').innerHTML=`<form id="editor"><div class="editor-title"><h2 id="editor-heading">${esc(title)}</h2><button type="button" class="secondary" id="cancel">${tr("Annuler")}</button></div><div class="fields">${html}</div><p class="note" id="editor-server-status" role="status" hidden></p><p class="error" id="form-error" role="alert"></p><div class="actions"><button type="submit">${tr("Enregistrer")}</button></div></form>`;formGuidance($('#editor'));if(!modal.open)modal.showModal();modal.scrollTop=0;$('#cancel').onclick=()=>{modal.close();$('#modal-content').replaceChildren()};$('#editor').onsubmit=async e=>{e.preventDefault();const editor=e.target,owner=me,b=editor.querySelector('[type=submit]'),live=()=>me===owner&&modal.open&&$('#editor')===editor&&editor.isConnected;if(!live()||b.disabled)return;if(me?.role==='parent'&&!AdminConnection.current()){AdminConnection.apply();void AdminConnection.probe();return;}b.dataset.adminSaving='1';b.disabled=true;try{if(await submit(new FormData(editor))===false||!live())return;modal.close();await render();if(me===owner)toast(successMessage||tr("Enregistré"));}catch(e){if(live())editor.querySelector('#form-error').textContent=e.message;}finally{delete b.dataset.adminSaving;b.disabled=false;AdminConnection.apply();}};AdminConnection.apply();}
+function showForm(title,html,submit,successMessage){
+    $('#toast').classList.remove('show');
+    $('#modal-content').innerHTML=`<form id="editor">
+        <div class="editor-title"><h2 id="editor-heading">${esc(title)}</h2>
+            <button type="button" class="secondary" id="cancel">${tr("Annuler")}</button></div>
+        <div class="fields">${html}</div>
+        <p class="note" id="editor-server-status" role="status" hidden></p>
+        <p class="note" role="status" id="form-notice"></p>
+        <p class="error" id="form-error" role="alert"></p>
+        <div class="actions"><button type="submit">${tr("Enregistrer")}</button></div>
+    </form>`;
+    const editor=$('#editor'),owner=me;
+    const live=()=>me===owner&&modal.open&&$('#editor')===editor&&editor.isConnected;
+    formGuidance(editor);
+    if(!modal.open)modal.showModal();
+    modal.scrollTop=0;
+    $('#cancel').onclick=()=>{modal.close();$('#modal-content').replaceChildren();};
+    editor.onsubmit=async event=>{
+        event.preventDefault();
+        const button=editor.querySelector('[type=submit]');
+        if(!live()||button.disabled)return;
+        if(me?.role==='parent'&&!AdminConnection.current()){
+            AdminConnection.apply();void AdminConnection.probe();return;
+        }
+        editor.querySelector('#form-notice').textContent='';
+        editor.querySelector('#form-error').textContent='';
+        button.dataset.adminSaving='1';button.disabled=true;
+        try{
+            if(await submit(new FormData(editor))===false||!live())return;
+            modal.close();await render();
+            if(me===owner)toast(successMessage||tr("Enregistré"));
+        }catch(error){
+            if(live())visibleMessage(editor.querySelector('#form-error'),error.message);
+        }finally{
+            delete button.dataset.adminSaving;button.disabled=false;
+            AdminConnection.apply();
+        }
+    };
+    AdminConnection.apply();
+}
 const on=(f,k)=>f.has(k), s=(f,k)=>String(f.get(k)||''), nullable=(f,k)=>s(f,k)||null;
 function editUser(id){const u=users.find(x=>x.id===id)||{name:'',username:'',role:'child',active:true,color:'#356fe2',password_login:false};showForm(id?tr("Modifier le compte"):tr("Nouveau compte"),field('name',tr("Prénom / nom"),input('name',u.name,'text','required maxlength="60"'))+field('username',tr("Identifiant"),input('username',u.username,'text','required pattern="[A-Za-z0-9_.\\-]{3,40}" autocomplete="off"'))+field('role',tr("Rôle"),select('role',id?[[u.role,u.role==='parent'?tr("Parent"):tr("Enfant")]]:[['child',tr("Enfant")]],u.role))+field('color',tr("Couleur"),input('color',u.color,'color'))+field('language',tr('Langue'),select('language',languageChoices(),u.language||language))+profileField(u)+`<div class="full checks" id="password-option">${check('password_login',tr('Autoriser la connexion par mot de passe'),!!u.password_login)}</div>`+field('password',id?tr("Nouveau mot de passe (facultatif)"):tr("Mot de passe parent / facultatif enfant"),input('password','','password',`minlength="8" maxlength="128" autocomplete="new-password"`),true)+`<div class="full checks">${check('active',tr("Compte actif"),u.active)}</div>`,f=>api('/users'+(id?'/'+id:''),id?'PUT':'POST',{name:s(f,'name'),username:s(f,'username'),role:s(f,'role'),color:s(f,'color'),language:s(f,'language'),display_profile:s(f,'role')==='child'?s(f,'display_profile'):'default',password_login:s(f,'role')==='parent'||on(f,'password_login'),password:s(f,'role')==='parent'||on(f,'password_login')?nullable(f,'password'):null,active:on(f,'active')}));const role=$('#f-role'),pw=$('#f-password'),opt=$('#password-option'),cb=opt.querySelector('input');const showPassword=()=>{const parent=role.value==='parent';role.closest('.field').hidden=!id;opt.hidden=parent;$('#profile-option').hidden=parent;$('#f-display_profile').setAttribute('aria-describedby','profile-help');pw.closest('.field').hidden=!parent&&!cb.checked;pw.required=(parent||cb.checked)&&(!id||!u.password_login);if(pw.closest('.field').hidden)pw.value=''};role.onchange=showPassword;cb.onchange=showPassword;showPassword();if(!id)suggestLogin();}
 function editRoutine(id){const r=routines.find(x=>x.id===id)||{name:'',start_time:'',position:40,active:true};showForm(id?tr("Modifier la routine"):tr("Nouvelle routine"),field('system_key',routineLabels().type,select('system_key',[['',routineLabels().custom],...routineKeys.map(k=>[k,routineLabels()[k]])],r.system_key||''))+field('name',tr("Nom"),input('name',routineLabel(r),'text','maxlength="80"'),true)+field('start_time',tr("Heure de début"),input('start_time',r.start_time,'time'))+field('position',tr("Ordre"),input('position',r.position,'number','min="0" max="9999" required'))+`<div class="full checks">${check('active',tr("Routine active"),r.active)}</div>`,f=>api('/routines'+(id?'/'+id:''),id?'PUT':'POST',{name:s(f,'system_key')?routineLabels()[s(f,'system_key')]:s(f,'name'),system_key:nullable(f,'system_key'),start_time:nullable(f,'start_time'),position:Number(f.get('position')),active:on(f,'active')}));const kind=$('#f-system_key'),name=$('#f-name');if(kind&&name){const update=()=>{name.disabled=!!kind.value;name.required=!kind.value;if(kind.value)name.value=routineLabels()[kind.value]};kind.onchange=update;update()}}
 function editTask(id){if(!users.some(u=>u.role==='child'&&u.active)){toast(tr("Crée d’abord un compte enfant actif."));return}const t=tasks.find(x=>x.id===id)||{routine_id:routines.find(r=>r.active)?.id,title:'',description:'',due_time:'',recurrence:'daily',days:[0,1,2,3,4],start_date:today,end_date:'',mode:'individual',position:Math.max(0,...tasks.filter(x=>x.routine_id===routines.find(r=>r.active)?.id).map(x=>x.position))+10,active:true,user_ids:[]};showForm(id?tr("Modifier la tâche"):tr("Nouvelle tâche"),field('template',tr('Choisir un modèle'),select('template',[['',tr('Tâche personnalisée')],...catalog.tasks.filter(x=>!x.archived||x.key===t.catalog_key).map(x=>[x.key,(x.icon||'')+' '+itemLabel(x)]),...(t.catalog_key&&!catalogItem(t.catalog_key)?[[t.catalog_key,t.title]]:[])],t.catalog_key||''),true)+field('title',tr("Intitulé"),input('title',taskTitle(t),'text','required maxlength="120"'),true)+field('description',tr("Détails (facultatif)"),`<textarea id="f-description" name="description" maxlength="1000" rows="2">${esc(t.description)}</textarea>`,true)+field('routine_id',tr("Routine"),select('routine_id',routines.filter(r=>r.active||r.id===t.routine_id).map(r=>[r.id,routineLabel(r)]),t.routine_id))+field('due_time',tr("Heure limite"),input('due_time',t.due_time,'time'))+field('recurrence',tr("Récurrence"),select('recurrence',[['daily',tr("Tous les jours")],['weekly',tr("Jours sélectionnés")],['once',tr("Une seule fois")]],t.recurrence))+field('mode',tr("Attribution"),select('mode',Object.entries(modeLabel),t.mode))+`<div id="days-field" class="full"><label>${tr("Jours de la semaine")}</label><div class="checks">${weekday.map((d,i)=>check('day'+i,d,t.days.includes(i))).join('')}</div></div>`+field('start_date',tr("À partir du / date unique"),input('start_date',t.start_date,'date','required'))+field('end_date',tr("Jusqu’au (facultatif)"),input('end_date',t.end_date,'date'))+`<div class="full"><label>${tr("Enfants concernés")}</label><div class="checks">${users.filter(u=>u.role==='child'&&(u.active||t.user_ids.includes(u.id))).map(u=>check('user'+u.id,u.name,t.user_ids.includes(u.id))).join('')}</div></div>`+field('position',tr('Position dans la routine'),input('position',t.position,'number','min="0" max="9999" required'))+`<div class="checks">${check('active',tr("Tâche active"),t.active)}</div>`,f=>api('/tasks'+(id?'/'+id:''),id?'PUT':'POST',{title:s(f,'title'),catalog_key:(itemLabel(catalogItem(s(f,'template')))===s(f,'title')||(s(f,'template')===t.catalog_key&&s(f,'title')===t.title))?s(f,'template'):null,description:s(f,'description'),routine_id:Number(f.get('routine_id')),due_time:nullable(f,'due_time'),recurrence:s(f,'recurrence'),mode:s(f,'mode'),days:weekday.map((_,i)=>i).filter(i=>on(f,'day'+i)),start_date:s(f,'start_date'),end_date:nullable(f,'end_date'),position:Number(f.get('position')),active:on(f,'active'),user_ids:users.filter(u=>on(f,'user'+u.id)).map(u=>u.id)}));if(!id)$('#f-routine_id').onchange=e=>{$('#f-position').value=Math.min(9999,Math.max(0,...tasks.filter(x=>x.routine_id===Number(e.target.value)).map(x=>x.position))+10)};const tpl=$('#f-template');tpl.onchange=()=>{const x=catalogItem(tpl.value);if(x)$('#f-title').value=itemLabel(x)};$('#f-title').oninput=()=>{if(itemLabel(catalogItem(tpl.value))!==$('#f-title').value&&!(tpl.value===t.catalog_key&&$('#f-title').value===t.title))tpl.value=''};const r=$('#f-recurrence');const vis=()=>{$('#days-field').hidden=r.value!=='weekly';};r.onchange=vis;vis();}
 async function personal(){routines=await api('/routines');showForm(tr("Ma nouvelle tâche"),field('title',tr("À faire"),input('title','','text','required maxlength="120"'),true)+field('routine_id',tr("Routine"),select('routine_id',routines.map(r=>[r.id,routineLabel(r)]),routines[0]?.id))+field('day',tr("Date"),input('day',today,'date',`min="${today}" required`))+field('due_time',tr("Heure limite"),input('due_time','','time')),f=>api('/personal','POST',{title:s(f,'title'),routine_id:Number(f.get('routine_id')),day:s(f,'day'),due_time:nullable(f,'due_time')}));}
-main.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled||b.hasAttribute('aria-busy'))return;const a=b.dataset.action,id=Number(b.dataset.id)||null;try{if(a==='quick-task')await quickTask(b);else if(a==='edit-user')editUser(id);else if(a==='edit-routine')editRoutine(id);else if(a==='edit-task')editTask(id);else if(a==='personal')await personal();else if(a==='theme')$('#theme').click();else if(a==='focus'){focus=!focus;await render()}else if(a==='select-child'){filter=String(id);await render();$('#filter')?.focus()}else if(a==='refresh')await render();else if(a==='toggle'){b.setAttribute('aria-busy','true');await api('/occurrences/'+id,'PUT',{completed:b.dataset.done==='1'});if(b.dataset.done==='1')soundDone();await render()}else if(a==='archive-task'||a==='archive-routine'){if(confirm([(a==='archive-task'?tasks.find(t=>t.id===id)?.title:routines.find(r=>r.id===id)?.name),tr("Archiver cet élément ? L’historique est conservé.")].filter(Boolean).join('\n')) ){await api('/'+(a==='archive-task'?'tasks':'routines')+'/'+id,'DELETE');await render();toast(tr("Archivé"));}}else if(a==='backup'){b.disabled=true;try{await downloadBackup()}catch(e){if(!e.stale)throw e;}}}catch(e){toast(e.message)}finally{if(a==='toggle')b.removeAttribute('aria-busy');else b.disabled=false;}});
+main.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled||b.hasAttribute('aria-busy'))return;const a=b.dataset.action,id=Number(b.dataset.id)||null;try{if(a==='quick-task')await quickTask(b);else if(a==='edit-user')editUser(id);else if(a==='edit-routine')editRoutine(id);else if(a==='edit-task')editTask(id);else if(a==='personal')await personal();else if(a==='theme')$('#theme').click();else if(a==='focus'){focus=!focus;await render()}else if(a==='select-child'){filter=String(id);await render();$('#filter')?.focus()}else if(a==='refresh')await render();else if(a==='toggle'){b.setAttribute('aria-busy','true');await api('/occurrences/'+id,'PUT',{completed:b.dataset.done==='1'});if(b.dataset.done==='1')soundDone();await render()}else if(a==='archive-task'||a==='archive-routine'){if(await confirmAction(b,[(a==='archive-task'?tasks.find(t=>t.id===id)?.title:routines.find(r=>r.id===id)?.name),tr("Archiver cet élément ? L’historique est conservé.")].filter(Boolean).join('\n'),tr('Archiver'),true)){await api('/'+(a==='archive-task'?'tasks':'routines')+'/'+id,'DELETE');await render();toast(tr("Archivé"));}}else if(a==='backup'){b.disabled=true;try{await downloadBackup()}catch(e){if(!e.stale)throw e;}}}catch(e){toast(e.message)}finally{if(a==='toggle')b.removeAttribute('aria-busy');else b.disabled=false;}});
 
 function pairView(token=''){ $('#header').hidden=true;main.innerHTML=`<section class="card login"><div class="brand"><img class="brand-logo" src="/static/icon-192.png" alt="">KidOnTrack</div><h1>${tr('Associer un appareil')}</h1><form id="pair-form"><label for="pair-token">${tr('Code d’association')}</label><input id="pair-token" value="${esc(token)}" required autocomplete="off" spellcheck="false" maxlength="43"><label for="pair-name">${tr('Nom de l’appareil')}</label><input id="pair-name" value="${esc(browserName())}" maxlength="80" required><p class="error" id="pair-error"></p><button>${tr('Associer')}</button></form><button class="secondary pair-open" id="pair-back">${tr('Annuler')}</button>${recoveryPrompt()}</section>`;bindRecoveryClear();$('#pair-back').onclick=loginView;$('#pair-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{const v=await authenticate('/pairing/redeem',{token:$('#pair-token').value.trim(),device_name:$('#pair-name').value.trim()});me=v.user;AdminConnection.confirm(me);paired=!!v.paired;today=v.today;historyDay=today;tab='today';await loadLanguage(me.language);await loadOptions();await applyCatalogOverrides();history.replaceState(null,'','/#today');render()}catch(e){if($('#pair-error'))$('#pair-error').textContent=e.message;}finally{b.disabled=false;}};}
 async function deviceView(){const ds=await api('/devices'),config=await api('/config');if(me.role==='parent')users=await api('/users');main.innerHTML=hero(tr('Mon espace'),tr('Appareils'),me.name)+ (me.role==='parent'?`<section class="card"><h2>${tr('Associer un appareil')}</h2>${config.pairing_enabled?`<label for="pair-child">${tr('Sélectionne un enfant.')}</label><select id="pair-child">${users.filter(u=>u.role==='child'&&u.active).map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><label for="pair-duration">${tr("invitation_duration")}</label><select id="pair-duration"><option value="10">10 min</option><option value="60">1 h</option><option value="360">6 h</option><option value="1440">24 h</option></select><p><button id="new-pair" ${users.some(u=>u.role==='child'&&u.active)?'':'disabled'}>${tr('Générer le QR code')}</button></p><div id="pair-result"></div>`:`<p>${tr('HTTPS doit être configuré pour associer un appareil.')}</p>`}</section>`:'')+`<section class="card"><h2>${tr('Appareils connectés')}</h2>${ds.length?ds.map(d=>`<div class="task row"><div class="grow"><h3>${esc(deviceLabel(d,ds))} ${d.current?' · '+tr('Cet appareil'):''}</h3><p class="muted">${esc(d.name)} · ${d.paired?tr('Associé durablement'):tr('Expiration')+' '+esc(new Date(d.expires_at).toLocaleString(language))}</p></div>${d.current||d.user_id===me.id||users.some(u=>u.id===d.user_id&&u.role==='child')?`<button class="danger" data-revoke="${esc(d.device_id)}">${tr('Révoquer')}</button>`:''}</div>`).join(''):`<p>${tr('Aucune session active.')}</p>`}</section>`;if($('#new-pair'))$('#new-pair').onclick=async()=>{const uid=Number($('#pair-child').value);try{const p=await api('/pairing','POST',{user_id:uid,valid_minutes:Number($('#pair-duration').value)});$('#pair-result').innerHTML=`<div class="pair-card">${Installation.qrImage(p)}<p>${tr('invitation_single_use')} ${esc(new Date(p.expires_at).toLocaleString(language))}</p><p>${esc(Installation.scan())}</p><label for="invite-url">${tr('Lien d’invitation')}</label><input id="invite-url" readonly value="${esc(p.url)}"><div class="actions"><button class="secondary" id="copy-invite">${tr('Copier le lien')}</button><button class="secondary" id="mail-invite">${tr('Envoyer par e-mail')}</button></div><label for="pair-copy">${tr('Code d’association')}</label><input id="pair-copy" readonly value="${esc(p.token)}"><button class="secondary" id="pair-cancel">${tr('Annuler le code')}</button></div>`;$('#invite-url').onclick=e=>e.target.select();$('#copy-invite').onclick=async()=>{try{await navigator.clipboard.writeText(p.url);toast(tr('Lien copié'))}catch{$('#invite-url').select()}};$('#mail-invite').onclick=()=>{location.href='mailto:?subject='+encodeURIComponent('KidOnTrack')+'&body='+encodeURIComponent(p.url)};$('#pair-copy').onclick=e=>e.target.select();$('#pair-cancel').onclick=async()=>{try{await api('/pairing/'+uid,'DELETE');$('#pair-result').replaceChildren();toast(tr('Code annulé'))}catch(e){toast(e.message)}}}catch(e){toast(e.message)}};OfflineParent.augmentDevices(ds,config);Installation.pairing();
@@ -637,6 +779,23 @@ function deviceLabel(device,sessions){
 }
 
 // A confirmed write may succeed even if its editor is dismissed mid-request.
+// A late preview must not authorize the previous selection or a new form.
+async function reviewPreview(editor,load){
+    let dirty=false;
+    const changed=()=>{dirty=true;};
+    editor.addEventListener('input',changed);
+    editor.addEventListener('change',changed);
+    try{
+        const result=await load();
+        if(!editor.isConnected||!modal.open)return null;
+        if(dirty){toast(tr('Vérifie les champs du formulaire.'));return null;}
+        return result;
+    }finally{
+        editor.removeEventListener('input',changed);
+        editor.removeEventListener('change',changed);
+    }
+}
+
 // Prevent a misleading cancellation until the server answers.
 async function commitReviewedForm(write){
     const submit=$('#editor button[type=submit]'),cancel=$('#cancel');
@@ -695,16 +854,16 @@ if(!window.__kotNativeVerifiedShell&&'serviceWorker'in navigator)
         if(event.source?.scriptURL===location.origin+'/sw.js')void workerSessionCheck(event.data);
     });
 window.addEventListener('hashchange',()=>{tab=location.hash.slice(1)||'today';render()});
-setInterval(()=>{if(me&&!offlineMode&&!modal.open&&!document.hidden&&!document.activeElement?.closest('#setup-guide,[data-setup-open]')&&['today','history'].includes(tab)&&Date.now()-lastRender>20000)render()},30000);
+setInterval(()=>{if(me&&!offlineMode&&!modal.open&&!$('#action-confirm')&&!document.hidden&&!document.activeElement?.closest('#setup-guide,[data-setup-open]')&&['today','history'].includes(tab)&&Date.now()-lastRender>20000)render()},30000);
 // An open Tomorrow screen must not keep yesterday's civil-day range indefinitely.
 let civilProbe=false;
 setInterval(async()=>{
-    if(civilProbe||!me||offlineMode||modal.open||document.hidden||busy||tab!=='extended'||extSection!=='tomorrow')return;
+    if(civilProbe||!me||offlineMode||modal.open||$('#action-confirm')||document.hidden||busy||tab!=='extended'||extSection!=='tomorrow')return;
     const owner=me,prior=today,childId=extChild;
     civilProbe=true;
     try{
         const v=await api('/me');
-        if(me!==owner||offlineMode||modal.open||document.hidden||busy||tab!=='extended'||extSection!=='tomorrow'||extChild!==childId||today!==prior)return;
+        if(me!==owner||offlineMode||modal.open||$('#action-confirm')||document.hidden||busy||tab!=='extended'||extSection!=='tomorrow'||extChild!==childId||today!==prior)return;
         if(v.user?.id===owner.id&&typeof v.today==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.today)&&v.today!==prior){today=v.today;await render();}
     }catch{/* Normal synchronization and explicit reconnect handle network loss. */}
     finally{civilProbe=false;}

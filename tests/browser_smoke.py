@@ -1,7 +1,7 @@
 """Local browser smoke test; uses a temporary DB and real HTTP server."""
 import os, tempfile, subprocess, sys, time, urllib.request
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 def check_device_revocation(browser, child, errors):
     # Embedded clients can silently dismiss window.confirm. Use the real
@@ -77,6 +77,90 @@ def check_device_revocation(browser, child, errors):
     print('Mobile device revocation PASS (cancel, refusal, same-name sessions, current device)')
 
 
+def check_visible_actions(page):
+    """Run with browser prompts suppressed, including a review on top of a form."""
+    page.evaluate("""() => {
+        window.confirm = () => false;
+        window.prompt = () => null;
+        window.alert = () => {};
+    }""")
+    trigger = page.locator('[data-action="archive-routine"]').first
+    dialog = page.locator('#action-confirm')
+    cancel = dialog.locator('#action-cancel')
+    accept = dialog.locator('#action-accept')
+    muted = []
+    page.on('request', lambda r: muted.append(r.method) if r.method == 'DELETE' else None)
+    trigger.click()
+    expect(cancel).to_be_focused()
+    expect(accept).to_be_enabled()
+    expect(dialog.locator('#action-message')).to_contain_text('historique')
+    if os.getenv('SCREEN_DIR'):
+        page.screenshot(path=os.path.join(os.environ['SCREEN_DIR'],'KidOnTrack-confirm.png'))
+    page.keyboard.press('Escape')
+    expect(dialog).to_have_count(0)
+    expect(trigger).to_be_focused()
+    trigger.click()
+    page.context.set_offline(True)
+    expect(accept).to_be_disabled()
+    expect(dialog.locator('#action-server-status')).to_be_in_viewport()
+    cancel.click()
+    page.context.set_offline(False)
+    expect(trigger).to_be_enabled()
+    assert muted == []
+    page.evaluate("""() => {
+        window.written=0;
+        showForm('Exemple','<input id="draft" value="Test">',async()=>{
+            const question='<img src=x> · '+'A'.repeat(90)+'\\n'+'Matin et soir\\n'.repeat(60);
+            if(!await confirmAction($('#editor'),question,'Enregistrer'))return false;
+            window.written++;return false;
+        });
+        toast('Vérifie les dates');
+    }""")
+    expect(page.locator('#modal #form-notice')).to_be_in_viewport()
+    page.locator('#draft').fill('Texte à conserver')
+    submit = page.locator('#editor [type=submit]')
+    for width, height in ((320, 520), (800, 1280), (1280, 800)):
+        page.set_viewport_size(dict(width=width, height=height))
+        submit.click()
+        expect(cancel).to_be_focused()
+        expect(dialog.locator('img')).to_have_count(0)
+        assert dialog.evaluate('d => d.scrollWidth <= d.clientWidth')
+        for button in (cancel, accept):
+            expect(button).to_be_in_viewport(ratio=1)
+            assert button.evaluate("""b=>{const r=b.getBoundingClientRect();
+                return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b}""")
+        cancel.click()
+        expect(submit).to_be_enabled()
+        expect(page.locator('#draft')).to_have_value('Texte à conserver')
+        assert page.evaluate('window.written') == 0
+    submit.click()
+    accept.click()
+    expect(submit).to_be_enabled()
+    assert page.evaluate('window.written') == 1
+    submit.click()
+    expect(dialog).to_be_visible()
+    page.evaluate("showForm('Autre formulaire','',()=>false)")
+    expect(dialog).to_have_count(0)
+    assert page.evaluate('window.written') == 1
+    page.locator('#cancel').click()
+    # Simulate the signed native clients that block secondary windows.
+    page.evaluate('window.__kotNativeVerifiedShell=true')
+    page.evaluate('''() => {
+        showForm('Source','<p><a href="https://www.enseignement.be/calendrier-scolaire" target="_blank">Source</a></p>',()=>false);
+    }''')
+    page.locator('#editor a').click()
+    expect(page.locator('#editor input[readonly]')).to_have_value('https://www.enseignement.be/calendrier-scolaire')
+    page.locator('#cancel').click()
+    page.evaluate('''() => {
+        showForm('Licence','<p><a href="/static/icons/LICENSE.txt" target="_blank">Licence</a></p>',()=>false);
+    }''')
+    page.locator('#editor a').click()
+    expect(page.locator('.local-license')).to_contain_text('Font Awesome')
+    page.locator('#cancel').click()
+    page.evaluate('delete window.__kotNativeVerifiedShell')
+    print('Embedded confirmations PASS (dismissal, offline refusal, layered editor, stale preview)')
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         env=dict(os.environ,MYROUTINE_DATA=tmp,MYROUTINE_SECURE_COOKIE='false',PYTHONPATH=str(Path(__file__).resolve().parents[1]))
@@ -108,6 +192,7 @@ def main():
                 cancel.click()
                 p.locator('#modal').wait_for(state='hidden')
                 assert not p.locator('#editor').count()
+                check_visible_actions(p)
                 p.set_viewport_size({'width':1280,'height':900})
                 p.get_by_role('button',name='Déconnexion').click();p.get_by_label('Identifiant').fill('alex');p.get_by_label('Mot de passe').fill('child-secret-123');p.get_by_role('button',name='Se connecter').click();p.get_by_role('heading',name='Bonjour Alex').wait_for();p.set_viewport_size({'width':390,'height':844});p.get_by_role('heading',name='Préparer mon cartable').wait_for();assert not p.get_by_role('link',name='Comptes').count()
                 if os.getenv('SCREEN_DIR'):p.screenshot(path=os.path.join(os.environ['SCREEN_DIR'],'KidOnTrack-enfant.png'),full_page=True)

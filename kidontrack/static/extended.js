@@ -70,7 +70,7 @@ function offlineView(){
                 '<div class="actions"><button id="off-reconnect">'+esc(F('reconnect'))+'</button><button class="secondary" id="off-clear">'+esc(F('clear_local'))+'</button></div></section>'+
                 conflictMarkup(recovery.legacy_conflicts||[],label,false,true);
             $('#off-reconnect').onclick=()=>location.reload();
-            $('#off-clear').onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
+            $('#off-clear').onclick=async e=>{if(await confirmLocalClear(e.currentTarget)){resetSession();loginView()}};
             return;
         }
         sendNative({type:'clear'});me=null;paired=false;offlineMode=false;AdminConnection.reset();loginView();return
@@ -107,7 +107,7 @@ function offlineView(){
     if(view.legacy_conflicts?.length)main.insertAdjacentHTML('beforeend',conflictMarkup(view.legacy_conflicts,OFFLINE_WINDOW_NOTICE[language]||OFFLINE_WINDOW_NOTICE.en,false,true));
     $('#off-day').onchange=e=>{offlineSelectedDay=e.target.value;offlineView()};
     $('#off-reconnect').onclick=()=>location.reload();
-    $('#off-clear').onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
+    $('#off-clear').onclick=async e=>{if(await confirmLocalClear(e.currentTarget)){resetSession();loginView()}};
 }
 
 let legacySyncing=false;
@@ -487,7 +487,7 @@ async function renderTransferLists(element,childId,isParent,eventMode,viewLive,r
             });
             element.querySelectorAll('[data-transfer-cancel]').forEach(button=>button.onclick=async()=>{
                 const row=rows.find(x=>x.id===Number(button.dataset.transferCancel));
-                if(!usable(button)||!isParent||!row||!confirm(F('Archiver cet élément ? L’historique est conservé.'))||!usable(button))return;
+                if(!usable(button)||!isParent||!row||!await confirmAction(button,F('Archiver cet élément ? L’historique est conservé.'),F('Archiver'),true)||!usable(button))return;
                 mutating=true;
                 element.querySelectorAll('button,input').forEach(x=>x.disabled=true);
                 try{await fam(path+'/'+row.id+'/cancel','POST',{revision:row.revision});}
@@ -543,7 +543,7 @@ function attachStructuredArchive(details,kind,live,materialLabel,archiveButton){
             if(next)next.onclick=()=>draw(page.after_id);
             slot.querySelectorAll('[data-structured-archive]').forEach(button=>button.onclick=async()=>{
                 const item=page.items.find(x=>x.id===Number(button.dataset.structuredArchive.split(':')[1]));
-                if(!live()||!details.open||generation!==epoch||!item||!confirm(F('material_restore')))return;
+                if(!live()||!details.open||generation!==epoch||!item||!await confirmAction(button,F('material_restore')+' · '+item.name,F('material_restore')))return;
                 button.disabled=true;button.dataset.adminSaving='1';
                 try{await fam(path+'/'+item.id+'/archive','PATCH',{revision:item.revision,archived:false});if(live())await render();}
                 catch(error){if(live()&&generation===epoch)toast(error.message);}
@@ -586,15 +586,15 @@ async function editSeriesPacking(event,element){
         (current?'<p class="full">'+esc(current.model_name+' · '+F(state.active?'assigned':'series_packing_review_needed'))+'</p>':'')+
         extSelect('structured_packing_models',choices,current?current.model_id:'')+
         extText('series_packing_reminder',current?.reminder_minutes??'','number','min="1" max="1440" step="1"'),
-        form=>{
+        async form=>{
             if(!live())return false;
             const id=Number(s(form,'structured_packing_models'));
             const model=available.find(x=>x.id===id);
             if(id&&!model)throw Error(F('Vérifie les champs du formulaire.'));
-            if(!confirm(F('series_packing_help'))||!live())return false;
+            if(!await confirmAction($('#editor'),F('series_packing_help'),F('Enregistrer'))||!live())return false;
             const raw=s(form,'series_packing_reminder'),minutes=raw===''?null:Number(raw);
             if(minutes!==null&&(!model||!Number.isSafeInteger(minutes)||minutes<1||minutes>1440))throw Error(F('Vérifie les champs du formulaire.'));
-            return fam(path,'PUT',{revision:state.revision,model_id:model?.id??null,model_revision:model?.revision??null,reminder_minutes:minutes});
+            return commitReviewedForm(()=>fam(path,'PUT',{revision:state.revision,model_id:model?.id??null,model_revision:model?.revision??null,reminder_minutes:minutes}));
         });
 }
 async function renderTransferRules(element,childId,homes){
@@ -642,7 +642,7 @@ async function renderTransferRules(element,childId,homes){
     });
     element.querySelectorAll('[data-disable-transfer-rule]').forEach(button=>button.onclick=async()=>{
         const rule=rules[Number(button.dataset.disableTransferRule)];
-        if(!rule||!live()||!confirm(F('Archiver cet élément ? L’historique est conservé.'))||!live())return;
+        if(!rule||!live()||!await confirmAction(button,F('Archiver cet élément ? L’historique est conservé.'),F('Archiver'),true)||!live())return;
         button.disabled=true;
         try{await fam('/transfer-rule','PUT',{child_id:childId,from_home_id:rule.from_home_id,to_home_id:rule.to_home_id,revision:rule.revision});if(live())await render();}
         catch(error){if(live())toast(error.message)}
@@ -691,7 +691,7 @@ async function renderStructuredPacking(element){
         element.querySelectorAll('[data-structured-archive]').forEach(button=>button.onclick=async()=>{
             const [kind,raw]=button.dataset.structuredArchive.split(':');
             const item=(kind==='materials'?materials:models).find(x=>x.id===Number(raw));
-            if(!live()||!item||!confirm(F(item.archived?'material_restore':'Archiver cet élément ? L’historique est conservé.')))return;
+            if(!live()||!item||!await confirmAction(button,item.name+'\n'+F(item.archived?'material_restore':'Archiver cet élément ? L’historique est conservé.'),F(item.archived?'material_restore':'Archiver'),!item.archived))return;
             button.disabled=true;button.dataset.adminSaving='1';
             try{await fam(path+'/'+kind+'/'+item.id+'/archive','PATCH',{revision:item.revision,archived:!item.archived});if(live())await render();}
             catch(error){if(live())toast(error.message);}
@@ -793,7 +793,7 @@ async function renderPackingTemplateLibrary(element){
         });
         element.querySelectorAll('[data-delete-packing-template]').forEach(button=>button.onclick=async()=>{
             const t=templates.find(x=>x.id===Number(button.dataset.deletePackingTemplate));
-            if(!t||!confirm(F('confirm_remove')))return;
+            if(!t||!await confirmAction(button,F('confirm_remove'),F('Supprimer'),true))return;
             button.disabled=true;
             try{await fam('/packing-templates/'+t.id+'?revision='+t.revision,'DELETE');await render();toast(F('saved'));}
             catch(error){button.disabled=false;toast(error.message);}
@@ -832,7 +832,7 @@ async function sharedHomeView(){
                 edit(series.find(event=>event.id===Number(action.dataset.editHomeEvent)));
             });
             section.querySelectorAll('[data-archive-home-event]').forEach(action=>action.onclick=async()=>{
-                if(!confirm(F('confirm_remove')))return;
+                if(!await confirmAction(action,F('confirm_remove'),F('Archiver'),true))return;
                 try{
                     await fam(path+'/'+action.dataset.archiveHomeEvent+scopeQuery,'DELETE');
                     render();
@@ -1453,7 +1453,7 @@ async function showCoparents(element,query){
         }catch(error){toast(error.message)}
     });
     element.querySelectorAll('[data-revoke-parent]').forEach(button=>button.onclick=async()=>{
-        if(!confirm(F('confirm_remove')))return;
+        if(!await confirmAction(button,F('confirm_remove'),F('Révoquer'),true))return;
         try{
             await fam('/coparents/'+button.dataset.revokeParent,'DELETE');
             render();
@@ -1561,7 +1561,7 @@ async function showSchoolSync(element,query){
                     const message=F('school_change_confirm')+'\n'+range(preview.old)+' → '+range(preview.new)+'\n'+
                         F('school_custody_affected')+': '+preview.affected_custody.length+'\n'+
                         F('school_stays_affected')+': '+preview.affected_stays.length+'\n'+F('school_rules_unchanged');
-                    if(!confirm(message))return;
+                    if(!await confirmAction(action,message,F('Enregistrer')))return;
                     await fam(endpoint+'/accept','POST',{revision:preview.revision});
                     action.closest('article').remove();
                     toast(F('saved'));
@@ -1612,7 +1612,7 @@ function showDocuments(element){
             `<p>${esc(event.title)} · ${esc(event.repeat.start)} ${esc(event.start_time)}</p>`).join('')}
             ${events.length?extButton('doc-confirm','confirm_import'):''}`;
         if(events.length)$('#doc-confirm').onclick=async()=>{
-            if(!confirm(F('confirm_import')))return;
+            if(!await confirmAction($('#doc-confirm'),F('confirm_import'),F('confirm_import')))return;
             try{
                 await planApi('/import/confirm','POST',{child_id:child,events});
                 toast(F('saved'));

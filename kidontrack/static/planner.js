@@ -245,8 +245,8 @@ async function editPlanOccurrence(id,day){
                 reminder_minutes:readMinutes(form)}}));
     }catch(error){toast(error.message)}
 }
-async function cancelPlanOccurrence(id,day){
-    if(!confirm(P('occ_confirm_cancel')))return;
+async function cancelPlanOccurrence(id,day,source){
+    if(!await confirmAction(source,P('occ_confirm_cancel'),P('occ_cancel'),true))return;
     try{
         const path=occurrencePath(id,day),state=await planApi(path);
         await planApi(path+'?revision='+state.revision,'DELETE');await render();
@@ -262,8 +262,8 @@ async function manageExceptions(id){
             `<p class="full muted">${P('occ_no_restorable')}</p>`),async form=>{
                 if(!options.length)return true;
                 const state=options.find(x=>x.day===s(form,'occ_restore'));
-                if(!state||!confirm(P('occ_confirm_restore')))return false;
-                return planApi(occurrencePath(id,state.day)+'/restore?revision='+state.revision,'POST');
+                if(!state||!await confirmAction($('#editor'),P('occ_confirm_restore'),P('occ_restore')))return false;
+                return commitReviewedForm(()=>planApi(occurrencePath(id,state.day)+'/restore?revision='+state.revision,'POST'));
             });
         $('#editor button[type="submit"]').textContent=options.length?P('occ_restore'):P('occ_close');
     }catch(error){toast(error.message)}
@@ -415,7 +415,7 @@ async function plannerView(){
  if(me.role==='parent'){
     main.querySelectorAll('[data-occ-edit]').forEach(x=>x.onclick=()=>editPlanOccurrence(x.dataset.occEdit,x.dataset.occDay));
     main.querySelectorAll('[data-occ-text]').forEach(x=>x.onclick=()=>editOccurrenceText(x));
-    main.querySelectorAll('[data-occ-cancel]').forEach(x=>x.onclick=()=>cancelPlanOccurrence(x.dataset.occCancel,x.dataset.occDay));
+    main.querySelectorAll('[data-occ-cancel]').forEach(x=>x.onclick=()=>cancelPlanOccurrence(x.dataset.occCancel,x.dataset.occDay,x));
     main.querySelectorAll('[data-occ-exceptions]').forEach(x=>x.onclick=()=>manageExceptions(x.dataset.occExceptions));
     main.querySelectorAll('[data-series-history]').forEach(x=>x.onclick=()=>showSeriesHistory(x.dataset.seriesHistory));
  }
@@ -423,7 +423,7 @@ async function plannerView(){
     if(!homes.length){newHome();return;}
     const id=planChild;
     SetupGuide.stay(users.find(k=>k.id===id),homes,()=>tab==='planner'&&planChild===id);
-};main.querySelectorAll('[data-edit-event]').forEach(x=>x.onclick=()=>editPlanEvent(Number(x.dataset.editEvent)));for(const [attr,path] of [['delete-event','series'],['delete-rule','custody']])main.querySelectorAll('[data-'+attr+']').forEach(x=>x.onclick=async()=>{const subject=attr==='delete-event'?planSeries.find(row=>String(row.id)===x.dataset.deleteEvent)?.title:x.closest('.task')?.querySelector('.grow')?.textContent;if(!confirm([subject,P('confirm_remove')].filter(Boolean).join('\n')))return;try{await planApi('/'+path+'/'+x.getAttribute('data-'+attr),'DELETE');reload()}catch(e){toast(e.message)}});}
+};main.querySelectorAll('[data-edit-event]').forEach(x=>x.onclick=()=>editPlanEvent(Number(x.dataset.editEvent)));for(const [attr,path] of [['delete-event','series'],['delete-rule','custody']])main.querySelectorAll('[data-'+attr+']').forEach(x=>x.onclick=async()=>{const subject=attr==='delete-event'?planSeries.find(row=>String(row.id)===x.dataset.deleteEvent)?.title:x.closest('.task')?.querySelector('.grow')?.textContent;if(!await confirmAction(x,[subject,P('confirm_remove')].filter(Boolean).join('\n'),P('Supprimer'),true))return;try{await planApi('/'+path+'/'+x.getAttribute('data-'+attr),'DELETE');reload()}catch(e){toast(e.message)}});}
 }
 
 function importReview(result){

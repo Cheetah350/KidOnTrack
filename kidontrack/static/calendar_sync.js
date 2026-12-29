@@ -20,7 +20,7 @@ async function showCalendarSync(el,childId){
         });return false;
     }));
     el.querySelectorAll('[data-cal-disconnect]').forEach(x=>x.onclick=async()=>{
-        if(!confirm(F('calendar_disconnect_confirm')))return;
+        if(!await confirmAction(x,F('calendar_disconnect_confirm'),F('calendar_disconnect'),true))return;
         try{await calApi('/connections/'+x.dataset.calDisconnect,'DELETE');await showCalendarSync(el,childId);}catch(e){toast(e.message)}
     });
     el.querySelectorAll('[data-cal-sync]').forEach(x=>x.onclick=async()=>{
@@ -39,11 +39,13 @@ async function calendarChooser(id,childId){
             const event=s(form,'calendar_event');
             if(!event)throw Error(F('calendar_select_event'));
             if(choice.direction==='push')choice.local_id=Number(event);else choice.remote_id=event;
-            const preview=await calApi(path+'/preview','POST',choice);
+            const editor=$('#editor');
+            const preview=await reviewPreview(editor,()=>calApi(path+'/preview','POST',choice));
+            if(!preview)return false;
             const summary=v=>v?v.title+' · '+new Date(v.start).toLocaleString(language)+' – '+new Date(v.end).toLocaleString(language):'—';
             const message=F('calendar_confirm')+'\n\n'+F('calendar_local')+': '+summary(preview.local)+'\n'+F('calendar_remote')+': '+summary(preview.remote)+'\n\n'+F(choice.direction==='push'?'calendar_push':'calendar_pull')+(preview.conflict?'\n'+F('calendar_conflict'):'')+(preview.overwrite?'\n'+F('calendar_overwrite'):'');
-            if(!confirm(message))return false;
-            await calApi(path+'/apply','POST',{ticket:preview.ticket});return true;
+            if(!await confirmAction(editor,message,F('sync_now')))return false;
+            return commitReviewedForm(()=>calApi(path+'/apply','POST',{ticket:preview.ticket}));
         });
     let serial=0;
     async function populate(){

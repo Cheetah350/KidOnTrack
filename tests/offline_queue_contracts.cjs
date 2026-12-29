@@ -420,7 +420,7 @@ async function initialWindow(){
         if(mode==='account-switch')assert(calls.join(',')==='options','no stale account bootstrap');
     }
 }
-function reviewMarkup(){
+async function reviewMarkup(){
     const source=src('offline-window.js');
     const fragment=source.slice(source.indexOf('const OFFLINE_WINDOW_NOTICE='),source.indexOf('function bindConflictReview('));
     const escape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -443,7 +443,7 @@ function reviewMarkup(){
     for(const lang of ['en','fr','nl','de'])assert(helpers.OFFLINE_WINDOW_NOTICE[lang].confirmDiscard,'primary confirmation translation');
     assert(visible.includes('aria-label="'+label.discard+' · Bag · 2026-12-02 · '+label.packOff+'"'),'named removal button');
     const clearCode=source.slice(source.indexOf('function confirmLocalClear('),source.indexOf('function syncNotice('));
-    const prompt=new Function('OfflineWindow','legacyRecord','language','confirm',fragment+clearCode+'return confirmLocalClear();');
+    const prompt=new Function('OfflineWindow','legacyRecord','language','confirmAction','F','source',fragment+clearCode+'return confirmLocalClear(source);');
     for(const language of ['en','fr','nl','de','sv']){
         const labels=helpers.OFFLINE_WINDOW_NOTICE[language]||label;
         for(const [saved,legacy,expected] of [
@@ -453,10 +453,14 @@ function reviewMarkup(){
             [null,{value:{queue:[],legacy_conflicts:[{}]}},labels.clearPending]
         ]){
             let seen;
-            const answer=prompt({get:()=>saved},()=>legacy,language,message=>{seen=message;return false;});
+            const button={};
+            const answer=await prompt({get:()=>saved},()=>legacy,language,async(source,message,action,danger)=>{
+                assert(source===button&&action==='clear_local'&&danger);
+                seen=message;return false;
+            },key=>key,button);
             assert(!answer&&seen&&seen===expected,'cancel local clear with the correct warning '+language);
         }
     }
 }
-async function run(){await legacy();await readiness();await admissionClock();await initialWindow();reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, 25 clock and weather concurrency admission scenarios, initial window and weather contracts: PASS')}
+async function run(){await legacy();await readiness();await admissionClock();await initialWindow();await reviewMarkup();console.log('Offline legacy queue, readiness, undo, personal completion, custody/reward projection, individual conflict review, rollback/revision protection, local presentation, native expiry, 25 clock and weather concurrency admission scenarios, initial window and weather contracts: PASS')}
 run().catch(error=>{console.error(error);process.exitCode=1});

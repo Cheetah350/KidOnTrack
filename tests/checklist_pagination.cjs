@@ -18,22 +18,22 @@ for(const value of [
 ])assert.throws(()=>parse(value,20));
 // Drive the actual common form implementation with deferred responses and a
 // minimal DOM double. A stale completion/error must never touch a new editor.
-const begin=app.indexOf('function timeZoneChoices('),show=app.indexOf('function showForm('),stop=app.indexOf('\n',show);
+const begin=app.indexOf('function timeZoneChoices('),show=app.indexOf('function showForm('),stop=app.indexOf('\nconst on=',show);
 assert.ok(begin>=0&&show>begin&&stop>show);
 async function formContract(){
     let editor,closeCount=0,renderCount=0,toastCount=0,me={role:'parent'},error;
     const modal={open:false,showModal(){this.open=true},close(){closeCount++;this.open=false;editor.isConnected=false}};
     const container={set innerHTML(value){
         if(editor)editor.isConnected=false;
-        const button={dataset:{},disabled:false},field={textContent:''};
+        const button={dataset:{},disabled:false},field={textContent:'',scrollIntoView(){this.visible=true;}},notice={textContent:''};
         editor={isConnected:true,button,field,querySelectorAll:()=>[],
             addEventListener(type,fn){this[type]=fn;},
-            querySelector(q){return q==='#form-error'?field:q==='[type=submit]'?button:null}};
+            querySelector(q){return q==='#form-error'?field:q==='#form-notice'?notice:q==='[type=submit]'?button:null}};
     }};
-    const cancel={};
-    const $=q=>q==='#modal-content'?container:q==='#editor'?editor:q==='#cancel'?cancel:editor.field;
+    const cancel={},notification={classList:{remove(){}}};
+    const $=q=>q==='#toast'?notification:q==='#modal-content'?container:q==='#editor'?editor:q==='#cancel'?cancel:editor.field;
     const AdminConnection={current:()=>true,apply(){},probe(){}};
-    const form=new Function('$','modal','esc','tr','AdminConnection','FormData','render','toast','me',app.slice(begin,stop)+'\nreturn showForm')($,modal,String,String,AdminConnection,class{},async()=>{renderCount++},()=>{toastCount++},me);
+    const form=new Function('$','modal','esc','tr','AdminConnection','FormData','render','toast','me',app.slice(app.indexOf('function visibleMessage('),app.indexOf('function toast('))+app.slice(begin,stop)+'\nreturn showForm')($,modal,String,String,AdminConnection,class{},async()=>{renderCount++},()=>{toastCount++},me);
     let resolve,reject;
     form('A','',()=>new Promise((yes,no)=>{resolve=yes;reject=no}));
     const first=editor,task=first.onsubmit({preventDefault(){},target:first});
@@ -48,6 +48,10 @@ async function formContract(){
     form('D','',async()=>true);
     reject(Error('obsolete'));await task2;
     assert.equal(editor.field.textContent,'');assert.ok(modal.open);
+    form('Error','',async()=>{throw Error('Visible failure');});
+    await editor.onsubmit({preventDefault(){},target:editor});
+    assert.equal(editor.field.textContent,'Visible failure');assert.ok(editor.field.visible&&modal.open);
+    form('Save','',async()=>true);
     const fourth=editor;await fourth.onsubmit({preventDefault(){},target:fourth});
     assert.equal(closeCount,2);assert.equal(renderCount,1);assert.equal(toastCount,1);
 }

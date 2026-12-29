@@ -27,7 +27,7 @@ const OfflineParent=(()=>{
     function bind(){
         const reconnect=$('#parent-reconnect'),clear=$('#parent-clear');
         if(reconnect)reconnect.onclick=()=>location.reload();
-        if(clear)clear.onclick=()=>{if(confirmLocalClear()){resetSession();loginView()}};
+        if(clear)clear.onclick=async e=>{if(await confirmLocalClear(e.currentTarget)){resetSession();loginView()}};
     }
     async function view(){
         const saved=get();

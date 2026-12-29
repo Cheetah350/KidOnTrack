@@ -1,5 +1,36 @@
 # Journal de qualification RC1
 
+## UX-FAM-07 · Confirmations visibles dans les navigateurs intégrés
+
+L’audit a relevé 23 appels directs à `confirm()` après les deux correctifs précédents. Le nombre correspond à des emplacements de code, plusieurs boutons pouvant partager un gestionnaire. Les opérations suivantes passent par le dialogue commun, y compris les demandes ouvertes au-dessus d’un formulaire.
+
+| Fichier | Appels remplacés | Parcours |
+| --- | ---: | --- |
+| app.js | 2 | Données locales à la reconnexion, archivage de tâche ou routine |
+| calendar_sync.js | 2 | Déconnexion et synchronisation d’un calendrier |
+| extended.js | 10 | Checklists, matériel, règles de transfert, modèles, événements du foyer, accès d’un parent, modifications scolaires et import de documents |
+| family_experience.js | 3 | Récompenses, répartition de vacances et règle annuelle |
+| manual_holidays.js | 1 | Suppression de vacances saisies |
+| offline-window.js | 2 | Conflits et effacement local, y compris les écrans parent et les anciennes copies |
+| planner.js | 3 | Annulation ou rétablissement d’une date et suppression d’une série ou d’une règle |
+
+La confirmation place le focus sur **Annuler**. Le texte est rendu sans interpréter le HTML, le contenu long défile et une fermeture sans validation ne vaut jamais accord. Le remplacement du formulaire, de la page ou de la session invalide le choix. Les aperçus du calendrier et des vacances deviennent caducs si les champs changent pendant le chargement. Les formulaires affichent leurs messages directement. Les liens scolaires donnent accès à une adresse sélectionnable dans les clients signés et la licence des icônes se lit sur place.
+
+Le client Android signé utilise le sélecteur de documents local pour les imports ICS, CSV et documents. Le résultat doit correspondre à la requête et à la page d’origine. Un seul document avec droit de lecture est accepté. Le profil, les autorisations générales de fichiers et le filtrage de navigation restent inchangés.
+
+**Contrôles reproductibles**
+
+- `tests/test_visible_dialogs.py` surveille les appels directs au navigateur et les oublis d’attente d’une confirmation.
+- `python tests/browser_smoke.py` simule les dialogues du navigateur désactivés et contrôle le premier plan à 320, 800 et 1 280 px, le clavier, la déconnexion, les saisies, la disparition du formulaire et les liens intégrés.
+- `python -m tests.browser_release` couvre les récompenses, l’agenda et l’annulation de l’effacement d’une copie hors ligne contenant une action en attente. Le nom accessible de la case hors ligne comprend le repère du matin depuis UX-FAM-06.
+- `python -m tests.browser_audit` contrôle notamment l’annulation puis la suppression effective d’une période scolaire. `python -m tests.browser_setup_guide` contrôle la garde.
+- Un essai local complémentaire avec réponses simulées a contrôlé un aperçu de vacances devenu périmé, l’annulation, la protection de la validation en cours et l’application d’une synchronisation d’agenda sans contacter de fournisseur.
+- Compilation Java locale et 12 essais JUnit sur la JVM avec classes Android, dont deux pour les demandes de sélection et les réponses invalides. Ces essais ne lancent pas le sélecteur système sur un appareil.
+
+**Résultats locaux**. La suite finale a réussi avec 1 209 tests Python et les contrôles JavaScript. L’audit Chromium a réalisé 81 contrôles de langue, 205 navigations, 51 sélections de rubrique et 415 clics explicites. Les parcours Chromium de base, d’installation, d’assistant et de qualification ont réussi. L’inventaire des appels est exhaustif pour les appels directs du code partagé. La couverture dynamique porte sur les parcours testés.
+
+**Recette physique en attente**. Refaire les confirmations sur téléphone et tablette Android, ainsi que sur iPhone et iPad. Sur Android, ouvrir et annuler les trois sélecteurs, choisir un document de test, vérifier son aperçu et interrompre un choix par changement de session. Les vérifications locales ne constituent pas une recette exhaustive de tous les modèles et versions du système.
+
 ## UX-FAM-06 · Distinguer les tâches du matin et du soir
 
 La vue par étapes des 5–7 et 8–11 ans et le mode focus indiquent la routine au-dessus du titre. Le premier groupe s’appelle « Prochaine tâche » pour éviter de présenter une tâche du soir comme immédiatement exigible. La progression, l’ordre et les droits restent identiques. Les autres vues conservent leurs titres de groupe.
