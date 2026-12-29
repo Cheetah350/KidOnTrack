@@ -1,5 +1,17 @@
 # Journal de qualification RC1
 
+## UX-FAM-08 · Préparer mon sac
+
+Depuis **Aujourd’hui**, l’enfant ouvre **Préparer mon sac** sous **Prochain départ**. La liste regroupe les affaires de l’agenda et celles du modèle lié à cette sortie. Deux serviettes correspondent à une case indiquant la quantité. Deux lignes provenant de listes différentes restent indépendantes, même si elles ont le même nom. L’enfant garde la main sur **Tout est prêt** et **Je pars**.
+
+La sélection utilise l’enfant, l’identifiant de la série et la date de l’occurrence. Le jour du calendrier familial sert à chercher la liste, même quand les fuseaux diffèrent. Un départ déjà confirmé est écarté pour cette date et cette heure. Les anciennes copies hors connexion nécessitent une nouvelle synchronisation avec le serveur mis à jour pour relier les modèles à leur activité.
+
+**Vérifications reproductibles**
+
+- `python -m tests.browser_departure_bag` simule une tablette 8–11 ans avec deux sorties de même nom. Il vérifie le clavier, les gestes tactiles, les échecs de lecture et d’écriture, la reprise après reconnexion, une sortie sans matériel et la lecture seule au-delà de demain. Les captures utilisent une famille fictive.
+- `tests/test_event_checklists.py` vérifie le périmètre enfant, la date et l’annulation de la liste. `tests/test_offline_structured_core.py` et `tests/test_offline_window.py` vérifient le lien entre la copie et l’occurrence. `node tests/offline_queue_contracts.cjs` simule une coche pendant une actualisation.
+- Les libellés sont présents dans les 34 langues. Les 30 langues bêta gardent leur statut de brouillon. Les essais sur appareil physique restent à faire après la prochaine compilation autorisée.
+
 ## UX-FAM-07 · Confirmations visibles dans les navigateurs intégrés
 
 L’audit a relevé 23 appels directs à `confirm()` après les deux correctifs précédents. Le nombre correspond à des emplacements de code, plusieurs boutons pouvant partager un gestionnaire. Les opérations suivantes passent par le dialogue commun, y compris les demandes ouvertes au-dessus d’un formulaire.

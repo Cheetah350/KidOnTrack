@@ -2,7 +2,7 @@
 import json
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field, model_validator
 
 from . import material_catalog as catalog, packing_batch
@@ -309,15 +309,20 @@ def router(actor,parent,transaction,planner,visible,zone,clock=lambda:datetime.n
         return result
 
     @r.get('')
-    def listing(child_id:int,first:date,last:date,u=Depends(actor)):
+    def listing(child_id:int,first:date,last:date,event_id:int|None=Query(None,gt=0,le=2**53-1),u=Depends(actor)):
         scope(u,child_id)
         if not date(1900,1,1)<=first<=last<=date(2200,12,31) or (last-first).days>30:
             raise HTTPException(422,'family_overlay_limit')
         with transaction() as c:
             planner.require_child(c,child_id)
             a = stamp(planner.day_boundary(first,zone));b = stamp(planner.day_boundary(last+timedelta(days=1),zone))
-            rows = c.execute('SELECT * FROM event_checklists WHERE child_id=? AND at>=? AND at<? ORDER BY at,id LIMIT ?',
-                             (child_id,a,b,MAX_LIST+1)).fetchall()
+            if event_id is None:
+                rows = c.execute('SELECT * FROM event_checklists WHERE child_id=? AND at>=? AND at<? ORDER BY at,id LIMIT ?',
+                                 (child_id,a,b,MAX_LIST+1)).fetchall()
+            else:
+                # The child dashboard needs only the live list for one activity.
+                rows = c.execute('SELECT * FROM event_checklists WHERE child_id=? AND event_id=? AND cancelled=0 '
+                                 'AND at>=? AND at<? ORDER BY at,id LIMIT ?', (child_id,event_id,a,b,MAX_LIST+1)).fetchall()
             if len(rows)>MAX_LIST:
                 raise HTTPException(413,'family_overlay_limit')
             now=clock()

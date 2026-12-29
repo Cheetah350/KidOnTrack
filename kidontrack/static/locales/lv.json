@@ -367,6 +367,8 @@
   "new_coparent": "Aicinām vecāku",
   "username": "Lietotāja vārds",
   "password": "Password",
+  "bag_offline_days": "Bez savienojuma vari atzīmēt šodienai un rītdienai vajadzīgās lietas.",
+  "pack_my_bag": "Sakravāt somu",
   "next_departure": "Nākamā izbraukšana",
   "great_job": "Viss gatavs, lieliski!",
   "ready": "Esmu gatavs/gatava",

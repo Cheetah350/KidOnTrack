@@ -821,11 +821,18 @@ def router(actor,parent,cookie):
             db.sync_pending(c)
         return {'ok':True}
     @r.get('/agenda')
-    def get_agenda(child_id:int,first:date,last:date,home_id:int|None=None,u=Depends(actor)):
+    def get_agenda(child_id:int,first:date,last:date,home_id:int|None=None,include_departures:bool=False,u=Depends(actor)):
         scope(u,child_id)
         with db.tx(snapshot=True) as c:
             require_home(c,child_id,home_id)
-            return agenda(c,child_id,first,last,home_id=home_id,include_text=True)
+            result=agenda(c,child_id,first,last,home_id=home_id,include_text=True)
+            if include_departures:
+                from .offline_readiness import stamp
+                for event in result['events']:
+                    event['departed']=bool(c.execute(
+                        "SELECT 1 FROM ready_states WHERE event_id=? AND day=? AND anchor='departure' AND anchor_time=?",
+                        (event['id'],event['day'],stamp(event['departure']))).fetchone())
+            return result
     from .event_occurrences import register
     register(r,parent)
     @r.put('/packing/{id}')

@@ -367,6 +367,8 @@
   "new_coparent": "Inbjuder medföräldrar",
   "username": "Användarnamn",
   "password": "Password",
+  "bag_offline_days": "Utan anslutning kan du bocka av saker för i dag och i morgon.",
+  "pack_my_bag": "Packa min väska",
   "next_departure": "Nästa avfärd",
   "great_job": "Allt klart, bra jobbat!",
   "ready": "Jag är redo",

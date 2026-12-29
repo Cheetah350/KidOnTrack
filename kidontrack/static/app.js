@@ -424,6 +424,7 @@ const lineArt={
     catalog:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14',
     devices:'M12 17H3V4h16v3M6 20h5m-3 0v-3m6-7h7v11h-7Zm3 8h1',
     settings:'M3 6h3m5 0h10M6 4h5v4H6ZM3 17h10m5 0h3m-8-2h5v4h-5Z',
+    backpack:'M9 5V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1M4 20v-9a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM8 22v-7a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v7M8 16h8M11 9h2',
     morning:'M2 17h20M6 20h12M6 17a6 6 0 1 1 12 0M12 4v3M4 8l2 2m14-2-2 2',
     after_school:'M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14M12 1v1m0 20v1M1 12h1m20 0h1M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1',
     evening:'M20 15A9 9 0 1 1 9 3a9 9 0 0 0 11 12Zm-3-12v6m-3-3h6',
@@ -610,6 +611,7 @@ async function dashboard(hist=false){
     // Preserve the keyboard position when a periodic refresh replaces the list.
     const active=document.activeElement;
     const restore=main.contains(active)&&active.matches('#filter,#history-day,[data-action=focus],[data-action=quick-task],[data-action=personal],[data-action=toggle],[data-action=select-child]');
+    const previousBag=main.querySelector('.departure-bag[open]');
     main.innerHTML=intro+`<div class="day-layout"><div class="day-overview">${overview}</div>
         <div class="day-tasks">${dayRoutines(items,hist,child,v.timezone)}</div></div>`;
     if(restore){
@@ -624,7 +626,7 @@ async function dashboard(hist=false){
         target.id='child-weather';
         main.querySelector('.hero .actions').prepend(target);
         await attachSteps(v);
-        await childSummary(v);
+        await childSummary(v,previousBag);
         loadChildWeather(target,me.id,v.day);
     }
     if($('#filter'))$('#filter').onchange=e=>{filter=e.target.value;render()};
@@ -854,7 +856,7 @@ if(!window.__kotNativeVerifiedShell&&'serviceWorker'in navigator)
         if(event.source?.scriptURL===location.origin+'/sw.js')void workerSessionCheck(event.data);
     });
 window.addEventListener('hashchange',()=>{tab=location.hash.slice(1)||'today';render()});
-setInterval(()=>{if(me&&!offlineMode&&!modal.open&&!$('#action-confirm')&&!document.hidden&&!document.activeElement?.closest('#setup-guide,[data-setup-open]')&&['today','history'].includes(tab)&&Date.now()-lastRender>20000)render()},30000);
+setInterval(()=>{if(me&&!offlineMode&&!modal.open&&!$('#action-confirm')&&!document.hidden&&!$('.departure-bag[aria-busy]')&&!document.activeElement?.closest('#setup-guide,[data-setup-open]')&&!$('.departure-bag :focus-visible')&&['today','history'].includes(tab)&&Date.now()-lastRender>20000)render()},30000);
 // An open Tomorrow screen must not keep yesterday's civil-day range indefinitely.
 let civilProbe=false;
 setInterval(async()=>{

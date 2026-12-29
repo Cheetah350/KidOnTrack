@@ -48,6 +48,9 @@ def snapshot(c,uid,first,last,now,zone,planner,visible,grant=None):
             title=row['title'] if kind=='event' else row['from_name']+' → '+row['to_name']
             item={'kind':kind,'id':row['id'],'day':day.isoformat(),'at':row['at'],'title':title,
                   'model_name':row['model_name'],'status':'active' if active else 'conflict','lines':[]}
+            if kind=='event':
+                # The occurrence day can differ from the family's calendar date.
+                item.update(event_id=row['event_id'],event_day=row['day'])
             for line in c.execute(queries['lines'],(row['id'],)):
                 line_count+=1
                 if line_count>MAX_LINES:

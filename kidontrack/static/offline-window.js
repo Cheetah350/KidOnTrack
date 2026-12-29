@@ -429,6 +429,21 @@ const OfflineWindow=(()=>{
         weatherCandidate=candidate;
         await persistWeather(candidate);
     }
+    // If a write finishes during a snapshot or replay, the in-flight response
+    // can predate the change. Coalesce clicks and fetch once after it finishes.
+    let pendingUpdate=null, updateTimer=null;
+    function refreshAfterEdit(user){
+        if(!paired||me!==user||offlineMode)return;
+        pendingUpdate={user,expected:generation};
+        clearTimeout(updateTimer);
+        updateTimer=setTimeout(()=>{updateTimer=null;runPendingUpdate();},650);
+    }
+    function runPendingUpdate(){
+        if(!pendingUpdate||updateTimer||refreshing||flushing)return;
+        const {user,expected}=pendingUpdate;
+        pendingUpdate=null;
+        if(me===user&&paired&&!offlineMode&&expected===generation)void refresh(user,true);
+    }
     async function refresh(user,force=false,status=null){
         if(!user||user.scoped||!(user.role==='parent'||user.role==='child'&&paired)||refreshing||flushing||!generation)return false;
         refreshing=true;
@@ -477,6 +492,7 @@ const OfflineWindow=(()=>{
         }catch{/* Existing usable cache is never replaced by a failed request. */return false;}
         finally{
             refreshing=false;
+            runPendingUpdate();
             const candidate=weatherCandidate;
             if(candidate?.deferred){candidate.deferred=false;void persistWeather(candidate);}
         }
@@ -768,7 +784,7 @@ const OfflineWindow=(()=>{
                 if(result.some(x=>x.status==='conflict'))toast(F('sync_conflict'));
             }
             return true;
-        }finally{flushing=false;}
+        }finally{flushing=false;runPendingUpdate();}
     }
     async function sync(){
         if(syncing||offlineMode||!me||me.scoped||document.hidden||!(me.role==='parent'||me.role==='child'&&paired))return;
@@ -807,7 +823,7 @@ const OfflineWindow=(()=>{
             else if(!offlineMode&&me?.role==='child'&&tab==='today')showOnlineSyncNotice();
         }).catch(()=>{});
     });
-    return {load,clear,ensureAccount,get,isLocked,lockSession,captureGeneration:marker,recoveryOwner,recover,refresh,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,structuredConflict,structuredEditable,packStructured,localPresentation,setPresentation,focusItems,nativeExpiry,nativePayload};
+    return {load,clear,ensureAccount,get,isLocked,lockSession,captureGeneration:marker,recoveryOwner,recover,refresh,refreshAfterEdit,rememberWeather,complete,changeChecklist,pack,confirmReady,requestReward,addPersonal,completePersonal,cancelPersonal,flush,sync,resolveConflict,civilDay,fresh,project,rewardProgress,packingConflict,readinessConflict,structuredConflict,structuredEditable,packStructured,localPresentation,setPresentation,focusItems,nativeExpiry,nativePayload};
 })();
 
 // Four primary translations; the existing 30 beta languages deliberately use
@@ -954,6 +970,7 @@ function offlineWindowView(){
     const readiness=w.events.flatMap(event=>(event.readiness||[]).map(state=>({event,state,
         queued:saved.queue.find(x=>x.grant===state.grant),
         conflict:saved.conflicts.some(x=>OfflineWindow.readinessConflict(x,event,state))}))).filter(x=>x.state.day===live||x.queued);
+    const previousBag=main.querySelector('.departure-bag[open]');
     const readinessMarkup=readiness.length?'<section class="card"><h2>'+esc(F('next_departure'))+'</h2>'+
         readiness.map(({event,state,queued,conflict},i)=>'<label class="task row"><input type="checkbox" data-off-ready="'+i+'" '+
             (state.ready||queued?'checked ':'')+(!state.grant||state.ready||conflict||queued&&queued.sent!==false||
@@ -1017,7 +1034,7 @@ function offlineWindowView(){
                 (item.steps||[]).map((step,i)=>'<label class="plan-pack"><input type="checkbox" data-off-step="'+item.id+'" data-step-index="'+i+'" '+
                 (stepStates(item)[i]?'checked ':'')+(!item.checklist_grant||item.completed_at||taskLocked(item)?'disabled ':'')+'> '+esc(taskStep(item,step.step))+'</label>').join('')+'</article>').join('')+
             (covered.length?'<p class="muted">'+esc(label.covered)+' '+covered.map(x=>taskPeriod(x)+' '+esc(taskTitle(x))).join(' · ')+'</p>':'')+
-            '<p class="muted">'+esc(label.confirmed)+'</p></section>'+readinessMarkup+
+            '<p class="muted">'+esc(label.confirmed)+'</p></section>'+'<div id="offline-departure-bag"></div>'+readinessMarkup+
             '<section class="card"><h2>'+esc(tr('Agenda'))+'</h2><label for="off-day">'+esc(F('offline_choose_day'))+'</label><select id="off-day">'+
             dates.map(d=>'<option value="'+esc(d)+'" '+(d===agendaDay?'selected':'')+'>'+esc(fmt(d))+'</option>').join('')+'</select>'+
             (agenda.length?agenda.map(e=>'<p><strong>'+esc(freeTextLabel(e))+'</strong><br><span class="muted">'+esc(fmt(e.day))+' · '+esc(planClock(e.start))+'–'+esc(planClock(e.end))+'</span></p>').join(''):'<p class="muted">'+esc(F('no_events'))+'</p>')+'</section>'+
@@ -1109,6 +1126,16 @@ function offlineWindowView(){
         const next=w.events.filter(e=>Date.parse(e.departure)>Date.now()&&!['holiday','public_holiday'].includes(e.kind)
             &&!(e.readiness||[]).some(s=>s.anchor==='departure'&&s.ready)
             &&!saved.queue.some(x=>x.ready_anchor==='departure'&&x.event_id===e.id&&x.event_day===e.day)).sort((a,b)=>a.departure.localeCompare(b.departure))[0];
+        if(next){
+            const slot=$('#offline-departure-bag');
+            const list=(w.structured_checklists||[]).find(row=>row.kind==='event'&&row.event_id===next.id&&row.event_day===next.day);
+            if(next.material.length||list){
+                slot.className='card';
+                slot.innerHTML='<h2>'+esc(F('next_departure'))+'</h2><p>'+esc(freeTextLabel(next))+' · '+esc(planClock(next.departure))+'</p><div class="departure-gear"></div>';
+                mountDepartureBag(slot.querySelector('.departure-gear'),next,list,previousBag,saved);
+                if(w.structured_checklists_limited)slot.insertAdjacentHTML('beforeend','<p class="error">'+esc(F('structured_offline_limit'))+'</p>');
+            }
+        }
         sendNative(OfflineWindow.nativePayload(items.filter(taskDone).length,items.length,next?Date.parse(next.departure):0,language,w.timezone,live,Date.parse(w.expires_at)));
     }else sendNative({type:'clear'});
     return true;

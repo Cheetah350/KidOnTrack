@@ -367,6 +367,8 @@
   "new_coparent": "Meghívás szülővel",
   "username": "Felhasználói név",
   "password": "Password",
+  "bag_offline_days": "Offline a mai és a holnapi holmikat pipálhatod ki.",
+  "pack_my_bag": "Táskám bepakolása",
   "next_departure": "Következő indulás",
   "great_job": "Minden kész, ügyes vagy!",
   "ready": "Készen állok",

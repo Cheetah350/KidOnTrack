@@ -367,6 +367,8 @@
   "new_coparent": "Pozvánka k rodičům",
   "username": "Uživatelské jméno",
   "password": "Password",
+  "bag_offline_days": "Bez připojení můžeš odškrtávat věci na dnešek a zítřek.",
+  "pack_my_bag": "Sbalit si tašku",
   "next_departure": "Nejbližší odjezd",
   "great_job": "Vše hotovo, výborně!",
   "ready": "Jsem připravený/á",

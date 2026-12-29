@@ -1841,13 +1841,111 @@ async function attachSteps(v){
         });
     }
 }
-async function childSummary(view){
+// The two kinds of checks are independent, even when their labels match.
+// Identify a recurring activity by its own occurrence day, not the family date.
+function bagItems(event,list,saved){
+    function item(line,structured){
+        const queued=saved&&line.grant?saved.queue.find(x=>x.grant===line.grant):null;
+        let editable=structured?list.editable:true;
+        if(saved){
+            const conflict=saved.conflicts.some(op=>structured?OfflineWindow.structuredConflict(op,list,line):
+                OfflineWindow.packingConflict(op,event,line));
+            editable=structured?OfflineWindow.structuredEditable(list,line,queued,conflict,today):
+                !!line.grant&&(!queued||queued.sent===false)&&!conflict&&event.day<=dayPlus(today,1);
+        }
+        const label=structured?line.quantity+' × '+line.name+(line.category?' · '+line.category:''):line.name;
+        return {line,structured,editable,label,checked:queued?.checked??line.checked};
+    }
+    return [...event.material.map(line=>item(line,false)),...(list?.lines||[]).map(line=>item(line,true))];
+}
+function mountDepartureBag(slot,event,list,previous,saved=null){
+    const owner=me,items=bagItems(event,list,saved);
+    if(!items.length)return;
+    const key=[owner.id,event.id,event.day].join('/');
+    const open=previous?.open&&previous.dataset.bag===key;
+    const {done,total}=packingProgress(items);
+    const later=saved&&[event.material.length&&event.day,list?.day].some(day=>day&&day>dayPlus(today,1));
+    slot.innerHTML='<details class="departure-bag" data-bag="'+esc(key)+'" '+(open?'open':'')+'>'+
+        '<summary>'+glyph('backpack')+'<span>'+esc(F('pack_my_bag'))+'</span>'+
+        '<strong aria-live="polite">'+done+'/'+total+'</strong>'+glyph('arrow')+'</summary>'+
+        '<div class="bag-items">'+(later?'<p class="muted">'+esc(F('bag_offline_days'))+'</p>':'')+items.map((item,i)=>{
+            const heading=i===event.material.length&&list?
+                '<h3>'+esc(list.model_name)+'</h3>'+(list.status==='conflict'?'<p class="error">'+esc(F('transfer_stale'))+'</p>':''):'';
+            return heading+'<label><input type="checkbox" data-bag-index="'+i+'" '+
+                (item.checked?'checked ':'')+(item.editable?'':'disabled')+'><span>'+esc(item.label)+'</span></label>';
+        }).join('')+'</div></details>';
+    const bag=slot.querySelector('details');
+    const inputs=Array.from(bag.querySelectorAll('input'));
+    const live=()=>me===owner&&bag.isConnected&&offlineMode===!!saved;
+    inputs.forEach((input,i)=>input.onchange=async()=>{
+        const item=items[i],checked=input.checked;
+        if(!live()||!item.editable||bag.hasAttribute('aria-busy')){input.checked=item.checked;return;}
+        const focus=input===document.activeElement;
+        bag.setAttribute('aria-busy','true');
+        inputs.forEach(control=>control.disabled=true);
+        try{
+            if(saved){
+                if(item.structured)await OfflineWindow.packStructured(list,item.line,checked);
+                else await OfflineWindow.pack(event,item.line,checked);
+                if(live())offlineWindowView();
+            }else{
+                if(item.structured){
+                    const updated=await fam('/event-checklists/'+list.id+'/check','PUT',{
+                        material_id:item.line.material_id,revision:list.revision,checked});
+                    if(!live())return;
+                    list=updated;
+                }else{
+                    await planApi('/packing/'+event.id,'PUT',{day:event.day,item:item.line.name,checked});
+                    if(!live())return;
+                    item.line.checked=checked;
+                }
+                mountDepartureBag(slot,event,list,bag);
+                OfflineWindow.refreshAfterEdit(owner);
+            }
+            if(focus&&me?.id===owner.id&&document.activeElement===document.body){
+                const current=main.querySelector('.departure-bag[open]');
+                if(current?.dataset.bag===key)current.querySelectorAll('input')[i]?.focus({preventScroll:true});
+            }
+        }catch(error){
+            if(!live()||error.stale)return;
+            input.checked=item.checked;
+            if(error.status===409){toast(error.message);void render();return;}
+            toast(saved?F('offline_storage_error'):error.message);
+        }finally{
+            if(live()){
+                bag.removeAttribute('aria-busy');
+                inputs.forEach((control,n)=>control.disabled=!items[n].editable);
+            }
+        }
+    });
+}
+async function loadDepartureBag(slot,event,zone,previous){
+    const owner=me;
+    const live=()=>me===owner&&!offlineMode&&slot.isConnected;
+    const day=OfflineWindow.civilDay(zone,new Date(event.start));
+    const query=new URLSearchParams({child_id:owner.id,first:day,last:day,event_id:event.id});
+    try{
+        const rows=await fam('/event-checklists?'+query);
+        if(!live())return;
+        const list=rows.find(row=>!row.cancelled&&row.event_id===event.id&&row.day===event.day);
+        mountDepartureBag(slot,event,list,previous);
+    }catch(error){
+        if(!live()||error.stale)return;
+        // The agenda can still supply its own items if the additional list fails.
+        mountDepartureBag(slot,event,null,previous);
+        const retry=document.createElement('button');
+        retry.className='secondary';retry.textContent=F('pack_my_bag')+' · '+F('Réessayer');
+        retry.onclick=()=>{retry.disabled=true;void render();};
+        slot.after(retry);
+    }
+}
+async function childSummary(view,previousBag){
     const user=me;
     try{
-        const result=await planApi('/agenda?child_id='+user.id+'&first='+today+'&last='+dayPlus(today,extOptions.offline&&paired?Math.max(1,Math.min(7,Number(extOptions.offline_days)||1)):1));
+        const result=await planApi('/agenda?include_departures=true&child_id='+user.id+'&first='+today+'&last='+dayPlus(today,extOptions.offline&&paired?Math.max(1,Math.min(7,Number(extOptions.offline_days)||1)):1));
         if(me!==user)return;
         const now=Date.now();
-        const event=result.events.filter(item=>Date.parse(item.departure)>now&&!['holiday','public_holiday'].includes(item.kind))
+        const event=result.events.filter(item=>!item.departed&&Date.parse(item.departure)>now&&!['holiday','public_holiday'].includes(item.kind))
             .sort((a,b)=>Date.parse(a.departure)-Date.parse(b.departure))[0];
         if(view.day===view.today&&paired)void OfflineWindow.refresh(user);
         const box=document.createElement('section');
@@ -1859,7 +1957,7 @@ async function childSummary(view){
             ${event&&event.preparation!==event.departure?`<p class="muted">${F('prep_label')} · ${esc(planClock(event.preparation))}</p>`:''}</div>
             <a href="#extended">${F('family_tools')}</a></div>
             ${done===view.items.length&&done&&extOptions.encouragements?`<p class="done-text">${F('great_job')}</p>`:''}
-            ${event?`<div class="actions"><button id="ready-prep">${F('ready')}</button>
+            ${event?`<div class="departure-gear"></div><div class="actions"><button id="ready-prep">${F('ready')}</button>
             <button id="ready-go" class="secondary">${F('departed')}</button></div>`:''}`;
         if(event && event.day>today && user.display_profile && user.display_profile!=='default'){
             box.classList.add('later-departure');
@@ -1867,12 +1965,16 @@ async function childSummary(view){
         }else if(event)main.querySelector('.day-overview')?.prepend(box);
         else main.querySelector('.day-tasks')?.append(box);
         if(event){
+            void loadDepartureBag(box.querySelector('.departure-gear'),event,view.timezone,previousBag);
             for(const [id,anchor] of [['ready-prep','preparation'],['ready-go','departure']]){
                 $('#'+id).onclick=async e=>{
                     try{
                         await rem('/ready/'+event.id,'PUT',{day:event.day,anchor,ready:true});
+                        OfflineWindow.refreshAfterEdit(user);
+                        if(me!==user||!box.isConnected)return;
                         e.target.disabled=true;
                         toast(F('saved'));
+                        if(anchor==='departure')void render();
                     }catch(error){toast(error.message)}
                 };
             }

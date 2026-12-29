@@ -367,6 +367,8 @@
   "new_coparent": "Poziv roditelja",
   "username": "korisničko ime",
   "password": "Password",
+  "bag_offline_days": "Bez veze možeš označiti stvari za danas i sutra.",
+  "pack_my_bag": "Spremi torbu",
   "next_departure": "Sljedeći polazak",
   "great_job": "Sve je spremno, bravo!",
   "ready": "Spreman/spremna sam",

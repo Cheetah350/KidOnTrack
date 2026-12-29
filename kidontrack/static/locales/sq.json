@@ -367,6 +367,8 @@
   "new_coparent": "Kërkojmë bashkëprindër",
   "username": "Emri i përdoruesit",
   "password": "Password",
+  "bag_offline_days": "Pa lidhje mund të shënosh gjërat për sot dhe nesër.",
+  "pack_my_bag": "Përgatit çantën",
   "next_departure": "Nisja e radhës",
   "great_job": "Gjithçka gati, të lumtë!",
   "ready": "Jam gati",

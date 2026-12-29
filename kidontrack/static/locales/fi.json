@@ -367,6 +367,8 @@
   "new_coparent": "Kutsukaa vanhempia",
   "username": "Käyttäjätunnus",
   "password": "Password",
+  "bag_offline_days": "Ilman yhteyttä voit rastittaa tämän ja huomisen päivän tavarat.",
+  "pack_my_bag": "Pakkaa laukkuni",
   "next_departure": "Seuraava lähtö",
   "great_job": "Kaikki valmista, hienoa!",
   "ready": "Olen valmis",

@@ -23,6 +23,9 @@ def fixture(monkeypatch):
         c.execute(f'CREATE TABLE {log}(checklist_id INT,material_id INT,checked INT,actor_id INT,changed TEXT,revision INT,UNIQUE(checklist_id,revision))')
         c.executemany(f'INSERT INTO {table} VALUES(?,?,?,\'Trip\',\'A\',\'B\',\'Model\',1,0)',[(1,1,stamp(AT)),(2,2,stamp(AT)),(3,1,stamp(AT+timedelta(days=4)))])
         c.executemany(f'INSERT INTO {lines} VALUES(?,?,?,?,\'\',2,0)',[(id,m,m,'Bottle') for id in (1,2,3) for m in (1,2)])
+    c.execute('ALTER TABLE event_checklists ADD COLUMN event_id INTEGER')
+    c.execute('ALTER TABLE event_checklists ADD COLUMN day TEXT')
+    c.execute("UPDATE event_checklists SET event_id=id+10,day='2026-12-03'")
     valid=[True]
     monkeypatch.setattr(core,'effective',lambda *args:valid[0])
     planner=SimpleNamespace(require_child=lambda c,uid:None,day_boundary=lambda day,zone:datetime.combine(day,time.min,zone))
@@ -41,6 +44,10 @@ def test_independent_lines_aba_and_exact_scope(fixture,kind):
     c,valid,snapshot,apply=fixture
     rows=snapshot();assert len(rows)==4 and all(row['id']!=2 for row in rows)
     row=next(row for row in rows if row['kind']==kind and row['id']==1)
+    if kind=='event':
+        assert row['event_id']==11 and row['day']=='2026-12-04' and row['event_day']=='2026-12-03'
+    else:
+        assert 'event_id' not in row
     first,second=[line['grant'] for line in row['lines']]
     assert apply(first,user={'id':2,'role':'child'})=='conflict'
     assert apply(first,user={'id':1,'role':'parent'})=='conflict'

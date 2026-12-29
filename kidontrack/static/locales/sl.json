@@ -367,6 +367,8 @@
   "new_coparent": "Povabite sodelavca",
   "username": "uporabniško ime",
   "password": "Password",
+  "bag_offline_days": "Brez povezave lahko odkljukaš stvari za danes in jutri.",
+  "pack_my_bag": "Pripravi torbo",
   "next_departure": "Naslednji odhod",
   "great_job": "Vse je pripravljeno, bravo!",
   "ready": "Pripravljen/-a sem",

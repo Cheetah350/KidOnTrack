@@ -367,6 +367,8 @@
   "new_coparent": "Inviterer medforælder",
   "username": "Brugernavn",
   "password": "Password",
+  "bag_offline_days": "Offline kan du krydse ting af for i dag og i morgen.",
+  "pack_my_bag": "Pak min taske",
   "next_departure": "Næste afgang",
   "great_job": "Alt er klar, godt gået!",
   "ready": "Jeg er klar",

@@ -367,6 +367,8 @@
   "new_coparent": "Kviečiame į bendrininką",
   "username": "Naudotojo vardas",
   "password": "Password",
+  "bag_offline_days": "Be ryšio gali pažymėti šiandienai ir rytojui skirtus daiktus.",
+  "pack_my_bag": "Susidėti daiktus",
   "next_departure": "Kitas išvykimas",
   "great_job": "Viskas paruošta, puiku!",
   "ready": "Esu pasiruošęs (-usi)",

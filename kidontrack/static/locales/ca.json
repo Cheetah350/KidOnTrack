@@ -367,6 +367,8 @@
   "new_coparent": "Invitem el co-parent",
   "username": "Nom d'usuari",
   "password": "Password",
+  "bag_offline_days": "Sense connexió pots marcar les coses d’avui i de demà.",
+  "pack_my_bag": "Preparar la motxilla",
   "next_departure": "Propera sortida",
   "great_job": "Tot a punt, molt bé!",
   "ready": "Estic a punt",

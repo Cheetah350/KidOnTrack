@@ -70,7 +70,8 @@ async function readiness(){
         "    async function reloadState(){state=structuredClone(initial);}\n"+
         "    async function load(){generation='gen';await reloadState();}\n"+source.slice(end);
     let seq=0,resolveSend=null,sentPayload=null,serverContract='safe-v1',failRoute=false,missingStatus=false,postCount=0,resolveWindow=null,ackCount=0;
-    const env={initial,structuredClone:x=>JSON.parse(JSON.stringify(x)),window:{addEventListener(){}},
+    let scheduled=null;
+    const env={initial,setTimeout(callback){scheduled=callback;return 1},clearTimeout(){scheduled=null},structuredClone:x=>JSON.parse(JSON.stringify(x)),window:{addEventListener(){}},
         document:{addEventListener(){},hidden:false},setInterval(){},localStorage:{getItem(){return 'gen'},setItem(){}},
         crypto:{randomUUID(){return 'operation-'+String(++seq).padStart(6,'0')}},paired:true,me:user,offlineMode:false,
         tab:'today',modal:{open:false},dayPlus:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10),
@@ -87,7 +88,7 @@ async function readiness(){
             return new Promise(resolve=>{resolveSend=resolve});
         },
         retireLegacy(){},toast(){},F:x=>x};
-    const O=new Function('env',"let {initial}=env;const {structuredClone,window,document,setInterval,localStorage,crypto,paired,me,offlineMode,tab,modal,dayPlus,api,retireLegacy,toast,F}=env;\n"+code+"\nreturn OfflineWindow;")(env);
+    const O=new Function('env',"let {initial}=env;const {setTimeout,clearTimeout,structuredClone,window,document,setInterval,localStorage,crypto,paired,me,offlineMode,tab,modal,dayPlus,api,retireLegacy,toast,F}=env;\n"+code+"\nreturn OfflineWindow;")(env);
     await O.load();
     const baseLook=O.localPresentation(O.get());
     assert(baseLook.appearance.palette==='ocean'&&baseLook.appearance.large_text&&!baseLook.appearance.animations,'cached accessibility');
@@ -299,6 +300,22 @@ async function readiness(){
     resolveWindow({...O.get().window,role:'child',replay_contract:'safe-v1',delivery_nonce:'new-delivery'});
     assert(await good===true&&O.get().window.delivery_nonce==='new-delivery'&&ackCount===1,'fresh compatible snapshot accepted and acknowledged');
     assert(O.localPresentation(O.get()).focus&&O.localPresentation(O.get()).appearance.palette==='ocean','focus and cached account appearance survive refresh');
+    resolveWindow=null;
+    const duringPack=O.refresh(user,true);
+    for(let i=0;i<100&&!resolveWindow;i++)await Promise.resolve();
+    assert(resolveWindow,'pre-edit snapshot fetch started');
+    O.refreshAfterEdit(user);
+    O.refreshAfterEdit(user);
+    scheduled();
+    const deliver=resolveWindow;
+    resolveWindow=null;
+    deliver({...O.get().window,delivery_nonce:'before-pack'});
+    await duringPack;
+    for(let i=0;i<100&&!resolveWindow;i++)await Promise.resolve();
+    assert(resolveWindow,'packing refresh deferred until the previous snapshot finished');
+    resolveWindow({...O.get().window,delivery_nonce:'after-pack'});
+    for(let i=0;i<100&&ackCount<3;i++)await Promise.resolve();
+    assert(O.get().window.delivery_nonce==='after-pack'&&ackCount===3,'post-edit snapshot installed and acknowledged');
 }
 // Exact refresh and edit implementations, with deterministic clock and IDB
 // doubles. A slightly slow clock must wait for issuance, not bypass freshness.

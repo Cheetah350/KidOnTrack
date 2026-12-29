@@ -367,6 +367,8 @@
   "new_coparent": "Kardeşini davet et",
   "username": "Kullanıcı adı",
   "password": "Password",
+  "bag_offline_days": "Çevrimdışıyken bugün ve yarın için eşyaları işaretleyebilirsin.",
+  "pack_my_bag": "Çantamı hazırla",
   "next_departure": "Sonraki hareket",
   "great_job": "Her şey hazır, harika!",
   "ready": "Hazırım",

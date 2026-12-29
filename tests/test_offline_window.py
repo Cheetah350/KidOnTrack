@@ -543,6 +543,7 @@ def test_structured_checklist_grants_scoped_retry_and_independent_lines(clients,
     sid=confirmed.json()['ids'][0]
     device=pair(p,uid,monkeypatch);second=pair(p,uid,monkeypatch);foreign=pair(p,other,monkeypatch)
     row=next(row for row in window(device)['structured_checklists'] if row['kind']=='event' and row['id']==sid)
+    assert row['event_id']==eid and row['event_day']==day
     assert len(row['lines'])==2 and all(line['grant'] for line in row['lines'])
     assert not window(foreign)['structured_checklists']
     readonly=p.post(BASE+'/parent-window');assert readonly.status_code==200,readonly.text

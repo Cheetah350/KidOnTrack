@@ -367,6 +367,8 @@
   "new_coparent": "Mitbetreuende Eltern einladen",
   "username": "Benutzername",
   "password": "Passwort",
+  "bag_offline_days": "Offline kannst du Sachen für heute und morgen abhaken.",
+  "pack_my_bag": "Tasche packen",
   "next_departure": "Nächste Abfahrt",
   "great_job": "Alles bereit, gut gemacht!",
   "ready": "Ich bin bereit",

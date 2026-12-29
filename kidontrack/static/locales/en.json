@@ -367,6 +367,8 @@
   "new_coparent": "Invite co-parent",
   "username": "Username",
   "password": "Password",
+  "bag_offline_days": "Offline, you can tick off items for today and tomorrow.",
+  "pack_my_bag": "Pack my bag",
   "next_departure": "Next departure",
   "great_job": "All ready, great job!",
   "ready": "I’m ready",

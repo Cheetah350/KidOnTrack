@@ -429,3 +429,21 @@ def test_opt_in_checklist_reminder_suppressed_after_completion_or_rule_change(ap
         assert client.put(BASE+f'/{id}/check',json={'material_id':material['id'],'revision':i,'checked':True},headers={'X-Role':'1'}).status_code==200
     with tx() as c:
         assert not checklist_reminders.still_valid(c,source,1,job,state['planner'],state['visible'],state['now'],ZONE,stamp)
+
+
+def test_departure_bag_scopes_event_filter_to_child_and_dates(api):
+    client, tx, state, materials, model = api
+    body, result = preview(client, model)
+    assert confirm(client, body, result).status_code == 200
+    params = dict(child_id=1, first='2026-12-04', last='2026-12-04', event_id=1)
+    def get(**changes):
+        return client.get(BASE, params={**params, **changes}, headers={'X-Role': '1'})
+    assert [row['event_id'] for row in get().json()] == [1]
+    assert get(event_id=2).json() == []
+    assert get(child_id=2, event_id=2).status_code == 403
+    assert get(event_id=0).status_code == 422
+    assert get(first='2026-12-05', last='2026-12-05').json() == []
+    with tx(True) as c:
+        c.execute('UPDATE event_checklists SET cancelled=1 WHERE event_id=1')
+    assert get().json() == []
+    assert listing(client, 1, '1').json()[0]['cancelled']

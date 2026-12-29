@@ -367,6 +367,8 @@
   "new_coparent": "Co-ouder uitnodigen",
   "username": "Gebruikersnaam",
   "password": "Wachtwoord",
+  "bag_offline_days": "Offline kun je spullen voor vandaag en morgen afvinken.",
+  "pack_my_bag": "Mijn tas inpakken",
   "next_departure": "Volgend vertrek",
   "great_job": "Alles klaar, goed gedaan!",
   "ready": "Ik ben klaar",

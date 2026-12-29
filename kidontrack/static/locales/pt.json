@@ -367,6 +367,8 @@
   "new_coparent": "Convite um co-parente",
   "username": "Nome de usuário",
   "password": "Password",
+  "bag_offline_days": "Sem ligação, podes marcar as coisas de hoje e de amanhã.",
+  "pack_my_bag": "Preparar a minha mochila",
   "next_departure": "Próxima saída",
   "great_job": "Tudo pronto, muito bem!",
   "ready": "Estou pronto/a",

@@ -386,3 +386,28 @@ body .day-overview .day-progress>.row:first-child,body.child-mode .day-overview 
 #action-message {overflow:auto;white-space:pre-line;min-height:2lh;line-height:1.5}
 #form-notice,#form-error {overflow-wrap:anywhere;white-space:pre-line}
 .local-license {white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
+
+/* The bag opens in the departure card. Readiness remains an explicit action. */
+.departure-bag {margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.departure-bag summary {
+    display:flex;align-items:center;gap:10px;min-height:54px;padding:10px 12px;list-style:none;
+    color:var(--accent);background:var(--soft);border-radius:13px;font-weight:700;cursor:pointer;
+}
+.departure-bag summary::-webkit-details-marker {display:none}
+.departure-bag summary:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+.departure-bag summary span {flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.28}
+.departure-bag summary strong {
+    background:var(--surface);color:var(--ink);border-radius:12px;padding:4px 9px;
+    font-variant-numeric:tabular-nums;font-size:.9em;white-space:nowrap;
+}
+.departure-bag summary .glyph:last-child {width:18px;transform:rotate(90deg)}
+.departure-bag[open] summary .glyph:last-child {transform:rotate(-90deg)}
+.departure-bag[open] summary {border-radius:13px 13px 0 0}
+.bag-items {padding:2px 12px 5px}
+.bag-items label {display:flex;align-items:center;gap:12px;min-height:48px;margin:0;padding:8px 0;cursor:pointer;font-size:1rem}
+.bag-items label+label {border-top:1px solid var(--line)}
+.bag-items :is(span,h3) {overflow-wrap:anywhere;min-width:0}
+.bag-items h3 {margin:12px 0 0;color:var(--muted);font-size:.92rem}
+.bag-items input {width:23px;height:23px;margin:0;accent-color:var(--accent);flex:none}
+.bag-items input:checked+span {color:var(--muted);text-decoration:line-through}
+#offline-departure-bag:empty {display:none}

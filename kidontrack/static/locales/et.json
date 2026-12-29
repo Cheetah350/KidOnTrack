@@ -367,6 +367,8 @@
   "new_coparent": "Kutsuge kaasvanema",
   "username": "Kasutaja nimi",
   "password": "Password",
+  "bag_offline_days": "Võrguühenduseta saad märkida tänaseks ja homseks vajalikke asju.",
+  "pack_my_bag": "Paki kott",
   "next_departure": "Järgmine väljumine",
   "great_job": "Kõik valmis, tubli!",
   "ready": "Olen valmis",
