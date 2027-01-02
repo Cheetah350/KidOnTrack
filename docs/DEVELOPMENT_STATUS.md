@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Essai 7.** Le serveur DSM 7 x64 porte la version 0.9.0-7. L’APK de test utilise le profil séparé `org.kidontrack.app.setup7`. Les contrôles Android incluent le sélecteur de documents. La mise à jour DSM et les essais sur appareils physiques restent à valider. [Procédure](INSTALL-SYNOLOGY.md).
+
 **RC1 · Sac illustré.** [UX-FAM-09](RC1-CAMPAIGN.md) ajoute des pictogrammes aux affaires courantes pour les 5–7 ans. Les enfants peuvent toucher le dessin ou la grande case. Les essais sur appareil physique restent en attente de la prochaine compilation autorisée.
 
 **RC1 · Sac du prochain départ.** [UX-FAM-08](RC1-CAMPAIGN.md) rassemble les affaires de l’agenda et du modèle dans la carte de départ. Sur un appareil associé et synchronisé, les cases restent modifiables hors connexion pour aujourd’hui et demain. Essai sur tablette physique en attente. Aucun paquet généré.

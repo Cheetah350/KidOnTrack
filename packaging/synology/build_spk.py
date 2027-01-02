@@ -137,6 +137,6 @@ if __name__ == '__main__':
     parser.add_argument('--commit', required=True)
     parser.add_argument('--kit-sha256', required=True)
     parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--build', type=int, default=6)
+    parser.add_argument('--build', type=int, default=7)
     args = parser.parse_args()
     print(build(**vars(args)), args.output)

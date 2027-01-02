@@ -23,7 +23,7 @@ from android_q2_dns import HOST
 from check_android_instrumentation import failure_summary, verify
 
 NAMESPACE = 'org.kidontrack.app'
-APP = NAMESPACE + '.setup6'
+APP = NAMESPACE + '.setup7'
 RUNNER = APP + '.test/androidx.test.runner.AndroidJUnitRunner'
 CLASS = NAMESPACE + '.NativeAssociatedDeviceTest#testLifecyclePhase'
 

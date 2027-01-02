@@ -2,22 +2,25 @@
 
 ## Installation guidée pour les familles
 
-**Recette uniquement.** Le paquet de développement `.spk` vise DSM 7 sur processeur Intel ou AMD 64 bits. Il n’est pas signé. Le démarrage du paquet 5 et l’accès à l’assistant Android ont été rapportés sur un NAS. La mise à jour vers le paquet 6 reste à vérifier sur DSM. Les essais utilisent exclusivement des données fictives. Les étapes ci-dessous ne constituent pas une autorisation d’installation en production.
+**Recette uniquement.** Le paquet de développement `.spk` vise DSM 7 sur processeur Intel ou AMD 64 bits. Il n’est pas signé. Le démarrage du paquet 5 et l’accès à l’assistant Android ont été rapportés sur un NAS. La mise à jour vers le paquet 7 reste à vérifier sur DSM. Les essais utilisent exclusivement des données fictives. Les étapes ci-dessous ne constituent pas une autorisation d’installation en production.
 
-**[Télécharger le paquet de test sur GitHub](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml)**. Connectez-vous et choisissez le contrôle réussi du commit RC1 souhaité. Sous **Artifacts**, téléchargez `kidontrack-rc1-synology-dsm7-x64-build6-test` dans les sept jours. Extrayez le ZIP et comparez la somme SHA-256 du SPK avec `SHA256SUMS`. Cette vérification détecte les erreurs de transfert. Le paquet reste non signé.
+**[Télécharger le paquet de test sur GitHub](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml)**. Connectez-vous et choisissez le contrôle réussi du commit RC1 souhaité. Sous **Artifacts**, téléchargez `kidontrack-rc1-synology-dsm7-x64-build7-test` dans les sept jours. Extrayez le ZIP et comparez la somme SHA-256 du SPK avec `SHA256SUMS`. Cette vérification détecte les erreurs de transfert. Le paquet reste non signé.
 
-### Si le paquet 5 est déjà installé
+### Si le paquet 5 ou 6 est déjà installé
 
-Conservez le paquet et sauvegardez les données avant toute mise à jour. Pour essayer les raccourcis avec un compte existant, le nouvel APK de test **KidOnTrack RC1 · 6** peut se connecter au serveur 5. Il se lance séparément. Scannez la carte du NAS, connectez-vous avec le compte parent existant et ouvrez le guide depuis les paramètres. Les données locales du téléphone restent séparées. Toute modification enregistrée sur le serveur est commune. Les nouveaux choix en ligne de régions et le code initial de 12 caractères nécessitent le serveur 6.
+1. Synchronisez les appareils sur le Wi-Fi de la maison. Vérifiez que rien ne reste en attente, puis exportez une sauvegarde et vérifiez-la hors du NAS.
+2. Dans **Centre de paquets → Installation manuelle**, choisissez le SPK 7. Poursuivez uniquement si DSM propose de mettre à jour KidOnTrack. Ne désinstallez rien. Après le redémarrage, vérifiez que le compte parent et les profils habituels sont toujours présents.
+3. Installez **KidOnTrack RC1 · 7** sur les appareils de test. L’application Android s’installe séparément, avec son propre stockage local. Scannez la carte du NAS et connectez-vous au compte parent existant. Pour chaque appareil enfant, créez une nouvelle invitation dans **Appareils**. Conservez les anciennes applications tant que la connexion et les données ne sont pas vérifiées.
+4. Ouvrez la journée des enfants sur le Wi-Fi de la maison avant de tester le mode hors connexion. Le serveur 7 fournit les repères des routines, le lien entre chaque liste et sa sortie et l’état des départs confirmés.
 
-### Sur le NAS
+### Sur le NAS pour une première installation
 
 1. Si vous êtes encore dans l’assistant du paquet précédent, annulez. Ne désinstallez rien. Sur une **nouvelle installation**, le paquet prépare lui-même HTTPS sur une adresse privée du NAS. Vous n’avez besoin ni de Docker ni d’un proxy. N’ouvrez aucun port sur Internet.
-2. Dans **Centre de paquets → Installation manuelle**, sélectionnez `KidOnTrack-RC1-DSM7-x64-build6-test.spk` (0.9.0-6). Si DSM refuse, conservez ses protections et arrêtez l’essai. Le dossier partagé **KidOnTrack-Connect** est réservé à la carte de connexion et au certificat public. Si ce nom existe déjà pour un autre usage, arrêtez-vous avant l’installation.
+2. Dans **Centre de paquets → Installation manuelle**, sélectionnez `KidOnTrack-RC1-DSM7-x64-build7-test.spk` (0.9.0-7). Si DSM refuse, conservez ses protections et arrêtez l’essai. Le dossier partagé **KidOnTrack-Connect** est réservé à la carte de connexion et au certificat public. Si ce nom existe déjà pour un autre usage, arrêtez-vous avant l’installation.
 3. Laissez la reprise décochée. Choisissez et confirmez un code temporaire unique d’au moins 12 caractères sans espace. Vous en aurez besoin sur le téléphone pour créer le premier compte parent. Il est valable 24 h et ne sert qu’une fois. Effacez tout remplissage automatique. N’utilisez ni le mot de passe du NAS ni celui du futur compte parent.
 4. Démarrez KidOnTrack. Dans **File Station → KidOnTrack-Connect**, téléchargez **KidOnTrack.html** depuis une session DSM dont le certificat est vérifié. Ouvrez-le sur l’ordinateur. Seul le paquet et les administrateurs autorisés doivent pouvoir modifier cette carte. Vérifiez les permissions avant de lui faire confiance. Si le dossier manque ou est modifiable par un tiers, arrêtez l’essai.
 
-### Sur le téléphone
+### Sur le téléphone pour une première installation
 
 1. Connectez-le au Wi-Fi de la maison. Dans l’application native KidOnTrack de test équipée du lecteur QR, scannez la carte et confirmez l’adresse. Cette carte identifie uniquement le serveur, sans ouvrir de compte. Ne scannez pas une carte envoyée par un tiers. La disponibilité d’une application signée sur appareil physique reste à valider.
 2. Choisissez **Première installation** et saisissez le code sous 24 h. Créez le compte parent, puis un enfant fictif.
@@ -30,8 +33,12 @@ Conservez le paquet et sauvegardez les données avant toute mise à jour. Pour e
 
 **Testing only.** Use synthetic data on an authorized test NAS running DSM 7 x64. No physical acceptance or distribution signature yet. No Docker or reverse proxy needed for a fresh install. Keep router ports closed.
 
-1. Sign in to GitHub. Under **Artifacts** on the successful [KidOnTrack checks](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml) run for your commit, download `kidontrack-rc1-synology-dsm7-x64-build6-test` within seven days. Extract the ZIP and check the SPK against `SHA256SUMS`. This checks transfer integrity only.
-2. Cancel any previous unfinished wizard. Do not remove installed packages. Check that the **KidOnTrack-Connect** share name is unused. Open **Package Center → Manual Install** and select `KidOnTrack-RC1-DSM7-x64-build6-test.spk`. Stop if refused. Leave reuse unchecked. Choose a unique code with at least 12 characters and no spaces. Use it once within 24 hours in the mobile app to create the first parent account. Avoid saved NAS credentials.
+**Upgrading from 5 or 6.** Sync all devices and verify a backup outside the NAS. Only proceed if Package Center offers to update the existing package. Keep the existing installation. After restart, check the family profiles. Install the separate **KidOnTrack RC1 · 7** test app, sign in with the existing parent account and generate a new invitation for each child device. Sync on home Wi-Fi before going offline.
+
+**First installation**
+
+1. Sign in to GitHub. Under **Artifacts** on the successful [KidOnTrack checks](https://github.com/Cheetah350/KidOnTrack/actions/workflows/ci.yml) run for your commit, download `kidontrack-rc1-synology-dsm7-x64-build7-test` within seven days. Extract the ZIP and check the SPK against `SHA256SUMS`. This checks transfer integrity only.
+2. Cancel any previous unfinished wizard. Do not remove installed packages. Check that the **KidOnTrack-Connect** share name is unused. Open **Package Center → Manual Install** and select `KidOnTrack-RC1-DSM7-x64-build7-test.spk`. Stop if refused. Leave reuse unchecked. Choose a unique code with at least 12 characters and no spaces. Use it once within 24 hours in the mobile app to create the first parent account. Avoid saved NAS credentials.
 3. Start the server. In a verified DSM session, check that only administrators and the package can write to **File Station → KidOnTrack-Connect**. Download **KidOnTrack.html** and open it locally. On home Wi-Fi, scan this card in the QR-enabled native test app, confirm and choose **First setup**. Enter the code within 24 hours. Physical app distribution is pending. For a child use a separate single-use invitation under **Devices**.
 4. Browser fallback requires explicit trust. Download `trust.cer` alongside the card via verified DSM, compare the SHA-256 fingerprint, and only then import it if authorized. Use a separate browser profile from DSM and the displayed HTTPS address with `/#setup`. Never bypass a TLS warning. Back up before any upgrade or removal. Existing proxy installations keep their proxy. Reuse requires intact native data including the TLS identity.
 
@@ -65,7 +72,7 @@ Use a trusted checkout of the exact source revision and Python 3.13 on the build
 
 ```bash
 python3 packaging/synology/build_spk.py --kit "$AMD64_KIT" --commit "$APPROVED_COMMIT" \
-  --kit-sha256 "$APPROVED_KIT_SHA256" --build 6 --output "$OUT/KidOnTrack-dev.spk"
+  --kit-sha256 "$APPROVED_KIT_SHA256" --build 7 --output "$OUT/KidOnTrack-dev.spk"
 python3 -m pytest -q tests/test_synology_spk.py tests/test_first_installation.py
 ```
 

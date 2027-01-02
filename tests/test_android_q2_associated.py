@@ -262,7 +262,9 @@ def test_ephemeral_apk_isolated_from_existing_android_profile():
     workflow = (root / '.github/workflows/ci.yml').read_text()
     gradle = (root / 'mobile/android/app/build.gradle').read_text()
     assert '-PkotAssistantTest=true' in workflow
-    assert "buildTypes.debug.applicationIdSuffix = '.setup6'" in gradle
-    assert harness.APP == 'org.kidontrack.app.setup6'
+    assert "buildTypes.debug.applicationIdSuffix = '.setup7'" in gradle
+    label = (root / 'mobile/android/app/src/assistantTest/res/values/strings.xml').read_text()
+    assert 'KidOnTrack RC1 · 7' in label
+    assert harness.APP == 'org.kidontrack.app.setup7'
     assert harness.CLASS.startswith('org.kidontrack.app.NativeAssociatedDeviceTest')
     assert harness.RUNNER in (root / 'tests/android_emulator_acceptance.sh').read_text()

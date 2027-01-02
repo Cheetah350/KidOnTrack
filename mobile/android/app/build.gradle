@@ -51,7 +51,7 @@ android {
  }
  if (kotAssistantTest) {
    sourceSets.debug.res.srcDir('src/assistantTest/res')
-   buildTypes.debug.applicationIdSuffix = '.setup6'
+   buildTypes.debug.applicationIdSuffix = '.setup7'
  }
  if (kotSigned) sourceSets.main.assets.srcDir(new File(kotShellAssets))
  namespace 'org.kidontrack.app'

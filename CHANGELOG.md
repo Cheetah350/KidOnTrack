@@ -1,5 +1,7 @@
 # RC1 continuation — approved branding and hosting
 
+**RC1 · Essai 7.** Mettez à jour le paquet Synology et installez l’application Android de test séparée. Les listes de sortie et les moments de la journée sont disponibles après synchronisation. [Guide de mise à jour](docs/INSTALL-SYNOLOGY.md).
+
 **RC1 · 5–7 ans.** Dans « Préparer mon sac », les affaires courantes ont un dessin. L’enfant peut toucher le dessin, le texte ou la grande case, même hors connexion.
 
 **RC1 · Préparer mon sac.** Les enfants peuvent cocher les affaires de la prochaine sortie depuis leur journée. Le compteur affiche les lignes cochées. Les boutons « Tout est prêt » et « Je pars » restent indépendants.
