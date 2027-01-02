@@ -3,7 +3,7 @@
 [extend]
 useDefault = true
 
-# All three conditions must apply: generic-api-key, one of the two test
+# All three conditions must apply: generic-api-key, one of the three test
 # files, and the exact synthetic child password. Tests create temporary
 # SQLite databases and never authenticate to a production service.
 # No commit, directory, line, or rule is excluded wholesale.
@@ -13,7 +13,7 @@ description = "Reviewed synthetic child authentication fixture"
 condition = "AND"
 regexTarget = "secret"
 regexes = ['''^child-secret-123$''']
-paths = ['''^(?:\./)?tests/test_(?:app|independent_review)\.py$''']
+paths = ['''^(?:\./)?tests/(?:test_(?:app|independent_review)|browser_smoke)\.py$''']
 
 # F04: independently reviewed synthetic fixture; exact rule, file and line.
 [[allowlists]]

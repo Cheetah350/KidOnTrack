@@ -104,3 +104,17 @@ def test_display_profile_fixture_reviews_are_history_only():
                if line.strip() and not line.startswith('#')]
     commit = 'ada4f51bb6fdaadc82e0469a405ba8cca92a8b90'
     assert entries == [f'{commit}:tests/test_display_profile.py:generic-api-key:{n}' for n in (20, 28)]
+
+
+def test_browser_fixture_review_is_scoped_to_disposable_credentials():
+    config = tomllib.loads((ROOT / ".gitleaks.toml").read_text(encoding="utf-8"))
+    entry, = [item for item in config["allowlists"]
+              if item["description"] == "Reviewed synthetic child authentication fixture"]
+    assert entry["targetRules"] == ["generic-api-key"]
+    assert entry["condition"] == "AND" and entry["regexTarget"] == "secret"
+    expression, = entry["regexes"]
+    scope, = entry["paths"]
+    assert expression == "^child-secret-123$"
+    assert re.fullmatch(scope, "tests/browser_smoke.py")
+    assert not re.fullmatch(scope, "tests/browser_release.py")
+    assert not re.fullmatch(scope, "kidontrack/browser_smoke.py")
