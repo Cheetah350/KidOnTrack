@@ -73,8 +73,12 @@ jobs:
           export CHROMIUM
           "$CHROMIUM" --version
           python tests/browser_smoke.py
-          python -m tests.browser_release
-          python -m tests.browser_audit
+      - name: Offline agenda, reconnection and release scenarios
+        run: CHROMIUM="$(command -v google-chrome || command -v chromium)" python -m tests.browser_release
+      - name: Pack for departure in all five child layouts
+        run: CHROMIUM="$(command -v google-chrome || command -v chromium)" SCREEN_DIR="$SCREEN_DIR/departure" python -m tests.browser_departure_bag
+      - name: Browser audit of family workflows
+        run: CHROMIUM="$(command -v google-chrome || command -v chromium)" python -m tests.browser_audit
       - name: Persistent Chromium shell integrity and recovery
         if: success() || failure()
         run: |
@@ -171,6 +175,14 @@ jobs:
           path: ${{ runner.temp }}/KidOnTrack-RC1-refresh-amd64.zip
           retention-days: 7
           if-no-files-found: error
+      - name: Verify the tested DSM build number and checksum
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/synology-test"
+          file=KidOnTrack-RC1-DSM7-x64-build7-test.spk
+          tar -xOf "$file" INFO | grep -Fx 'version="0.9.0-7"'
+          sha256sum -c SHA256SUMS
+          echo "::notice::Test package SHA256 $(sha256sum "$file")"
       - name: Retain verified unsigned Synology package for isolated testing
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -265,6 +277,20 @@ jobs:
           if-no-files-found: error
       - name: Real Android API 35 setup, signed recovery and associated offline lifecycle
         run: bash tests/android_emulator_acceptance.sh
+      - name: Verify and label the exact APK tested on the emulator
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt2" dump packagename "$apk" | grep -Fx org.kidontrack.app.setup7
+          mkdir -m 700 "$RUNNER_TEMP/android-test"
+          file=KidOnTrack-RC1-Android-build7-test.apk
+          install -m 600 "$apk" "$RUNNER_TEMP/android-test/$file"
+          cmp "$apk" "$RUNNER_TEMP/android-test/$file"
+          cd "$RUNNER_TEMP/android-test"
+          sha256sum "$file" > SHA256SUMS
+          echo "::notice::Test package SHA256 $(cat SHA256SUMS)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ inputs.upload_artifacts }}
         with:
@@ -274,5 +300,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: kidontrack-android-signed-shell-debug-fixture
-          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          path: |
+            ${{ runner.temp }}/android-test/KidOnTrack-RC1-Android-build7-test.apk
+            ${{ runner.temp }}/android-test/SHA256SUMS
+          if-no-files-found: error
           retention-days: 7
