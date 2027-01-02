@@ -90,6 +90,7 @@ def test_android_parent_orchestration_real_https(family, monkeypatch):
         if name == 'parentAssociate':
             assert call(client, family.origin, 'POST', '/api/pairing/redeem', {'token': fixture['token']})['user']['id'] == fixture['uid']
             assert len(delivery(client, family, 'parent')['tasks']) == 60
+            assert list(harness.phase_http)[-3:] == ['redeem=200', 'parent-window=200', 'ack=200']
         elif name == 'parentSwitch':
             call(client, family.origin, 'POST', '/api/logout')
             assert call(client, family.origin, 'POST', '/api/pairing/redeem', {'token': fixture['switch_token']})['user']['id'] == fixture['switch_uid']

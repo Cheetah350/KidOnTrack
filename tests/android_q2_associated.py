@@ -14,6 +14,7 @@ import secrets
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -58,7 +59,8 @@ def phase(name):
     except RuntimeError:
         stage = name if re.fullmatch('[a-zA-Z]{1,24}', name) else 'unknown'
         flags = ('originStored', 'recordStored', 'pinStored', 'associated', 'locked',
-                 'stored', 'fresh', 'onlyFixtureTitle', 'online', 'hidden', 'probeFailed')
+                 'stored', 'fresh', 'onlyFixtureTitle', 'online', 'hidden', 'probeFailed',
+                 'pairVisible', 'pairError', 'pairBusy', 'loginVisible')
         output = result.stdout.replace(chr(92) + '"', '"')
         bits = [key + '=' + value for key in flags for value in ('true', 'false')
                 if key + '=' + value in output or '"' + key + '":' + value in output]
@@ -449,4 +451,7 @@ def run():
 
 
 if __name__ == '__main__':
+    # The parent fixture imports this harness by name. Keep a single status
+    # deque for its server and the CLI, including on a failed association.
+    sys.modules['android_q2_associated'] = sys.modules[__name__]
     run()

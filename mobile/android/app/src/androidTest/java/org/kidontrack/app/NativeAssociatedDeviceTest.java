@@ -145,7 +145,13 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         activity.runOnUiThread(() -> {
             List<WebView> web = new ArrayList<>();
             views(activity.findViewById(android.R.id.content), WebView.class, web);
-            if (web.size() != 1) { done.countDown(); return; }
+            // The initial about:blank renderer can be replaced during loadUrl,
+            // dropping its callback. Never issue an action against that document.
+            if (web.size() != 1 || web.get(0).getProgress() != 100 ||
+                    !"https".equals(android.net.Uri.parse(String.valueOf(web.get(0).getUrl())).getScheme())) {
+                done.countDown();
+                return;
+            }
             web.get(0).evaluateJavascript(source, value -> { result.set(value); done.countDown(); });
         });
         assertTrue("WebView evaluation timed out", done.await(5, TimeUnit.SECONDS));
@@ -190,6 +196,10 @@ public final class NativeAssociatedDeviceTest extends TestCase {
                 (()=>{try{
                     const s=OfflineWindow.get(),w=s?.window,now=Date.now();
                     return JSON.stringify({now,hidden:document.hidden,online:navigator.onLine,
+                        pairVisible:!!document.querySelector('#pair-form'),
+                        pairError:!!document.querySelector('#pair-error')?.textContent,
+                        pairBusy:!!document.querySelector('#pair-form button:disabled'),
+                        loginVisible:!!document.querySelector('#login'),
                         associated:typeof paired!=='undefined'&&paired===true,
                         locked:OfflineWindow.isLocked(),stored:!!s,
                         count:Array.isArray(w?.tasks)?w.tasks.length:null,
@@ -280,6 +290,15 @@ public final class NativeAssociatedDeviceTest extends TestCase {
                 "b.click();return true})()");
     }
 
+    private void submitInvitation() throws Exception {
+        String ready = signedDocument() + "&&document.readyState==='complete'&&!document.hidden&&" +
+                "document.querySelector('#pair-token')?.value===" + JSONObject.quote(fixture.getString("token")) +
+                "&&document.querySelector('#pair-form')?.checkValidity()===true";
+        await("Real invitation form", ready);
+        reportInvitation();
+        clickWhen("Exact invitation", ready, "#pair-form button", null);
+    }
+
     private void ackParentWindow() throws Exception {
         await("Committed offline window acknowledged", "(()=>{if(window.__kotQ2ParentAck===true)return true;" +
                 "if(!window.__kotQ2ParentAckInFlight){window.__kotQ2ParentAckInFlight=true;api('/offline/v1/status').then(v=>{window.__kotQ2ParentAck=!!v.synced_at}).catch(()=>{}).finally(()=>{window.__kotQ2ParentAckInFlight=false})}return false})()");
@@ -296,10 +315,7 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         if (phase.equals("parentAssociate")) {
             assertFalse(NativeState.prefs(target).contains("origin"));
             enrollment(fixture.getString("pin"), fixture.getString("pem"));
-            await("Exact parent invitation field", signedDocument()+"&&document.querySelector('#pair-token')?.value==="+JSONObject.quote(fixture.getString("token")));
-            reportInvitation();
-            clickWhen("Exact parent invitation", signedDocument() + "&&document.querySelector('#pair-token')?.value===" +
-                    JSONObject.quote(fixture.getString("token")), "#pair-form button", null);
+            submitInvitation();
             await("Parent planning and no child grants", parent + "&&!offlineMode&&AdminConnection.current()");
             ackParentWindow();
             assertEquals(fixture.getString("pin"), NativeState.prefs(target).getString("private_ca_pin", ""));
@@ -373,9 +389,7 @@ public final class NativeAssociatedDeviceTest extends TestCase {
                 enrollment("0000000000000000000000000000000000000000000000000000000000000000", fixture.getString("pem")); rejected();
                 enrollment(fixture.getString("otherPin"), fixture.getString("otherPem")); rejected();
                 enrollment(fixture.getString("pin"), fixture.getString("pem"));
-                await("Real invitation form", "document.querySelector('#pair-token')?.value===" + JSONObject.quote(fixture.getString("token")));
-                reportInvitation();
-                assertEquals("true", evaluate("(()=>{document.querySelector('#pair-form button').click();return true})()"));
+                submitInvitation();
                 await("Associated dashboard", account() + "&&paired===true&&!offlineMode&&" + online + "?.getAttribute('aria-pressed')==='false'");
                 await("Stored 30-day child window", saved + "?.window.tasks.length===30&&" + saved + ".window.tasks.every(t=>t.title==='Q2 routine')&&" + saved + ".queue.length===0&&OfflineWindow.fresh(" + saved + ".window)");
                 assertEquals(fixture.getString("pin"), NativeState.prefs(target).getString("private_ca_pin", ""));
