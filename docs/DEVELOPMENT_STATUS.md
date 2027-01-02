@@ -1,6 +1,6 @@
 # RC1 continuation — approved branding and hosting
 
-**RC1 · Test d’association Android.** Sur `f53fb0f`, un délai parent sans trace HTTP exploitable puis un délai de réponse de WebView avant le clic enfant ont interrompu les essais. Le banc attend désormais le document HTTPS chargé et le formulaire valide pour les deux profils. Il conserve les diagnostics HTTP du parent dans le même processus, sans données personnelles. Le clic est unique et les assertions de session, de synchronisation et de reprise sont inchangées.
+**RC1 · Test d’association Android.** Sur `f53fb0f`, un délai parent sans trace HTTP exploitable puis un délai de réponse de WebView avant le clic enfant ont interrompu les essais. Le banc attend désormais le document HTTPS chargé et le formulaire valide pour les deux profils. Il conserve les diagnostics HTTP du parent dans le même processus, sans données personnelles. Sur `d20e144`, le rappel de lecture initial n’est pas revenu en cinq secondes alors que le formulaire était visible au diagnostic. Seule cette lecture du formulaire peut être répétée dans le délai de 90 secondes existant. Le clic est unique et les assertions de session, de synchronisation et de reprise sont inchangées.
 
 **RC1 · Essai 7.** Le serveur DSM 7 x64 porte la version 0.9.0-7. L’APK de test utilise le profil séparé `org.kidontrack.app.setup7`. Les contrôles Android incluent le sélecteur de documents. La mise à jour DSM et les essais sur appareils physiques restent à valider. [Procédure](INSTALL-SYNOLOGY.md).
 

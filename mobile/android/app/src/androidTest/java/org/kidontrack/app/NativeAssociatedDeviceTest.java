@@ -140,6 +140,10 @@ public final class NativeAssociatedDeviceTest extends TestCase {
     }
 
     private String evaluate(String source) throws Exception {
+        return evaluate(source, false);
+    }
+
+    private String evaluate(String source, boolean invitationProbe) throws Exception {
         AtomicReference<String> result = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
         activity.runOnUiThread(() -> {
@@ -154,7 +158,13 @@ public final class NativeAssociatedDeviceTest extends TestCase {
             }
             web.get(0).evaluateJavascript(source, value -> { result.set(value); done.countDown(); });
         });
-        assertTrue("WebView evaluation timed out", done.await(5, TimeUnit.SECONDS));
+        if (!done.await(5, TimeUnit.SECONDS)) {
+            // A cold navigation can discard a read callback even at 100%.
+            // Only poll the invitation predicate again within its original
+            // deadline. Never repeat a click, a request or a submission.
+            if (invitationProbe) return null;
+            fail("WebView evaluation timed out");
+        }
         return result.get();
     }
 
@@ -294,7 +304,13 @@ public final class NativeAssociatedDeviceTest extends TestCase {
         String ready = signedDocument() + "&&document.readyState==='complete'&&!document.hidden&&" +
                 "document.querySelector('#pair-token')?.value===" + JSONObject.quote(fixture.getString("token")) +
                 "&&document.querySelector('#pair-form')?.checkValidity()===true";
-        await("Real invitation form", ready);
+        long end = SystemClock.elapsedRealtime() + 90000;
+        String probe = "(()=>{try{return !!(" + ready + ")}catch(e){return false}})()";
+        while (!"true".equals(evaluate(probe, true))) {
+            if (SystemClock.elapsedRealtime() >= end)
+                fail("Real invitation form [Q2 diagnostics: " + diagnostics() + "]");
+            SystemClock.sleep(250);
+        }
         reportInvitation();
         clickWhen("Exact invitation", ready, "#pair-form button", null);
     }
